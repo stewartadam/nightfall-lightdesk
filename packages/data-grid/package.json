@@ -61,11 +61,11 @@
     "@tanstack/solid-virtual": "^3.13.55"
   },
   "peerDependencies": {
-    "solid-js": "^1.9.19"
+    "solid-js": "^1.9.20"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
-    "solid-js": "^1.9.19",
+    "solid-js": "^1.9.20",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
