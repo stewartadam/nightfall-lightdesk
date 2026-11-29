@@ -48,6 +48,10 @@
       },
       "style": {
         "noNonNullAssertion": "off",
+        // Component CSS orders state rules (hover, focus-visible, disabled) and
+        // variants by readability; they rarely target the same element and
+        // property, so ordering by specificity only adds churn.
+        "noDescendingSpecificity": "off",
         "noRestrictedImports": {
           "level": "error",
           "options": {
