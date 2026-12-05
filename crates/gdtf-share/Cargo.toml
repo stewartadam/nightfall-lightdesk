@@ -19,7 +19,7 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 typeshare.workspace = true
-zip = { version = "9.8", default-features = false, features = ["deflate"] }
+zip = { version = "9.9", default-features = false, features = ["deflate"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
