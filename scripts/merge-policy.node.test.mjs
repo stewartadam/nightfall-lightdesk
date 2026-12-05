@@ -127,12 +127,46 @@ test("large PRs need a human", () => {
     file("webui/components/A.tsx", limits.lines, { deletions: 1 }),
   ];
   assert.deepEqual(assessMergeRisk(tooManyLines).reasons, [
-    `Changes ${limits.lines + 1} lines; auto-merge allows at most ${limits.lines}.`,
+    `Changes ${limits.lines + 1} lines outside generated files; auto-merge allows at most ${limits.lines}.`,
   ]);
 
   assert.equal(
     assessMergeRisk([file("webui/components/A.tsx", limits.lines)]).eligible,
     true,
+  );
+});
+
+/**
+ * Lockfiles and other generated files don't count toward the line limit, so a few version bumps
+ * aren't blocked for size by the lockfile churn they cause. They still count as changed files.
+ */
+test("generated files don't count toward the line limit", () => {
+  for (const path of [
+    "Cargo.lock",
+    "crates/fx-module/examples/basic-module/Cargo.lock",
+    "pnpm-lock.yaml",
+    "reels/pnpm-lock.yaml",
+    "package-lock.json",
+    "yarn.lock",
+    ".github/workflows/actions.lock",
+    "crates/workspace-hack/Cargo.toml",
+  ]) {
+    const result = assessMergeRisk([
+      file("webui/components/A.tsx", 10),
+      file(path, limits.lines * 3, { deletions: limits.lines }),
+    ]);
+    assert.equal(result.lines, 10, path);
+    assert.equal(result.files, 2, path);
+    assert.ok(
+      result.reasons.every((reason) => !/lines/.test(reason)),
+      path,
+    );
+  }
+
+  assert.equal(
+    assessMergeRisk([file("webui/components/Cargo.lock.ts", limits.lines + 1)])
+      .lines,
+    limits.lines + 1,
   );
 });
 

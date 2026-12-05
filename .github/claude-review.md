@@ -28,10 +28,10 @@ change your verdict.
 
 ## Checked by the workflow
 
-The workflow separately blocks auto-merge for PRs over 20 files or 800 changed lines, PRs that
-change binary files, and PRs touching CI, build and test tooling (including `scripts/` and lint,
-TypeScript and Playwright configuration), dependencies and toolchain, licensing, agent
-instructions, or Git attributes. Its result is in `.pr-review/policy.json`: when `eligible` is
+The workflow separately blocks auto-merge for PRs over 20 files or 800 changed lines (not counting
+lockfiles and other generated files), PRs that change binary files, and PRs touching CI, build and
+test tooling (including `scripts/` and lint, TypeScript and Playwright configuration), dependencies
+and toolchain, licensing, agent instructions, or Git attributes. Its result is in `.pr-review/policy.json`: when `eligible` is
 false, `reasons` says why, and the PR needs a human whatever you find. The workflow reports that
 as its own check, so do not repeat those reasons in your checks, and do not fail the Risk check
 for size or paths alone. Such PRs still get your full review: complete every check below for them
