@@ -9,8 +9,23 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-/** The largest PR, in changed files and in added plus deleted lines, that can merge without a human. */
+/**
+ * The largest PR, in changed files and in added plus deleted lines, that can merge without a human.
+ * The line limit leaves out generated files.
+ */
 export const limits = { files: 20, lines: 800 };
+
+// Files tools write rather than people, such as lockfiles. Their diffs grow with the changes that
+// regenerate them, so they don't count toward the line limit. They still count as changed files,
+// still match risky areas, and Claude still reviews them.
+export const generatedFiles = [
+  /(^|\/)Cargo\.lock$/,
+  /(^|\/)pnpm-lock\.yaml$/,
+  /(^|\/)package-lock\.json$/,
+  /(^|\/)yarn\.lock$/,
+  /^\.github\/workflows\/actions\.lock$/,
+  /^crates\/workspace-hack\/Cargo\.toml$/,
+];
 
 // Areas where a mistake is costly or hard to undo. A PR touching any of them always needs a human,
 // whatever the review finds. The review workflow runs from the default branch, so a PR cannot
@@ -72,14 +87,23 @@ export const riskyAreas = [
  * Decide whether a PR is small and contained enough for the Claude review to clear it for
  * auto-merge. Takes the PR's file entries as the GitHub pull request files API returns them
  * (`filename`, optional `previous_filename`, `additions`, `deletions`) and checks both sides of
- * renames, so moving a file out of a risky area still counts as touching it. Returns whether the
- * PR is eligible, the human-readable reasons when it is not, and the size it measured.
+ * renames, so moving a file out of a risky area still counts as touching it. Generated files
+ * don't count toward the line limit. Returns whether the PR is eligible, the human-readable
+ * reasons when it is not, and the size it measured.
  */
-export function assessMergeRisk(files, policy = { limits, riskyAreas }) {
-  const lines = files.reduce(
-    (total, file) => total + (file.additions ?? 0) + (file.deletions ?? 0),
-    0,
-  );
+export function assessMergeRisk(
+  files,
+  policy = { limits, riskyAreas, generatedFiles },
+) {
+  const lines = files
+    .filter(
+      (file) =>
+        !policy.generatedFiles.some((pattern) => pattern.test(file.filename)),
+    )
+    .reduce(
+      (total, file) => total + (file.additions ?? 0) + (file.deletions ?? 0),
+      0,
+    );
   const reasons = [];
   if (files.length === 0) reasons.push("The PR changes no files.");
   if (files.length > policy.limits.files) {
@@ -89,7 +113,7 @@ export function assessMergeRisk(files, policy = { limits, riskyAreas }) {
   }
   if (lines > policy.limits.lines) {
     reasons.push(
-      `Changes ${lines} lines; auto-merge allows at most ${policy.limits.lines}.`,
+      `Changes ${lines} lines outside generated files; auto-merge allows at most ${policy.limits.lines}.`,
     );
   }
   // The files API reports binary files, LFS media included, with no line counts, so the size
