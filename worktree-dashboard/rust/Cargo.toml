@@ -1,0 +1,52 @@
+# The worktree dashboard is developer tooling, so it is its own workspace: it keeps its own
+# lockfile and target directory, and never waits on or invalidates the app's build.
+[workspace]
+
+[package]
+name = "nightfall-worktree-dashboard"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+description = "Runs every worktree's dev services and serves the dashboard API and MCP server"
+
+[dependencies]
+axum = "0.8.9"
+base64 = "0.23"
+futures-util = "0.3.34"
+jiff = "1.1.0"
+listeners = "0.6.1"
+notify = "9.0"
+rmcp = { version = "3.12", default-features = false, features = [
+  "base64",
+  "macros",
+  "server",
+  "transport-streamable-http-server",
+] }
+schemars = "1.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1.54.1", features = [
+  "fs",
+  "io-util",
+  "macros",
+  "net",
+  "process",
+  "rt-multi-thread",
+  "signal",
+  "sync",
+  "time",
+] }
+tokio-stream = { version = "0.1.19", features = ["sync"] }
+tokio-util = "0.7"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.32", features = ["signal", "process"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+collapsible_if = "allow"

@@ -15,6 +15,7 @@
     "check:crate-boundaries": "node scripts/check-crate-boundaries.mjs",
     "dashboard": "node worktree-dashboard/worktree-dashboard.mjs",
     "dashboard:mcp": "node worktree-dashboard/worktree-dashboard-mcp.mjs",
+    "dashboard:rust": "cargo run --locked --manifest-path worktree-dashboard/rust/Cargo.toml --target-dir worktree-dashboard/rust/target",
     "dashboard:ui": "vite dev --open /worktree-dashboard.html",
     "demo:build": "pnpm run wasm && pnpm run demo:bundle",
     "demo:bundle": "node scripts/copy-browser-demo-audio.mjs && vite build --mode browser-demo --base=/demo/app/ && node scripts/check-distribution-wasm.mjs browser-demo && node scripts/package-browser-demo-artifact.mjs && node scripts/report-browser-demo-size.mjs",
