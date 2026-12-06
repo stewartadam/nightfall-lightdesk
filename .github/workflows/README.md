@@ -184,8 +184,9 @@ same-repository PR into `develop`, directly or through the PRs below it in a sta
 with write access is opened ready or marked ready for review, or gets new commits while ready:
 
 1. A size and path check (`scripts/merge-policy.mjs`) blocks auto-merge for PRs over 20 files or
-   800 changed lines, PRs changing binary files, and PRs touching risky areas: CI, build and test
-   tooling (which the required checks run from the PR itself), dependencies and toolchain,
+   800 changed lines (not counting lockfiles and other generated files), PRs changing binary files,
+   and PRs touching risky areas: CI, build and test tooling (which the required checks run from
+   the PR itself), dependencies and toolchain,
    licensing, agent instructions (any `CLAUDE.md`) and Git attributes. A blocked PR always needs a human, and
    the check's reasons lead the verdict as a failed "Auto-merge scope" check, or as plain reasons
    when Claude could not review it.
