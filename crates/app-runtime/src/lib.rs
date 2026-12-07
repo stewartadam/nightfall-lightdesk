@@ -51,6 +51,15 @@ mod tests;
 mod usage_reports;
 mod world_factory;
 
+/// Process-wide allocator for every native binary that links this crate, on macOS and Linux.
+///
+/// jemalloc spends less CPU per frame than glibc malloc and holds less resident memory than
+/// glibc or macOS libmalloc. Windows keeps its system heap because `tikv-jemallocator` does not
+/// support MSVC. See `docs/adr/0006-jemalloc-global-allocator.md` for the measurements.
+#[cfg(not(any(target_os = "windows", target_arch = "wasm32")))]
+#[global_allocator]
+static GLOBAL_ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
+
 pub use composition::init_bevy;
 pub use diagnostic_bundle::{BundleOptions, BundleResult, ShowfileMode, write_bundle};
 pub use diagnostic_logs::{DiagnosticLogMode, DiagnosticLogPage, collect_diagnostic_logs};
