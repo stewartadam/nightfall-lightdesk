@@ -1168,12 +1168,17 @@ fn sequence_render_prefix_cache_reuses_stable_prefix_for_later_playback_position
     );
 }
 
-/// Verifies a fully stable cached prefix can return the complete rendered layer.
-#[test]
-fn sequence_render_prefix_cache_returns_full_cached_layer_for_stable_sequence() {
-    let mut world = World::new();
-    let first_parameter = test_parameter(&mut world);
-    let second_parameter = test_parameter(&mut world);
+/// Builds a two-cue sequence on the second cue whose cues finished long ago, so its whole
+/// composition order is stable and cacheable. Returns it with the parameters of both cues.
+fn stable_two_cue_sequence(
+    world: &mut World,
+) -> (
+    MaterializedSequence,
+    Instance<Parameter>,
+    Instance<Parameter>,
+) {
+    let first_parameter = test_parameter(world);
+    let second_parameter = test_parameter(world);
     let first_cue = test_cue(10, "First");
     let second_cue = test_cue(20, "Second");
     let mut first_values = Layer::new("first".to_owned(), Priority::default());
@@ -1186,7 +1191,7 @@ fn sequence_render_prefix_cache_returns_full_cached_layer_for_stable_sequence() 
         second_parameter,
         (ParameterValue::Absolute { value: 100.0 }, None),
     );
-    let mut materialized = MaterializedSequence {
+    let materialized = MaterializedSequence {
         sequence: Sequence {
             identifiers: Identifiers {
                 id: 1,
@@ -1232,6 +1237,14 @@ fn sequence_render_prefix_cache_returns_full_cached_layer_for_stable_sequence() 
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::ZERO,
     };
+    (materialized, first_parameter, second_parameter)
+}
+
+/// Verifies a fully stable cached prefix can return the complete rendered layer.
+#[test]
+fn sequence_render_prefix_cache_returns_full_cached_layer_for_stable_sequence() {
+    let mut world = World::new();
+    let (mut materialized, first_parameter, second_parameter) = stable_two_cue_sequence(&mut world);
     let first_clock = InstanceClock {
         position: Duration::from_secs(1),
         ..Default::default()
@@ -1272,6 +1285,43 @@ fn sequence_render_prefix_cache_returns_full_cached_layer_for_stable_sequence() 
             .map(|(value, _)| *value),
         Some(ParameterValue::Absolute { value: 100.0 })
     );
+}
+
+/// Verifies a frame served from the full prefix cache stays available for release after the
+/// cache is dropped, so releasing right after a cue change still freezes what was on stage.
+#[test]
+fn sequence_last_render_from_cache_survives_cache_invalidation() {
+    let mut world = World::new();
+    let (mut materialized, first_parameter, second_parameter) = stable_two_cue_sequence(&mut world);
+    let mut param_query_state = world.query::<InstanceMut<Parameter>>();
+    let mut param_query = param_query_state.query_mut(&mut world);
+    for position in [1, 2] {
+        let clock = InstanceClock {
+            position: Duration::from_secs(position),
+            ..Default::default()
+        };
+        let _ = materialized.to_layer_at_clock(&mut param_query, Some(&clock));
+    }
+    assert!(matches!(
+        materialized.last_rendered_layer,
+        Some(LastRenderedLayer::FullPrefixCache)
+    ));
+
+    materialized.invalidate_render_prefix_cache();
+
+    assert!(materialized.render_prefix_cache.is_none());
+    let last_rendered = materialized
+        .last_rendered_layer()
+        .expect("the cached frame should still be the last render");
+    for (parameter, value) in [(first_parameter, 80.0), (second_parameter, 100.0)] {
+        assert_eq!(
+            last_rendered
+                .absolute
+                .get(parameter)
+                .map(|(value, _)| *value),
+            Some(ParameterValue::Absolute { value })
+        );
+    }
 }
 
 /// Verifies transition source layers are not folded into the stable prefix while present.
@@ -1668,7 +1718,10 @@ fn release_materialized_sequences_records_instance_clock_release_position() {
         .world_mut()
         .spawn((
             MaterializedSequence {
-                last_rendered_layer: Some(Layer::new("rendered".to_owned(), Priority::default())),
+                last_rendered_layer: Some(LastRenderedLayer::Rendered(Layer::new(
+                    "rendered".to_owned(),
+                    Priority::default(),
+                ))),
                 ..Default::default()
             },
             InstanceClock {
@@ -1804,7 +1857,7 @@ fn release_materialized_sequences_without_clock_uses_zero_release_position() {
         .world_mut()
         .spawn((
             MaterializedSequence {
-                last_rendered_layer: Some(last_rendered_layer),
+                last_rendered_layer: Some(LastRenderedLayer::Rendered(last_rendered_layer)),
                 release_cue: MaterializedCue {
                     release_timing_overrides,
                     ..Default::default()
@@ -1858,7 +1911,7 @@ fn sequence_release_layer_uses_source_local_release_anchors_when_clocked() {
         },
     );
     let mut sequence = MaterializedSequence {
-        last_rendered_layer: Some(last_rendered_layer),
+        last_rendered_layer: Some(LastRenderedLayer::Rendered(last_rendered_layer)),
         release_cue: MaterializedCue {
             release_timing_overrides,
             ..Default::default()
@@ -2612,7 +2665,7 @@ fn release_materialized_sequences_ignores_final_cue_release_timing() {
         ),
     );
     let mut sequence = MaterializedSequence {
-        last_rendered_layer: Some(rendered_layer),
+        last_rendered_layer: Some(LastRenderedLayer::Rendered(rendered_layer)),
         release_cue: MaterializedCue::default(),
         ..terminated_sequence()
     };
@@ -2665,7 +2718,7 @@ fn sequence_release_complete_waits_for_noop_release_cue_timing() {
             },
             ..Default::default()
         },
-        last_rendered_layer: Some(rendered_layer),
+        last_rendered_layer: Some(LastRenderedLayer::Rendered(rendered_layer)),
         release_cue: MaterializedCue::default(),
         ..terminated_sequence()
     };

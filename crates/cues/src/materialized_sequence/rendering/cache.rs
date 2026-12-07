@@ -96,15 +96,47 @@ impl MaterializedSequence {
         if cache.order.len() != composition_order.len() {
             return None;
         }
+        Some(self.layer_from_prefix_cache(cache))
+    }
 
+    /// Builds the sequence layer a full render prefix cache stands for: its visible layer at the
+    /// sequence priority, without the parameters its cues release.
+    fn layer_from_prefix_cache(&self, cache: &RenderPrefixCache) -> Layer {
         let mut layer = cache.visible_seq_layer.clone();
         layer.priority = self.priority;
         remove_release_marker_parameters(&mut layer, &cache.release_marker_parameters);
-        Some(layer)
+        layer
+    }
+
+    /// Returns a copy of the last rendered sequence layer, rebuilding it from the render prefix
+    /// cache when the last frame was served from there.
+    pub(in crate::materialized_sequence) fn last_rendered_layer(&self) -> Option<Layer> {
+        match self.last_rendered_layer.as_ref()? {
+            LastRenderedLayer::Rendered(layer) => Some(layer.clone()),
+            LastRenderedLayer::FullPrefixCache => {
+                debug_assert!(
+                    self.render_prefix_cache.is_some(),
+                    "the cache a frame was served from must outlive the frame, see \
+                     invalidate_render_prefix_cache"
+                );
+                self.render_prefix_cache
+                    .as_ref()
+                    .map(|cache| self.layer_from_prefix_cache(cache))
+            }
+        }
     }
 
     /// Drops cached retained-prefix render state after sequence state changes.
+    ///
+    /// When the last frame was served from the cache, its layer is copied out first, so a later
+    /// release still freezes what was on stage.
     pub(in crate::materialized_sequence) fn invalidate_render_prefix_cache(&mut self) {
+        if matches!(
+            self.last_rendered_layer,
+            Some(LastRenderedLayer::FullPrefixCache)
+        ) {
+            self.last_rendered_layer = self.last_rendered_layer().map(LastRenderedLayer::Rendered);
+        }
         self.render_prefix_cache = None;
     }
 

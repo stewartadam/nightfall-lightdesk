@@ -41,25 +41,23 @@ pub fn merge_layer_with_attribution_skipping(
     // Absolute values override one another
     upper_layer
         .absolute
-        .for_each_in_shard(shard, |param, (value, transition)| {
+        .for_each_in_shard(shard, |param, (value, _)| {
             if skipped.absolute.contains(&param) {
                 return;
             }
             assertions
                 .absolute
-                .insert(param, (object_ref.clone(), (*value, transition.clone())));
+                .insert(param, (object_ref.clone(), *value));
         });
 
     // Relative values accumulate
     upper_layer
         .relative
-        .for_each_in_shard(shard, |param, (value, transition)| {
+        .for_each_in_shard(shard, |param, (value, _)| {
             if skipped.relative.contains(&param) {
                 return;
             }
-            if let Some((_existing_object_ref, (existing_value, _existing_transition))) =
-                assertions.relative.get(param)
-            {
+            if let Some((_existing_object_ref, existing_value)) = assertions.relative.get(param) {
                 // Sum the relative values according to their types
                 let summed_value = match (existing_value, value) {
                     (
@@ -89,16 +87,14 @@ pub fn merge_layer_with_attribution_skipping(
                     }
                 };
 
-                // Keep the most recent object reference and transition for tracking purposes
-                assertions.relative.insert(
-                    param,
-                    (object_ref.clone(), (summed_value, transition.clone())),
-                );
-            } else {
-                // No existing value, just insert
+                // Keep the most recent object reference for tracking purposes
                 assertions
                     .relative
-                    .insert(param, (object_ref.clone(), (*value, transition.clone())));
+                    .insert(param, (object_ref.clone(), summed_value));
+            } else {
+                assertions
+                    .relative
+                    .insert(param, (object_ref.clone(), *value));
             }
         });
 }
@@ -145,7 +141,7 @@ mod tests {
 
         // Verify first layer is tracked
         assert!(composited.absolute.contains_key(param));
-        let (owner, (value, _)) = composited.absolute.get(param).unwrap();
+        let (owner, value) = composited.absolute.get(param).unwrap();
         assert_eq!(owner, &object1);
         if let ParameterValue::Absolute { value: v } = value {
             assert_eq!(*v, 100.0);
@@ -162,7 +158,7 @@ mod tests {
         merge_layer_with_attribution(&mut composited, &layer2, object2.clone());
 
         // Verify second layer overwrote the first
-        let (owner, (value, _)) = composited.absolute.get(param).unwrap();
+        let (owner, value) = composited.absolute.get(param).unwrap();
         assert_eq!(owner, &object2);
         if let ParameterValue::Absolute { value: v } = value {
             assert_eq!(*v, 200.0);
@@ -190,7 +186,7 @@ mod tests {
 
         // Verify first layer
         assert!(composited.relative.contains_key(param));
-        let (owner, (value, _)) = composited.relative.get(param).unwrap();
+        let (owner, value) = composited.relative.get(param).unwrap();
         assert_eq!(owner, &object1);
         if let ParameterValue::Relative { offset } = value {
             assert_eq!(*offset, 30.0);
@@ -207,7 +203,7 @@ mod tests {
         merge_layer_with_attribution(&mut composited, &layer2, object2.clone());
 
         // Verify values accumulated and owner updated to most recent
-        let (owner, (value, _)) = composited.relative.get(param).unwrap();
+        let (owner, value) = composited.relative.get(param).unwrap();
         assert_eq!(owner, &object2); // Most recent object
         if let ParameterValue::Relative { offset } = value {
             assert_eq!(*offset, 50.0); // 30 + 20
@@ -254,7 +250,7 @@ mod tests {
         merge_layer_with_attribution(&mut composited, &layer2, object2.clone());
 
         // Verify values accumulated
-        let (owner, (value, _)) = composited.relative.get(param).unwrap();
+        let (owner, value) = composited.relative.get(param).unwrap();
         assert_eq!(owner, &object2);
         if let ParameterValue::RelativePercent { offset } = value {
             // Values accumulated (25 + 15 = 40)
@@ -262,42 +258,6 @@ mod tests {
         } else {
             panic!("Expected RelativePercent value");
         }
-    }
-
-    #[test]
-    fn test_merge_layer_tracks_transitions() {
-        let mut world = World::new();
-        let param = create_test_parameter(&mut world);
-
-        let mut composited = AttributedAssertionsLayer::default();
-        let object1 = create_object_ref(1);
-
-        let transition = MaterializedTransition {
-            delay_in: std::time::Duration::from_secs(1),
-            fade_in: std::time::Duration::from_secs(2),
-            curve_in: FadeCurve::Linear,
-            delay_out: std::time::Duration::from_secs(1),
-            fade_out: std::time::Duration::from_secs(2),
-            curve_out: FadeCurve::Linear,
-            start_position: std::time::Duration::ZERO,
-            release_position: None,
-        };
-
-        let mut layer = Layer::new("cue1".to_string(), Priority(1));
-        layer.absolute.insert(
-            param,
-            (
-                ParameterValue::Absolute { value: 100.0 },
-                Some(transition.clone()),
-            ),
-        );
-
-        merge_layer_with_attribution(&mut composited, &layer, object1.clone());
-
-        // Verify transition is tracked
-        let (_, (_, stored_transition)) = composited.absolute.get(param).unwrap();
-        assert!(stored_transition.is_some());
-        assert_eq!(stored_transition.as_ref().unwrap(), &transition);
     }
 
     #[test]
@@ -426,7 +386,7 @@ mod tests {
         merge_layer_with_attribution(&mut composited, &layer3, object3.clone());
 
         // Verify final owner is object3
-        let (owner, (value, _)) = composited.absolute.get(param).unwrap();
+        let (owner, value) = composited.absolute.get(param).unwrap();
         assert_eq!(owner, &object3);
         if let ParameterValue::Absolute { value: v } = value {
             assert_eq!(*v, 200.0);
@@ -467,7 +427,7 @@ mod tests {
         merge_layer_with_attribution(&mut composited, &layer2, object2.clone());
 
         // Should replace with the new value (and log warning)
-        let (owner, (value, _)) = composited.relative.get(param).unwrap();
+        let (owner, value) = composited.relative.get(param).unwrap();
         assert_eq!(owner, &object2);
         if let ParameterValue::RelativePercent { offset } = value {
             assert_eq!(*offset, Percentage::from(20.0));

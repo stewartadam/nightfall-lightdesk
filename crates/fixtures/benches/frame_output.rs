@@ -246,12 +246,9 @@ fn assert_every_parameter(app: &mut App, parameters: &[BenchParameter]) {
                     object_type: ObjectType::Cue,
                     id: 1,
                 },
-                (
-                    ParameterValue::Absolute {
-                        value: (index % 256) as f32,
-                    },
-                    None,
-                ),
+                ParameterValue::Absolute {
+                    value: (index % 256) as f32,
+                },
             ),
         );
     }

@@ -371,7 +371,7 @@ impl ParameterStateProjection {
         std::mem::swap(&mut self.assertions, &mut self.previous_assertions);
         self.assertions.clear();
         for (map, is_absolute) in [(&assertions.absolute, true), (&assertions.relative, false)] {
-            for (parameter, (_, (value, _))) in map.iter() {
+            for (parameter, (_, value)) in map.iter() {
                 let Some(&slot) = self.slot_by_parameter.get(parameter) else {
                     continue;
                 };
@@ -553,7 +553,7 @@ mod tests {
         } else {
             &mut assertions.0.absolute
         };
-        map.insert(parameter.instance, (owner, (value, None)));
+        map.insert(parameter.instance, (owner, value));
     }
 
     /// Absolute count and packed slots, kinds and values of one frame's assertions.

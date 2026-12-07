@@ -39,11 +39,9 @@ impl MaterializedSequence {
             || setup_base_layer.clone(),
             |cache| cache.visible_base_layer.clone(),
         );
-        let mut stable_prefix_snapshot = cached_prefix.map(|cache| VisiblePrefixSnapshot {
-            order_len: cache.order.len(),
-            seq_layer: cache.visible_seq_layer.clone(),
-            visible_base_layer: cache.visible_base_layer.clone(),
-        });
+        // A snapshot that covers no more than the cached prefix is never stored, so one is only
+        // taken once rendering extends the stable prefix past the cache.
+        let mut stable_prefix_snapshot = None;
         let mut can_extend_cache = true;
         let render_position = clock.map(|clock| clock.position);
 

@@ -248,33 +248,47 @@ pub fn evaluate_step_fx(
         }
     };
 
-    let mut layers: Vec<Layer> = playbacks
-        .iter()
-        .map(|playback| {
-            Layer::new(
-                format!("StepFx: {}", playback.step_fx.identifiers.label),
-                playback.priority,
-            )
-        })
-        .collect();
+    let mut sampled_by_playback: Vec<Vec<Vec<StepFxAssertion>>> =
+        playbacks.iter().map(|_| Vec::new()).collect();
     for (item, assertions) in work_items.iter().zip(sampled) {
-        let layer = &mut layers[item.playback];
-        for (parameter, value) in assertions {
+        sampled_by_playback[item.playback].push(assertions);
+    }
+
+    for (playback, sampled) in playbacks.iter().zip(sampled_by_playback) {
+        let creator = format!("StepFx: {}", playback.step_fx.identifiers.label);
+        let relative_count = sampled
+            .iter()
+            .flatten()
+            .filter(|(_, value)| value.is_relative())
+            .count();
+        let absolute_count = sampled.iter().map(Vec::len).sum::<usize>() - relative_count;
+        // A playback that already has a layer is refilled in place, so its maps keep their
+        // storage from the last frame instead of growing again from empty.
+        let mut existing = layer_query.get_mut(playback.entity).ok();
+        let mut new_layer = None;
+        let layer = match existing.as_deref_mut() {
+            Some(layer) => {
+                layer.reset(creator, playback.priority);
+                layer
+            }
+            None => new_layer.insert(Layer::new(creator, playback.priority)),
+        };
+        layer.absolute.reserve(absolute_count);
+        layer.relative.reserve(relative_count);
+        for (parameter, value) in sampled.into_iter().flatten() {
             if value.is_relative() {
                 layer.relative.insert(parameter, (value, None));
             } else {
                 layer.absolute.insert(parameter, (value, None));
             }
         }
-    }
-
-    for (playback, layer) in playbacks.iter().zip(layers) {
         tracing::trace!(
             fx_id = playback.step_fx.identifiers.id,
             absolute_params = layer.absolute.len(),
             relative_params = layer.relative.len(),
             "Generated layer for step FX"
         );
+
         let marker = ObjectRefMarker(ObjectRef::ByUid {
             object_type: ObjectType::StepFx,
             uid: playback.step_fx.identifiers.uid,
@@ -286,9 +300,11 @@ pub fn evaluate_step_fx(
             source_activation_epoch_ms: None,
             transition_elapsed: Some(playback.elapsed),
         };
-        commands
-            .entity(playback.entity)
-            .insert((layer, marker, status));
+        let mut entity_commands = commands.entity(playback.entity);
+        entity_commands.insert((marker, status));
+        if let Some(layer) = new_layer {
+            entity_commands.insert(layer);
+        }
     }
 }
 

@@ -524,6 +524,22 @@ impl<V> ParameterMap<V> {
         self.dense.reserve(additional);
     }
 
+    /// Removes every entry while keeping the allocated entry storage and sparse pages, so a map
+    /// refilled every frame does not allocate again.
+    ///
+    /// Only the sparse slots of the entries held are reset, so clearing costs one write per entry
+    /// rather than a sweep of every page.
+    pub fn clear(&mut self) {
+        for (instance, _) in &self.dense {
+            let (page, offset) = Self::page_position(*instance);
+            if let Some(Some(page)) = self.sparse.get_mut(page) {
+                page[offset] = EMPTY_PARAMETER_SLOT;
+            }
+        }
+        self.overflow.clear();
+        self.dense.clear();
+    }
+
     /// Number of parameter entries.
     pub fn len(&self) -> usize {
         self.dense.len()
@@ -882,9 +898,11 @@ impl ComputedLayer {
     }
 }
 
-/// Type alias for mapping parameter instances to their owning object, value, and transitions.
-pub type ParameterOwnershipMap =
-    ParameterMap<(ObjectRef, (ParameterValue, Option<MaterializedTransition>))>;
+/// Maps each parameter to the object that owns its asserted value, and that value.
+///
+/// Transitions are left out: attribution reports who asserts what, and the transition stage has
+/// already applied the timing to the composited output.
+pub type ParameterOwnershipMap = ParameterMap<(ObjectRef, ParameterValue)>;
 
 /// A layer of parameter assertions with attribution for the object that set each value.
 #[derive(Component, Default, Debug, Clone, PartialEq)]
@@ -986,6 +1004,17 @@ impl Layer {
         }
     }
 
+    /// Empties the layer and stamps it as [`Layer::new`] would, keeping the storage of its maps so
+    /// a producer that rebuilds its layer every frame does not allocate it again.
+    pub fn reset(&mut self, creator: String, priority: Priority) {
+        self.creator = creator;
+        self.priority = priority;
+        self.activation_time = Instant::now();
+        self.absolute.clear();
+        self.relative.clear();
+        self.transitioning.clear();
+    }
+
     /// Merges another layer onto existing values, overriding existing parameters.
     pub fn squash(&mut self, upper_layer: Layer) {
         self.absolute.reserve(upper_layer.absolute.len());
@@ -1058,6 +1087,61 @@ mod parameter_map_tests {
         assert_eq!(map.get(parameters[3]), Some(&3));
         assert_eq!(map.insert(parameters[3], 30), Some(3));
         assert_eq!(map.get(parameters[3]), Some(&30));
+    }
+
+    /// Clearing empties the map, including entries held in the overflow map, keeps the entry
+    /// storage, and leaves no stale slot behind for the next fill.
+    #[test]
+    fn clear_empties_map_and_keeps_capacity() {
+        let mut world = World::new();
+        let parameters: Vec<_> = (0..4)
+            .map(|_| ParameterRef::from_entity(world.spawn_empty().id()))
+            .collect();
+        let (stale, fresh) = parameters_sharing_entity_index();
+        let mut map = ParameterMap::new();
+        for (value, parameter) in parameters.iter().chain([&stale, &fresh]).enumerate() {
+            map.insert(*parameter, value);
+        }
+        let capacity = map.dense.capacity();
+
+        map.clear();
+
+        assert!(map.is_empty());
+        assert_eq!(map.dense.capacity(), capacity);
+        for parameter in parameters.iter().chain([&stale, &fresh]) {
+            assert!(!map.contains_key(*parameter));
+        }
+        map.insert(fresh, 10);
+        map.insert(parameters[2], 12);
+        assert_eq!(map.get(fresh), Some(&10));
+        assert_eq!(map.get(parameters[2]), Some(&12));
+        assert_eq!(map.get(stale), None);
+        assert_eq!(map.len(), 2);
+    }
+
+    /// Resetting a layer empties all three maps and restamps it like a new layer.
+    #[test]
+    fn layer_reset_empties_maps_and_restamps() {
+        let mut world = World::new();
+        let parameter = ParameterRef::from_entity(world.spawn_empty().id());
+        let mut layer = Layer::new("old".to_owned(), Priority(1));
+        let created_at = layer.activation_time;
+        layer
+            .absolute
+            .insert(parameter, (ParameterValue::Absolute { value: 1.0 }, None));
+        layer
+            .relative
+            .insert(parameter, (ParameterValue::Relative { offset: 1.0 }, None));
+        layer.transitioning.insert(parameter, true);
+
+        layer.reset("new".to_owned(), Priority(2));
+
+        assert_eq!(layer.creator, "new");
+        assert_eq!(layer.priority, Priority(2));
+        assert!(layer.activation_time >= created_at);
+        assert!(layer.absolute.is_empty());
+        assert!(layer.relative.is_empty());
+        assert!(layer.transitioning.is_empty());
     }
 
     /// Two generations of one entity index are separate keys, and removing either keeps the other.
