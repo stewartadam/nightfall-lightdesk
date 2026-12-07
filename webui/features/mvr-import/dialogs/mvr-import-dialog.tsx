@@ -44,6 +44,7 @@ import { useStore } from "../../../lib/use-nanostore";
 import { fixtureLibrary } from "../../../state/appStores";
 import { pushToast } from "../../../state/notifications";
 import * as types from "../../../types";
+import { uploaderDescription } from "../../gdtf-share";
 import { revealPatchFixtures } from "../../patch";
 import { createGdtfShareLookup } from "../model/gdtf-share-lookup";
 import {
@@ -631,7 +632,7 @@ export function RigImportDialog() {
                                           tone="info"
                                           appearance="soft"
                                           icon={CloudArrowDownIcon}
-                                          title={`GDTF Share lists ${fixture().manufacturer} ${fixture().fixture}, revision ${fixture().revision}.`}
+                                          title={`GDTF Share lists ${fixture().manufacturer} ${fixture().fixture}, revision ${fixture().revision}. ${uploaderDescription(fixture())}.`}
                                           data-testid="rig-import-on-gdtf-share"
                                         >
                                           On GDTF Share

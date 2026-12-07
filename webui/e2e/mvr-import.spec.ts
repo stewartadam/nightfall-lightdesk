@@ -644,6 +644,7 @@ const SHARED_WASH: GdtfShareFixture = {
   modes: [{ name: "Standard", footprint: 1 }],
   rating: 4,
   manufacturer_upload: true,
+  creator: "nightfall-test",
   last_modified: 1_761_000_000,
   file_size: 2048,
 };

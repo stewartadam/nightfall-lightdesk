@@ -22,6 +22,7 @@ fn listed(rid: u32, revision: &str, last_modified: u32, manufacturer: bool) -> G
         modes: Vec::new(),
         rating: None,
         manufacturer_upload: manufacturer,
+        creator: "someone".into(),
         last_modified,
         file_size: 1024,
     }

@@ -11,6 +11,7 @@ import { Button } from "../../components/ui/visual-language/button";
 import type { GdtfShareUpdate } from "../../types";
 import { formatDate } from "./format";
 import { GdtfSharePageLink } from "./gdtf-share-page-link";
+import { GdtfShareUploaderBadge } from "./gdtf-share-uploader-badge";
 
 export interface GdtfShareUpdateDetailsProps {
   /** The newer revision found for the selected library file. */
@@ -26,8 +27,9 @@ export interface GdtfShareUpdateDetailsProps {
 
 /**
  * Tells the user a newer GDTF Share revision of the selected library file exists: which
- * revision, with a link to its GDTF Share page, and when GDTF Share last changed it. The
- * caller decides the single action it offers, such as updating or showing the library copy.
+ * revision, with a link to its GDTF Share page, when GDTF Share last changed it and who
+ * uploaded it. The caller decides the single action it offers, such as updating or showing
+ * the library copy.
  */
 export function GdtfShareUpdateDetails(props: GdtfShareUpdateDetailsProps) {
   return (
@@ -42,7 +44,11 @@ export function GdtfShareUpdateDetails(props: GdtfShareUpdateDetailsProps) {
         <span class="text-neutral-400">
           {" "}
           · {formatDate(props.update.latest.last_modified)}
-        </span>
+        </span>{" "}
+        <GdtfShareUploaderBadge
+          fixture={props.update.latest}
+          data-testid="gdtf-share-update-uploader"
+        />
       </p>
       <Show when={props.actionLabel}>
         {(label) => (

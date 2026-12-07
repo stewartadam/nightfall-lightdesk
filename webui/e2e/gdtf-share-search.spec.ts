@@ -29,6 +29,7 @@ const WASH: GdtfShareFixture = {
   modes: [{ name: "Standard", footprint: 1 }],
   rating: 4.5,
   manufacturer_upload: true,
+  creator: "nightfall-test",
   last_modified: 1_761_000_000,
   file_size: 2048,
 };
@@ -56,6 +57,7 @@ const LISTED: GdtfShareFixture[] = [
     ],
     rating: undefined,
     manufacturer_upload: false,
+    creator: "spot-fan",
   },
   {
     ...WASH,
@@ -65,6 +67,7 @@ const LISTED: GdtfShareFixture[] = [
     fixture: "Wash Bar",
     rating: 3,
     manufacturer_upload: false,
+    creator: "bar-builder",
   },
   BROKEN,
 ];
@@ -279,10 +282,30 @@ test("installs a GDTF Share fixture from the patch wizard", async ({
   await expect(browser.getByRole("button", { name: "Show more" })).toHaveCount(
     0,
   );
+  await expect(washRow).toContainText("Manufacturer");
+  await expect(
+    browser.getByRole("row").filter({ hasText: "E2E Spot" }),
+  ).toContainText("spot-fan");
   await washRow.click();
   const selected = browser.getByTestId("gdtf-share-selected");
   await expect(selected).toContainText("Nightfall Test E2E Wash");
-  await expect(selected).toContainText("Uploaded by the manufacturer");
+  const uploader = selected.getByTestId("gdtf-share-selected-uploader");
+  await expect(uploader).toHaveText("Manufacturer");
+  await expect(uploader).toHaveAttribute(
+    "title",
+    "Uploaded by the manufacturer (nightfall-test)",
+  );
+  await browser.getByRole("row").filter({ hasText: "E2E Spot" }).click();
+  await expect(uploader).toHaveText("spot-fan");
+  await expect(uploader).toHaveAttribute(
+    "title",
+    "Uploaded by a GDTF Share user (spot-fan)",
+  );
+  await page.screenshot({
+    path: testInfo.outputPath("02a-community-upload.png"),
+  });
+  await washRow.click();
+  await expect(uploader).toHaveText("Manufacturer");
   await expect(
     selected.getByRole("list", { name: "Modes" }).getByRole("listitem"),
   ).toHaveText(["Standard1 ch"]);
