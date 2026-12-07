@@ -274,9 +274,13 @@ impl Dashboard {
             Service::DocsDev,
         ];
         let ports = port_services.map(|service| service.port_from_env(&env.values));
+        // A port the scan lists is open without probing it. Only the rest are
+        // probed, which catches listeners the scan can't see (another user's
+        // process, for example). A probe to a closed port is refused at once
+        // and leaves no TIME_WAIT socket behind.
         let open = join_all(ports.iter().map(|port| async move {
             match port {
-                Some(port) => ports::is_open(*port).await,
+                Some(port) => owners.contains_key(port) || ports::is_open(*port).await,
                 None => false,
             }
         }))
