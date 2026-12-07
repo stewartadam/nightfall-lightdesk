@@ -22,7 +22,7 @@ use std::{
 
 use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
-use nightfall::prelude::{FadeCurve, MaterializedTransition};
+use nightfall::prelude::{FadeCurve, MaterializedTransition, MaterializedTransitionDescriptor};
 use nightfall::prelude::{Identifiers, SpatialSelection};
 use nightfall_clips::{ClipSourceAppExt, ClipSourceDomain, ClipSourceKind};
 use nightfall_dmx::prelude::{Attribute, ParameterValue};
@@ -469,7 +469,7 @@ pub struct FxModuleMaterializedTransition {
 impl FxModuleMaterializedTransition {
     /// Convert this guest-facing transition to the engine transition type.
     pub fn to_engine(&self, start_position: Duration) -> MaterializedTransition {
-        MaterializedTransition {
+        MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::from_micros(self.delay_in_micros),
             fade_in: Duration::from_micros(self.fade_in_micros),
             curve_in: self.curve_in,
@@ -478,7 +478,7 @@ impl FxModuleMaterializedTransition {
             curve_out: self.curve_out,
             start_position,
             release_position: None,
-        }
+        })
     }
 }
 
@@ -682,13 +682,13 @@ mod tests {
 
         let engine = transition.to_engine(start_position);
 
-        assert_eq!(engine.delay_in, Duration::from_micros(10));
-        assert_eq!(engine.fade_in, Duration::from_micros(20));
-        assert_eq!(engine.curve_in, FadeCurve::EaseIn);
-        assert_eq!(engine.delay_out, Duration::from_micros(30));
-        assert_eq!(engine.fade_out, Duration::from_micros(40));
-        assert_eq!(engine.curve_out, FadeCurve::EaseOut);
-        assert_eq!(engine.start_position, start_position);
+        assert_eq!(engine.delay_in(), Duration::from_micros(10));
+        assert_eq!(engine.fade_in(), Duration::from_micros(20));
+        assert_eq!(engine.curve_in(), FadeCurve::EaseIn);
+        assert_eq!(engine.delay_out(), Duration::from_micros(30));
+        assert_eq!(engine.fade_out(), Duration::from_micros(40));
+        assert_eq!(engine.curve_out(), FadeCurve::EaseOut);
+        assert_eq!(engine.start_position(), start_position);
     }
 
     #[test]

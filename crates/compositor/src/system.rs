@@ -129,9 +129,9 @@ fn layer_settle_position(layer: &Layer) -> Duration {
         .chain(layer.relative.values())
         .filter_map(|(_, transition)| transition.as_ref())
         .map(|transition| {
-            transition.start_position
-                + (transition.delay_in + transition.fade_in)
-                    .max(transition.delay_out + transition.fade_out)
+            transition.start_position()
+                + (transition.delay_in() + transition.fade_in())
+                    .max(transition.delay_out() + transition.fade_out())
         })
         .max()
         .unwrap_or_default()
@@ -637,7 +637,7 @@ mod tests {
 
     /// Returns a one-second linear fade starting at the beginning of source-local playback.
     fn one_second_fade() -> MaterializedTransition {
-        MaterializedTransition {
+        MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_secs(1),
             curve_in: FadeCurve::Linear,
@@ -646,7 +646,7 @@ mod tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        }
+        })
     }
 
     /// Spawns a layer asserting `value` on every parameter with a one-second fade, evaluated at
@@ -996,7 +996,7 @@ mod tests {
         let mut releasing = test_layer(&parameters, 3, 30.0, false, |index| index % 5 != 0);
         for (_, (_, transition)) in releasing.absolute.iter_mut() {
             if let Some(transition) = transition {
-                transition.release_position = Some(Duration::from_millis(200));
+                transition.set_release_position(Some(Duration::from_millis(200)));
             }
         }
         let context = |position_ms: u64| LayerCompositingContext {

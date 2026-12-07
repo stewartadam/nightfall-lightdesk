@@ -8,7 +8,7 @@
 
 use bevy_app::{App, Update};
 use moonshine_kind::Instance;
-use nightfall::prelude::FadeCurve;
+use nightfall::prelude::{FadeCurve, MaterializedTransitionDescriptor};
 
 use super::*;
 use crate::parameter::ParameterValues;
@@ -59,7 +59,7 @@ fn is_transition_active_reports_active_during_fade_in() {
         &parameters_query,
         parameter.into(),
         &ParameterValue::Absolute { value: 255.0 },
-        &MaterializedTransition {
+        &MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_secs(1),
             curve_in: FadeCurve::Linear,
@@ -68,7 +68,7 @@ fn is_transition_active_reports_active_during_fade_in() {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        },
+        }),
         51.0,
         Some(&LayerCompositingContext {
             position: Duration::from_millis(200),
@@ -91,7 +91,7 @@ fn is_transition_active_reports_inactive_after_fade_in_completes() {
         &parameters_query,
         parameter.into(),
         &ParameterValue::Absolute { value: 255.0 },
-        &MaterializedTransition {
+        &MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_millis(100),
             curve_in: FadeCurve::Linear,
@@ -100,7 +100,7 @@ fn is_transition_active_reports_inactive_after_fade_in_completes() {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        },
+        }),
         255.0,
         Some(&LayerCompositingContext {
             position: Duration::from_secs(1),
@@ -123,7 +123,7 @@ fn is_transition_active_uses_fade_out_timing_for_htp_relative_fade_down() {
         &parameters_query,
         parameter.into(),
         &ParameterValue::Relative { offset: -30.0 },
-        &MaterializedTransition {
+        &MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_millis(100),
             curve_in: FadeCurve::Linear,
@@ -132,7 +132,7 @@ fn is_transition_active_uses_fade_out_timing_for_htp_relative_fade_down() {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        },
+        }),
         90.0,
         Some(&LayerCompositingContext {
             position: Duration::from_millis(300),
@@ -155,7 +155,7 @@ fn is_transition_active_uses_explicit_compositing_context_when_present() {
         &parameters_query,
         parameter.into(),
         &ParameterValue::Absolute { value: 255.0 },
-        &MaterializedTransition {
+        &MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_secs(1),
             curve_in: FadeCurve::Linear,
@@ -164,7 +164,7 @@ fn is_transition_active_uses_explicit_compositing_context_when_present() {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        },
+        }),
         127.0,
         Some(&LayerCompositingContext {
             position: Duration::from_millis(500),
@@ -187,16 +187,18 @@ fn computed_transition_state_uses_compositing_context_per_transition_start_posit
         parameter,
         (
             ParameterValue::Absolute { value: 255.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::from_secs(1),
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::ZERO,
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::from_millis(900),
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::from_secs(1),
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::ZERO,
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::from_millis(900),
+                    release_position: None,
+                },
+            )),
         ),
     );
     let mut output = ComputedLayer::default();

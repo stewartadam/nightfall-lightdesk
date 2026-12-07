@@ -1114,7 +1114,7 @@ fn max_layer_release_duration(layer: &Layer) -> Duration {
         .filter_map(|(_, transition)| {
             transition
                 .as_ref()
-                .map(|transition| transition.delay_out.saturating_add(transition.fade_out))
+                .map(|transition| transition.delay_out().saturating_add(transition.fade_out()))
         })
         .max()
         .unwrap_or_default()
@@ -1493,16 +1493,18 @@ mod tests {
             parameter,
             (
                 ParameterValue::Absolute { value: 1.0 },
-                Some(MaterializedTransition {
-                    delay_in: Duration::ZERO,
-                    fade_in: Duration::ZERO,
-                    curve_in: FadeCurve::Linear,
-                    delay_out: Duration::from_millis(75),
-                    fade_out: Duration::from_millis(125),
-                    curve_out: FadeCurve::EaseInOut,
-                    start_position: Duration::ZERO,
-                    release_position: None,
-                }),
+                Some(MaterializedTransition::from(
+                    MaterializedTransitionDescriptor {
+                        delay_in: Duration::ZERO,
+                        fade_in: Duration::ZERO,
+                        curve_in: FadeCurve::Linear,
+                        delay_out: Duration::from_millis(75),
+                        fade_out: Duration::from_millis(125),
+                        curve_out: FadeCurve::EaseInOut,
+                        start_position: Duration::ZERO,
+                        release_position: None,
+                    },
+                )),
             ),
         );
 
@@ -1999,7 +2001,7 @@ mod tests {
     fn cleanup_released_fx_module_layers_uses_instance_clock_position() {
         let mut world = World::new();
         let parameter = spawn_parameter(&mut world, Attribute::Intensity);
-        let transition = MaterializedTransition {
+        let transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_millis(50),
             curve_in: FadeCurve::Linear,
@@ -2008,7 +2010,7 @@ mod tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: Some(Duration::ZERO),
-        };
+        });
 
         let mut layer = Layer::new("fx-module-layer".to_string(), Priority::default());
         layer.absolute.insert(
@@ -2053,16 +2055,18 @@ mod tests {
             parameter,
             (
                 ParameterValue::Absolute { value: 255.0 },
-                Some(MaterializedTransition {
-                    delay_in: Duration::ZERO,
-                    fade_in: Duration::ZERO,
-                    curve_in: FadeCurve::Linear,
-                    delay_out: Duration::ZERO,
-                    fade_out: Duration::from_millis(100),
-                    curve_out: FadeCurve::Linear,
-                    start_position: Duration::ZERO,
-                    release_position: None,
-                }),
+                Some(MaterializedTransition::from(
+                    MaterializedTransitionDescriptor {
+                        delay_in: Duration::ZERO,
+                        fade_in: Duration::ZERO,
+                        curve_in: FadeCurve::Linear,
+                        delay_out: Duration::ZERO,
+                        fade_out: Duration::from_millis(100),
+                        curve_out: FadeCurve::Linear,
+                        start_position: Duration::ZERO,
+                        release_position: None,
+                    },
+                )),
             ),
         );
 

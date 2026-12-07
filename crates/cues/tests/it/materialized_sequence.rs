@@ -5891,10 +5891,10 @@ fn sequence_default_timing_applies_to_cue_parts() {
         .and_then(|(_, transition)| transition.as_ref())
         .expect("cue part value should materialize with inherited sequence timing");
 
-    assert_eq!(transition.delay_in, Duration::from_secs(1));
-    assert_eq!(transition.fade_in, Duration::from_secs(5));
-    assert_eq!(transition.delay_out, Duration::from_secs(3));
-    assert_eq!(transition.fade_out, Duration::from_secs(4));
+    assert_eq!(transition.delay_in(), Duration::from_secs(1));
+    assert_eq!(transition.fade_in(), Duration::from_secs(5));
+    assert_eq!(transition.delay_out(), Duration::from_secs(3));
+    assert_eq!(transition.fade_out(), Duration::from_secs(4));
 }
 
 /// Verifies a sequence release cue overrides release delay and fade timing per parameter.
@@ -6150,14 +6150,14 @@ fn sequence_release_holds_ltp_until_htp_release_completes() {
         .get(intensity_parameter)
         .and_then(|(_, transition)| transition.as_ref())
         .expect("intensity release should keep global HTP timing");
-    assert_eq!(intensity_transition.fade_out, Duration::from_secs(1));
+    assert_eq!(intensity_transition.fade_out(), Duration::from_secs(1));
     let red_transition = release_layer
         .absolute
         .get(red_parameter)
         .and_then(|(_, transition)| transition.as_ref())
         .expect("red release should keep global LTP timing");
-    assert_eq!(red_transition.delay_out, Duration::from_millis(1500));
-    assert_eq!(red_transition.fade_out, Duration::from_secs(2));
+    assert_eq!(red_transition.delay_out(), Duration::from_millis(1500));
+    assert_eq!(red_transition.fade_out(), Duration::from_secs(2));
 
     let held_release = nightfall_compositor::stages::apply_transitions_with_compositing_context(
         &mut release_layer.clone(),
@@ -6447,8 +6447,8 @@ fn sequence_release_global_timing_respects_release_cue_scope() {
     let unscoped_transition = unscoped_transition
         .as_ref()
         .expect("unmatched parameter should receive hold-only release timing");
-    assert_eq!(unscoped_transition.delay_out, Duration::ZERO);
-    assert_eq!(unscoped_transition.fade_out, Duration::ZERO);
+    assert_eq!(unscoped_transition.delay_out(), Duration::ZERO);
+    assert_eq!(unscoped_transition.fade_out(), Duration::ZERO);
 }
 
 /// Verifies scoped release cues hold unmatched LTP values until same-fixture HTP release completes.
@@ -6542,8 +6542,8 @@ fn sequence_release_scoped_delay_holds_unmatched_parameters() {
     let unmatched_transition = unmatched_transition
         .as_ref()
         .expect("unmatched LTP parameter should receive HTP-gated hold timing");
-    assert_eq!(unmatched_transition.delay_out, Duration::from_secs(3));
-    assert_eq!(unmatched_transition.fade_out, Duration::ZERO);
+    assert_eq!(unmatched_transition.delay_out(), Duration::from_secs(3));
+    assert_eq!(unmatched_transition.fade_out(), Duration::ZERO);
 
     let computed_during_delay =
         nightfall_compositor::stages::apply_transitions_with_compositing_context(
@@ -6709,9 +6709,9 @@ fn sequence_release_duration_planner_matches_timing_only_htp_release() {
         .and_then(|(_, transition)| transition.as_ref())
         .expect("scoped LTP value should receive release timing");
 
-    assert_eq!(intensity_transition.fade_out, Duration::from_secs(2));
-    assert_eq!(red_transition.delay_out, Duration::from_secs(2));
-    assert_eq!(red_transition.fade_out, Duration::from_secs(1));
+    assert_eq!(intensity_transition.fade_out(), Duration::from_secs(2));
+    assert_eq!(red_transition.delay_out(), Duration::from_secs(2));
+    assert_eq!(red_transition.fade_out(), Duration::from_secs(1));
 }
 
 /// Verifies a global fade-out-only release cue holds LTP while same-fixture HTP fades.
@@ -7053,7 +7053,7 @@ fn sequence_release_uses_frozen_rendered_assertions() {
         .1
         .as_ref()
         .expect("active cue should still own its original transition");
-    assert_eq!(active_transition.release_position, None);
+    assert_eq!(active_transition.release_position(), None);
 
     let mut param_query_state = app.world_mut().query::<InstanceMut<Parameter>>();
     let mut param_query = param_query_state.query_mut(app.world_mut());
@@ -7349,9 +7349,9 @@ fn sequence_definition_change_rematerializes_embedded_release_cue() {
         .get(parameter)
         .and_then(|(_, transition)| transition.as_ref())
         .expect("active cue should rematerialize with sequence default timing");
-    assert_eq!(transition.delay_in, Duration::from_secs(1));
-    assert_eq!(transition.fade_in, Duration::from_secs(2));
-    assert_eq!(transition.fade_out, Duration::from_secs(10));
+    assert_eq!(transition.delay_in(), Duration::from_secs(1));
+    assert_eq!(transition.fade_in(), Duration::from_secs(2));
+    assert_eq!(transition.fade_out(), Duration::from_secs(10));
 
     {
         let mut system_state = SystemState::<(
@@ -7958,7 +7958,7 @@ fn cue_definition_change_rematerializes_fixture_timing_overrides() {
             transition
                 .as_ref()
                 .expect("updated materialized value should have a transition")
-                .start_position,
+                .start_position(),
             original_start_position
         );
     }
@@ -8149,11 +8149,14 @@ fn cue_definition_change_preserves_clocked_transition_anchors() {
         .get(parameter)
         .and_then(|(_, transition)| transition.as_ref())
         .expect("updated materialized value should keep its transition");
-    assert_eq!(transition.delay_in, Duration::from_millis(400));
-    assert_eq!(transition.fade_in, Duration::from_millis(500));
-    assert_eq!(transition.fade_out, Duration::from_millis(600));
-    assert_eq!(transition.start_position, original_start_position);
-    assert_eq!(transition.release_position, Some(original_release_position));
+    assert_eq!(transition.delay_in(), Duration::from_millis(400));
+    assert_eq!(transition.fade_in(), Duration::from_millis(500));
+    assert_eq!(transition.fade_out(), Duration::from_millis(600));
+    assert_eq!(transition.start_position(), original_start_position);
+    assert_eq!(
+        transition.release_position(),
+        Some(original_release_position)
+    );
 }
 
 /// Verifies cue rematerialization leaves unreleased cues without source-local release anchors.
@@ -8224,6 +8227,6 @@ fn cue_definition_change_preserves_absent_release_position() {
         .get(parameter)
         .and_then(|(_, transition)| transition.as_ref())
         .expect("updated materialized value should keep its transition");
-    assert_eq!(transition.fade_out, Duration::from_millis(600));
-    assert_eq!(transition.release_position, None);
+    assert_eq!(transition.fade_out(), Duration::from_millis(600));
+    assert_eq!(transition.release_position(), None);
 }

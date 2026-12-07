@@ -69,9 +69,11 @@ fn zero_programmer_release_timing(mcue: &mut MaterializedCue) {
         .chain(mcue.values.relative.iter_mut())
     {
         if let Some(transition) = transition {
-            transition.delay_out = std::time::Duration::ZERO;
-            transition.fade_out = std::time::Duration::ZERO;
-            transition.curve_out = FadeCurve::Linear;
+            transition.set_out_timing(
+                std::time::Duration::ZERO,
+                std::time::Duration::ZERO,
+                FadeCurve::Linear,
+            );
         }
     }
     mcue.release_timing_overrides = Default::default();

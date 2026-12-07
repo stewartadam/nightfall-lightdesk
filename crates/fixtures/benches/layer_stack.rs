@@ -13,7 +13,9 @@ use bevy_app::{App, Update};
 use bevy_ecs::prelude::*;
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use nightfall::data::Priority;
-use nightfall::prelude::{FadeCurve, MaterializedTransition, ObjectRef, ObjectType};
+use nightfall::prelude::{
+    FadeCurve, MaterializedTransition, MaterializedTransitionDescriptor, ObjectRef, ObjectType,
+};
 use nightfall_compositor::prelude::{Layer, ObjectRefMarker, OutputLayer};
 use nightfall_dmx::prelude::ParameterValue;
 use nightfall_engine::prelude::{ClientEventSink, OutboundFrame};
@@ -134,7 +136,7 @@ fn spawn_layer(app: &mut App, parameters: &[BenchParameter], layer_index: usize)
 
 /// Returns a one-second linear fade in and out.
 fn fade() -> MaterializedTransition {
-    MaterializedTransition {
+    MaterializedTransition::from(MaterializedTransitionDescriptor {
         delay_in: Duration::ZERO,
         fade_in: Duration::from_secs(1),
         curve_in: FadeCurve::Linear,
@@ -143,7 +145,7 @@ fn fade() -> MaterializedTransition {
         curve_out: FadeCurve::Linear,
         start_position: Duration::ZERO,
         release_position: None,
-    }
+    })
 }
 
 /// Drains every queued client message and returns the total encoded byte count.

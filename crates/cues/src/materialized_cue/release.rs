@@ -114,17 +114,23 @@ impl MaterializedCue {
                         return;
                     }
 
-                    let transition = transition.get_or_insert_with(|| MaterializedTransition {
-                        delay_in: Duration::ZERO,
-                        fade_in: Duration::ZERO,
-                        curve_in: FadeCurve::Linear,
-                        delay_out: Duration::ZERO,
-                        fade_out: Duration::ZERO,
-                        curve_out: FadeCurve::Linear,
-                        start_position: self.start_position,
-                        release_position: None,
+                    let transition = transition.get_or_insert_with(|| {
+                        MaterializedTransition::from(MaterializedTransitionDescriptor {
+                            delay_in: Duration::ZERO,
+                            fade_in: Duration::ZERO,
+                            curve_in: FadeCurve::Linear,
+                            delay_out: Duration::ZERO,
+                            fade_out: Duration::ZERO,
+                            curve_out: FadeCurve::Linear,
+                            start_position: self.start_position,
+                            release_position: None,
+                        })
                     });
-                    transition.delay_out = hold_duration.saturating_add(transition.delay_out);
+                    transition.set_out_timing(
+                        hold_duration.saturating_add(transition.delay_out()),
+                        transition.fade_out(),
+                        transition.curve_out(),
+                    );
                 });
             });
     }

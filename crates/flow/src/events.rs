@@ -712,7 +712,7 @@ fn max_layer_release_duration(layer: &Layer) -> std::time::Duration {
         .filter_map(|(_, transition)| {
             transition
                 .as_ref()
-                .map(|transition| transition.delay_out.saturating_add(transition.fade_out))
+                .map(|transition| transition.delay_out().saturating_add(transition.fade_out()))
         })
         .max()
         .unwrap_or_default()
@@ -1318,7 +1318,7 @@ mod tests {
 
         let parameter =
             unsafe { Instance::<Parameter>::from_entity_unchecked(world.spawn_empty().id()) };
-        let transition = MaterializedTransition {
+        let transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_millis(100),
             curve_in: FadeCurve::Linear,
@@ -1327,7 +1327,7 @@ mod tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        };
+        });
 
         let mut layer = Layer::new("flow-layer".to_string(), Priority::default());
         layer.absolute.insert(
@@ -1370,7 +1370,7 @@ mod tests {
             .next()
             .expect("expected one absolute parameter value");
         assert!(transition.as_ref().is_some_and(|transition| {
-            transition.release_position == Some(Duration::from_millis(450))
+            transition.release_position() == Some(Duration::from_millis(450))
         }));
     }
 
@@ -1399,16 +1399,18 @@ mod tests {
             parameter,
             (
                 ParameterValue::Absolute { value: 255.0 },
-                Some(MaterializedTransition {
-                    delay_in: Duration::ZERO,
-                    fade_in: Duration::from_millis(100),
-                    curve_in: FadeCurve::Linear,
-                    delay_out: Duration::ZERO,
-                    fade_out: Duration::from_millis(100),
-                    curve_out: FadeCurve::Linear,
-                    start_position: Duration::ZERO,
-                    release_position: None,
-                }),
+                Some(MaterializedTransition::from(
+                    MaterializedTransitionDescriptor {
+                        delay_in: Duration::ZERO,
+                        fade_in: Duration::from_millis(100),
+                        curve_in: FadeCurve::Linear,
+                        delay_out: Duration::ZERO,
+                        fade_out: Duration::from_millis(100),
+                        curve_out: FadeCurve::Linear,
+                        start_position: Duration::ZERO,
+                        release_position: None,
+                    },
+                )),
             ),
         );
 
@@ -1439,7 +1441,7 @@ mod tests {
         assert!(
             transition
                 .as_ref()
-                .is_some_and(|transition| transition.release_position == Some(Duration::ZERO))
+                .is_some_and(|transition| transition.release_position() == Some(Duration::ZERO))
         );
     }
 
@@ -1454,16 +1456,18 @@ mod tests {
             parameter,
             (
                 ParameterValue::Absolute { value: 255.0 },
-                Some(MaterializedTransition {
-                    delay_in: Duration::ZERO,
-                    fade_in: Duration::ZERO,
-                    curve_in: FadeCurve::Linear,
-                    delay_out: Duration::from_millis(25),
-                    fade_out: Duration::from_millis(75),
-                    curve_out: FadeCurve::Linear,
-                    start_position: Duration::ZERO,
-                    release_position: None,
-                }),
+                Some(MaterializedTransition::from(
+                    MaterializedTransitionDescriptor {
+                        delay_in: Duration::ZERO,
+                        fade_in: Duration::ZERO,
+                        curve_in: FadeCurve::Linear,
+                        delay_out: Duration::from_millis(25),
+                        fade_out: Duration::from_millis(75),
+                        curve_out: FadeCurve::Linear,
+                        start_position: Duration::ZERO,
+                        release_position: None,
+                    },
+                )),
             ),
         );
 
@@ -1488,7 +1492,7 @@ mod tests {
 
         let parameter =
             unsafe { Instance::<Parameter>::from_entity_unchecked(world.spawn_empty().id()) };
-        let transition = MaterializedTransition {
+        let transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_millis(50),
             curve_in: FadeCurve::Linear,
@@ -1497,7 +1501,7 @@ mod tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        };
+        });
 
         let mut layer = Layer::new("flow-layer".to_string(), Priority::default());
         layer.absolute.insert(
@@ -1565,16 +1569,18 @@ mod tests {
             parameter,
             (
                 ParameterValue::Absolute { value: 255.0 },
-                Some(MaterializedTransition {
-                    delay_in: Duration::ZERO,
-                    fade_in: Duration::ZERO,
-                    curve_in: FadeCurve::Linear,
-                    delay_out: Duration::ZERO,
-                    fade_out: Duration::from_millis(100),
-                    curve_out: FadeCurve::Linear,
-                    start_position: Duration::ZERO,
-                    release_position: None,
-                }),
+                Some(MaterializedTransition::from(
+                    MaterializedTransitionDescriptor {
+                        delay_in: Duration::ZERO,
+                        fade_in: Duration::ZERO,
+                        curve_in: FadeCurve::Linear,
+                        delay_out: Duration::ZERO,
+                        fade_out: Duration::from_millis(100),
+                        curve_out: FadeCurve::Linear,
+                        start_position: Duration::ZERO,
+                        release_position: None,
+                    },
+                )),
             ),
         );
 
@@ -1902,7 +1908,7 @@ mod tests {
 
         let parameter =
             unsafe { Instance::<Parameter>::from_entity_unchecked(world.spawn_empty().id()) };
-        let transition = MaterializedTransition {
+        let transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_millis(100),
             curve_in: FadeCurve::Linear,
@@ -1911,7 +1917,7 @@ mod tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        };
+        });
         let mut layer = Layer::new("flow-layer".to_string(), Priority::default());
         layer.absolute.insert(
             parameter,
@@ -1982,7 +1988,7 @@ mod tests {
             .next()
             .expect("expected one absolute parameter value");
         assert!(transition.as_ref().is_some_and(|transition| {
-            transition.release_position == Some(Duration::from_millis(700))
+            transition.release_position() == Some(Duration::from_millis(700))
         }));
     }
 

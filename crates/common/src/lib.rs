@@ -78,9 +78,10 @@ pub mod prelude {
     };
     pub use crate::stores::{FilterType, InclusionMode, InclusionSettings};
     pub use crate::transitions::{
-        AttributeTransitions, CueTriggerType, FadeCurve, MaterializedTransition, PartialTransition,
-        SequenceStepTiming, SequenceStepTimingSummary, SequenceTimingSummary, Transition,
-        TransitionMode, cue_authored_duration, evaluate_cubic_bezier, sequence_activation_interval,
+        AttributeTransitions, CueTriggerType, FadeCurve, MaterializedTransition,
+        MaterializedTransitionDescriptor, PartialTransition, SequenceStepTiming,
+        SequenceStepTimingSummary, SequenceTimingSummary, Transition, TransitionMode,
+        cue_authored_duration, evaluate_cubic_bezier, sequence_activation_interval,
         sequence_next_activation_position, sequence_timing_summary,
         sequence_wraparound_is_zero_length,
     };

@@ -15,7 +15,8 @@ use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_m
 use moonshine_kind::Instance;
 use nightfall::data::Priority;
 use nightfall::prelude::{
-    FadeCurve, FixtureRef, Identifiers, MaterializedTransition, ObjectRef, ObjectType,
+    FadeCurve, FixtureRef, Identifiers, MaterializedTransition, MaterializedTransitionDescriptor,
+    ObjectRef, ObjectType,
 };
 use nightfall_compositor::prelude::*;
 use nightfall_dmx::prelude::{Attribute, DmxValueResolution, ParameterValue};
@@ -346,16 +347,18 @@ fn spawn_layer(
 fn benchmark_transition(mode: BenchTransitionMode) -> Option<MaterializedTransition> {
     match mode {
         BenchTransitionMode::None => None,
-        BenchTransitionMode::All => Some(MaterializedTransition {
-            delay_in: Duration::ZERO,
-            fade_in: Duration::from_secs(1),
-            curve_in: FadeCurve::Linear,
-            delay_out: Duration::ZERO,
-            fade_out: Duration::from_secs(1),
-            curve_out: FadeCurve::Linear,
-            start_position: Duration::ZERO,
-            release_position: None,
-        }),
+        BenchTransitionMode::All => Some(MaterializedTransition::from(
+            MaterializedTransitionDescriptor {
+                delay_in: Duration::ZERO,
+                fade_in: Duration::from_secs(1),
+                curve_in: FadeCurve::Linear,
+                delay_out: Duration::ZERO,
+                fade_out: Duration::from_secs(1),
+                curve_out: FadeCurve::Linear,
+                start_position: Duration::ZERO,
+                release_position: None,
+            },
+        )),
     }
 }
 

@@ -312,7 +312,7 @@ mod pipeline_tests {
         let param = create_test_parameter(&mut world, MergeStrategy::LTP, Attribute::Red);
         let entity = world.spawn_empty().id();
 
-        let transition = MaterializedTransition {
+        let transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_secs(1),
             curve_in: FadeCurve::Linear,
@@ -321,7 +321,7 @@ mod pipeline_tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        };
+        });
 
         let mut layer = Layer::new("cue1".to_string(), Priority(1));
         layer.absolute.insert(
@@ -356,7 +356,7 @@ mod pipeline_tests {
         let param = create_test_parameter(&mut world, MergeStrategy::LTP, Attribute::Red);
         let entity = world.spawn_empty().id();
 
-        let transition = MaterializedTransition {
+        let transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_secs(1),
             curve_in: FadeCurve::Linear,
@@ -365,7 +365,7 @@ mod pipeline_tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        };
+        });
 
         let mut layer = Layer::new("cue1".to_string(), Priority(1));
         layer.absolute.insert(
@@ -399,7 +399,7 @@ mod pipeline_tests {
         let param = create_test_parameter(&mut world, MergeStrategy::LTP, Attribute::Red);
         let entity = world.spawn_empty().id();
 
-        let transition = MaterializedTransition {
+        let transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_secs(1),
             curve_in: FadeCurve::Linear,
@@ -408,7 +408,7 @@ mod pipeline_tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        };
+        });
 
         let mut layer = Layer::new("cue1".to_string(), Priority(1));
         layer.absolute.insert(
@@ -433,7 +433,7 @@ mod pipeline_tests {
         let param = create_test_parameter(&mut world, MergeStrategy::LTP, Attribute::Red);
         let entity = world.spawn_empty().id();
 
-        let transition = MaterializedTransition {
+        let transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_secs(1),
             curve_in: FadeCurve::Linear,
@@ -442,7 +442,7 @@ mod pipeline_tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        };
+        });
 
         let mut layer = Layer::new("cue1".to_string(), Priority(1));
         layer.absolute.insert(
@@ -466,7 +466,7 @@ mod pipeline_tests {
         let param = create_test_parameter(&mut world, MergeStrategy::LTP, Attribute::Red);
         let entity = world.spawn_empty().id();
 
-        let transition = MaterializedTransition {
+        let transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_secs(1),
             curve_in: FadeCurve::Linear,
@@ -475,7 +475,7 @@ mod pipeline_tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        };
+        });
 
         let mut layer = Layer::new("cue1".to_string(), Priority(1));
         layer.absolute.insert(
@@ -516,7 +516,7 @@ mod pipeline_tests {
             .insert(param, (ParameterValue::Absolute { value: 50.0 }, None));
 
         // Releasing layer (should revert to base)
-        let transition = MaterializedTransition {
+        let transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_secs(1),
             curve_in: FadeCurve::Linear,
@@ -525,7 +525,7 @@ mod pipeline_tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        };
+        });
 
         let mut layer2 = Layer::new("cue2".to_string(), Priority(2));
         layer2.absolute.insert(
@@ -787,7 +787,7 @@ mod edge_case_tests {
         let entity = world.spawn_empty().id();
 
         // Transition with zero delay and zero fade = instant
-        let transition = MaterializedTransition {
+        let transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::ZERO,
             curve_in: FadeCurve::Linear,
@@ -796,7 +796,7 @@ mod edge_case_tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        };
+        });
 
         let mut layer = Layer::new("cue1".to_string(), Priority(1));
         layer.absolute.insert(
@@ -822,7 +822,7 @@ mod edge_case_tests {
         let entity = world.spawn_empty().id();
 
         // Transition with very long delay that hasn't elapsed
-        let transition = MaterializedTransition {
+        let transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::from_secs(1000),
             fade_in: Duration::from_secs(1),
             curve_in: FadeCurve::Linear,
@@ -831,7 +831,7 @@ mod edge_case_tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        };
+        });
 
         let mut layer = Layer::new("cue1".to_string(), Priority(1));
         layer.absolute.insert(

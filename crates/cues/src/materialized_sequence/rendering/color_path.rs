@@ -439,8 +439,8 @@ fn color_path_transition_ratio(
     let context = compositing_context.unwrap_or_default();
     MaterializedTransition::fade_ratio_at_elapsed(
         transition.elapsed_from_start(context.position),
-        transition.fade_in,
-        transition.delay_in,
+        transition.fade_in(),
+        transition.delay_in(),
     )
 }
 

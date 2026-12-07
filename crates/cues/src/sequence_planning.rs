@@ -870,7 +870,7 @@ fn record_selected_release_timing(
             Attribute::Intensity | Attribute::VirtualIntensity
         )
     {
-        let release_duration = timing.delay_out.saturating_add(timing.fade_out);
+        let release_duration = timing.delay_out().saturating_add(timing.fade_out());
         let entry = htp_release_by_fixture_uid
             .entry(fixture_ref.fixture_uid)
             .or_default();
@@ -878,8 +878,8 @@ fn record_selected_release_timing(
     } else if matches!(metadata.merge_type, MergeStrategy::LTP) {
         ltp_release_timings.push(LtpReleaseTiming {
             fixture_uid: fixture_ref.fixture_uid,
-            delay: timing.delay_in,
-            fade: timing.fade_in,
+            delay: timing.delay_in(),
+            fade: timing.fade_in(),
         });
     }
 }
