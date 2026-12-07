@@ -1,6 +1,6 @@
 # Shared UI components
 
-Application screens and the design lab import the same production components from this directory. The lab demonstrates those components; its styles should arrange examples without redefining component appearance.
+Application screens and the design lab import the same production components from this directory. The [UI design principles](../../../docs/internal/src/contributing/ui-design-principles.md) explain when to reach for each one and what to leave out. The lab demonstrates those components; its styles should arrange examples without redefining component appearance.
 
 Both entry points load `webui/index.css`. Its `styles/theme.css` import defines the canonical palette and appearance tokens, while `styles/forms.css` provides native field defaults in Tailwind’s base layer. Plain inputs, selects, and textareas receive those defaults without a component class. Shared components add density and composite-control behavior; local utilities can override the base layout.
 

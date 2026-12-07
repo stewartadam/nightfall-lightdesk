@@ -82,6 +82,11 @@ The backend is accessible on NIGHTFALL_PORT and frontend at http://localhost:{NI
 - Include docstrings for ALL functions (public or not), solidjs effects and memos (inline jsdoc syntax), and tests.
   - Docstrings should describe the method's purpose and behavior, not a low-effort sentence version of the method name.
 
+## Writing and UI design
+
+- Follow `docs/internal/src/contributing/writing-style.md` for all prose: docs, interface text, commit messages, and PR descriptions.
+- Follow `docs/internal/src/contributing/ui-design-principles.md` when you add or change web UI screens and components.
+
 ## Web UI logging
 
 - Log messages at the appropriate level using the LogLayer logger abstraction (`lib/logger.ts`), not `console.log`. Loggers should be created via `const log = getLogger(import.meta.url);`.

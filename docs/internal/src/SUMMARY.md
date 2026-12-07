@@ -31,6 +31,7 @@
 # Working on Nightfall
 
 - [Writing style](contributing/writing-style.md)
+- [UI design principles](contributing/ui-design-principles.md)
 - [Working in worktrees](contributing/worktrees.md)
 - [CI builds](contributing/ci-builds.md)
 - [GDTF regression testing](contributing/gdtf-regression-testing.md)
