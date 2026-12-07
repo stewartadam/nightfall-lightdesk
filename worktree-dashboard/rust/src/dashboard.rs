@@ -16,7 +16,7 @@ use tokio::sync::{Mutex, OnceCell};
 
 use crate::env_file;
 use crate::git::{self, WorktreeEntry};
-use crate::ports::{self, Evicted, ListenerCache};
+use crate::ports::{self, Evicted};
 use crate::services::{self, Service};
 use crate::state_stream::StateStream;
 use crate::supervisor::{Launch, ManagedRecord, ManagedState, Supervisor};
@@ -172,7 +172,6 @@ pub struct Dashboard {
     pub config: Config,
     pub supervisor: Arc<Supervisor>,
     pub stream: Arc<StateStream>,
-    listeners: ListenerCache,
     /// `git worktree list`, cached while Git metadata watchers run.
     worktree_list: Mutex<Option<Vec<WorktreeEntry>>>,
     metadata_watched: AtomicBool,
@@ -195,7 +194,6 @@ impl Dashboard {
             config,
             supervisor,
             stream,
-            listeners: ListenerCache::default(),
             worktree_list: Mutex::default(),
             metadata_watched: AtomicBool::new(false),
             primary_branches: OnceCell::new(),
@@ -237,11 +235,16 @@ impl Dashboard {
     /// Builds the snapshot of every worktree.
     pub async fn snapshot(&self) -> Result<Snapshot, String> {
         let entries = self.worktree_entries().await?;
+        // One scan names the owner of every port; a failed scan only loses the PIDs.
+        let owners = ports::listening_tcp().await.unwrap_or_else(|error| {
+            tracing::warn!("{error}");
+            HashMap::new()
+        });
         let collected = join_all(
             entries
                 .into_iter()
                 .enumerate()
-                .map(|(index, entry)| self.collect(index, entry)),
+                .map(|(index, entry)| self.collect(index, entry, &owners)),
         )
         .await;
         let primary = self
@@ -255,8 +258,14 @@ impl Dashboard {
         })
     }
 
-    /// Collects one worktree's ports, observed listeners and managed record.
-    async fn collect(&self, index: usize, entry: WorktreeEntry) -> WorktreeState {
+    /// Collects one worktree's ports, observed listeners and managed record,
+    /// taking listener PIDs from `owners` (see [`ports::listening_tcp`]).
+    async fn collect(
+        &self,
+        index: usize,
+        entry: WorktreeEntry,
+        owners: &HashMap<u16, Vec<u32>>,
+    ) -> WorktreeState {
         let env = env_file::read(&entry.path).await;
         let port_services = [
             Service::Backend,
@@ -272,17 +281,14 @@ impl Dashboard {
             }
         }))
         .await;
-        let pids = join_all(ports.iter().zip(&open).map(|(port, open)| async move {
-            match (port, open) {
-                (Some(port), true) => self.listeners.pid(*port).await,
-                (Some(port), false) => {
-                    self.listeners.forget(*port);
-                    None
-                }
+        let pids: Vec<Option<u32>> = ports
+            .iter()
+            .zip(&open)
+            .map(|(port, open)| match (port, open) {
+                (Some(port), true) => owners.get(port).and_then(|pids| pids.first().copied()),
                 _ => None,
-            }
-        }))
-        .await;
+            })
+            .collect();
         let managed = self.supervisor.record(&entry.path);
         let url = |port: Option<u16>| port.map(|port| format!("http://localhost:{port}"));
         let name = entry

@@ -37,6 +37,11 @@ pub async fn start(dashboard: Arc<Dashboard>) -> Result<(), String> {
     tokio::spawn(async move {
         // The task owns the watcher, keeping it alive and able to re-add the linked watch.
         while let Some(event) = events_rx.recv().await {
+            // Opening or reading a file changes nothing, and re-adding the watch below
+            // opens the folder, so reacting to access events would loop forever.
+            if event.kind.is_access() {
+                continue;
+            }
             let (changed, rewatch) = classify(&common, &event.paths);
             if rewatch {
                 // A watch on a deleted folder goes silent, so each time the folder

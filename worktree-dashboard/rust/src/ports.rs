@@ -5,7 +5,6 @@
 
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use listeners::{Protocol, SocketState};
@@ -33,60 +32,36 @@ pub async fn is_open(port: u16) -> bool {
 /// dashboard itself. The lookup asks the OS directly through `listeners`, so
 /// it spawns no `lsof`, `ss` or `netstat` and parses no tool output.
 pub async fn listening_pids(port: u16) -> Result<Vec<u32>, String> {
+    Ok(listening_tcp().await?.remove(&port).unwrap_or_default())
+}
+
+/// Maps every listening TCP port on the machine to the PIDs listening there,
+/// sorted and excluding the dashboard itself, from one scan of the OS socket
+/// tables. Snapshots call this once and look up every worktree's ports in it.
+pub async fn listening_tcp() -> Result<HashMap<u16, Vec<u32>>, String> {
     let own = std::process::id();
     let all = tokio::task::spawn_blocking(|| {
         listeners::get_all().map_err(|error| format!("listing listening sockets failed: {error}"))
     })
     .await
     .map_err(|error| error.to_string())??;
-    let mut pids: Vec<u32> = all
-        .into_iter()
-        .filter(|listener| {
-            listener.protocol == Protocol::TCP
-                && listener.state == SocketState::Listen
-                && listener.socket.port() == port
-                && listener.process.pid != own
-        })
-        .map(|listener| listener.process.pid)
-        .collect();
-    pids.sort_unstable();
-    pids.dedup();
-    Ok(pids)
-}
-
-/// Listener PIDs by port, reused while that process lives so snapshots don't
-/// list every socket on the machine each time.
-#[derive(Default)]
-pub struct ListenerCache {
-    pids: Mutex<HashMap<u16, u32>>,
-}
-
-impl ListenerCache {
-    /// Returns the listener PID on an open port, looking it up only when the
-    /// port has no cached PID or the cached process has exited.
-    pub async fn pid(&self, port: u16) -> Option<u32> {
-        let cached = self.pids.lock().unwrap().get(&port).copied();
-        if let Some(pid) = cached
-            && process_alive(pid)
+    let mut ports: HashMap<u16, Vec<u32>> = HashMap::new();
+    for listener in all {
+        if listener.protocol == Protocol::TCP
+            && listener.state == SocketState::Listen
+            && listener.process.pid != own
         {
-            return Some(pid);
+            ports
+                .entry(listener.socket.port())
+                .or_default()
+                .push(listener.process.pid);
         }
-        let pid = listening_pids(port)
-            .await
-            .ok()
-            .and_then(|pids| pids.first().copied());
-        let mut pids = self.pids.lock().unwrap();
-        match pid {
-            Some(pid) => pids.insert(port, pid),
-            None => pids.remove(&port),
-        };
-        pid
     }
-
-    /// Drops a port whose listener went away.
-    pub fn forget(&self, port: u16) {
-        self.pids.lock().unwrap().remove(&port);
+    for pids in ports.values_mut() {
+        pids.sort_unstable();
+        pids.dedup();
     }
+    Ok(ports)
 }
 
 /// The processes terminated to clear a port.
@@ -142,27 +117,6 @@ pub async fn wait_until_free(port: u16, timeout: Duration) -> bool {
         tokio::time::sleep(Duration::from_millis(150)).await;
     }
     !is_open(port).await
-}
-
-/// Reports whether a process with `pid` exists.
-#[cfg(unix)]
-pub fn process_alive(pid: u32) -> bool {
-    use nix::errno::Errno;
-    use nix::sys::signal::kill;
-    use nix::unistd::Pid;
-    let Ok(raw) = i32::try_from(pid) else {
-        return false;
-    };
-    !matches!(kill(Pid::from_raw(raw), None), Err(Errno::ESRCH))
-}
-
-/// Reports whether a process with `pid` exists.
-#[cfg(windows)]
-pub fn process_alive(pid: u32) -> bool {
-    std::process::Command::new("tasklist")
-        .args(["/FI", &format!("PID eq {pid}"), "/NH"])
-        .output()
-        .is_ok_and(|output| String::from_utf8_lossy(&output.stdout).contains(&pid.to_string()))
 }
 
 /// Sends a process a termination request, or kills it with `force`. A process
