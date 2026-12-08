@@ -418,16 +418,18 @@ fn compositor_recomputes_when_layer_compositing_context_changes() {
         parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::ZERO,
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::from_secs(1),
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::ZERO,
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::from_secs(1),
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
 
@@ -542,16 +544,18 @@ fn compositor_recomputes_when_layer_compositing_context_is_removed() {
         parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::from_secs(1),
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::ZERO,
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::from_secs(1),
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::ZERO,
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
     let layer_entity = app
@@ -850,16 +854,18 @@ fn compositor_uses_layer_compositing_context_for_release_elapsed() {
         parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::ZERO,
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::from_secs(1),
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::ZERO,
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::from_secs(1),
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
 

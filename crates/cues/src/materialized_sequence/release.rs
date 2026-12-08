@@ -167,16 +167,18 @@ impl MaterializedSequence {
             return None;
         }
 
-        Some(MaterializedTransition {
-            delay_in: Duration::ZERO,
-            fade_in: Duration::ZERO,
-            curve_in: FadeCurve::Linear,
-            delay_out: Duration::ZERO,
-            fade_out: Duration::ZERO,
-            curve_out: FadeCurve::Linear,
-            start_position: release_position,
-            release_position: Some(release_position),
-        })
+        Some(MaterializedTransition::from(
+            MaterializedTransitionDescriptor {
+                delay_in: Duration::ZERO,
+                fade_in: Duration::ZERO,
+                curve_in: FadeCurve::Linear,
+                delay_out: Duration::ZERO,
+                fade_out: Duration::ZERO,
+                curve_out: FadeCurve::Linear,
+                start_position: release_position,
+                release_position: Some(release_position),
+            },
+        ))
     }
 
     /// Renders the sequence state that should be frozen as a source-local release snapshot.
@@ -304,12 +306,12 @@ fn release_transition_from_release_cue_timing(
         .get(parameter.entity())
         .is_ok_and(|parameter| matches!(parameter.metadata.merge_type, MergeStrategy::HTP));
     let (delay_out, fade_out, curve_out) = if use_out_timing {
-        (timing.delay_out, timing.fade_out, timing.curve_out)
+        (timing.delay_out(), timing.fade_out(), timing.curve_out())
     } else {
-        (timing.delay_in, timing.fade_in, timing.curve_in)
+        (timing.delay_in(), timing.fade_in(), timing.curve_in())
     };
 
-    MaterializedTransition {
+    MaterializedTransition::from(MaterializedTransitionDescriptor {
         delay_in: Duration::ZERO,
         fade_in: Duration::ZERO,
         curve_in: FadeCurve::Linear,
@@ -318,7 +320,7 @@ fn release_transition_from_release_cue_timing(
         curve_out,
         start_position: release_position,
         release_position: Some(release_position),
-    }
+    })
 }
 
 fn selected_in_timing_is_explicit(transition: &PartialTransition) -> bool {

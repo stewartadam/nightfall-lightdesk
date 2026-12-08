@@ -180,12 +180,12 @@ pub(crate) fn is_transition_active(
         .map(|context| transition.elapsed_from_start(context.position))
         .unwrap_or_default();
 
-    if elapsed < transition.delay_in {
+    if elapsed < transition.delay_in() {
         return true;
     }
 
     if let Some(released_at) = transition
-        .release_position
+        .release_position()
         .or_else(|| compositing_context.and_then(|context| context.released_at))
     {
         return if let Some(context) = compositing_context {
@@ -197,7 +197,7 @@ pub(crate) fn is_transition_active(
     }
 
     let Ok(parameter) = parameters_query.get(param_instance.entity()) else {
-        return elapsed < transition.delay_in + transition.fade_in;
+        return elapsed < transition.delay_in() + transition.fade_in();
     };
 
     let maybe_target = match value {
@@ -225,11 +225,11 @@ pub(crate) fn is_transition_active(
     } else if uses_fade_out_timing {
         transition.transition_out_parameter_ratio_at_elapsed(elapsed)
     } else {
-        if transition.fade_in.is_zero() {
+        if transition.fade_in().is_zero() {
             1.0
         } else {
-            (elapsed.saturating_sub(transition.delay_in).as_secs_f32()
-                / transition.fade_in.as_secs_f32())
+            (elapsed.saturating_sub(transition.delay_in()).as_secs_f32()
+                / transition.fade_in().as_secs_f32())
             .clamp(0.0, 1.0)
         }
     };

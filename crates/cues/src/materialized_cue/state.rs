@@ -16,7 +16,7 @@ impl MaterializedCue {
             .for_each(|layer| {
                 layer.iter_mut().for_each(|(_, (_, maybe_transition))| {
                     if let Some(transition) = maybe_transition {
-                        transition.start_position = position;
+                        transition.set_start_position(position);
                     }
                 });
             });
@@ -88,15 +88,15 @@ impl MaterializedCue {
         });
         self.release_timing_overrides
             .iter_mut()
-            .for_each(|(_, transition)| transition.start_position = position);
+            .for_each(|(_, transition)| transition.set_start_position(position));
         self.release_value_transitions
             .iter_mut()
-            .for_each(|(_, transition)| transition.start_position = position);
+            .for_each(|(_, transition)| transition.set_start_position(position));
         self.part_layers.iter_mut().for_each(|part_layer| {
             part_layer
                 .release_value_transitions
                 .iter_mut()
-                .for_each(|(_, transition)| transition.start_position = position)
+                .for_each(|(_, transition)| transition.set_start_position(position))
         });
     }
 }

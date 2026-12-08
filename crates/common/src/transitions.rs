@@ -439,11 +439,12 @@ impl FadeCurve {
     }
 }
 
-/// Stores transition timing information for a single parameter and to be
-/// resolved by compositor since the base layer is known, we cannot yet
-/// resolve into a specific (delay/fade/curve) tuple.
-#[derive(Debug, Clone, PartialEq)]
-pub struct MaterializedTransition {
+/// The timing of a [`MaterializedTransition`], spelled out as durations.
+///
+/// Producers fill this in and convert it with [`MaterializedTransition::from`]; layers store the
+/// compact form, since every assertion carries one and layers are copied every frame.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterializedTransitionDescriptor {
     /// Source-local delay before the transition-in fade starts.
     pub delay_in: Duration,
     /// Source-local transition-in fade duration.
@@ -465,6 +466,180 @@ pub struct MaterializedTransition {
     /// transition.
     pub release_position: Option<Duration>,
 }
+
+/// A duration stored as whole nanoseconds in a `u64`, half the size of a [`Duration`].
+///
+/// Every duration a transition holds is far below the 584 years a `u64` of nanoseconds covers.
+/// Longer durations saturate to [`PackedDuration::SATURATED`] nanoseconds and read back as that
+/// finite cap. Keeping it finite means adding two transition durations cannot overflow a
+/// [`Duration`], as it could if the cap read back as [`Duration::MAX`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct PackedDuration(u64);
+
+impl PackedDuration {
+    /// The longest duration stored, in nanoseconds; longer durations are clamped to it.
+    const SATURATED: u64 = u64::MAX - 1;
+    /// The stored value of an absent optional duration.
+    const NONE: u64 = u64::MAX;
+
+    /// Packs a duration, saturating durations past the representable range.
+    fn new(duration: Duration) -> Self {
+        Self(
+            u64::try_from(duration.as_nanos())
+                .map_or(Self::SATURATED, |nanos| nanos.min(Self::SATURATED)),
+        )
+    }
+
+    /// Packs an optional duration, keeping `None` distinct from every duration.
+    fn new_optional(duration: Option<Duration>) -> Self {
+        duration.map_or(Self(Self::NONE), Self::new)
+    }
+
+    /// Unpacks the duration.
+    fn get(self) -> Duration {
+        Duration::from_nanos(self.0)
+    }
+
+    /// Unpacks an optional duration stored with [`Self::new_optional`].
+    fn get_optional(self) -> Option<Duration> {
+        (self.0 != Self::NONE).then(|| self.get())
+    }
+}
+
+/// Stores transition timing information for a single parameter and to be
+/// resolved by compositor since the base layer is known, we cannot yet
+/// resolve into a specific (delay/fade/curve) tuple.
+///
+/// Durations are packed into nanosecond `u64`s, which makes the transition 56 bytes instead of
+/// 120. Build one from [`MaterializedTransitionDescriptor`] and read it through its accessors.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MaterializedTransition {
+    /// Source-local delay before the transition-in fade starts.
+    delay_in: PackedDuration,
+    /// Source-local transition-in fade duration.
+    fade_in: PackedDuration,
+    /// Source-local delay before the transition-out or release fade starts.
+    delay_out: PackedDuration,
+    /// Source-local transition-out or release fade duration.
+    fade_out: PackedDuration,
+    /// Source-local playback position where this transition's assertion began.
+    start_position: PackedDuration,
+    /// Source-local playback position where this transition began releasing, if it has.
+    release_position: PackedDuration,
+    /// Curve used for transition-in fade progress.
+    curve_in: FadeCurve,
+    /// Curve used for transition-out or release fade progress.
+    curve_out: FadeCurve,
+}
+
+impl From<MaterializedTransitionDescriptor> for MaterializedTransition {
+    /// Packs the descriptor. Durations past about 584 years are clamped to that cap, so two such
+    /// transitions that differed only above it compare equal.
+    fn from(descriptor: MaterializedTransitionDescriptor) -> Self {
+        Self {
+            delay_in: PackedDuration::new(descriptor.delay_in),
+            fade_in: PackedDuration::new(descriptor.fade_in),
+            delay_out: PackedDuration::new(descriptor.delay_out),
+            fade_out: PackedDuration::new(descriptor.fade_out),
+            start_position: PackedDuration::new(descriptor.start_position),
+            release_position: PackedDuration::new_optional(descriptor.release_position),
+            curve_in: descriptor.curve_in,
+            curve_out: descriptor.curve_out,
+        }
+    }
+}
+
+impl From<&MaterializedTransition> for MaterializedTransitionDescriptor {
+    /// Unpacks a transition into durations, giving back the descriptor it was built from unless one
+    /// of them was clamped.
+    fn from(transition: &MaterializedTransition) -> Self {
+        Self {
+            delay_in: transition.delay_in(),
+            fade_in: transition.fade_in(),
+            curve_in: transition.curve_in(),
+            delay_out: transition.delay_out(),
+            fade_out: transition.fade_out(),
+            curve_out: transition.curve_out(),
+            start_position: transition.start_position(),
+            release_position: transition.release_position(),
+        }
+    }
+}
+
+impl MaterializedTransition {
+    /// Source-local delay before the transition-in fade starts.
+    pub fn delay_in(&self) -> Duration {
+        self.delay_in.get()
+    }
+
+    /// Source-local transition-in fade duration.
+    pub fn fade_in(&self) -> Duration {
+        self.fade_in.get()
+    }
+
+    /// Curve used for transition-in fade progress.
+    pub fn curve_in(&self) -> FadeCurve {
+        self.curve_in
+    }
+
+    /// Source-local delay before the transition-out or release fade starts.
+    pub fn delay_out(&self) -> Duration {
+        self.delay_out.get()
+    }
+
+    /// Source-local transition-out or release fade duration.
+    pub fn fade_out(&self) -> Duration {
+        self.fade_out.get()
+    }
+
+    /// Curve used for transition-out or release fade progress.
+    pub fn curve_out(&self) -> FadeCurve {
+        self.curve_out
+    }
+
+    /// Source-local playback position where this transition's assertion began.
+    pub fn start_position(&self) -> Duration {
+        self.start_position.get()
+    }
+
+    /// Source-local playback position where this transition began releasing.
+    ///
+    /// This per-transition anchor is the canonical release timing source. Layer-level release
+    /// anchors are compatibility/context fallbacks for producers that cannot yet stamp every
+    /// transition.
+    pub fn release_position(&self) -> Option<Duration> {
+        self.release_position.get_optional()
+    }
+
+    /// Replaces the transition-in delay and fade.
+    pub fn set_in_timing(&mut self, delay_in: Duration, fade_in: Duration) {
+        self.delay_in = PackedDuration::new(delay_in);
+        self.fade_in = PackedDuration::new(fade_in);
+    }
+
+    /// Replaces the transition-out delay, fade and curve.
+    pub fn set_out_timing(
+        &mut self,
+        delay_out: Duration,
+        fade_out: Duration,
+        curve_out: FadeCurve,
+    ) {
+        self.delay_out = PackedDuration::new(delay_out);
+        self.fade_out = PackedDuration::new(fade_out);
+        self.curve_out = curve_out;
+    }
+
+    /// Moves the position where this transition's assertion began.
+    pub fn set_start_position(&mut self, start_position: Duration) {
+        self.start_position = PackedDuration::new(start_position);
+    }
+
+    /// Replaces or clears the release anchor.
+    pub fn set_release_position(&mut self, release_position: Option<Duration>) {
+        self.release_position = PackedDuration::new_optional(release_position);
+    }
+}
+
 impl MaterializedTransition {
     /// Resolves a fade progress ratio for an explicit elapsed transition duration.
     pub fn fade_ratio_at_elapsed(elapsed: Duration, fade: Duration, delay: Duration) -> f32 {
@@ -500,7 +675,7 @@ impl MaterializedTransition {
 
     /// Returns elapsed assertion time at a source-local playback position.
     pub fn elapsed_from_start(&self, evaluation_position: Duration) -> Duration {
-        Self::elapsed(evaluation_position, self.start_position)
+        Self::elapsed(evaluation_position, self.start_position())
     }
 
     pub fn from_transition(
@@ -518,7 +693,7 @@ impl MaterializedTransition {
         total: usize,
         start_position: Duration,
     ) -> MaterializedTransition {
-        MaterializedTransition {
+        MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: transition.delay_in.resolve(offset, total),
             fade_in: transition.fade_in.resolve(offset, total),
             delay_out: transition.delay_out.resolve(offset, total),
@@ -527,12 +702,12 @@ impl MaterializedTransition {
             curve_out: transition.curve_out,
             start_position,
             release_position: None,
-        }
+        })
     }
 
     /// Calculates transition-in progress for an explicit elapsed duration.
     pub fn transition_in_parameter_ratio_at_elapsed(&self, elapsed: Duration) -> f32 {
-        Self::parameter_ratio_at_elapsed(elapsed, self.fade_in, self.delay_in, self.curve_in)
+        Self::parameter_ratio_at_elapsed(elapsed, self.fade_in(), self.delay_in(), self.curve_in)
     }
 
     /// Calculates transition-in progress at a source-local playback position.
@@ -549,12 +724,12 @@ impl MaterializedTransition {
 
     /// Calculates transition-out progress for an explicit elapsed duration.
     pub fn transition_out_parameter_ratio_at_elapsed(&self, elapsed: Duration) -> f32 {
-        Self::parameter_ratio_at_elapsed(elapsed, self.fade_out, self.delay_out, self.curve_out)
+        Self::parameter_ratio_at_elapsed(elapsed, self.fade_out(), self.delay_out(), self.curve_out)
     }
 
     /// Calculates release progress for an explicit elapsed release duration.
     pub fn transition_release_parameter_ratio_at_elapsed(&self, elapsed: Duration) -> f32 {
-        Self::parameter_ratio_at_elapsed(elapsed, self.fade_out, self.delay_out, self.curve_out)
+        Self::parameter_ratio_at_elapsed(elapsed, self.fade_out(), self.delay_out(), self.curve_out)
     }
 
     /// Calculates release progress at a source-local playback position.
@@ -571,22 +746,24 @@ impl MaterializedTransition {
 
     /// Returns the full duration a release needs before the parameter reaches its target.
     pub fn release_duration(&self) -> Duration {
-        self.delay_out + self.fade_out
+        self.delay_out() + self.fade_out()
     }
 
     /// Returns whether this transition has started release in any clock domain.
     pub fn is_released(&self) -> bool {
-        self.release_position.is_some()
+        self.release_position().is_some()
     }
 
     /// Sets this transition's release anchor to a source-local playback position.
     pub fn set_released_at_position(&mut self, release_position: Duration) {
-        self.release_position = Some(release_position);
+        self.set_release_position(Some(release_position));
     }
 
     /// Marks this transition released if it does not already have a release anchor.
     pub fn mark_released_at_position_if_unset(&mut self, release_position: Duration) {
-        self.release_position.get_or_insert(release_position);
+        if !self.is_released() {
+            self.set_release_position(Some(release_position));
+        }
     }
 }
 
@@ -755,7 +932,7 @@ mod tests {
         fade_in: Duration,
         curve_in: FadeCurve,
     ) -> MaterializedTransition {
-        MaterializedTransition {
+        MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in,
             fade_in,
             curve_in,
@@ -764,7 +941,7 @@ mod tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        }
+        })
     }
 
     /// Verifies explicit elapsed-duration evaluation preserves sub-millisecond progress.
@@ -785,7 +962,7 @@ mod tests {
     /// Verifies source-local transition positions evaluate without wall-clock instants.
     #[test]
     fn transition_ratio_at_position_uses_duration_anchors() {
-        let transition = MaterializedTransition {
+        let transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_secs(1),
             curve_in: FadeCurve::Linear,
@@ -794,7 +971,7 @@ mod tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        };
+        });
 
         assert_eq!(
             transition.transition_in_parameter_ratio_at_position(
@@ -808,7 +985,7 @@ mod tests {
     /// Verifies source-local release positions saturate before release starts.
     #[test]
     fn release_ratio_at_position_saturates_before_release_anchor() {
-        let transition = MaterializedTransition {
+        let transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_secs(1),
             curve_in: FadeCurve::Linear,
@@ -817,7 +994,7 @@ mod tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        };
+        });
 
         assert_eq!(
             transition.transition_release_parameter_ratio_at_position(
@@ -831,7 +1008,7 @@ mod tests {
     /// Verifies source-local release anchors can be overwritten explicitly.
     #[test]
     fn set_released_at_position_overwrites_release_anchor() {
-        let mut transition = MaterializedTransition {
+        let mut transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_secs(1),
             curve_in: FadeCurve::Linear,
@@ -840,22 +1017,69 @@ mod tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        };
+        });
 
         transition.set_released_at_position(Duration::from_millis(250));
         transition.set_released_at_position(Duration::from_millis(500));
 
         assert_eq!(
-            transition.release_position,
+            transition.release_position(),
             Some(Duration::from_millis(500))
         );
         assert!(transition.is_released());
     }
 
+    /// Verifies a transition packs into 56 bytes, with `Option` adding nothing, since every
+    /// assertion in a layer carries one.
+    #[test]
+    fn materialized_transition_is_compact() {
+        assert_eq!(size_of::<MaterializedTransition>(), 56);
+        assert_eq!(size_of::<Option<MaterializedTransition>>(), 56);
+    }
+
+    /// Verifies packing keeps every duration a transition holds, keeps an absent release anchor
+    /// apart from a zero one, and clamps an out-of-range duration to a finite cap that can still
+    /// be added to without overflowing.
+    #[test]
+    fn materialized_transition_round_trips_its_descriptor() {
+        let descriptor = MaterializedTransitionDescriptor {
+            delay_in: Duration::new(1, 1),
+            fade_in: Duration::from_nanos(u64::MAX - 2),
+            curve_in: FadeCurve::EaseIn,
+            delay_out: Duration::ZERO,
+            fade_out: Duration::from_millis(1_500),
+            curve_out: FadeCurve::EaseOut,
+            start_position: Duration::from_secs(24 * 60 * 60),
+            release_position: Some(Duration::ZERO),
+        };
+        let transition = MaterializedTransition::from(descriptor);
+        assert_eq!(
+            MaterializedTransitionDescriptor::from(&transition),
+            descriptor
+        );
+
+        let unreleased = MaterializedTransition::from(MaterializedTransitionDescriptor {
+            release_position: None,
+            ..descriptor
+        });
+        assert_eq!(unreleased.release_position(), None);
+        assert!(!unreleased.is_released());
+
+        let saturated = MaterializedTransition::from(MaterializedTransitionDescriptor {
+            start_position: Duration::MAX,
+            release_position: Some(Duration::MAX),
+            ..descriptor
+        });
+        let cap = Duration::from_nanos(PackedDuration::SATURATED);
+        assert_eq!(saturated.start_position(), cap);
+        assert_eq!(saturated.release_position(), Some(cap));
+        assert!(saturated.start_position().checked_add(cap).is_some());
+    }
+
     /// Verifies idempotent release marking preserves the first source-local anchor.
     #[test]
     fn mark_released_at_position_if_unset_preserves_existing_anchor() {
-        let mut transition = MaterializedTransition {
+        let mut transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_secs(1),
             curve_in: FadeCurve::Linear,
@@ -864,13 +1088,13 @@ mod tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        };
+        });
 
         transition.mark_released_at_position_if_unset(Duration::from_millis(250));
         transition.mark_released_at_position_if_unset(Duration::from_millis(500));
 
         assert_eq!(
-            transition.release_position,
+            transition.release_position(),
             Some(Duration::from_millis(250))
         );
     }
@@ -954,7 +1178,7 @@ mod tests {
 
     #[test]
     fn test_zero_duration_fade_respects_delay() {
-        let transition = MaterializedTransition {
+        let transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::from_secs(1),
             fade_in: Duration::ZERO,
             curve_in: FadeCurve::Linear,
@@ -963,7 +1187,7 @@ mod tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        };
+        });
 
         let ratio = transition.transition_in_parameter_ratio_at_elapsed(Duration::ZERO);
         assert_eq!(ratio, 0.0, "Expected zero fade to wait for delay");
@@ -971,7 +1195,7 @@ mod tests {
 
     #[test]
     fn test_release_zero_duration_fade_respects_delay_out() {
-        let transition = MaterializedTransition {
+        let transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::ZERO,
             curve_in: FadeCurve::Linear,
@@ -980,7 +1204,7 @@ mod tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        };
+        });
 
         let ratio = transition.transition_release_parameter_ratio_at_elapsed(Duration::ZERO);
         assert_eq!(
@@ -991,7 +1215,7 @@ mod tests {
 
     #[test]
     fn test_fade_out_progress_at_midpoint() {
-        let transition = MaterializedTransition {
+        let transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_millis(100),
             curve_in: FadeCurve::Linear,
@@ -1000,7 +1224,7 @@ mod tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        };
+        });
         let ratio = transition.transition_out_parameter_ratio_at_elapsed(Duration::from_millis(50));
         assert!(
             (0.4..=0.6).contains(&ratio),
@@ -1011,7 +1235,7 @@ mod tests {
 
     #[test]
     fn test_release_transition_at_start() {
-        let transition = MaterializedTransition {
+        let transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_millis(100),
             curve_in: FadeCurve::Linear,
@@ -1020,14 +1244,14 @@ mod tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        };
+        });
         let ratio = transition.transition_release_parameter_ratio_at_elapsed(Duration::ZERO);
         assert!(ratio < 0.1, "Expected ~0.0 at release start, got {}", ratio);
     }
 
     #[test]
     fn test_release_transition_at_midpoint() {
-        let transition = MaterializedTransition {
+        let transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_millis(100),
             curve_in: FadeCurve::Linear,
@@ -1036,7 +1260,7 @@ mod tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        };
+        });
         let ratio =
             transition.transition_release_parameter_ratio_at_elapsed(Duration::from_millis(50));
         assert!(
@@ -1048,7 +1272,7 @@ mod tests {
 
     #[test]
     fn test_release_transition_respects_delay_out() {
-        let transition = MaterializedTransition {
+        let transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_millis(100),
             curve_in: FadeCurve::Linear,
@@ -1057,7 +1281,7 @@ mod tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        };
+        });
         let ratio =
             transition.transition_release_parameter_ratio_at_elapsed(Duration::from_millis(50));
         assert_eq!(ratio, 0.0, "Expected release to wait for delay-out");
@@ -1065,7 +1289,7 @@ mod tests {
 
     #[test]
     fn test_release_transition_complete() {
-        let transition = MaterializedTransition {
+        let transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::from_millis(100),
             curve_in: FadeCurve::Linear,
@@ -1074,7 +1298,7 @@ mod tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        };
+        });
         let ratio =
             transition.transition_release_parameter_ratio_at_elapsed(Duration::from_millis(150));
         assert_eq!(ratio, 1.0, "Expected 1.0 after release complete");

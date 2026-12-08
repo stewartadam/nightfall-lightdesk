@@ -75,16 +75,16 @@ impl CueDurationProfile {
 
     /// Adds one resolved transition to this profile.
     pub fn record_transition(&mut self, transition: &MaterializedTransition) {
-        self.max_delay_in = self.max_delay_in.max(transition.delay_in);
-        self.max_fade_in = self.max_fade_in.max(transition.fade_in);
-        self.max_delay_out = self.max_delay_out.max(transition.delay_out);
-        self.max_fade_out = self.max_fade_out.max(transition.fade_out);
+        self.max_delay_in = self.max_delay_in.max(transition.delay_in());
+        self.max_fade_in = self.max_fade_in.max(transition.fade_in());
+        self.max_delay_out = self.max_delay_out.max(transition.delay_out());
+        self.max_fade_out = self.max_fade_out.max(transition.fade_out());
         self.assertion_duration = self
             .assertion_duration
-            .max(transition.delay_in.saturating_add(transition.fade_in));
+            .max(transition.delay_in().saturating_add(transition.fade_in()));
         self.release_duration = self
             .release_duration
-            .max(transition.delay_out.saturating_add(transition.fade_out));
+            .max(transition.delay_out().saturating_add(transition.fade_out()));
         self.max_transition_duration = self
             .max_transition_duration
             .max(self.assertion_duration)
@@ -261,7 +261,10 @@ fn record_instruction_durations(
 mod tests {
     use std::time::Duration;
 
-    use nightfall::prelude::{FadeCurve, MaterializedTransition, Transition, TransitionMode};
+    use nightfall::prelude::{
+        FadeCurve, MaterializedTransition, MaterializedTransitionDescriptor, Transition,
+        TransitionMode,
+    };
     use nightfall_playback_planner::PlaybackExtent;
 
     use super::CueDurationProfile;
@@ -273,7 +276,7 @@ mod tests {
         delay_out: Duration,
         fade_out: Duration,
     ) -> MaterializedTransition {
-        MaterializedTransition {
+        MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in,
             fade_in,
             curve_in: FadeCurve::Linear,
@@ -282,7 +285,7 @@ mod tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        }
+        })
     }
 
     /// Verifies profiles track assertion and release duration independently.

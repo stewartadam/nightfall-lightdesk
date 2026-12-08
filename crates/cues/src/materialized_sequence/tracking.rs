@@ -315,7 +315,7 @@ fn release_marker_delay_elapsed(
         return true;
     };
 
-    transition.elapsed_from_start(compositing_context.position) >= transition.delay_in
+    transition.elapsed_from_start(compositing_context.position) >= transition.delay_in()
 }
 
 /// Removes release-marked parameters from one visible or intermediate layer.
@@ -623,7 +623,7 @@ fn sequence_assertion_waiting_to_start(
     context: nightfall_compositor::types::LayerCompositingContext,
 ) -> bool {
     if transition
-        .release_position
+        .release_position()
         .or(context.released_at)
         .is_some()
     {
@@ -644,7 +644,7 @@ fn sequence_assertion_transition_is_active(
     delta: ParameterDmxValue,
     context: nightfall_compositor::types::LayerCompositingContext,
 ) -> bool {
-    if let Some(released_at) = transition.release_position.or(context.released_at) {
+    if let Some(released_at) = transition.release_position().or(context.released_at) {
         let elapsed_since_release = context.position.saturating_sub(released_at);
         return transition.transition_release_parameter_ratio_at_elapsed(elapsed_since_release)
             < 1.0;
@@ -690,9 +690,9 @@ fn assertion_delay(
     delta: ParameterDmxValue,
 ) -> Duration {
     if assertion_uses_out_timing(parameter, delta) {
-        transition.delay_out
+        transition.delay_out()
     } else {
-        transition.delay_in
+        transition.delay_in()
     }
 }
 
@@ -717,9 +717,9 @@ fn assertion_duration(
     delta: ParameterDmxValue,
 ) -> Duration {
     if matches!(parameter.metadata.merge_type, MergeStrategy::HTP) && delta < 0.0 {
-        transition.delay_out + transition.fade_out
+        transition.delay_out() + transition.fade_out()
     } else {
-        transition.delay_in + transition.fade_in
+        transition.delay_in() + transition.fade_in()
     }
 }
 
@@ -728,9 +728,8 @@ pub(super) fn mark_transition_input_complete(transition: &mut Option<Materialize
     let Some(transition) = transition else {
         return;
     };
-    transition.delay_in = Duration::ZERO;
-    transition.fade_in = Duration::ZERO;
-    transition.start_position = Duration::ZERO;
+    transition.set_in_timing(Duration::ZERO, Duration::ZERO);
+    transition.set_start_position(Duration::ZERO);
 }
 
 /// Converts current-cue relative assertions into deltas from the tracked sequence base.
@@ -777,10 +776,10 @@ fn preserve_authored_htp_assertion_timing(
         let Some(transition) = transition else {
             continue;
         };
-        if transition.delay_out + transition.fade_out != Duration::ZERO {
+        if transition.delay_out() + transition.fade_out() != Duration::ZERO {
             continue;
         }
-        if transition.delay_in + transition.fade_in == Duration::ZERO {
+        if transition.delay_in() + transition.fade_in() == Duration::ZERO {
             continue;
         }
 
@@ -798,8 +797,10 @@ fn preserve_authored_htp_assertion_timing(
             continue;
         }
 
-        transition.delay_out = transition.delay_in;
-        transition.fade_out = transition.fade_in;
-        transition.curve_out = transition.curve_in;
+        transition.set_out_timing(
+            transition.delay_in(),
+            transition.fade_in(),
+            transition.curve_in(),
+        );
     }
 }

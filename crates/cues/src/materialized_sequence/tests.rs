@@ -133,16 +133,18 @@ fn sequence_step_activation_updates_cue_start_position() {
         parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::from_secs(1),
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::ZERO,
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::from_secs(1),
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::ZERO,
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
     let mut materialized = MaterializedSequence {
@@ -216,7 +218,7 @@ fn sequence_step_activation_updates_cue_start_position() {
             .absolute
             .get(parameter)
             .and_then(|(_, transition)| transition.as_ref())
-            .map(|transition| transition.start_position),
+            .map(|transition| transition.start_position()),
         Some(Duration::from_millis(900))
     );
 }
@@ -235,16 +237,18 @@ fn sequence_step_activation_without_clock_uses_position_anchors() {
         parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::from_secs(1),
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::ZERO,
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::from_secs(1),
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::ZERO,
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
     let mut materialized = MaterializedSequence {
@@ -312,7 +316,7 @@ fn sequence_step_activation_without_clock_uses_position_anchors() {
             .absolute
             .get(parameter)
             .and_then(|(_, transition)| transition.as_ref())
-            .map(|transition| transition.start_position),
+            .map(|transition| transition.start_position()),
         Some(Duration::ZERO)
     );
 }
@@ -322,27 +326,29 @@ fn sequence_step_activation_without_clock_uses_position_anchors() {
 fn completed_sequence_transition_does_not_refade_with_compositing_context() {
     let mut world = World::new();
     let parameter = test_parameter(&mut world);
-    let mut transition = Some(MaterializedTransition {
-        delay_in: Duration::ZERO,
-        fade_in: Duration::from_secs(1),
-        curve_in: FadeCurve::Linear,
-        delay_out: Duration::ZERO,
-        fade_out: Duration::ZERO,
-        curve_out: FadeCurve::Linear,
-        start_position: Duration::from_millis(250),
-        release_position: None,
-    });
+    let mut transition = Some(MaterializedTransition::from(
+        MaterializedTransitionDescriptor {
+            delay_in: Duration::ZERO,
+            fade_in: Duration::from_secs(1),
+            curve_in: FadeCurve::Linear,
+            delay_out: Duration::ZERO,
+            fade_out: Duration::ZERO,
+            curve_out: FadeCurve::Linear,
+            start_position: Duration::from_millis(250),
+            release_position: None,
+        },
+    ));
     mark_transition_input_complete(&mut transition);
     let completed_transition = transition
         .as_ref()
         .expect("transition should remain attached after completion marking");
     assert_eq!(
-        completed_transition.start_position,
+        completed_transition.start_position(),
         Duration::ZERO,
         "pre-applied sequence transitions should be marked complete before global composition"
     );
-    assert_eq!(completed_transition.delay_in, Duration::ZERO);
-    assert_eq!(completed_transition.fade_in, Duration::ZERO);
+    assert_eq!(completed_transition.delay_in(), Duration::ZERO);
+    assert_eq!(completed_transition.fade_in(), Duration::ZERO);
     let mut layer = Layer::new("precomputed".to_owned(), Priority::default());
     layer.absolute.insert(
         parameter,
@@ -376,16 +382,18 @@ fn sequence_render_uses_instance_clock_for_active_cue_transition() {
         parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::from_secs(1),
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::from_secs(1),
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::from_secs(1),
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::from_secs(1),
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
     let mut materialized = MaterializedSequence {
@@ -457,16 +465,18 @@ fn sequence_render_without_instance_clock_uses_zero_elapsed() {
         parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::from_secs(1),
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::from_secs(1),
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::from_secs(1),
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::from_secs(1),
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
     let mut materialized = MaterializedSequence {
@@ -541,16 +551,18 @@ fn derived_color_path_emitters_track_any_active_rgb_parent() {
         green,
         (
             ParameterValue::Absolute { value: 255.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::from_secs(1),
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::ZERO,
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::from_secs(1),
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::ZERO,
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
     values
@@ -636,16 +648,18 @@ fn sequence_render_uses_instance_clock_for_retained_cue_transition() {
         first_parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::from_secs(1),
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::ZERO,
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::from_secs(1),
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::ZERO,
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
     let mut second_values = Layer::new("second".to_owned(), Priority::default());
@@ -653,16 +667,18 @@ fn sequence_render_uses_instance_clock_for_retained_cue_transition() {
         second_parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::from_secs(1),
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::ZERO,
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::from_secs(1),
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::ZERO,
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
     let mut materialized = MaterializedSequence {
@@ -748,16 +764,18 @@ fn sequence_render_uses_instance_clock_for_transition_source_layer() {
         parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::from_secs(1),
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::ZERO,
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::from_secs(1),
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::ZERO,
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
 
@@ -766,16 +784,18 @@ fn sequence_render_uses_instance_clock_for_transition_source_layer() {
         parameter,
         (
             ParameterValue::Absolute { value: 200.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::from_secs(1),
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::ZERO,
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::from_secs(1),
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::ZERO,
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
 
@@ -851,16 +871,18 @@ fn sequence_render_caches_stable_prefix_before_active_current_cue() {
         second_parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::from_secs(10),
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::ZERO,
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::from_millis(500),
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::from_secs(10),
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::ZERO,
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::from_millis(500),
+                    release_position: None,
+                },
+            )),
         ),
     );
 
@@ -949,16 +971,18 @@ fn sequence_render_prefix_cache_is_not_reused_before_valid_position() {
         parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::from_secs(1),
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::ZERO,
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::from_secs(1),
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::ZERO,
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
     let second_values = Layer::new("second".to_owned(), Priority::default());
@@ -1066,16 +1090,18 @@ fn sequence_render_prefix_cache_reuses_stable_prefix_for_later_playback_position
         second_parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::from_secs(10),
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::ZERO,
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::from_millis(500),
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::from_secs(10),
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::ZERO,
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::from_millis(500),
+                    release_position: None,
+                },
+            )),
         ),
     );
     let mut materialized = MaterializedSequence {
@@ -1336,16 +1362,18 @@ fn sequence_render_keeps_transition_source_layer_dynamic_until_cleared() {
         parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::from_secs(1),
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::ZERO,
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::from_secs(1),
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::ZERO,
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
 
@@ -1354,16 +1382,18 @@ fn sequence_render_keeps_transition_source_layer_dynamic_until_cleared() {
         parameter,
         (
             ParameterValue::Absolute { value: 200.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::from_secs(1),
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::ZERO,
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::from_secs(1),
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::ZERO,
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
 
@@ -1451,16 +1481,18 @@ fn sequence_setup_compositing_context_uses_sequence_start_position() {
         parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::from_secs(10),
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::ZERO,
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::from_secs(10),
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::ZERO,
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
     let mut materialized = MaterializedSequence {
@@ -1841,7 +1873,7 @@ fn release_materialized_sequences_without_clock_uses_zero_release_position() {
     let mut release_timing_overrides = ParameterMap::new();
     release_timing_overrides.insert(
         parameter,
-        MaterializedTransition {
+        MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::ZERO,
             curve_in: FadeCurve::Linear,
@@ -1850,7 +1882,7 @@ fn release_materialized_sequences_without_clock_uses_zero_release_position() {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        },
+        }),
     );
 
     let entity = app
@@ -1882,8 +1914,8 @@ fn release_materialized_sequences_without_clock_uses_zero_release_position() {
         .and_then(|layer| layer.absolute.get(parameter))
         .and_then(|(_, transition)| transition.as_ref())
         .expect("unclocked sequence release should generate a release transition");
-    assert_eq!(transition.release_position, Some(Duration::ZERO));
-    assert_eq!(transition.start_position, Duration::ZERO);
+    assert_eq!(transition.release_position(), Some(Duration::ZERO));
+    assert_eq!(transition.start_position(), Duration::ZERO);
 }
 
 /// Verifies clocked sequence release layers use source-local transition anchors.
@@ -1899,7 +1931,7 @@ fn sequence_release_layer_uses_source_local_release_anchors_when_clocked() {
     let mut release_timing_overrides = ParameterMap::new();
     release_timing_overrides.insert(
         parameter,
-        MaterializedTransition {
+        MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::ZERO,
             curve_in: FadeCurve::Linear,
@@ -1908,7 +1940,7 @@ fn sequence_release_layer_uses_source_local_release_anchors_when_clocked() {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        },
+        }),
     );
     let mut sequence = MaterializedSequence {
         last_rendered_layer: Some(LastRenderedLayer::Rendered(last_rendered_layer)),
@@ -1939,10 +1971,10 @@ fn sequence_release_layer_uses_source_local_release_anchors_when_clocked() {
         .and_then(|(_, transition)| transition.as_ref())
         .expect("clocked sequence release should generate a release transition");
     assert_eq!(
-        transition.release_position,
+        transition.release_position(),
         Some(Duration::from_millis(650))
     );
-    assert_eq!(transition.start_position, Duration::from_millis(650));
+    assert_eq!(transition.start_position(), Duration::from_millis(650));
 }
 
 /// Verifies timed release reconstruction freezes output at the release anchor before later release evaluation.
@@ -1998,16 +2030,18 @@ fn release_materialized_sequences_repairs_missing_clock_release_position() {
         parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::ZERO,
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::from_secs(1),
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::ZERO,
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::from_secs(1),
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
 
@@ -2046,7 +2080,7 @@ fn release_materialized_sequences_repairs_missing_clock_release_position() {
         .and_then(|(_, transition)| transition.as_ref())
         .expect("repaired release layer should keep its transition");
     assert_eq!(
-        transition.release_position,
+        transition.release_position(),
         Some(Duration::from_millis(725))
     );
 }
@@ -2063,16 +2097,18 @@ fn despawn_materialized_sequences_uses_instance_clock_release_elapsed() {
         parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::ZERO,
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::from_secs(1),
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::ZERO,
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::from_secs(1),
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
 
@@ -2113,16 +2149,18 @@ fn despawn_materialized_sequences_without_clock_uses_zero_release_elapsed() {
         parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::ZERO,
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::from_secs(1),
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::ZERO,
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::from_secs(1),
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
 
@@ -2161,16 +2199,18 @@ fn despawn_materialized_sequences_without_clock_uses_marker_age_for_instances() 
         parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::ZERO,
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::from_secs(1),
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::ZERO,
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::from_secs(1),
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
 
@@ -2210,16 +2250,18 @@ fn despawn_materialized_sequences_uses_marker_age_for_frozen_instances() {
         parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::ZERO,
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::from_secs(1),
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::ZERO,
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::from_secs(1),
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
 
@@ -2264,16 +2306,18 @@ fn despawn_materialized_sequences_uses_marker_age_for_stalled_timeline_instances
         parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::ZERO,
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::from_secs(1),
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::ZERO,
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::from_secs(1),
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
 
@@ -2322,16 +2366,18 @@ fn despawn_materialized_sequences_keeps_slow_attached_clocked_instances() {
         parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::ZERO,
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::from_secs(1),
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::ZERO,
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::from_secs(1),
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
 
@@ -2382,16 +2428,18 @@ fn despawn_materialized_sequences_keeps_slow_unbound_timed_clocked_instances() {
         parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::ZERO,
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::from_secs(1),
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::ZERO,
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::from_secs(1),
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
 
@@ -2551,7 +2599,7 @@ fn advance_sequences_prepares_release_layer_before_first_release_paint() {
     let mut release_timing_overrides = ParameterMap::new();
     release_timing_overrides.insert(
         parameter,
-        MaterializedTransition {
+        MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in: Duration::ZERO,
             fade_in: Duration::ZERO,
             curve_in: FadeCurve::Linear,
@@ -2560,7 +2608,7 @@ fn advance_sequences_prepares_release_layer_before_first_release_paint() {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        },
+        }),
     );
 
     let instance_id = InstanceId::new();
@@ -2652,16 +2700,18 @@ fn release_materialized_sequences_ignores_final_cue_release_timing() {
         parameter,
         (
             ParameterValue::Absolute { value: 100.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::ZERO,
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::from_secs(1),
-                fade_out: Duration::from_secs(2),
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::ZERO,
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::from_secs(1),
+                    fade_out: Duration::from_secs(2),
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
     let mut sequence = MaterializedSequence {
@@ -3139,16 +3189,18 @@ fn despawn_sequences_waits_for_release_layer_transition_elapsed() {
         parameter,
         (
             ParameterValue::Absolute { value: 200.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::ZERO,
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::from_secs(2),
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: Some(Duration::ZERO),
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::ZERO,
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::from_secs(2),
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: Some(Duration::ZERO),
+                },
+            )),
         ),
     );
 
@@ -3359,16 +3411,18 @@ fn after_delay_overlap_keeps_retained_htp_assertions_active() {
         parameter_606,
         (
             ParameterValue::Absolute { value: 200.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::from_millis(500),
-                fade_in: Duration::from_secs(1),
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::from_millis(500),
-                fade_out: Duration::from_secs(1),
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::from_millis(500),
+                    fade_in: Duration::from_secs(1),
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::from_millis(500),
+                    fade_out: Duration::from_secs(1),
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
     let mut values_605_on = Layer::new("605 on".to_owned(), Priority::default());
@@ -3376,16 +3430,18 @@ fn after_delay_overlap_keeps_retained_htp_assertions_active() {
         parameter_605,
         (
             ParameterValue::Absolute { value: 200.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::from_millis(500),
-                fade_in: Duration::from_secs(1),
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::from_millis(500),
-                fade_out: Duration::from_secs(1),
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::from_millis(500),
+                    fade_in: Duration::from_secs(1),
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::from_millis(500),
+                    fade_out: Duration::from_secs(1),
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
     let mut values_605_off = Layer::new("605 off".to_owned(), Priority::default());
@@ -3393,16 +3449,18 @@ fn after_delay_overlap_keeps_retained_htp_assertions_active() {
         parameter_605,
         (
             ParameterValue::Absolute { value: 0.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::from_secs(1),
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::from_secs(1),
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::from_secs(1),
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::from_secs(1),
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
 

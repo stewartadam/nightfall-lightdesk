@@ -388,9 +388,9 @@ fn assertion_delay(
     delta: ParameterDmxValue,
 ) -> Duration {
     if assertion_uses_out_timing(parameter, delta) {
-        transition.delay_out
+        transition.delay_out()
     } else {
-        transition.delay_in
+        transition.delay_in()
     }
 }
 
@@ -425,7 +425,7 @@ fn elapsed_since_release(
     context: LayerCompositingContext,
 ) -> Option<Duration> {
     transition
-        .release_position
+        .release_position()
         .or(context.released_at)
         .map(|released_at| context.position.saturating_sub(released_at))
 }
@@ -459,7 +459,7 @@ mod tests {
         delay_out: Duration,
         fade_out: Duration,
     ) -> MaterializedTransition {
-        MaterializedTransition {
+        MaterializedTransition::from(MaterializedTransitionDescriptor {
             delay_in,
             fade_in,
             curve_in: FadeCurve::Linear,
@@ -468,7 +468,7 @@ mod tests {
             curve_out: FadeCurve::Linear,
             start_position: Duration::ZERO,
             release_position: None,
-        }
+        })
     }
 
     /// Verifies layer compositing contexts derive release elapsed from source-local positions.
@@ -504,7 +504,7 @@ mod tests {
             Duration::ZERO,
             Duration::ZERO,
         );
-        transition.start_position = Duration::from_millis(250);
+        transition.set_start_position(Duration::from_millis(250));
 
         assert_eq!(
             transition.elapsed_from_start(compositing_context.position),

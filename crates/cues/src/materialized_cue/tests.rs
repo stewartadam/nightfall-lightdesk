@@ -962,12 +962,12 @@ fn test_materialized_transition_from_transition() {
     // Test with offset 0 of 1 (no interpolation)
     let materialized = MaterializedTransition::from_transition(&transition, 0, 1);
 
-    assert_eq!(materialized.delay_in, Duration::from_millis(100));
-    assert_eq!(materialized.fade_in, Duration::from_millis(500));
-    assert_eq!(materialized.delay_out, Duration::from_millis(200));
-    assert_eq!(materialized.fade_out, Duration::from_millis(1000));
-    assert_eq!(materialized.curve_in, FadeCurve::EaseIn);
-    assert_eq!(materialized.curve_out, FadeCurve::EaseOut);
+    assert_eq!(materialized.delay_in(), Duration::from_millis(100));
+    assert_eq!(materialized.fade_in(), Duration::from_millis(500));
+    assert_eq!(materialized.delay_out(), Duration::from_millis(200));
+    assert_eq!(materialized.fade_out(), Duration::from_millis(1000));
+    assert_eq!(materialized.curve_in(), FadeCurve::EaseIn);
+    assert_eq!(materialized.curve_out(), FadeCurve::EaseOut);
 }
 
 /// Verifies non-intensity out-only timing still gives LTP assertions visible timing.
@@ -1021,8 +1021,8 @@ fn non_intensity_out_timing_supplies_assertion_fade() {
         .as_ref()
         .expect("red should keep transition timing");
 
-    assert_eq!(transition.fade_in, Duration::from_secs(1));
-    assert_eq!(transition.fade_out, Duration::from_secs(1));
+    assert_eq!(transition.fade_in(), Duration::from_secs(1));
+    assert_eq!(transition.fade_out(), Duration::from_secs(1));
 }
 
 /// Verifies cue source-local start positions propagate to all transition storage.
@@ -1035,7 +1035,7 @@ fn set_start_position_updates_value_and_release_timing_transitions() {
         ParameterDmxValue::from(0.0_f32),
         ParameterDmxValue::from(255.0_f32),
     );
-    let transition = MaterializedTransition {
+    let transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
         delay_in: Duration::ZERO,
         fade_in: Duration::from_secs(1),
         curve_in: FadeCurve::Linear,
@@ -1044,7 +1044,7 @@ fn set_start_position_updates_value_and_release_timing_transitions() {
         curve_out: FadeCurve::Linear,
         start_position: Duration::ZERO,
         release_position: None,
-    };
+    });
     let mut cue = MaterializedCue::default();
     cue.values.absolute.insert(
         parameter,
@@ -1064,13 +1064,13 @@ fn set_start_position_updates_value_and_release_timing_transitions() {
             .absolute
             .get(parameter)
             .and_then(|(_, transition)| transition.as_ref())
-            .map(|transition| transition.start_position),
+            .map(|transition| transition.start_position()),
         Some(Duration::from_millis(750))
     );
     assert_eq!(
         cue.release_timing_overrides
             .get(parameter)
-            .map(|transition| transition.start_position),
+            .map(|transition| transition.start_position()),
         Some(Duration::from_millis(750))
     );
 }
@@ -1207,16 +1207,18 @@ fn paint_materialized_cues_inserts_zero_compositing_context_for_unclocked_transi
         parameter,
         (
             ParameterValue::Absolute { value: 255.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::from_secs(1),
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::from_secs(1),
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::from_secs(1),
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::from_secs(1),
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
 
@@ -1336,16 +1338,18 @@ fn despawn_materialized_cues_waits_for_clocked_release_duration() {
         parameter,
         (
             ParameterValue::Absolute { value: 255.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::ZERO,
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::from_millis(100),
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: Some(Duration::ZERO),
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::ZERO,
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::from_millis(100),
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: Some(Duration::ZERO),
+                },
+            )),
         ),
     );
 
@@ -1396,16 +1400,18 @@ fn despawn_materialized_cues_without_clock_uses_zero_release_elapsed() {
         parameter,
         (
             ParameterValue::Absolute { value: 255.0 },
-            Some(MaterializedTransition {
-                delay_in: Duration::ZERO,
-                fade_in: Duration::ZERO,
-                curve_in: FadeCurve::Linear,
-                delay_out: Duration::ZERO,
-                fade_out: Duration::from_millis(100),
-                curve_out: FadeCurve::Linear,
-                start_position: Duration::ZERO,
-                release_position: None,
-            }),
+            Some(MaterializedTransition::from(
+                MaterializedTransitionDescriptor {
+                    delay_in: Duration::ZERO,
+                    fade_in: Duration::ZERO,
+                    curve_in: FadeCurve::Linear,
+                    delay_out: Duration::ZERO,
+                    fade_out: Duration::from_millis(100),
+                    curve_out: FadeCurve::Linear,
+                    start_position: Duration::ZERO,
+                    release_position: None,
+                },
+            )),
         ),
     );
 
@@ -1486,16 +1492,16 @@ fn test_resolve_transition() {
     );
 
     // Fixture-attribute transition should override instruction-wide transitions.
-    assert_eq!(transition.fade_in, Duration::from_millis(50));
+    assert_eq!(transition.fade_in(), Duration::from_millis(50));
     // Attribute-specific delay should be preserved
-    assert_eq!(transition.delay_in, Duration::from_millis(100));
-    assert_eq!(transition.start_position, Duration::from_millis(250));
+    assert_eq!(transition.delay_in(), Duration::from_millis(100));
+    assert_eq!(transition.start_position(), Duration::from_millis(250));
 }
 
 #[test]
 fn test_get_transition_progress() {
     // Test with no delay and no fade (should be 1.0 immediately)
-    let transition = MaterializedTransition {
+    let transition = MaterializedTransition::from(MaterializedTransitionDescriptor {
         delay_in: Duration::ZERO,
         fade_in: Duration::ZERO,
         curve_in: FadeCurve::Linear,
@@ -1504,20 +1510,20 @@ fn test_get_transition_progress() {
         curve_out: FadeCurve::Linear,
         start_position: Duration::ZERO,
         release_position: None,
-    };
+    });
 
     // Should be 1.0 immediately since fade_in is zero
     assert_eq!(
         MaterializedTransition::fade_ratio_at_elapsed(
             Duration::ZERO,
-            transition.fade_in,
-            transition.delay_in,
+            transition.fade_in(),
+            transition.delay_in(),
         ),
         1.0
     );
 
     // Test with delay
-    let transition_with_delay = MaterializedTransition {
+    let transition_with_delay = MaterializedTransition::from(MaterializedTransitionDescriptor {
         delay_in: Duration::from_millis(100),
         fade_in: Duration::from_millis(500),
         curve_in: FadeCurve::Linear,
@@ -1526,14 +1532,14 @@ fn test_get_transition_progress() {
         curve_out: FadeCurve::Linear,
         start_position: Duration::ZERO,
         release_position: None,
-    };
+    });
 
     // Should be 0.0 during delay
     assert_eq!(
         MaterializedTransition::fade_ratio_at_elapsed(
             Duration::ZERO,
-            transition_with_delay.fade_in,
-            transition_with_delay.delay_in
+            transition_with_delay.fade_in(),
+            transition_with_delay.delay_in()
         ),
         0.0
     );
@@ -1770,7 +1776,7 @@ fn materialize_fixture_attribute_timing_overrides_instruction_fan() {
                 .1
                 .as_ref()
                 .expect("fixture should receive a transition")
-                .delay_in
+                .delay_in()
         })
         .collect();
 
@@ -1868,7 +1874,7 @@ fn release_holds_ltp_color_until_virtual_intensity_fade_completes() {
         .as_ref()
         .expect("virtual intensity should keep transition timing");
     assert_eq!(
-        virtual_intensity_transition.fade_out,
+        virtual_intensity_transition.fade_out(),
         Duration::from_secs(3)
     );
 
@@ -1880,9 +1886,9 @@ fn release_holds_ltp_color_until_virtual_intensity_fade_completes() {
         .1
         .as_ref()
         .expect("red should keep transition timing");
-    assert_eq!(red_transition.delay_out, Duration::from_secs(3));
-    assert_eq!(red_transition.fade_out, Duration::ZERO);
-    assert_eq!(red_transition.release_position, Some(Duration::ZERO));
+    assert_eq!(red_transition.delay_out(), Duration::from_secs(3));
+    assert_eq!(red_transition.fade_out(), Duration::ZERO);
+    assert_eq!(red_transition.release_position(), Some(Duration::ZERO));
 
     let _ = parameter_query;
     drop(system_state);
@@ -2017,7 +2023,7 @@ fn release_cue_intensity_timing_resolves_virtual_intensity() {
         .get(virtual_intensity_parameter)
         .expect("release timing should resolve against virtual intensity");
     assert_eq!(
-        virtual_intensity_transition.fade_out,
+        virtual_intensity_transition.fade_out(),
         Duration::from_secs(2)
     );
     let red_transition = materialized
@@ -2028,8 +2034,8 @@ fn release_cue_intensity_timing_resolves_virtual_intensity() {
         .1
         .as_ref()
         .expect("red should keep materialized transition timing");
-    assert_eq!(red_transition.delay_out, Duration::ZERO);
-    assert_eq!(red_transition.fade_out, Duration::ZERO);
+    assert_eq!(red_transition.delay_out(), Duration::ZERO);
+    assert_eq!(red_transition.fade_out(), Duration::ZERO);
 }
 
 /// Verifies cue-level release fade resolves against virtual dimmer parameters.
@@ -2121,7 +2127,10 @@ fn release_cue_global_timing_resolves_virtual_intensity() {
     let release_virtual_transition = release_timings
         .get(virtual_intensity_parameter)
         .expect("cue-level release timing should resolve against virtual intensity");
-    assert_eq!(release_virtual_transition.fade_out, Duration::from_secs(2));
+    assert_eq!(
+        release_virtual_transition.fade_out(),
+        Duration::from_secs(2)
+    );
     assert!(
         materialized.values.absolute.get(red_parameter).is_some(),
         "source cue should still materialize red independently of release timing extraction"
@@ -2316,7 +2325,7 @@ fn materialize_cue_parts_share_start_and_override_in_order() {
         transition
             .as_ref()
             .expect("transition should be materialized")
-            .start_position,
+            .start_position(),
         materialized.start_position
     );
 }
@@ -2384,8 +2393,8 @@ fn materialize_cue_part_inherits_parent_cue_transition() {
             .map(|(value, _)| *value),
         Some(ParameterValue::Absolute { value: 0.0 })
     );
-    assert_eq!(transition.delay_in, Duration::from_millis(250));
-    assert_eq!(transition.fade_out, Duration::from_millis(750));
+    assert_eq!(transition.delay_in(), Duration::from_millis(250));
+    assert_eq!(transition.fade_out(), Duration::from_millis(750));
     assert_eq!(
         materialized.max_assertion_duration,
         Duration::from_millis(750)
