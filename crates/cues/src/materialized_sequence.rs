@@ -61,7 +61,7 @@ pub struct MaterializedSequence {
     /// The index of the current cue
     position_index: usize,
     /// The last rendered sequence layer used to freeze the visible look on release.
-    last_rendered_layer: Option<Layer>,
+    last_rendered_layer: Option<LastRenderedLayer>,
     /// Stable retained cue prefix reused between renders while only the dynamic tail changes.
     render_prefix_cache: Option<RenderPrefixCache>,
     /// Step indices ordered from oldest retained assertion to newest assertion.
@@ -201,6 +201,20 @@ impl SequenceMaterializationParams<'_, '_> {
         }
         Ok(())
     }
+}
+
+/// Where a sequence keeps its last rendered layer for a release to freeze.
+#[derive(Clone, Debug)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "each sequence holds one, and boxing the layer would allocate on every render"
+)]
+enum LastRenderedLayer {
+    /// A layer rendered from the cue stack.
+    Rendered(Layer),
+    /// The layer of the full render prefix cache. It is rebuilt from the cache when a release
+    /// needs it, so a frame served from the cache copies the layer once instead of twice.
+    FullPrefixCache,
 }
 
 /// Rendered state for a retained cue prefix whose visible transitions have completed.

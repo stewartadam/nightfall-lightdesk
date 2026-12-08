@@ -193,7 +193,7 @@ mod pipeline_tests {
         // With HTP, highest value wins (200), and the layer that asserted it stays the owner
         // although a lower value was merged above it.
         assert_eq!(*base_layer.absolute.get(param).unwrap(), 200.0);
-        let (owner, (value, _)) = attributed_assertions_layer.absolute.get(param).unwrap();
+        let (owner, value) = attributed_assertions_layer.absolute.get(param).unwrap();
         assert_eq!(owner, &create_object_ref(2));
         assert_eq!(*value, ParameterValue::Absolute { value: 200.0 });
     }
@@ -637,7 +637,7 @@ mod pipeline_tests {
 
         // Verify attribution tracked (object2 should be the final owner)
         assert!(attributed_assertions_layer.absolute.contains_key(param));
-        let (owner, (value, _)) = attributed_assertions_layer.absolute.get(param).unwrap();
+        let (owner, value) = attributed_assertions_layer.absolute.get(param).unwrap();
         assert_eq!(owner, &object2);
         if let ParameterValue::Absolute { value: v } = value {
             assert_eq!(*v, 200.0);
@@ -1080,8 +1080,7 @@ mod edge_case_tests {
 
         // With LTP and same priority, the latest activated layer should win (layer3 with value 200)
         // The attributed assertions layer should track which object set the final value.
-        let (object_ref, (param_value, _)) =
-            attributed_assertions_layer.absolute.get(param).unwrap();
+        let (object_ref, param_value) = attributed_assertions_layer.absolute.get(param).unwrap();
 
         // Verify that layer3 (object_ref 3) won because it was activated last
         match object_ref {

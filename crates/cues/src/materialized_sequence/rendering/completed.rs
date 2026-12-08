@@ -135,10 +135,8 @@ impl MaterializedSequence {
         remove_release_marker_parameters(seq_layer, &release_marker_parameters);
         let visible_prefix_order_len =
             visible_prefix_snapshot.map_or(0, |snapshot| snapshot.order_len);
-        let mut completed_prefix_snapshot = cached_prefix.map(|cache| CompletedPrefixSnapshot {
-            completed_base_layer: cache.completed_base_layer.clone(),
-            release_marker_parameters: cache.release_marker_parameters.clone(),
-        });
+        // Like the visible snapshot, this is only taken for cues past the cached prefix.
+        let mut completed_prefix_snapshot = None;
 
         for (order_offset, index) in composition_order.iter().copied().enumerate() {
             if order_offset < cached_order_len {

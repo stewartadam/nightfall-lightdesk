@@ -39,7 +39,7 @@ impl MaterializedSequence {
             return;
         }
 
-        let Some(last_rendered_layer) = self.last_rendered_layer.clone() else {
+        let Some(last_rendered_layer) = self.last_rendered_layer() else {
             return;
         };
 

@@ -47,9 +47,12 @@ impl MaterializedSequence {
         if let Some(cached_layer) =
             self.rendered_layer_from_full_prefix_cache(&composition_order, render_position)
         {
-            self.last_rendered_layer = Some(cached_layer.clone());
+            self.last_rendered_layer = Some(LastRenderedLayer::FullPrefixCache);
             return cached_layer;
         }
+        // This render replaces the last one, so dropping the cache below must not first copy the
+        // last render out of it.
+        self.last_rendered_layer = None;
 
         let (absolute_capacity, relative_capacity) =
             self.sequence_layer_capacity_hint(&composition_order);
@@ -71,7 +74,7 @@ impl MaterializedSequence {
             setup_layer.stable && self.setup_cue_cache_stable_at_position(render_position);
 
         if self.mcues.is_empty() {
-            self.last_rendered_layer = Some(seq_layer.clone());
+            self.last_rendered_layer = Some(LastRenderedLayer::Rendered(seq_layer.clone()));
             return seq_layer;
         }
 
@@ -79,10 +82,14 @@ impl MaterializedSequence {
             self.invalidate_render_prefix_cache();
         }
 
-        let cached_prefix = setup_cache_stable
-            .then(|| self.render_prefix_cache_for_order(&composition_order, render_position))
-            .flatten()
-            .cloned();
+        // The cache is moved out while the cue stages borrow the sequence mutably, and put back
+        // below unless this render extends it.
+        let cached_prefix = (setup_cache_stable
+            && self
+                .render_prefix_cache_for_order(&composition_order, render_position)
+                .is_some())
+        .then(|| self.render_prefix_cache.take())
+        .flatten();
         let cached_order_len = cached_prefix.as_ref().map_or(0, |cache| cache.order.len());
 
         let visible_prefix_snapshot = self.render_visible_cue_layers(
@@ -114,9 +121,11 @@ impl MaterializedSequence {
                 completed_base_layer: completed_prefix_snapshot.completed_base_layer,
                 release_marker_parameters: completed_prefix_snapshot.release_marker_parameters,
             });
+        } else if let Some(cached_prefix) = cached_prefix {
+            self.render_prefix_cache = Some(cached_prefix);
         }
 
-        self.last_rendered_layer = Some(seq_layer.clone());
+        self.last_rendered_layer = Some(LastRenderedLayer::Rendered(seq_layer.clone()));
         seq_layer
     }
 }
