@@ -22,6 +22,7 @@ fn fixture(rid: u32, manufacturer: &str, name: &str, mode: &str) -> GdtfShareFix
         }],
         rating: None,
         manufacturer_upload: false,
+        creator: "someone".into(),
         last_modified: 1_700_000_000,
         file_size: 1024,
     }
@@ -155,8 +156,8 @@ fn find_matches_names_from_file_names() {
     assert_eq!(rid("", "Spiider"), None);
 }
 
-/// List entries keep their fields, with a blank id, an `N/A` rating and the
-/// manufacturer upload marker normalized.
+/// List entries keep their fields, with a blank id, an `N/A` rating, the
+/// manufacturer upload marker and the padded creator name normalized.
 #[test]
 fn list_entries_are_normalized() {
     let entry: ShareEntry = serde_json::from_value(serde_json::json!({
@@ -167,6 +168,7 @@ fn list_entries_are_normalized() {
         "revision": "v2",
         "lastModified": 1_700_000_000u64,
         "uploader": "Manuf.",
+        "creator": " acme-lighting ",
         "rating": "N/A",
         "filesize": 2048,
         "modes": [{ "name": "Basic", "dmxfootprint": 8 }],
@@ -177,6 +179,7 @@ fn list_entries_are_normalized() {
     assert_eq!(fixture.manufacturer, "Acme");
     assert_eq!(fixture.rating, None);
     assert!(fixture.manufacturer_upload);
+    assert_eq!(fixture.creator, "acme-lighting");
     assert_eq!(fixture.modes[0].footprint, 8);
 
     let rated: ShareEntry =

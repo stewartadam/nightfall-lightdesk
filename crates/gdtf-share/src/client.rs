@@ -281,6 +281,9 @@ pub struct ShareEntry {
     /// `Manuf.` for manufacturer uploads, `User` for everyone else.
     #[serde(default)]
     pub uploader: String,
+    /// GDTF Share username of whoever first uploaded the file.
+    #[serde(default)]
+    pub creator: String,
     /// Average rating out of 5 as text, or `N/A`.
     #[serde(default)]
     pub rating: serde_json::Value,

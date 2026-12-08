@@ -8,6 +8,7 @@
 
 import { ArrowClockwiseIcon } from "@squidlab/phosphor-solid/arrow-clockwise";
 import { CloudArrowDownIcon } from "@squidlab/phosphor-solid/cloud-arrow-down";
+import { SealCheckIcon } from "@squidlab/phosphor-solid/seal-check";
 import {
   type GridCell,
   GridCellKind,
@@ -46,7 +47,13 @@ import type {
 } from "../../types";
 import { requestGdtfShareAccount } from "./account";
 import { libraryCopiesOf, refreshGdtfShare, searchGdtfShare } from "./fixtures";
-import { formatDate, kilobytes } from "./format";
+import {
+  formatDate,
+  kilobytes,
+  uploaderDescription,
+  uploaderName,
+} from "./format";
+import { GdtfShareUploaderBadge } from "./gdtf-share-uploader-badge";
 import { installIntoLibrary, installOutcomeNote } from "./install";
 import { GdtfShareRequestError } from "./request";
 
@@ -60,6 +67,13 @@ const COLUMNS: GridColumn[] = [
   { id: "fixture", title: "Model", width: 200, minWidth: 120 },
   { id: "modes", title: "Modes", width: 72, sizing: "fixed", align: "right" },
   { id: "revision", title: "Revision", width: 150, minWidth: 80 },
+  {
+    id: "uploader",
+    title: "Uploaded by",
+    width: 140,
+    minWidth: 96,
+    maxWidth: 200,
+  },
   { id: "rating", title: "Rating", width: 72, sizing: "fixed", align: "right" },
   { id: "library", title: "Library", width: 96, minWidth: 80 },
 ];
@@ -106,6 +120,16 @@ function resultCell(
       return text(fixture.fixture);
     case "revision":
       return text(fixture.revision);
+    case "uploader":
+      return {
+        ...text(uploaderName(fixture)),
+        prefixBadgeIcon: fixture.manufacturer_upload
+          ? SealCheckIcon
+          : undefined,
+        prefixBadgeLabel: fixture.manufacturer_upload
+          ? uploaderDescription(fixture)
+          : undefined,
+      };
     case "modes":
       return {
         kind: GridCellKind.Number,
@@ -495,14 +519,17 @@ export function GdtfShareBrowser(props: GdtfShareBrowserProps) {
             >
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
-                  <div class="font-medium text-gray-100">
-                    {fixture().manufacturer} {fixture().fixture}
+                  <div class="flex min-w-0 items-center gap-2 font-medium text-gray-100">
+                    <span class="truncate">
+                      {fixture().manufacturer} {fixture().fixture}
+                    </span>
+                    <GdtfShareUploaderBadge
+                      fixture={fixture()}
+                      data-testid="gdtf-share-selected-uploader"
+                    />
                   </div>
                   <div class="text-gray-400">
                     Revision {fixture().revision || "unnamed"}
-                    {fixture().manufacturer_upload
-                      ? " · Uploaded by the manufacturer"
-                      : ""}
                     {" · "}
                     {kilobytes(fixture().file_size)}
                   </div>

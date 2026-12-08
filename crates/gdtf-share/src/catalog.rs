@@ -61,6 +61,10 @@ pub struct GdtfShareFixture {
     pub rating: Option<f32>,
     /// Whether the manufacturer uploaded this revision.
     pub manufacturer_upload: bool,
+    /// GDTF Share username of whoever first uploaded the file, or empty when GDTF Share
+    /// does not say. GDTF Share asks clients to label every file with its uploader.
+    #[serde(default)]
+    pub creator: String,
     /// When the revision was last changed, in Unix seconds.
     pub last_modified: u32,
     /// Archive size in bytes.
@@ -107,6 +111,7 @@ impl GdtfShareFixture {
                 .uploader
                 .trim_end_matches('.')
                 .eq_ignore_ascii_case("manuf"),
+            creator: entry.creator.trim().to_string(),
             last_modified: u32::try_from(entry.last_modified).unwrap_or(u32::MAX),
             file_size: u32::try_from(entry.filesize).unwrap_or(u32::MAX),
         }

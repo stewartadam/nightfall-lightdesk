@@ -7,11 +7,12 @@
  */
 
 export { matchGdtfShare } from "./fixtures";
-export { kilobytes } from "./format";
+export { kilobytes, uploaderDescription } from "./format";
 export { GdtfShareBrowser } from "./gdtf-share-browser";
 export { GdtfSharePageLink } from "./gdtf-share-page-link";
 export { GdtfShareSettings } from "./gdtf-share-settings";
 export { GdtfShareUpdateDetails } from "./gdtf-share-update-details";
+export { GdtfShareUploaderBadge } from "./gdtf-share-uploader-badge";
 export { installIntoLibrary, installOutcomeNote } from "./install";
 export { GdtfShareRequestError } from "./request";
 export {
