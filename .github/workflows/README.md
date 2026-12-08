@@ -208,7 +208,8 @@ with write access is opened ready or marked ready for review, or gets new commit
    merging it would also land the unmerged PRs it builds on. It is reviewed when it becomes ready
    and again once it targets `develop` after the PRs below it merge, but not on its pushes, so a
    restack does not review every PR in the stack. The lowest PR of a stack targets `develop` and
-   is reviewed like any other PR.
+   is reviewed like any other PR, but GitHub refuses auto-merge for any PR in a stack, so a
+   clearance only gives it the `low-risk` label too.
 
 Pushing to a cleared PR, reopening it, changing its base or converting it to draft disables its
 auto-merge, removes the label and marks the comment as withdrawn before any new review starts. This keys off the label:
@@ -222,7 +223,7 @@ check that links to the run and ends with the verdict, while the verdict comment
 passes with a note naming who waived it, so a PR Claude clears gets auto-merge. The waiver lasts
 until the next push, whose automatic review applies the check again. Requested reviews work on bot
 PRs too, but never on drafts, fork PRs, PRs into other branches or PRs labelled `no-auto-merge`;
-the workflow says why in a comment instead. On a PR higher in a stack, `/review skip-policy` can
+the workflow says why in a comment instead. On a PR in a stack, `/review skip-policy` can
 earn the `low-risk` label but still never auto-merge. A request on a cleared PR first
 withdraws its auto-merge, and a newer request or push cancels a running one.
 

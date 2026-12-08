@@ -1,8 +1,9 @@
 name: Claude mergeability review
 
 # Claude reviews ready PRs against .github/claude-review.md and clears small, low-risk ones for
-# auto-merge, which then merges only after the required checks pass. A PR higher in a stack can be
-# cleared as low risk but never auto-merges, because merging it would also land the PRs below it.
+# auto-merge, which then merges only after the required checks pass. A PR in a stack can be cleared
+# as low risk but never auto-merges: merging a higher PR would also land the PRs below it, and
+# GitHub refuses auto-merge for every PR in a stack.
 # pull_request_target runs this file, the rubric and the policy script from the default branch, so
 # a PR cannot change the rules it is judged by. PR code is only ever read as data: Claude gets read-only file tools and no shell.
 # Maintainers can also rerun the review by commenting `/review` on a PR, or `/review skip-policy`
@@ -383,10 +384,12 @@ jobs:
             echo "::error::Could not withdraw the earlier auto-merge; not posting a new verdict."
             exit 1
           fi
-          # Only a PR straight into develop auto-merges. Any other PR reviewed here builds on the PRs
-          # below it in a stack, and merging it would land them too, so a clearance only labels it
-          # low risk.
-          stacked="$(jq '.base.ref != "develop"' <<< "$pr")"
+          # Only a PR outside any stack auto-merges. A PR higher in a stack builds on the PRs below
+          # it, and merging it would land them too; GitHub refuses auto-merge for every PR in a
+          # stack, the lowest included. A clearance only labels a stacked PR low risk.
+          stack_role="$(jq -r '
+            if .base.ref != "develop" then "higher" elif .stack != null then "lowest" else "" end' <<< "$pr")"
+          stacked="$(jq -n --arg role "$stack_role" '$role != ""')"
 
           # Every path that is not a successful policy pass plus a successful auto-merge verdict
           # ends in needs-human with the reasons that apply.
@@ -442,7 +445,11 @@ jobs:
               --description 'Cleared as low risk by the Claude mergeability review' \
               2> /dev/null || true
             gh api --method POST "repos/$GH_REPO/issues/$PR_NUMBER/labels" -f 'labels[]=low-risk' > /dev/null
-            status="It builds on other PRs in a stack, so it does not auto-merge: merge it with its stack."
+            if [[ "$stack_role" == higher ]]; then
+              status="It builds on other PRs in a stack, so it does not auto-merge: merge it with its stack."
+            else
+              status="It is the lowest PR of a stack, and GitHub does not auto-merge stacked PRs: merge it by hand."
+            fi
           elif [[ "$(jq -r .verdict <<< "$verdict")" == auto-merge ]]; then
             if [[ -z "$MERGE_TOKEN" ]]; then
               status="Auto-merge is not set up: add the \`AUTO_MERGE_TOKEN\` secret to turn it on."
@@ -495,7 +502,7 @@ jobs:
           jq -r '"Verdict: \(.verdict)"' <<< "$verdict" >> "$GITHUB_STEP_SUMMARY"
           jq -r --argjson stacked "$stacked" '
             if .verdict != "auto-merge" then "conclusion=neutral\ntitle=Needs a human"
-            elif $stacked then "conclusion=success\ntitle=Low risk, merges with its stack"
+            elif $stacked then "conclusion=success\ntitle=Low risk, in a stack so no auto-merge"
             else "conclusion=success\ntitle=Ready to auto-merge" end' <<< "$verdict" >> "$GITHUB_OUTPUT"
           exit "${failed:-0}"
 
