@@ -9,6 +9,7 @@
 - Prefer using existing libraries & patterns in the codebase over building custom solutions from scratch. Check what dependencies/utilities are already available before proposing a new implementation.
 - Use Bevy `SystemParam`s to resolve mutually exclusive SystemParam conflicts or encapsulate complex sets of system dependencies.
 - Questions are just that, questions. Answer the question, do jump straight to implementation.
+- Questions aren't leanings. Read "why not X", "can we X" or "should X" as a question: answer with what X costs, then say whether the current choice still wins and why. Change a recommendation only for a new fact or argument, and name it. Don't offer alternatives you wouldn't recommend.
 
 ## Command execution
 
