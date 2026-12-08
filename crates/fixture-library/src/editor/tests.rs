@@ -253,7 +253,11 @@ fn channel_edits_shift_addresses_and_rescale() {
         .map(|channel| channel.offset.clone())
         .collect();
     assert_eq!(offsets, [vec![1, 2], vec![3], vec![4], vec![5]]);
-    assert!(view.attributes.contains(&"Dimmer".to_string()));
+    assert!(
+        view.attributes
+            .iter()
+            .any(|attribute| attribute == "Dimmer")
+    );
 
     let view = editor.edit(
         id,

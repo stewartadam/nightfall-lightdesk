@@ -100,10 +100,6 @@ enum RawTokenKind {
     Number,
 
     // Known hyphenated object aliases that should behave like single words.
-    #[expect(
-        clippy::duplicated_attributes,
-        reason = "Logos priorities belong to separate regex rules, not the Word variant"
-    )]
     #[regex(r#"(?i:colou?r-path)"#, priority = 4)]
     // Any non-structural, non-whitespace run.
     #[regex(r#"[^ \t\r\n\f@.,:%~+\->(){}"=|]+"#, priority = 1)]

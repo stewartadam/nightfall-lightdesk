@@ -399,9 +399,9 @@ a:focus-visible {
     transition: none;
   }
   :is(
-      .toast-action,
-      .nightfall-modal-surface button:not(.nf-button)
-    ):enabled:active {
+    .toast-action,
+    .nightfall-modal-surface button:not(.nf-button)
+  ):enabled:active {
     transform: none;
   }
 }

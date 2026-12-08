@@ -63,11 +63,11 @@
 @media (forced-colors: active) {
   [role="gridcell"]:has(
     :is(
-        input:not([type="checkbox"], [type="radio"]),
-        textarea,
-        select,
-        .nf-select-toggle
-      ):focus-visible
+      input:not([type="checkbox"], [type="radio"]),
+      textarea,
+      select,
+      .nf-select-toggle
+    ):focus-visible
   ) {
     outline: var(--nf-input-focus-width) solid Highlight;
     outline-offset: calc(-1 * var(--nf-input-focus-width));
