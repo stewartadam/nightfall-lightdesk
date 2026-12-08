@@ -102,6 +102,7 @@ export function StepFxPhasePreview(props: {
               class="mr-1 inline-flex size-5 shrink-0 items-center justify-center rounded text-amber-300 outline-none focus-visible:ring-1 focus-visible:ring-amber-300"
               role="img"
               aria-label={reason()}
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need focus to reach the warning tooltip.
               tabindex="0"
               data-step-fx-show-all-warning
             >
@@ -205,6 +206,7 @@ export function StepFxPhasePreview(props: {
           <Tooltip content={() => props.issues.join("\n")} position="bottom">
             <span
               class="rounded text-[11px] text-amber-300 outline-none focus-visible:ring-1 focus-visible:ring-amber-300"
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need focus to reach the warning tooltip.
               tabindex="0"
               aria-description={props.issues.join("\n")}
               data-step-fx-selection-warning

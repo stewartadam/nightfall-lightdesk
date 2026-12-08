@@ -6,7 +6,15 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-use nightfall_cmd_parse::autocomplete::{ParseStatus, validate_command};
+use nightfall_cmd_parse::autocomplete::{CommandValidationResponse, ParseStatus, validate_command};
+
+/// Reports whether the validator offered `token` as one of the tokens that can come next.
+fn expects(response: &CommandValidationResponse, token: &str) -> bool {
+    response
+        .expected_tokens
+        .iter()
+        .any(|expected| expected == token)
+}
 
 /// Human diagnostics count Unicode characters while the parser API preserves byte offsets.
 #[test]
@@ -136,11 +144,7 @@ fn validate_command_accepts_store_append_cue_part_reference_after_p() {
 fn validate_command_keeps_recall_cue_part_reference_live_after_p() {
     let response = validate_command("recall cue 1.5p");
     assert_eq!(response.status, ParseStatus::Error);
-    assert!(
-        response.expected_tokens.contains(&"0..9".to_string()),
-        "{:?}",
-        response
-    );
+    assert!(expects(&response, "0..9"), "{:?}", response);
 }
 
 #[test]
@@ -176,25 +180,25 @@ fn validate_command_reports_expected_tokens_for_incomplete_command() {
     let response = validate_command("fix ");
     assert_eq!(response.status, ParseStatus::Error);
     assert!(response.message.is_some());
-    assert!(response.expected_tokens.contains(&"0..9".to_string()));
-    assert!(!response.expected_tokens.contains(&"@".to_string()));
-    assert!(!response.expected_tokens.contains(&"+".to_string()));
+    assert!(expects(&response, "0..9"));
+    assert!(!expects(&response, "@"));
+    assert!(!expects(&response, "+"));
 }
 
 #[test]
 fn validate_command_suggests_top_level_heads_for_partial_first_token() {
     let response = validate_command("pa");
     assert_eq!(response.status, ParseStatus::Error);
-    assert!(response.expected_tokens.contains(&"patch".to_string()));
+    assert!(expects(&response, "patch"));
 }
 
 #[test]
 fn validate_command_keeps_partial_head_prefix_constrained() {
     let response = validate_command("f");
     assert_eq!(response.status, ParseStatus::Error);
-    assert!(response.expected_tokens.contains(&"fixture".to_string()));
-    assert!(!response.expected_tokens.contains(&"?".to_string()));
-    assert!(!response.expected_tokens.contains(&"@".to_string()));
+    assert!(expects(&response, "fixture"));
+    assert!(!expects(&response, "?"));
+    assert!(!expects(&response, "@"));
 }
 
 #[test]
@@ -210,8 +214,8 @@ fn validate_command_rejects_rm_alias_without_object_type() {
     let response = validate_command("rm @ 0");
     assert_eq!(response.status, ParseStatus::Error);
     assert!(response.message.is_some());
-    assert!(response.expected_tokens.contains(&"patch".to_string()));
-    assert!(!response.expected_tokens.contains(&"@".to_string()));
+    assert!(expects(&response, "patch"));
+    assert!(!expects(&response, "@"));
 }
 
 #[test]
@@ -219,8 +223,8 @@ fn validate_command_rejects_signed_range_endpoint_in_selection() {
     let response = validate_command("fix 2 > +1");
     assert_eq!(response.status, ParseStatus::Error);
     assert!(response.message.is_some());
-    assert!(response.expected_tokens.contains(&"0..9".to_string()));
-    assert!(!response.expected_tokens.contains(&"+".to_string()));
+    assert!(expects(&response, "0..9"));
+    assert!(!expects(&response, "+"));
 }
 
 #[test]
@@ -228,9 +232,9 @@ fn validate_command_rejects_element_reference_without_index() {
     let response = validate_command("fix 133.");
     assert_eq!(response.status, ParseStatus::Error);
     assert!(response.message.is_some());
-    assert!(response.expected_tokens.contains(&"0..9".to_string()));
-    assert!(!response.expected_tokens.contains(&"+".to_string()));
-    assert!(!response.expected_tokens.contains(&"-".to_string()));
+    assert!(expects(&response, "0..9"));
+    assert!(!expects(&response, "+"));
+    assert!(!expects(&response, "-"));
 }
 
 #[test]
@@ -245,9 +249,9 @@ fn validate_command_does_not_surface_bare_sign_after_fade() {
     let response = validate_command("fix 133 red @ 100 fade +");
     assert_eq!(response.status, ParseStatus::Error);
     assert!(response.message.is_some());
-    assert!(response.expected_tokens.contains(&"0..9".to_string()));
-    assert!(!response.expected_tokens.contains(&"+".to_string()));
-    assert!(!response.expected_tokens.contains(&"-".to_string()));
+    assert!(expects(&response, "0..9"));
+    assert!(!expects(&response, "+"));
+    assert!(!expects(&response, "-"));
 }
 
 #[test]
@@ -291,12 +295,12 @@ fn validate_command_prefers_fx_action_tokens_for_partial_action_prefix() {
     let response = validate_command("fx 1 s");
     assert_eq!(response.status, ParseStatus::Error);
     assert!(response.message.is_some());
-    assert!(response.expected_tokens.contains(&"start".to_string()));
-    assert!(response.expected_tokens.contains(&"stop".to_string()));
-    assert!(!response.expected_tokens.contains(&"step".to_string()));
-    assert!(!response.expected_tokens.contains(&"+".to_string()));
-    assert!(!response.expected_tokens.contains(&"-".to_string()));
-    assert!(!response.expected_tokens.contains(&">".to_string()));
+    assert!(expects(&response, "start"));
+    assert!(expects(&response, "stop"));
+    assert!(!expects(&response, "step"));
+    assert!(!expects(&response, "+"));
+    assert!(!expects(&response, "-"));
+    assert!(!expects(&response, ">"));
 }
 
 #[test]

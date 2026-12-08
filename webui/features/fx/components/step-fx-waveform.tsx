@@ -49,6 +49,7 @@ export function StepFxWaveform(props: StepFxWaveformProps) {
             class="inline-flex size-5 shrink-0 items-center justify-center rounded text-amber-300 outline-none focus-visible:ring-1 focus-visible:ring-amber-300"
             role="img"
             aria-label={message()}
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need focus to reach the warning tooltip.
             tabindex="0"
             data-step-fx-playhead-sampling-warning
           >
