@@ -16,6 +16,7 @@ const versionCommands = {
   "cargo-about": ["cargo", ["about", "--version"]],
   "cargo-hakari": ["cargo", ["hakari", "--version"]],
   "cargo-nextest": ["cargo", ["nextest", "--version"]],
+  "cargo-shear": ["cargo", ["shear", "--version"]],
   mdbook: ["mdbook", ["--version"]],
   "typeshare-cli": ["typeshare", ["--version"]],
 };

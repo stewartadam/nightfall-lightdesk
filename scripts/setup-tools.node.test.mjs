@@ -17,6 +17,7 @@ test("the manifest pins every Cargo tool with an exact version", () => {
     "cargo-about",
     "cargo-hakari",
     "cargo-nextest",
+    "cargo-shear",
     "mdbook",
     "typeshare-cli",
   ]);

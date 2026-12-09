@@ -5,6 +5,10 @@ license.workspace = true
 edition.workspace = true
 publish = false
 
+[package.metadata.cargo-shear]
+# Listed only to enable bevy_platform's `web` feature in the browser build.
+ignored = ["bevy_platform"]
+
 [lib]
 crate-type = ["cdylib", "rlib"]
 
@@ -16,16 +20,10 @@ bevy_ecs = { workspace = true, features = ["debug"] }
 bevy_state.workspace = true
 bevy_time.workspace = true
 js-sys = "0.3"
-moonshine-kind.workspace = true
-nightfall = { path = "../common" }
 nightfall-composition = { path = "../composition" }
-nightfall-compositor = { path = "../compositor" }
 nightfall-engine = { path = "../engine" }
-nightfall-clips = { path = "../clips" }
 nightfall-fixtures = { path = "../fixtures" }
-nightfall-dmx = { path = "../dmx" }
 nightfall-framepace = { path = "../framepace" }
-nightfall-instances = { path = "../instances" }
 nightfall-showfile = { path = "../showfile" }
 nightfall-timeline = { path = "../timeline", default-features = false }
 serde.workspace = true

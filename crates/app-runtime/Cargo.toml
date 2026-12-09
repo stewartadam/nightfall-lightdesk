@@ -6,6 +6,11 @@ license.workspace = true
 edition.workspace = true
 default-run = "nightfall-headless"
 
+[package.metadata.cargo-shear]
+# Listed only to enable the references crate's `fx-module-host` feature, so deleting an object also
+# prunes it from stored FX module selections in native builds.
+ignored = ["nightfall-references"]
+
 [[bin]]
 name = "nightfall-headless"
 path = "src/main.rs"

@@ -99,6 +99,7 @@ const cargoToolScopes = {
   mdbook: ["docs"],
   "cargo-nextest": ["rust"],
   "cargo-hakari": ["rust"],
+  "cargo-shear": ["rust"],
   "typeshare-cli": ["app"],
   "cargo-about": ["app", "packaging"],
 };

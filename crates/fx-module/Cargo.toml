@@ -4,6 +4,10 @@ version.workspace = true
 license.workspace = true
 edition.workspace = true
 
+[package.metadata.cargo-shear]
+# Unit tests here and in nightfall-flow include this module by path.
+ignored-paths = ["tests/support/mod.rs"]
+
 [dependencies]
 bevy_app.workspace = true
 bevy_ecs.workspace = true
@@ -41,5 +45,4 @@ workspace = true
 async-channel.workspace = true
 moonshine-kind.workspace = true
 tempfile.workspace = true
-tokio.workspace = true
 wit-component.workspace = true

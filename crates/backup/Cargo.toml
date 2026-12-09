@@ -23,9 +23,6 @@ typeshare.workspace = true
 uuid.workspace = true
 zip = { version = "9.9", default-features = false, features = ["deflate"] }
 
-[dev-dependencies]
-axum.workspace = true
-
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 nightfall-workspace-hack = { version = "0.1", path = "../workspace-hack" }
 

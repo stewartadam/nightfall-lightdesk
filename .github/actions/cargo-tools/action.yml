@@ -18,6 +18,10 @@ inputs:
     description: Install cargo-nextest, which runs the Rust tests.
     required: false
     default: 'false'
+  cargo-shear:
+    description: Install cargo-shear, which the unused-dependency pre-commit hook runs.
+    required: false
+    default: 'false'
   mdbook:
     description: Install mdBook, which builds the user manual and the Developer Guide.
     required: false
@@ -35,6 +39,7 @@ runs:
         CARGO_ABOUT: ${{ inputs.cargo-about }}
         CARGO_HAKARI: ${{ inputs.cargo-hakari }}
         CARGO_NEXTEST: ${{ inputs.cargo-nextest }}
+        CARGO_SHEAR: ${{ inputs.cargo-shear }}
         MDBOOK: ${{ inputs.mdbook }}
       run: |
         selected=()
@@ -42,6 +47,7 @@ runs:
         [[ "$CARGO_ABOUT" == true ]] && selected+=(cargo-about)
         [[ "$CARGO_HAKARI" == true ]] && selected+=(cargo-hakari)
         [[ "$CARGO_NEXTEST" == true ]] && selected+=(cargo-nextest)
+        [[ "$CARGO_SHEAR" == true ]] && selected+=(cargo-shear)
         [[ "$MDBOOK" == true ]] && selected+=(mdbook)
         if [[ ${#selected[@]} -eq 0 ]]; then
           echo "::error::Select at least one Cargo tool to install"
