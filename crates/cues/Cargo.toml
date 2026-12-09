@@ -27,7 +27,6 @@ nightfall-selection-runtime = { path = "../selection-runtime" }
 nightfall-undo = { path = "../undo" }
 serde.workspace = true
 serde_json.workspace = true
-serde_with.workspace = true
 smart-default.workspace = true
 tracing.workspace = true
 typeshare.workspace = true

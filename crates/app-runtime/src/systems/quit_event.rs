@@ -6,7 +6,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-use bevy::prelude::*;
+use bevy_app::prelude::*;
+use bevy_ecs::prelude::*;
 use nightfall_engine::prelude::*;
 
 /// Handle quit commands by requesting shutdown and emitting `AppExit`.

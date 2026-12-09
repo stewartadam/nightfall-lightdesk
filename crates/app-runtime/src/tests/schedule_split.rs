@@ -9,9 +9,9 @@
 //! Checks that no system orders itself against work that lives in the other of `Update` and
 //! `ApplyCommands`, where Bevy would silently ignore the ordering.
 
-use bevy::ecs::schedule::graph::Direction;
-use bevy::ecs::schedule::{NodeId, ScheduleGraph, ScheduleLabel, Schedules, SystemSet};
-use bevy::prelude::Update;
+use bevy_app::prelude::Update;
+use bevy_ecs::schedule::graph::Direction;
+use bevy_ecs::schedule::{NodeId, ScheduleGraph, ScheduleLabel, Schedules, SystemSet};
 use nightfall_engine::prelude::ApplyCommands;
 
 use super::sample_app;
@@ -101,7 +101,8 @@ async fn no_ordering_crosses_the_command_schedule() {
 /// [`EventHandling`]: nightfall_engine::prelude::EventHandling
 #[test]
 fn ordering_against_the_other_schedule_is_reported() {
-    use bevy::prelude::{App, IntoScheduleConfigs};
+    use bevy_app::App;
+    use bevy_ecs::schedule::IntoScheduleConfigs;
     use nightfall_engine::prelude::{EventHandling, add_apply_commands};
 
     let mut app = App::new();

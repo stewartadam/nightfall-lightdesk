@@ -14,11 +14,11 @@
 #[cfg(test)]
 use std::path::Path;
 
-use bevy::ecs::hierarchy::ChildOf;
-use bevy::ecs::observer::Observer;
-use bevy::ecs::resource::IsResource;
-use bevy::ecs::system::RunSystemOnce;
-use bevy::prelude::*;
+use bevy_ecs::hierarchy::ChildOf;
+use bevy_ecs::observer::Observer;
+use bevy_ecs::prelude::*;
+use bevy_ecs::resource::IsResource;
+use bevy_ecs::system::RunSystemOnce;
 use nightfall::prelude::*;
 use nightfall_clips::InstanceIndex;
 use nightfall_compositor::prelude::*;

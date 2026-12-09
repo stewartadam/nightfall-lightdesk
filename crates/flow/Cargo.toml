@@ -4,6 +4,10 @@ version.workspace = true
 license.workspace = true
 edition.workspace = true
 
+[package.metadata.cargo-shear]
+# Tests include fx-module's tests/support module by path, which uses wit-component.
+ignored = ["wit-component"]
+
 [dependencies]
 bevy_app.workspace = true
 bevy_ecs.workspace = true
@@ -32,7 +36,6 @@ uuid.workspace = true
 [dev-dependencies]
 async-channel.workspace = true
 moonshine-kind.workspace = true
-tokio.workspace = true
 wit-component.workspace = true
 nightfall-fixture-model = { path = "../fixture-model" }
 

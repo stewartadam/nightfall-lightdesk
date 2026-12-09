@@ -6,16 +6,25 @@ license.workspace = true
 edition.workspace = true
 default-run = "nightfall-headless"
 
+[package.metadata.cargo-shear]
+# Listed only to enable the references crate's `fx-module-host` feature, so deleting an object also
+# prunes it from stored FX module selections in native builds.
+ignored = ["nightfall-references"]
+
 [[bin]]
 name = "nightfall-headless"
 path = "src/main.rs"
 
 [dependencies]
 axum = { workspace = true, features = ["multipart"] }
-bevy.workspace = true
+bevy_app.workspace = true
+bevy_diagnostic.workspace = true
+bevy_ecs = { workspace = true, features = ["debug"] }
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 sha2 = "0.11"
 bevy_state.workspace = true
+bevy_tasks.workspace = true
+bevy_time.workspace = true
 jiff.workspace = true
 clonetree = "0.0.2"
 flate2 = "1.1"

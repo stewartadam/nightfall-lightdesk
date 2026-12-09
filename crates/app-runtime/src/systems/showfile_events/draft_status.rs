@@ -11,7 +11,7 @@
 
 use std::sync::{Mutex, PoisonError};
 
-use bevy::prelude::*;
+use bevy_ecs::prelude::*;
 use nightfall_engine::prelude::*;
 use serde::Serialize;
 
@@ -91,7 +91,7 @@ pub(crate) fn clear_draft_save_failure(status: &mut ResMut<DraftSaveStatus>) {
 
 #[cfg(test)]
 mod tests {
-    use bevy::ecs::system::RunSystemOnce;
+    use bevy_ecs::system::RunSystemOnce;
 
     use super::*;
 

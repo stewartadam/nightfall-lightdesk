@@ -6,7 +6,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-use bevy::prelude::{App, Resource};
+use bevy_app::App;
+use bevy_ecs::resource::Resource;
 use bevy_state::app::AppExtStates;
 use nightfall_config::RuntimeConfig;
 use nightfall_controls::prelude::{Master, add_default_show_masters};

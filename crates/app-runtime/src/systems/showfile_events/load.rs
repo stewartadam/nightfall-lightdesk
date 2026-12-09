@@ -18,11 +18,11 @@ use reset::reset_showfile_state;
 pub(super) type ShowfileEntityFilter = (
     Without<Observer>,
     Without<IsResource>,
-    Without<bevy::ecs::system::SystemIdMarker>,
+    Without<bevy_ecs::system::SystemIdMarker>,
 );
 
 /// Bevy system parameters mutated while replacing runtime state from a showfile.
-#[derive(bevy::ecs::system::SystemParam)]
+#[derive(bevy_ecs::system::SystemParam)]
 pub(crate) struct ShowfileLoadState<'w, 's> {
     /// Show stores and settings the shared showfile apply step fills.
     pub(in crate::systems::showfile_events) apply: ShowfileApplyState<'w>,

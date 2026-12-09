@@ -6,6 +6,10 @@ license.workspace = true
 edition.workspace = true
 default-run = "nightfall-app"
 
+[package.metadata.cargo-shear]
+# Listed only to pin a backend or feature for crates the updater and url pull in.
+ignored = ["idna_adapter", "reqwest"]
+
 [[bin]]
 name = "nightfall-app"
 path = "src/main.rs"

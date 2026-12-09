@@ -8,7 +8,7 @@
 
 use std::net::SocketAddr;
 
-use bevy::app::PluginGroupBuilder;
+use bevy_app::PluginGroupBuilder;
 #[cfg(feature = "audio")]
 use nightfall_audio::prelude::*;
 #[cfg(feature = "fixture-library")]

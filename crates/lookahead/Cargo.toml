@@ -8,7 +8,6 @@ edition.workspace = true
 bevy_ecs.workspace = true
 moonshine-kind.workspace = true
 nightfall-compositor = { path = "../compositor" }
-nightfall-dmx = { path = "../dmx" }
 nightfall-fixtures = { path = "../fixtures" }
 nightfall-instances = { path = "../instances" }
 uuid.workspace = true

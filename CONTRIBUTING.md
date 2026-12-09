@@ -73,7 +73,7 @@ Install Git, [Git LFS](https://git-lfs.com/), [rustup](https://rustup.rs/), **No
 
 Rustup reads `rust-toolchain.toml`, which pins the nightly compiler and installs rustfmt, Clippy, and the `wasm32-unknown-unknown` target. Do not substitute a stable compiler or set `RUSTUP_TOOLCHAIN` when validating a change. Update the pin deliberately with native and WASM validation.
 
-Install the pinned Cargo tools: the type generator used by `pnpm run typeshare`, the Rust test runner used by the push hook, the workspace-hack manager used by the commit hooks, the license collector used by distribution builds, and mdBook for the documentation:
+Install the pinned Cargo tools: the type generator used by `pnpm run typeshare`, the Rust test runner used by the push hook, the workspace-hack manager and unused-dependency checker used by the commit hooks, the license collector used by distribution builds, and mdBook for the documentation:
 
 ```sh
 pnpm run setup:tools

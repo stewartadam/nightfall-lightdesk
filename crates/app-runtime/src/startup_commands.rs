@@ -6,7 +6,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-use bevy::prelude::{App, Messages};
+use bevy_app::App;
+use bevy_ecs::message::Messages;
 use nightfall_cmd_parse::split_command_script;
 use nightfall_engine::prelude::{
     CommandEnvelope, CommandOrigin, CommandTracker, EngineCommand, ReplyTarget,

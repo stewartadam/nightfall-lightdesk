@@ -11,7 +11,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-use bevy::app::{App, First, Plugin};
+use bevy_app::{App, First, Plugin};
 use tracing_subscriber::fmt::{
     format::Writer,
     time::{FormatTime, SystemTime as WallClockTimer},
@@ -65,7 +65,7 @@ fn publish_next_engine_frame(current_frame: &AtomicU64, next_frame: &AtomicU64) 
 mod tests {
     use std::sync::atomic::Ordering;
 
-    use bevy::app::App;
+    use bevy_app::App;
     use tracing_subscriber::fmt::{format::Writer, time::FormatTime};
 
     use super::{

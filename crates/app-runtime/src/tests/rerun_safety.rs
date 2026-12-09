@@ -18,8 +18,9 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use async_channel::Receiver;
-use bevy::prelude::*;
-use bevy::time::TimeUpdateStrategy;
+use bevy_app::prelude::*;
+use bevy_ecs::prelude::*;
+use bevy_time::TimeUpdateStrategy;
 use nightfall_dmx::ChannelDmxValue;
 use nightfall_engine::prelude::{
     ApplyCommands, ClientEventSink, CommandApplication, CommandOutcome, CommandRerun,

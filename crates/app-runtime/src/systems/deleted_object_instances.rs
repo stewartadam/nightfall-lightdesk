@@ -8,8 +8,8 @@
 
 //! Releases materialized instances whose source definitions no longer exist.
 
-use bevy::ecs::system::SystemParam;
-use bevy::prelude::*;
+use bevy_ecs::prelude::*;
+use bevy_ecs::system::SystemParam;
 use nightfall::prelude::*;
 use nightfall_clips::Clip;
 use nightfall_compositor::prelude::{ObjectRefMarker, ReleaseMarker};
@@ -184,7 +184,7 @@ fn release_playback_entity(
 
 #[cfg(test)]
 mod tests {
-    use bevy::ecs::system::RunSystemOnce;
+    use bevy_ecs::system::RunSystemOnce;
 
     use super::*;
 

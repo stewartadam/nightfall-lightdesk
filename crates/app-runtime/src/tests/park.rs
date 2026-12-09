@@ -10,7 +10,8 @@
 
 use std::time::{Duration, Instant};
 
-use bevy::prelude::{App, Messages};
+use bevy_app::App;
+use bevy_ecs::message::Messages;
 use moonshine_kind::Instance;
 use nightfall::prelude::FixtureRef;
 use nightfall_dmx::prelude::Attribute;

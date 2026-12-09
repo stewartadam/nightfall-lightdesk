@@ -13,7 +13,7 @@
 #![allow(clippy::type_complexity)]
 use std::{collections::HashMap, str::FromStr, time::Duration};
 
-use bevy::{ecs::system::SystemState, prelude::*};
+use bevy_ecs::{prelude::*, system::SystemState};
 use moonshine_kind::prelude::*;
 use nightfall::prelude::*;
 use nightfall_clips::{Clip, Source};

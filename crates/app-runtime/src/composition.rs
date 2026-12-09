@@ -8,12 +8,11 @@
 
 use std::time::Duration;
 
-use bevy::{
-    app::{ScheduleRunnerPlugin, TaskPoolThreadAssignmentPolicy},
-    diagnostic::{EntityCountDiagnosticsPlugin, FrameTimeDiagnosticsPlugin},
-    prelude::*,
-};
+use bevy_app::{ScheduleRunnerPlugin, TaskPoolOptions, TaskPoolThreadAssignmentPolicy, prelude::*};
+use bevy_diagnostic::{EntityCountDiagnosticsPlugin, FrameCountPlugin, FrameTimeDiagnosticsPlugin};
+use bevy_ecs::prelude::*;
 use bevy_state::{app::AppExtStates, condition::in_state};
+use bevy_time::{TimePlugin, prelude::*};
 use nightfall_actions::ActionInvocationHandling;
 use nightfall_config::RuntimeConfig;
 use nightfall_engine::logging::LogConfig;
@@ -123,26 +122,27 @@ pub(super) fn init_bevy_with_transport_policy(
     ));
     app.insert_resource(PendingWorldSwapRequest::default());
     app.insert_resource(systems::showfile_events::CurrentShowfile::default());
-    app.add_plugins(
-        MinimalPlugins
-            // 1ms delay between Update runs to ease CPU
-            .set(ScheduleRunnerPlugin::run_loop(Duration::from_millis(1)))
-            // See https://bevy-cheatbook.github.io/setup/perf.html
-            // Defaults split threads between compute (system), async, asset I/O - we are compute heavy
-            .set(TaskPoolPlugin {
-                task_pool_options: TaskPoolOptions {
-                    compute: TaskPoolThreadAssignmentPolicy {
-                        // set the minimum # of compute threads to the total number of available threads
-                        min_threads: bevy::tasks::available_parallelism(),
-                        max_threads: usize::MAX, // unlimited max threads
-                        percent: 1.0,            // this value is irrelevant in this case
-                        on_thread_spawn: None,
-                        on_thread_destroy: None,
-                    },
-                    ..default()
+    app.add_plugins((
+        // See https://bevy-cheatbook.github.io/setup/perf.html
+        // Defaults split threads between compute (system), async, asset I/O - we are compute heavy
+        TaskPoolPlugin {
+            task_pool_options: TaskPoolOptions {
+                compute: TaskPoolThreadAssignmentPolicy {
+                    // set the minimum # of compute threads to the total number of available threads
+                    min_threads: bevy_tasks::available_parallelism(),
+                    max_threads: usize::MAX, // unlimited max threads
+                    percent: 1.0,            // this value is irrelevant in this case
+                    on_thread_spawn: None,
+                    on_thread_destroy: None,
                 },
-            }),
-    );
+                ..Default::default()
+            },
+        },
+        FrameCountPlugin,
+        TimePlugin,
+        // 1ms delay between Update runs to ease CPU
+        ScheduleRunnerPlugin::run_loop(Duration::from_millis(1)),
+    ));
     app.add_plugins(EngineLogTimePlugin);
 
     app.add_plugins((
@@ -265,7 +265,7 @@ pub(super) fn init_bevy_with_transport_policy(
             // event generation based on showfile
             systems::backup_mirror::leave_backup_role_for_show_loads,
             systems::showfile_events::handle_events.run_if(disk_storage_available),
-            bevy::ecs::schedule::ApplyDeferred,
+            bevy_ecs::schedule::ApplyDeferred,
             systems::deleted_object_instances::release_deleted_object_instances,
             systems::quit_event::handle_events,
             systems::backup_mirror::load_mirrored_showfiles,

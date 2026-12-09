@@ -27,7 +27,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use bevy::{ecs::system::RunSystemOnce, prelude::*};
+use bevy_app::prelude::*;
+use bevy_ecs::{prelude::*, system::RunSystemOnce};
 use events::Hardware;
 use nightfall_fixtures::prelude::{ConsoleDmxAddresses, OutputRouting};
 use rustc_hash::FxHasher;

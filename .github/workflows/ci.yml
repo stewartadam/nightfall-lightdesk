@@ -384,6 +384,7 @@ jobs:
         with:
           typeshare: true
           cargo-hakari: true
+          cargo-shear: true
       - name: Run source pre-commit hooks
         run: pnpm exec prek run --all-files --verbose --show-diff-on-failure --color always --stage pre-commit
 

@@ -16,7 +16,8 @@ use std::{
 };
 
 use app_runtime::{WorldBootstrap, WorldFactory};
-use bevy::prelude::{App, DetectChangesMut};
+use bevy_app::App;
+use bevy_ecs::change_detection::DetectChangesMut;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use moonshine_kind::Instance;
 use nightfall::prelude::{FixtureRef, Identifiers, SelectionExpr, SpatialSelection, ValueSource};

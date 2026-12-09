@@ -87,6 +87,15 @@ repos:
       files: (^|/)Cargo\.(toml|lock)$|^\.config/hakari\.toml$
       stages: [pre-commit]
 
+    - id: cargo-shear
+      name: Cargo unused dependencies
+      description: Check that every crate uses each dependency it declares
+      entry: cargo shear
+      language: system
+      pass_filenames: false
+      files: \.rs$|(^|/)Cargo\.toml$
+      stages: [pre-commit]
+
     - id: typeshare
       name: typeshare
       description: Check if TypeScript definitions can be generated from Rust types

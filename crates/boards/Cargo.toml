@@ -18,14 +18,11 @@ nightfall-programming = { path = "../programming" }
 nightfall-selection-runtime = { path = "../selection-runtime" }
 nightfall-undo = { path = "../undo" }
 serde.workspace = true
-serde_json.workspace = true
-smart-default.workspace = true
 tracing.workspace = true
 typeshare.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-nightfall-cues = { path = "../cues" }
 nightfall-dmx = { path = "../dmx" }
 nightfall-fixture-model = { path = "../fixture-model" }
 nightfall-instances = { path = "../instances" }
