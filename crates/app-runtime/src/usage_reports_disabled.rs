@@ -8,7 +8,7 @@
 
 //! Usage reports for builds without the `telemetry` feature: every entry point does nothing.
 
-use bevy::prelude::App;
+use bevy_app::prelude::App;
 
 use crate::HostShell;
 use crate::telemetry::TelemetryState;

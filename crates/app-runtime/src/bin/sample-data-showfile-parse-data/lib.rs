@@ -16,9 +16,9 @@ use std::{
 };
 
 use app_runtime::{WorldBootstrap, WorldFactory};
-use bevy::{
-    ecs::system::{SystemParam, SystemState},
+use bevy_ecs::{
     prelude::*,
+    system::{SystemParam, SystemState},
 };
 use moonshine_kind::prelude::*;
 use nightfall::prelude::*;

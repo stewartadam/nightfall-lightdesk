@@ -9,7 +9,8 @@
 //! Telemetry consent and graphics report types, the command that changes them, and the client
 //! feed of the consent state.
 
-use bevy::prelude::*;
+use bevy_app::prelude::*;
+use bevy_ecs::prelude::*;
 use nightfall_engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -163,7 +164,7 @@ impl ResourceFeed for TelemetryState {
 
 #[cfg(test)]
 mod tests {
-    use bevy::ecs::message::Messages;
+    use bevy_ecs::message::Messages;
 
     use super::*;
 

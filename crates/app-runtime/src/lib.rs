@@ -13,7 +13,7 @@
 //! swaps showfiles by building a fresh engine world. It owns showfile storage on disk, drafts and
 //! revisions, the sample shows, logging, diagnostics bundles, and error and usage reports.
 
-use bevy::prelude::World;
+use bevy_ecs::prelude::World;
 
 #[cfg(feature = "beat-detection")]
 mod beat_detection_backend;

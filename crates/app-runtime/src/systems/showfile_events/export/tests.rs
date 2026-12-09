@@ -399,7 +399,7 @@ fn all_references_reload_without_the_original_libraries() {
         nightfall::clear_active_show_data_dir();
     }
 
-    let mut world = bevy::prelude::World::new();
+    let mut world = bevy_ecs::prelude::World::new();
     register_settings_section(&mut world, PanelLayouts::SECTION);
     nightfall_showfile::apply_showfile_snapshot_to_world(&mut world, loaded.clone()).unwrap();
     assert_eq!(

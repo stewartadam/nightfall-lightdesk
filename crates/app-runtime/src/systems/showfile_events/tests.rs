@@ -8,7 +8,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use bevy::ecs::system::RunSystemOnce;
+use bevy_app::App;
+use bevy_ecs::system::RunSystemOnce;
 use nightfall_clips::Clip;
 use nightfall_controls::prelude::*;
 use nightfall_cues::prelude::*;

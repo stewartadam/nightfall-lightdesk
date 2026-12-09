@@ -8,7 +8,7 @@
 
 use std::time::Duration;
 
-use bevy::prelude::{App, AppExit};
+use bevy_app::{App, AppExit};
 use nightfall_config::RuntimeConfig;
 use nightfall_engine::logging::LogConfig;
 use nightfall_engine::prelude::{
@@ -165,17 +165,17 @@ pub(super) fn run_world_swap_session_loop(initial_app: App, factory: WorldFactor
 /// which warns clients if the swap fails and that world stays, and returned so a swap that
 /// succeeds can report it with [`publish_outgoing_draft_save_failure`].
 pub(super) fn save_outgoing_show_draft(bevy_app: &mut App) -> Option<String> {
-    use bevy::ecs::system::RunSystemOnce;
+    use bevy_ecs::system::RunSystemOnce;
 
     /// Saves the draft of the current show when it differs from its clean snapshot, and
     /// records the result in the draft save status.
     fn save_draft(
         mut showfile_save_state: systems::showfile_events::ShowfileSaveState,
-        current_showfile: bevy::prelude::Res<systems::showfile_events::CurrentShowfile>,
-        mut clean_snapshot_hash: bevy::prelude::ResMut<
+        current_showfile: bevy_ecs::prelude::Res<systems::showfile_events::CurrentShowfile>,
+        mut clean_snapshot_hash: bevy_ecs::prelude::ResMut<
             systems::showfile_events::ShowfileCleanSnapshotHash,
         >,
-        mut draft_save_status: bevy::prelude::ResMut<systems::showfile_events::DraftSaveStatus>,
+        mut draft_save_status: bevy_ecs::prelude::ResMut<systems::showfile_events::DraftSaveStatus>,
     ) -> Result<systems::showfile_events::DraftSaveOutcome, String> {
         let result = systems::showfile_events::save_draft_showfile_if_dirty(
             &mut showfile_save_state,

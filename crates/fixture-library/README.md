@@ -95,7 +95,7 @@ The library automatically:
 ### Adding the Plugin
 
 ```rust
-use bevy::prelude::*;
+use bevy_app::prelude::*;
 use nightfall_fixture_library::prelude::*;
 
 fn main() {

@@ -10,7 +10,8 @@
 
 use std::time::{Duration, Instant};
 
-use bevy::prelude::{App, Messages};
+use bevy_app::App;
+use bevy_ecs::message::Messages;
 use nightfall_engine::prelude::{
     CommandId, CommandOrigin, CommandOutcome, CommandResult, CommandTracker, EngineCommand,
     IngressCommand, PayloadEnvelope, PendingCommandBuffer, ReplyTarget, UndoId,

@@ -8,8 +8,8 @@
 
 //! Plugin groups for organizing related plugins with correct initialization order.
 
-use bevy::app::PluginGroupBuilder;
-use bevy::prelude::*;
+use bevy_app::PluginGroupBuilder;
+use bevy_app::prelude::*;
 use nightfall_composition::ShowPlugins;
 use nightfall_engine::logging::LogConfig;
 use nightfall_fixtures::prelude::FixtureCompositorPlugin;

@@ -45,7 +45,7 @@ pub(crate) fn register_requests() -> mpsc::Receiver<Reply> {
 /// backup revision checks cost a single snapshot of the world.
 pub(crate) fn respond_to_requests(
     receiver: &mpsc::Receiver<Reply>,
-    world: &mut bevy::prelude::World,
+    world: &mut bevy_ecs::prelude::World,
 ) {
     let replies: Vec<Reply> = receiver
         .try_iter()
@@ -129,7 +129,7 @@ mod tests {
         use nightfall_engine::prelude::{PanelLayouts, register_settings_section};
         let (sender, receiver) = mpsc::sync_channel(1);
         for device in ["unsaved first world", "replacement world"] {
-            let mut world = bevy::prelude::World::new();
+            let mut world = bevy_ecs::prelude::World::new();
             nightfall_showfile::initialize_showfile_resources(&mut world);
             register_settings_section(&mut world, PanelLayouts::SECTION);
             world.resource_mut::<PanelLayouts>().default_layout_id = Some(device.to_string());

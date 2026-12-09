@@ -13,7 +13,8 @@ use std::{
     sync::{Arc, Mutex, OnceLock},
 };
 
-use bevy::prelude::*;
+use bevy_app::prelude::*;
+use bevy_ecs::prelude::*;
 use nightfall_websocket::host_preferences::{
     LoadedPreferences, load_preferences, save_preferences,
 };

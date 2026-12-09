@@ -8,7 +8,8 @@
 
 use std::sync::Once;
 
-use bevy::prelude::{AppExit, Local, MessageWriter, Res, ResMut};
+use bevy_app::AppExit;
+use bevy_ecs::prelude::{Local, MessageWriter, Res, ResMut};
 use nightfall_config::ShutdownConfig;
 use nightfall_engine::prelude::{
     DebugPanicTarget, init_process_shutdown, is_graceful_exit_requested,

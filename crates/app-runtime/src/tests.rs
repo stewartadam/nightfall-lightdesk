@@ -10,14 +10,13 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
-use bevy::ecs::{
+use bevy_app::{App, AppExit, PostUpdate, Update};
+use bevy_ecs::prelude::{IntoScheduleConfigs, MessageWriter, Messages};
+use bevy_ecs::{
     component::ComponentId,
     schedule::{Schedule, ScheduleLabel, Schedules},
     system::{System, SystemAccess},
     world::World,
-};
-use bevy::prelude::{
-    App, AppExit, IntoScheduleConfigs, MessageWriter, Messages, PostUpdate, Update,
 };
 use bevy_state::{
     app::{AppExtStates, StatesPlugin},
@@ -1511,7 +1510,7 @@ fn sample_data_build_seeds_default_midi_mapping() {
 }
 
 /// Test resource used to count update frames run by `WorldFactory::warm_up`.
-#[derive(bevy::prelude::Resource)]
+#[derive(bevy_ecs::prelude::Resource)]
 struct TickCounter(usize);
 
 #[test]
@@ -1520,9 +1519,12 @@ fn world_factory_warm_up_runs_requested_updates() {
 
     let mut app = App::new();
     app.insert_resource(TickCounter(0));
-    app.add_systems(Update, |mut counter: bevy::prelude::ResMut<TickCounter>| {
-        counter.0 += 1;
-    });
+    app.add_systems(
+        Update,
+        |mut counter: bevy_ecs::prelude::ResMut<TickCounter>| {
+            counter.0 += 1;
+        },
+    );
 
     factory.warm_up(&mut app, 3);
     let counter = app.world().resource::<TickCounter>();
@@ -1708,7 +1710,7 @@ fn staged_world_keeps_runtime_states_paused_until_commit() {
 }
 
 /// Test resource that records system-set execution order within one update.
-#[derive(bevy::prelude::Resource, Default)]
+#[derive(bevy_ecs::prelude::Resource, Default)]
 struct HandlingOrderLog(Vec<&'static str>);
 
 /// Verifies periodic draft autosave waits for the full configured interval.
@@ -1749,14 +1751,14 @@ fn showfile_handling_runs_after_event_handling() {
     );
     app.add_systems(
         ApplyCommands,
-        (|mut log: bevy::prelude::ResMut<HandlingOrderLog>| {
+        (|mut log: bevy_ecs::prelude::ResMut<HandlingOrderLog>| {
             log.0.push("event");
         })
         .in_set(EventHandling),
     );
     app.add_systems(
         Update,
-        (|mut log: bevy::prelude::ResMut<HandlingOrderLog>| {
+        (|mut log: bevy_ecs::prelude::ResMut<HandlingOrderLog>| {
             log.0.push("showfile");
         })
         .in_set(ShowfileHandling),
@@ -1769,7 +1771,7 @@ fn showfile_handling_runs_after_event_handling() {
 }
 
 /// Test resource counting runs of client output, client feedback and DMX output systems.
-#[derive(bevy::prelude::Resource, Default)]
+#[derive(bevy_ecs::prelude::Resource, Default)]
 struct OutputTickCounter {
     client_output: usize,
     client_feedback: usize,
@@ -1785,15 +1787,17 @@ async fn output_sets_respect_runtime_output_state() {
     app.add_systems(
         Render,
         (
-            (|mut counter: bevy::prelude::ResMut<OutputTickCounter>| counter.client_output += 1)
-                .in_set(ClientOutput),
-            (|mut counter: bevy::prelude::ResMut<OutputTickCounter>| counter.dmx_output += 1)
+            (|mut counter: bevy_ecs::prelude::ResMut<OutputTickCounter>| {
+                counter.client_output += 1
+            })
+            .in_set(ClientOutput),
+            (|mut counter: bevy_ecs::prelude::ResMut<OutputTickCounter>| counter.dmx_output += 1)
                 .in_set(DmxOutput),
         ),
     );
     app.add_systems(
         PostUpdate,
-        (|mut counter: bevy::prelude::ResMut<OutputTickCounter>| counter.client_feedback += 1)
+        (|mut counter: bevy_ecs::prelude::ResMut<OutputTickCounter>| counter.client_feedback += 1)
             .in_set(ClientFeedback),
     );
 
@@ -1991,7 +1995,7 @@ fn named_sample_show_is_standalone_and_recoverable() {
             }
         }
     }
-    let mut state = bevy::ecs::system::SystemState::<
+    let mut state = bevy_ecs::system::SystemState::<
         nightfall_selection_runtime::SpatialSelectionResolver,
     >::new(app.world_mut());
     let resolver = state.get(app.world()).expect("selection resolver");
