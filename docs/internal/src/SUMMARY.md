@@ -39,6 +39,7 @@
 
 - [Writing style](contributing/writing-style.md)
 - [Working in worktrees](contributing/worktrees.md)
+- [Rust conventions](contributing/rust-conventions.md)
 - [Testing strategy](contributing/testing.md)
 - [CI builds](contributing/ci-builds.md)
 - [GDTF regression testing](contributing/gdtf-regression-testing.md)
