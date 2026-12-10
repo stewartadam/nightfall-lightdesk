@@ -52,7 +52,8 @@ runs:
       run: |
         profile_args=()
         if [[ "$WASM_PROFILE" == dev ]]; then profile_args+=(--dev); fi
-        node scripts/build-wasm.mjs "$WASM_NAME" "${profile_args[@]}"
+        # pnpm exec puts wasm-pack from node_modules/.bin on PATH for the build script.
+        pnpm exec node scripts/build-wasm.mjs "$WASM_NAME" "${profile_args[@]}"
 
     - name: Verify generated package entry points
       shell: bash
