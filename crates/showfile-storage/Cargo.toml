@@ -50,6 +50,7 @@ osc = ["nightfall-showfile/osc"]
 
 [dev-dependencies]
 bevy_app.workspace = true
+nightfall-fixture-library = { path = "../fixture-library", features = ["test-support"] }
 nightfall-fixture-model = { path = "../fixture-model" }
 nightfall-input-midi = { path = "../input_midi" }
 nightfall-input-osc = { path = "../input_osc" }

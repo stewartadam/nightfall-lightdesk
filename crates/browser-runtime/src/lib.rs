@@ -717,6 +717,8 @@ mod tests {
         )
         .expect("runtime should open the stored demo show");
         engine.drain_output_core();
+        // The engine holds the show in memory now, so only the save can bring this back.
+        std::fs::remove_file(show_dir.join("showfile.json.gz")).expect("remove seeded show");
 
         let command_id = Uuid::new_v4();
         let envelope = serde_json::from_value(json!({
@@ -750,14 +752,14 @@ mod tests {
             result["data"]["outcome"]["type"], "Succeeded",
             "{result:#?}"
         );
-        let backups = std::fs::read_dir(&show_dir)
+        let entries = std::fs::read_dir(&show_dir)
             .expect("show folder should list")
             .filter_map(Result::ok)
             .map(|entry| entry.file_name().to_string_lossy().into_owned())
             .collect::<Vec<_>>();
         assert!(
-            backups.iter().any(|name| name == "showfile.json.gz"),
-            "{backups:?}"
+            entries.iter().any(|name| name == "showfile.json.gz"),
+            "{entries:?}"
         );
     }
 

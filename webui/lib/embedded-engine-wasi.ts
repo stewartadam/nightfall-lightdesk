@@ -13,6 +13,9 @@ import {
   WASI,
   File as WasiFile,
 } from "@bjorn3/browser_wasi_shim";
+import { getLogger } from "./logger";
+
+const log = getLogger(import.meta.url);
 
 /** The demo engine as the worker drives it, whatever its WebAssembly boundary. */
 export interface EmbeddedBrowserEngine {
@@ -90,11 +93,11 @@ export async function startWasiEmbeddedEngine(
   const stderrLines: string[] = [];
   const fds: Fd[] = [
     new OpenFile(new WasiFile([])),
-    ConsoleStdout.lineBuffered((line) => console.info(line)),
+    ConsoleStdout.lineBuffered((line) => log.info(line)),
     ConsoleStdout.lineBuffered((line) => {
       stderrLines.push(line);
       if (stderrLines.length > STDERR_LINES_KEPT) stderrLines.shift();
-      console.error(line);
+      log.error(line);
     }),
     ...rootFds,
   ];

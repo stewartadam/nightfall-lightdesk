@@ -26,6 +26,8 @@ const log = getLogger(import.meta.url);
 const MAX_EMBEDDED_SHOWFILE_BYTES = 16 * 1024 * 1024;
 /** How often the engine's file changes are written to browser storage. */
 const STORAGE_FLUSH_INTERVAL_MS = 1000;
+/** Delay after a command before its file changes are written to browser storage. */
+const COMMAND_FLUSH_DELAY_MS = 100;
 const Status = {
   Disconnected: "disconnected",
   Connecting: "connecting",
@@ -166,10 +168,17 @@ export const createEmbeddedRuntime: EmbeddedRuntimeFactory = ({
         resetStorage,
       );
     } catch (error) {
-      log.warn("Browser storage is unavailable; running from memory", error);
+      log.warn("Browser storage is unavailable; running from memory", {
+        error,
+      });
       embeddedStorage = null;
     }
     if (embeddedStorage) return { kind: "stored", name: DEMO_SHOW_NAME };
+    return bundledShow(showfileUrl);
+  }
+
+  /** Fetch the bundled show and unpack its JSON within the byte limit. */
+  async function bundledShow(showfileUrl: string): Promise<EmbeddedShowSource> {
     const showfileBytes = await inflateGzipBounded(
       await fetchEmbeddedShowfileGz(showfileUrl),
       MAX_EMBEDDED_SHOWFILE_BYTES,
@@ -219,12 +228,28 @@ export const createEmbeddedRuntime: EmbeddedRuntimeFactory = ({
         "../assets/browser-runtime/nightfall_browser_runtime.wasm",
         import.meta.url,
       );
-      const started = await startWasiEmbeddedEngine(
-        wasmUrl,
-        config.sampleId,
-        show,
-        embeddedStorage?.preopens ?? [],
-      );
+      let started: Awaited<ReturnType<typeof startWasiEmbeddedEngine>>;
+      try {
+        started = await startWasiEmbeddedEngine(
+          wasmUrl,
+          config.sampleId,
+          show,
+          embeddedStorage?.preopens ?? [],
+        );
+      } catch (error) {
+        if (show.kind !== "stored") throw error;
+        // A stored show this build cannot open still leaves the bundled show to run.
+        log.warn("Unable to open the stored demo show; running from memory", {
+          error,
+        });
+        embeddedStorage?.close();
+        embeddedStorage = null;
+        started = await startWasiEmbeddedEngine(
+          wasmUrl,
+          config.sampleId,
+          await bundledShow(config.showfileUrl),
+        );
+      }
       if (!isCurrent(generation)) {
         started.engine.free();
         embeddedStorage?.close();
@@ -264,6 +289,11 @@ export const createEmbeddedRuntime: EmbeddedRuntimeFactory = ({
       }
       if ("command_id" in payload && "command" in payload) {
         embeddedEngine.enqueue_command(payload);
+        // Commands are what write files, so reach storage soon after one instead of
+        // waiting for the next interval flush.
+        if (embeddedStorage) {
+          setTimeout(() => void flushEmbeddedStorage(), COMMAND_FLUSH_DELAY_MS);
+        }
       } else if ("update" in payload) {
         embeddedEngine.enqueue_update(payload);
       } else {
