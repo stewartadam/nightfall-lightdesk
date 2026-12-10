@@ -22,6 +22,7 @@ const DIAGRAM_PAGES = [
   { path: "engine/frame-loop.html", diagrams: 4 },
   { path: "engine/command-path.html", diagrams: 2 },
   { path: "domains/programmer.html", diagrams: 4 },
+  { path: "contributing/testing.html", diagrams: 1 },
   { path: "contributing/writing-style.html", diagrams: 1 },
 ];
 
