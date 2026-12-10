@@ -197,14 +197,14 @@ fn wheel_capabilities_name_their_wheel_family() {
         }
     );
     assert!(color_wheel.is_snap);
-    assert!(
-        color_wheel
-            .functions
-            .iter()
-            .all(|function| function.attribute == "Color1"
-                && function.wheel.as_deref() == Some("Color Wheel"))
+    assert_eq!(
+        summary(color_wheel),
+        [("Color1", 0, 255, 0.0, 1.0, PhysicalUnit::None)]
     );
-    assert_eq!(color_wheel.functions[1].name, "Wheel slot 2");
+    assert_eq!(
+        color_wheel.functions[0].wheel.as_deref(),
+        Some("Color Wheel")
+    );
 
     let rotation = &parameters[5];
     assert!(!rotation.is_snap);
@@ -256,6 +256,93 @@ fn wheel_slots_outrank_a_wider_spin_range() {
     );
     assert!(wheel.is_snap);
     assert_eq!(wheel.functions.last().unwrap().attribute, "Color1WheelSpin");
+}
+
+/// Verifies neighbouring slots of one wheel form one function with a channel set per
+/// slot, named after the wheel's slots and carrying their index and filter color.
+#[test]
+fn wheel_slots_become_channel_sets() {
+    let color_wheel = &parameters()[4];
+    let sets: Vec<_> = color_wheel.functions[0]
+        .sets
+        .iter()
+        .map(|set| (set.name.as_str(), set.dmx_from, set.dmx_to, set.wheel_slot))
+        .collect();
+    assert_eq!(
+        sets,
+        [
+            ("Open", 0, 9, Some(1)),
+            ("Red", 10, 19, Some(2)),
+            ("Blue", 20, 255, Some(3)),
+        ]
+    );
+    let sets = &color_wheel.functions[0].sets;
+    assert_eq!(sets[0].color, None);
+    let red = sets[1].color.expect("red slot should carry its color");
+    assert!((red.x - 0.64).abs() < 1e-3 && (red.y - 0.33).abs() < 1e-3);
+    assert!((red.luminance - 21.26).abs() < 0.1);
+}
+
+/// Verifies a split color slot mixes its colors' light, half slots and scrolling
+/// ranges get sets without a slot index, and slot runs on different wheels stay
+/// separate functions.
+#[test]
+fn split_half_and_scrolling_slots_convert() {
+    let json = serde_json::json!({
+        "$schema": "https://raw.githubusercontent.com/OpenLightingProject/open-fixture-library/master/schemas/fixture.json",
+        "name": "Split Wheel",
+        "categories": ["Effect"],
+        "meta": { "authors": ["Test"], "createDate": "2024-01-01", "lastModifyDate": "2024-01-01" },
+        "wheels": {
+            "Colors": { "slots": [{ "type": "Color", "name": "Magenta", "colors": ["#ff0000", "#0000ff"] }, { "type": "Open" }] },
+            "Gobos": { "slots": [{ "type": "Open" }] }
+        },
+        "availableChannels": {
+            "Wheels": {
+                "capabilities": [
+                    { "dmxRange": [0, 9], "type": "WheelSlot", "wheel": "Colors", "slotNumber": 1 },
+                    { "dmxRange": [10, 19], "type": "WheelSlot", "wheel": "Colors", "slotNumber": 1.5 },
+                    { "dmxRange": [20, 99], "type": "WheelSlot", "wheel": "Colors", "slotNumberStart": 1, "slotNumberEnd": 2 },
+                    { "dmxRange": [100, 255], "type": "WheelSlot", "wheel": "Gobos", "slotNumber": 1 }
+                ]
+            }
+        },
+        "modes": [{ "name": "Default", "channels": ["Wheels"] }]
+    });
+    let ofl = OflFixture::from_json(&json.to_string()).expect("fixture should parse");
+    let (fixture, _) = convert_ofl_to_fixture(&ofl, "Default", 1).expect("fixture should convert");
+    let functions = &fixture.elements[0].parameters[0].functions;
+    let layout: Vec<_> = functions
+        .iter()
+        .map(|function| {
+            let sets: Vec<_> = function
+                .sets
+                .iter()
+                .map(|set| (set.name.as_str(), set.wheel_slot))
+                .collect();
+            (function.attribute.as_str(), function.name.as_str(), sets)
+        })
+        .collect();
+    assert_eq!(
+        layout,
+        [
+            (
+                "Color1",
+                "Colors",
+                vec![
+                    ("Magenta", Some(1)),
+                    ("Slot 1.5", None),
+                    ("Slot 1 to 2", None)
+                ]
+            ),
+            ("Gobo1", "Gobos", vec![("Open", Some(1))]),
+        ]
+    );
+    let magenta = functions[0].sets[0]
+        .color
+        .expect("split slot should mix its colors");
+    assert!((magenta.luminance - (21.26 + 7.22) / 2.0).abs() < 0.1);
+    assert!(magenta.x > 0.3 && magenta.y < 0.2, "{magenta:?}");
 }
 
 /// Verifies ends written in different units give an unauthored range, and that Pan
