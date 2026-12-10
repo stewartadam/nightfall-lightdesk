@@ -16,9 +16,11 @@
 
 #![warn(missing_docs)]
 
+#[cfg(target_os = "wasi")]
+mod abi;
 pub mod fixture_library;
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(target_os = "wasi")]
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use async_channel::{Receiver, Sender};
@@ -38,7 +40,6 @@ use nightfall_fixtures::prelude::FixturePlugin;
 use nightfall_framepace::prelude::{FramepaceSettings, Limiter};
 use nightfall_timeline::prelude::TimelinePlugin;
 use serde::Serialize;
-use wasm_bindgen::prelude::*;
 
 use crate::fixture_library::BuiltinFixtureLibraryPlugin;
 
@@ -54,7 +55,7 @@ const TEST_SAMPLE_ID: &str = "nightfall-demo-v1";
 #[cfg(test)]
 const TEST_SHOWFILE_GZ: &[u8] =
     include_bytes!("../../../webui/public/nightfall-demo.nightfall-show/showfile.json.gz");
-#[cfg(target_arch = "wasm32")]
+#[cfg(target_os = "wasi")]
 static CONSTRUCTION_STAGE: AtomicU8 = AtomicU8::new(0);
 
 /// Static and accumulated runtime information exposed to the worker host.
@@ -74,7 +75,9 @@ pub struct RuntimeInfo {
 }
 
 /// Browser-owned engine instance that runs entirely inside a dedicated worker.
-#[wasm_bindgen]
+///
+/// The worker reaches it through the plain exports in the `abi` module, which hold the single
+/// instance a demo page runs.
 pub struct BrowserEngine {
     app: App,
     command_tx: CommandSender,
@@ -83,100 +86,16 @@ pub struct BrowserEngine {
     runtime_info: RuntimeInfo,
 }
 
-#[wasm_bindgen]
-impl BrowserEngine {
-    /// Create a reduced engine from release-selected canonical showfile JSON.
-    #[wasm_bindgen(constructor)]
-    pub fn create(sample_id: String, showfile_json: String) -> Result<BrowserEngine, JsValue> {
-        #[cfg(target_arch = "wasm32")]
-        install_worker_panic_hook();
-        Self::create_core(sample_id, &showfile_json).map_err(|error| JsValue::from_str(&error))
-    }
-
-    /// Submit a lifecycle-tracked JSON command envelope to the next engine tick.
-    pub fn enqueue_command(&self, envelope: JsValue) -> Result<(), JsValue> {
-        let envelope = serde_wasm_bindgen::from_value(envelope)
-            .map_err(|error| JsValue::from_str(&format!("Invalid command envelope: {error}")))?;
-        self.enqueue_command_core(envelope)
-            .map_err(|error| JsValue::from_str(&error))
-    }
-
-    /// Submit an untracked high-frequency JSON update to the next engine tick.
-    pub fn enqueue_update(&self, envelope: JsValue) -> Result<(), JsValue> {
-        let envelope = serde_wasm_bindgen::from_value(envelope)
-            .map_err(|error| JsValue::from_str(&format!("Invalid update envelope: {error}")))?;
-        self.enqueue_update_core(envelope)
-            .map_err(|error| JsValue::from_str(&error))
-    }
-
-    /// Advance the embedded engine by one frame with a clamped host delta.
-    pub fn tick(&mut self, delta_ms: f64) -> f64 {
-        self.tick_core(delta_ms)
-    }
-
-    /// Return the rate in hertz at which the worker should call [`Self::tick`].
-    pub fn tick_rate_hz(&self) -> f64 {
-        self.tick_rate_hz_core()
-    }
-
-    /// Drain all encoded CBOR publications currently waiting for the worker.
-    pub fn drain_output(&self) -> js_sys::Array {
-        let output = js_sys::Array::new();
-        for bytes in self.drain_output_core() {
-            let typed = js_sys::Uint8Array::from(bytes.as_slice());
-            output.push(&typed);
-        }
-        output
-    }
-
-    /// Return runtime identity and tick telemetry as a JavaScript object.
-    pub fn runtime_info(&self) -> Result<JsValue, JsValue> {
-        serde_wasm_bindgen::to_value(&self.runtime_info)
-            .map_err(|error| JsValue::from_str(&format!("Unable to encode runtime info: {error}")))
-    }
-}
-
-/// Forward Rust panic details through the worker's existing error message channel.
-#[cfg(target_arch = "wasm32")]
-fn install_worker_panic_hook() {
-    use wasm_bindgen::JsCast;
-
-    std::panic::set_hook(Box::new(|panic_info| {
-        let construction_stage =
-            construction_stage_name(CONSTRUCTION_STAGE.load(Ordering::Relaxed));
-        let error = js_sys::Error::new("Embedded engine Rust stack");
-        let stack = js_sys::Reflect::get(error.as_ref(), &JsValue::from_str("stack"))
-            .ok()
-            .and_then(|value| value.as_string())
-            .unwrap_or_else(|| "JavaScript stack unavailable".to_owned());
-        let message = js_sys::Object::new();
-        let _ = js_sys::Reflect::set(
-            &message,
-            &JsValue::from_str("type"),
-            &JsValue::from_str("error"),
-        );
-        let _ = js_sys::Reflect::set(
-            &message,
-            &JsValue::from_str("error"),
-            &JsValue::from_str(&format!(
-                "Embedded engine panic while {construction_stage}: {panic_info}\n{stack}"
-            )),
-        );
-        let scope = js_sys::global().unchecked_into::<web_sys::DedicatedWorkerGlobalScope>();
-        let _ = scope.post_message(&message);
-    }));
-}
-
 /// Record the current runtime construction stage for browser panic diagnostics.
 fn set_construction_stage(stage: u8) {
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(target_os = "wasi")]
     CONSTRUCTION_STAGE.store(stage, Ordering::Relaxed);
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(not(target_os = "wasi"))]
     let _ = stage;
 }
 
 /// Describe the runtime construction stage active when a browser panic occurred.
-#[cfg(target_arch = "wasm32")]
+#[cfg(target_os = "wasi")]
 fn construction_stage_name(stage: u8) -> &'static str {
     match stage {
         1 => "adding the show plugins",

@@ -662,14 +662,11 @@ dependencies = [
  "bevy_reflect",
  "bevy_tasks",
  "bevy_utils",
- "console_error_panic_hook",
  "ctrlc",
  "downcast-rs",
  "log",
  "thiserror 2.0.21",
  "variadics_please",
- "wasm-bindgen",
- "web-sys",
 ]
 
 [[package]]
@@ -784,7 +781,6 @@ dependencies = [
  "spin 0.12.3",
  "wasm-bindgen",
  "wasm-bindgen-futures",
- "web-time",
  "windows-sys 0.101.0",
 ]
 
@@ -1393,16 +1389,6 @@ checksum = "4ca0197aee26d1ae37445ee532fefce43251d24cc7c166799f4d46817f1d3973"
 dependencies = [
  "crossbeam-utils",
  "portable-atomic",
-]
-
-[[package]]
-name = "console_error_panic_hook"
-version = "0.1.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a06aeb73f470f66dcdbf7223caeebb85984942f22f1adb2a088cf9668146bbbc"
-dependencies = [
- "cfg-if",
- "wasm-bindgen",
 ]
 
 [[package]]
@@ -4675,11 +4661,9 @@ dependencies = [
  "bevy_app",
  "bevy_diagnostic",
  "bevy_ecs",
- "bevy_platform",
  "bevy_state",
  "bevy_time",
  "flate2",
- "js-sys",
  "minicbor-serde",
  "nightfall-composition",
  "nightfall-engine",
@@ -4689,12 +4673,9 @@ dependencies = [
  "nightfall-timeline",
  "nightfall-workspace-hack",
  "serde",
- "serde-wasm-bindgen",
  "serde_json",
  "tracing",
  "uuid",
- "wasm-bindgen",
- "web-sys",
 ]
 
 [[package]]

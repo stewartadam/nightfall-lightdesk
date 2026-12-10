@@ -38,8 +38,8 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - name: Add the browser Rust target
-        run: rustup target add wasm32-unknown-unknown
+      - name: Add the browser Rust targets
+        run: rustup target add wasm32-unknown-unknown wasm32-wasip1
 
       # Native validation already runs the browser runtime's tests; this job only
       # caches its installed Cargo tools.

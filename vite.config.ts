@@ -229,7 +229,7 @@ const appTitle = formatAppTitle(appName, appBuildName);
 const viteWatchIgnored = ["**/*.spec.ts"];
 const embeddedRuntimeModule = resolve(
   projectRoot,
-  "webui/assets/browser-runtime/nightfall_browser_runtime.js",
+  "webui/assets/browser-runtime/nightfall_browser_runtime.wasm",
 );
 
 /**

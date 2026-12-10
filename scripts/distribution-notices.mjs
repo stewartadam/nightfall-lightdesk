@@ -417,12 +417,10 @@ export function packageNotices(outDir, target, embeddedDemo = false) {
     return { name, version: pkg.version, identifier: pkg.license };
   });
   const entries = frontendNotices([...frontend, ...supplemental]);
-  for (const crate of embeddedDemo
-    ? ["wasm-bridge", "browser-runtime"]
-    : ["wasm-bridge"]) {
-    entries.push(
-      ...collectRust(`crates/${crate}/Cargo.toml`, "wasm32-unknown-unknown"),
-    );
+  const rustPackages = [["wasm-bridge", "wasm32-unknown-unknown"]];
+  if (embeddedDemo) rustPackages.push(["browser-runtime", "wasm32-wasip1"]);
+  for (const [crate, rustTarget] of rustPackages) {
+    entries.push(...collectRust(`crates/${crate}/Cargo.toml`, rustTarget));
   }
   if (target) {
     const config = JSON.parse(read("desktop/app-tauri/tauri.conf.json"));
