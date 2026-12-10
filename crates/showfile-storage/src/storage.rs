@@ -62,8 +62,7 @@ pub(super) fn replace_showfile_dir_with_temp(
     })
 }
 
-/// The OS process ID, or 0 under WASI, which has no processes; the timestamp beside it in
-/// temporary names keeps them unique there.
+/// The OS process ID, or 0 under WASI, which has no processes.
 fn process_id() -> u32 {
     #[cfg(target_os = "wasi")]
     return 0;
@@ -72,14 +71,19 @@ fn process_id() -> u32 {
 }
 
 /// Build a unique temporary directory path beside a show-data directory.
+///
+/// A per-process sequence number keeps names unique where the clock is coarse, such as the
+/// browser demo's millisecond WASI clock.
 pub(super) fn temporary_showfile_dir(parent: &Path, folder_name: &str) -> PathBuf {
+    static SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     parent.join(format!(
-        ".{folder_name}.tmp-{}-{}",
+        ".{folder_name}.tmp-{}-{}-{}",
         process_id(),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|duration| duration.as_nanos())
-            .unwrap_or(0)
+            .unwrap_or(0),
+        SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     ))
 }
 

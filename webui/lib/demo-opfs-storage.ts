@@ -37,14 +37,24 @@ type SyncAccessHandle = SyncOPFSFile["handle"];
  * Open a sync access handle on `file`. The web UI compiles against the window DOM types,
  * which leave this worker-only method out.
  */
-function openSyncAccessHandle(
+async function openSyncAccessHandle(
   file: FileSystemFileHandle,
 ): Promise<SyncAccessHandle> {
-  return (
-    file as FileSystemFileHandle & {
-      createSyncAccessHandle(): Promise<SyncAccessHandle>;
+  const syncFile = file as FileSystemFileHandle & {
+    createSyncAccessHandle(): Promise<SyncAccessHandle>;
+  };
+  // A worker that was just terminated may not have released its handle yet.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await syncFile.createSyncAccessHandle();
+    } catch (error) {
+      const locked =
+        error instanceof DOMException &&
+        error.name === "NoModificationAllowedError";
+      if (!locked || attempt >= 20) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 100));
     }
-  ).createSyncAccessHandle();
+  }
 }
 
 /**
@@ -65,31 +75,30 @@ export interface DemoStorage {
   close(): void;
 }
 
-/** This worker's attempt at the storage lock, made once and kept until the worker ends. */
-let storageLock: Promise<boolean> | null = null;
+/**
+ * How long to wait for the storage lock. Reset demo terminates the previous worker, whose
+ * lock and file handles the browser releases shortly after; another open tab keeps them.
+ */
+const STORAGE_LOCK_WAIT_MS = 3000;
 
 /**
  * Take the demo storage lock for the rest of this worker's life, or return `false` when
- * another tab holds it. Keeping it across engine restarts avoids racing our own release.
+ * another tab still holds it after a short wait.
  */
 function acquireStorageLock(): Promise<boolean> {
   if (!navigator.locks) return Promise.resolve(false);
-  storageLock ??= new Promise((resolve) => {
-    void navigator.locks.request(
-      STORAGE_LOCK_NAME,
-      { ifAvailable: true },
-      (lock) => {
-        resolve(lock !== null);
-        return lock ? new Promise<void>(() => {}) : undefined;
-      },
-    );
+  return new Promise((resolve) => {
+    navigator.locks
+      .request(
+        STORAGE_LOCK_NAME,
+        { signal: AbortSignal.timeout(STORAGE_LOCK_WAIT_MS) },
+        () => {
+          resolve(true);
+          return new Promise<void>(() => {});
+        },
+      )
+      .catch(() => resolve(false));
   });
-  const attempt = storageLock;
-  // Let a later start try again once the other tab has closed.
-  void attempt.then((held) => {
-    if (!held && storageLock === attempt) storageLock = null;
-  });
-  return attempt;
 }
 
 /** Write `bytes` to `name` in `dir`, replacing any existing content. */
@@ -265,7 +274,10 @@ export async function openDemoStorage(
     return dir;
   };
 
-  /** Remove `path` from OPFS, ignoring entries an earlier removal already took. */
+  /**
+   * Remove `path` from OPFS, ignoring entries an earlier removal already took or whose
+   * parent is now a file.
+   */
   const removeOpfsEntry = async (path: string): Promise<void> => {
     const [parent, name] = splitPath(path);
     try {
@@ -273,9 +285,10 @@ export async function openDemoStorage(
         recursive: true,
       });
     } catch (error) {
-      if (!(error instanceof DOMException && error.name === "NotFoundError")) {
-        throw error;
-      }
+      const gone =
+        error instanceof DOMException &&
+        (error.name === "NotFoundError" || error.name === "TypeMismatchError");
+      if (!gone) throw error;
     }
   };
 
@@ -291,14 +304,21 @@ export async function openDemoStorage(
     const pathOf = new Map<Inode, string>();
     for (const [path, inode] of current) pathOf.set(inode, path);
     // Every file under a moved or deleted folder has a stale path too, so closing file
-    // handles here covers folder changes as well.
-    const stalePaths: string[] = [];
+    // handles here covers folder changes as well. A file replaced by another file is
+    // overwritten in place, and paths that are gone are removed only after the new files
+    // are written, so an interrupted flush never leaves a show folder without its show.
+    const kindChangedPaths: string[] = [];
+    const gonePaths: string[] = [];
     for (const [path, entry] of persisted) {
       const now = current.get(path);
       const unchanged =
         entry.kind === "file" ? now === entry.inode : now instanceof Directory;
       if (unchanged) continue;
-      stalePaths.push(path);
+      persisted.delete(path);
+      if (now === undefined) gonePaths.push(path);
+      else if (now instanceof Directory !== (entry.kind === "dir")) {
+        kindChangedPaths.push(path);
+      }
       if (entry.kind !== "file") continue;
       const movedPath = pathOf.get(entry.inode);
       if (movedPath !== undefined) {
@@ -309,10 +329,7 @@ export async function openDemoStorage(
       }
       entry.inode.handle.close();
     }
-    for (const path of stalePaths) {
-      persisted.delete(path);
-      await removeOpfsEntry(path);
-    }
+    for (const path of kindChangedPaths) await removeOpfsEntry(path);
     for (const [path, inode] of current) {
       if (persisted.has(path)) continue;
       const [parent, name] = splitPath(path);
@@ -333,6 +350,7 @@ export async function openDemoStorage(
     for (const entry of persisted.values()) {
       if (entry.kind === "file") entry.inode.handle.flush();
     }
+    for (const path of gonePaths) await removeOpfsEntry(path);
   };
 
   return {
