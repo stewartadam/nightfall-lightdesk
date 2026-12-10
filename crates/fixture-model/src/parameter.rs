@@ -53,6 +53,39 @@ pub struct CieColor {
     pub luminance: f32,
 }
 
+impl CieColor {
+    /// Converts an sRGB color (D65 white) to CIE 1931 chromaticity and luminance, so
+    /// that white is `Y` 100. Black keeps the white point's chromaticity at `Y` 0.
+    pub fn from_srgb(red: u8, green: u8, blue: u8) -> Self {
+        /// Undoes the sRGB transfer curve of one 8-bit channel.
+        fn linear(channel: u8) -> f32 {
+            let value = f32::from(channel) / 255.0;
+            if value <= 0.04045 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
+        }
+        let (r, g, b) = (linear(red), linear(green), linear(blue));
+        let x = 0.4124 * r + 0.3576 * g + 0.1805 * b;
+        let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        let z = 0.0193 * r + 0.1192 * g + 0.9505 * b;
+        let sum = x + y + z;
+        if sum <= f32::EPSILON {
+            return Self {
+                x: 0.3127,
+                y: 0.3290,
+                luminance: 0.0,
+            };
+        }
+        Self {
+            x: x / sum,
+            y: y / sum,
+            luminance: y * 100.0,
+        }
+    }
+}
+
 /// Physical quantity of a function's physical values, from the profile's attribute definition.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[typeshare::typeshare]
@@ -851,6 +884,21 @@ mod tests {
         assert_eq!(metadata.function_at(10).unwrap().name, "Gobo1");
         assert_eq!(metadata.function_at(200).unwrap().name, "Gobo1PosRotate");
         assert!(ParameterMetadata::default().function_at(10).is_none());
+    }
+
+    /// Verifies sRGB colors convert to the D65 white point, sRGB primaries and their
+    /// luminance, and that black keeps the white chromaticity at no luminance.
+    #[test]
+    fn srgb_converts_to_cie_chromaticity_and_luminance() {
+        let close = |color: CieColor, x: f32, y: f32, luminance: f32| {
+            assert!((color.x - x).abs() < 1e-3, "{color:?}");
+            assert!((color.y - y).abs() < 1e-3, "{color:?}");
+            assert!((color.luminance - luminance).abs() < 0.1, "{color:?}");
+        };
+        close(CieColor::from_srgb(255, 255, 255), 0.3127, 0.3290, 100.0);
+        close(CieColor::from_srgb(255, 0, 0), 0.64, 0.33, 21.26);
+        close(CieColor::from_srgb(0, 0, 255), 0.15, 0.06, 7.22);
+        close(CieColor::from_srgb(0, 0, 0), 0.3127, 0.3290, 0.0);
     }
 
     /// Verifies wheel attributes classify by family, wheel number and function kind, and

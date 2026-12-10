@@ -15,7 +15,8 @@ use std::collections::HashMap;
 use nightfall_dmx::prelude::*;
 use nightfall_fixture_model::prelude::*;
 use open_fixture_library::{
-    OflCapability, OflChannel, OflEntity, OflFixture, OflUnit, scale_dmx_value,
+    OflCapability, OflChannel, OflEntity, OflFixture, OflUnit, OflWheel, OflWheelSlot,
+    scale_dmx_value,
 };
 
 use super::gdtf::map_gdtf_attribute_to_nightfall;
@@ -88,18 +89,18 @@ impl WheelKind {
 
 /// The GDTF attribute family and number of every wheel of a fixture, such as `Gobo2`
 /// for the fixture's second gobo wheel.
-pub(super) struct WheelCatalog {
-    /// Kind and 1-based number within that kind, by wheel name.
-    wheels: HashMap<String, (WheelKind, u32)>,
+pub(super) struct WheelCatalog<'a> {
+    /// Kind, 1-based number within that kind and definition, by wheel name.
+    wheels: HashMap<&'a str, (WheelKind, u32, &'a OflWheel)>,
 }
 
-impl WheelCatalog {
+impl<'a> WheelCatalog<'a> {
     /// Classifies the fixture's wheels by their slots and numbers each kind in
     /// definition order.
     ///
     /// A wheel with animation gobo slots is an animation wheel; otherwise the most
     /// common of color, gobo and prism slots decides, ties going to gobo.
-    pub(super) fn new(ofl: &OflFixture) -> Self {
+    pub(super) fn new(ofl: &'a OflFixture) -> Self {
         let mut counts: HashMap<WheelKind, u32> = HashMap::new();
         let wheels = ofl
             .wheels()
@@ -133,7 +134,7 @@ impl WheelCatalog {
                 };
                 let number = counts.entry(kind).or_insert(0);
                 *number += 1;
-                (name.clone(), (kind, *number))
+                (name.as_str(), (kind, *number, wheel))
             })
             .collect();
         Self { wheels }
@@ -142,12 +143,20 @@ impl WheelCatalog {
     /// Returns the GDTF attribute stem of a wheel, such as `"Gobo1"`. A wheel the
     /// fixture does not define is guessed from its name and numbered 1.
     fn stem(&self, wheel: &str) -> String {
-        let (kind, number) = self
-            .wheels
-            .get(wheel)
-            .copied()
-            .unwrap_or_else(|| (WheelKind::from_name(wheel), 1));
+        let (kind, number) = self.wheels.get(wheel).map_or_else(
+            || (WheelKind::from_name(wheel), 1),
+            |(kind, number, _)| (*kind, *number),
+        );
         format!("{}{number}", kind.prefix())
+    }
+
+    /// Returns a wheel's slot by 1-based slot number, or `None` when the fixture
+    /// does not define the wheel or the slot.
+    fn slot(&self, wheel: &str, number: u32) -> Option<&'a OflWheelSlot> {
+        let (_, _, wheel) = self.wheels.get(wheel)?;
+        wheel
+            .slots
+            .get(usize::try_from(number).ok()?.checked_sub(1)?)
     }
 }
 
@@ -175,23 +184,52 @@ pub(super) fn channel_functions(
     channel_key: &str,
     channel: &OflChannel,
     bytes: u8,
-    wheels: &WheelCatalog,
+    wheels: &WheelCatalog<'_>,
 ) -> ChannelFunctions {
     let resolution = channel.value_resolution();
     let max = scale_dmx_value(u32::MAX, 4, bytes);
-    let capabilities = channel.capabilities();
-    let functions: Vec<ParameterFunction> = capabilities
-        .iter()
-        .map(|capability| {
-            let (dmx_from, dmx_to) = capability.dmx_range.map_or((0, max), |[start, end]| {
-                scale_range(start, end, resolution, bytes)
-            });
-            convert_capability(channel_key, capability, dmx_from, dmx_to, wheels)
-        })
-        .collect();
+    // The capability that starts each function, alongside the function.
+    let mut capabilities: Vec<&OflCapability> = Vec::new();
+    let mut functions: Vec<ParameterFunction> = Vec::new();
+    for capability in channel.capabilities() {
+        let (dmx_from, dmx_to) = capability.dmx_range.map_or((0, max), |[start, end]| {
+            scale_range(start, end, resolution, bytes)
+        });
+        let function = convert_capability(channel_key, capability, dmx_from, dmx_to, wheels);
+        let set = (capability.capability_type == "WheelSlot").then(|| {
+            wheel_slot_set(
+                capability,
+                function.wheel.as_deref(),
+                dmx_from,
+                dmx_to,
+                wheels,
+            )
+        });
+        let Some(set) = set else {
+            capabilities.push(capability);
+            functions.push(function);
+            continue;
+        };
+        // Neighbouring slots of one wheel form one function with a set per slot.
+        if let (Some(previous), Some(last)) = (capabilities.last(), functions.last_mut())
+            && previous.capability_type == "WheelSlot"
+            && last.wheel == function.wheel
+        {
+            last.dmx_to = dmx_to;
+            last.sets.push(set);
+            continue;
+        }
+        capabilities.push(capability);
+        functions.push(ParameterFunction {
+            name: function.wheel.clone().unwrap_or_default(),
+            sets: vec![set],
+            ..function
+        });
+    }
 
     let dominant = capabilities
         .iter()
+        .copied()
         .zip(&functions)
         .filter(|(capability, _)| capability.capability_type != "NoFunction")
         .fold(
@@ -209,7 +247,7 @@ pub(super) fn channel_functions(
                 }
             },
         )
-        .or_else(|| capabilities.iter().zip(&functions).next());
+        .or_else(|| capabilities.iter().copied().zip(&functions).next());
 
     let attribute =
         dominant.map(|(capability, function)| parameter_attribute(capability, &function.attribute));
@@ -250,7 +288,7 @@ fn convert_capability(
     capability: &OflCapability,
     dmx_from: u32,
     dmx_to: u32,
-    wheels: &WheelCatalog,
+    wheels: &WheelCatalog<'_>,
 ) -> ParameterFunction {
     let attribute = function_attribute(channel_key, capability, wheels);
     let (physical_from, physical_to, physical_unit) = physical_range(capability, &attribute);
@@ -276,6 +314,93 @@ fn convert_capability(
     }
 }
 
+/// Converts a WheelSlot capability over `dmx_from..=dmx_to` to a channel set of
+/// `wheel`'s function.
+///
+/// A whole slot number names the slot, gives its 1-based index and, for a color
+/// slot, its filter color (the average of a split slot's colors). Half slots and
+/// ranges scrolling across slots have no index.
+fn wheel_slot_set(
+    capability: &OflCapability,
+    wheel: Option<&str>,
+    dmx_from: u32,
+    dmx_to: u32,
+    wheels: &WheelCatalog<'_>,
+) -> ParameterFunctionSet {
+    let index = capability
+        .slot_number
+        .filter(|number| number.fract() == 0.0 && *number >= 1.0)
+        .map(|number| number as u32);
+    let slot = wheel
+        .zip(index)
+        .and_then(|(wheel, index)| wheels.slot(wheel, index));
+    let fallback = || match (
+        capability.slot_number,
+        capability.slot_number_start,
+        capability.slot_number_end,
+    ) {
+        (Some(number), _, _) => format!("Slot {number}"),
+        (None, Some(start), Some(end)) => format!("Slot {start} to {end}"),
+        _ => function_name(capability),
+    };
+    let name = capability
+        .comment
+        .clone()
+        .filter(|comment| !comment.is_empty())
+        .or_else(|| slot.and_then(|slot| slot.name.clone()))
+        .or_else(|| slot.map(|slot| words(&slot.slot_type)))
+        .unwrap_or_else(fallback);
+    ParameterFunctionSet {
+        name,
+        dmx_from,
+        dmx_to,
+        wheel_slot: index,
+        color: slot.and_then(|slot| slot_color(&slot.colors)),
+        ..Default::default()
+    }
+}
+
+/// Returns the filter color of a wheel slot's hex colors, averaging the light of a
+/// split slot's colors, or `None` without a readable color.
+fn slot_color(colors: &[String]) -> Option<CieColor> {
+    let rgb: Vec<[u8; 3]> = colors.iter().filter_map(|hex| parse_hex(hex)).collect();
+    if rgb.is_empty() {
+        return None;
+    }
+    // Average in linear light by converting each color and mixing their XYZ.
+    let (x, y, z) = rgb
+        .iter()
+        .map(|[red, green, blue]| CieColor::from_srgb(*red, *green, *blue))
+        .map(|color| {
+            let y = color.luminance;
+            let safe = color.y.max(f32::EPSILON);
+            (color.x * y / safe, y, (1.0 - color.x - color.y) * y / safe)
+        })
+        .fold((0.0, 0.0, 0.0), |sum, xyz| {
+            (sum.0 + xyz.0, sum.1 + xyz.1, sum.2 + xyz.2)
+        });
+    let count = rgb.len() as f32;
+    let sum = x + y + z;
+    if sum <= f32::EPSILON {
+        return Some(CieColor::from_srgb(0, 0, 0));
+    }
+    Some(CieColor {
+        x: x / sum,
+        y: y / sum,
+        luminance: y / count,
+    })
+}
+
+/// Parses an OFL hex color such as `"#ff8000"`.
+fn parse_hex(hex: &str) -> Option<[u8; 3]> {
+    let digits = hex.strip_prefix('#')?;
+    if digits.len() != 6 {
+        return None;
+    }
+    let channel = |range: std::ops::Range<usize>| u8::from_str_radix(digits.get(range)?, 16).ok();
+    Some([channel(0..2)?, channel(2..4)?, channel(4..6)?])
+}
+
 /// Returns whether a capability selects or moves a wheel.
 fn is_wheel_capability(capability: &OflCapability) -> bool {
     matches!(
@@ -292,7 +417,7 @@ fn is_wheel_capability(capability: &OflCapability) -> bool {
 fn function_attribute(
     channel_key: &str,
     capability: &OflCapability,
-    wheels: &WheelCatalog,
+    wheels: &WheelCatalog<'_>,
 ) -> String {
     let wheel_stem = || {
         capability
