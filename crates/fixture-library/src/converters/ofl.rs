@@ -18,6 +18,7 @@ use open_fixture_library::schema::OflPrecedence;
 use open_fixture_library::{OflChannel, OflFixture, OflMatrix, OflMode};
 use uuid::Uuid;
 
+use crate::converters::ofl_functions::{ChannelFunctions, WheelCatalog, channel_functions};
 use crate::converters::{apply_position_physical_range, default_merge_strategy};
 use crate::{FixtureLibraryError, Result};
 
@@ -317,6 +318,7 @@ fn resolution_for_width(width: usize) -> Option<DmxValueResolution> {
 /// parameter whose mode also lists its fine aliases is widened to 16, 24 or 32 bits.
 fn convert_mode_channels(ofl: &OflFixture, mode: &OflMode) -> Vec<FixtureElement> {
     let mut by_element: BTreeMap<ElementSlot, Vec<(u16, ParameterMetadata)>> = BTreeMap::new();
+    let wheels = WheelCatalog::new(ofl);
 
     for parameter in collect_mode_parameters(ofl, mode) {
         // Only bytes named contiguously from the coarse channel are usable: a
@@ -342,6 +344,7 @@ fn convert_mode_channels(ofl: &OflFixture, mode: &OflMode) -> Vec<FixtureElement
                 dmx_break: 1,
                 offsets,
             },
+            &wheels,
         ) {
             by_element
                 .entry(parameter.element)
@@ -418,15 +421,22 @@ fn position_range_degrees(channel: &OflChannel, capability_type: &str) -> Option
 /// `resolution` and `dmx_slots` come from the mode layout, since OFL expresses width
 /// through the fine aliases a mode lists rather than on the channel. Default and
 /// highlight values are rescaled to that width, and Pan and Tilt take their degree
-/// range from the capabilities' angles.
+/// range from the capabilities' angles. Each capability becomes a profile function,
+/// and the capability covering the most DMX values picks the attribute.
 fn convert_channel_to_parameter(
     channel_key: &str,
     channel: &OflChannel,
     resolution: DmxValueResolution,
     bytes: u8,
     dmx_slots: DmxSlots,
+    wheels: &WheelCatalog,
 ) -> Option<ParameterMetadata> {
-    let attribute = infer_attribute_from_capabilities(channel_key, channel.capabilities())?;
+    let ChannelFunctions {
+        functions,
+        attribute,
+        is_snap,
+    } = channel_functions(channel_key, channel, bytes, wheels);
+    let attribute = attribute.or_else(|| map_channel_key_to_attribute(channel_key))?;
 
     let merge_type = match channel.precedence {
         Some(OflPrecedence::Htp) => MergeStrategy::HTP,
@@ -447,7 +457,7 @@ fn convert_channel_to_parameter(
 
     let mut metadata = ParameterMetadata {
         dmx_slots,
-        functions: Vec::new(),
+        functions,
         default_dmx: channel.default_value_at(bytes),
         highlight_dmx: channel.highlight_value_at(bytes),
         native_unit: attribute.native_unit(),
@@ -458,56 +468,12 @@ fn convert_channel_to_parameter(
         max: resolution.dmx_max() as f32,
         offset: ParameterValue::Absolute { value: 0.0 },
         is_inverted: false,
-        is_snap: false,
+        is_snap,
         merge_type,
         use_grandmaster,
     };
     apply_position_physical_range(&mut metadata, position_range);
     Some(metadata)
-}
-
-/// Infer nightfall Attribute from OFL channel capabilities
-fn infer_attribute_from_capabilities(
-    channel_key: &str,
-    capabilities: &[open_fixture_library::OflCapability],
-) -> Option<Attribute> {
-    // Check first capability type (pass full capability for color info)
-    if let Some(cap) = capabilities.first() {
-        return map_ofl_capability_to_attribute(cap);
-    }
-
-    // Fallback: infer from channel key
-    map_channel_key_to_attribute(channel_key)
-}
-
-/// Map OFL capability to nightfall Attribute
-///
-/// For ColorIntensity capabilities, checks the `color` field to determine
-/// the specific attribute (Red, Green, Blue, White, Amber, UV, etc.)
-fn map_ofl_capability_to_attribute(cap: &open_fixture_library::OflCapability) -> Option<Attribute> {
-    match cap.capability_type.as_str() {
-        "Intensity" => Some(Attribute::Intensity),
-        "ColorIntensity" => {
-            // Check the color field to determine specific color channel
-            if let Some(color) = &cap.color {
-                map_color_to_attribute(color)
-            } else {
-                // No color specified, use VirtualIntensity as fallback
-                Some(Attribute::VirtualIntensity)
-            }
-        }
-        "Pan" => Some(Attribute::Pan),
-        "Tilt" => Some(Attribute::Tilt),
-        "Focus" => Some(Attribute::Focus),
-        "Zoom" => Some(Attribute::Zoom),
-        "Iris" => Some(Attribute::Custom {
-            label: "Iris".to_string(),
-        }),
-        "ShutterStrobe" => Some(Attribute::StrobeShutter),
-        _ => Some(Attribute::Custom {
-            label: cap.capability_type.clone(),
-        }),
-    }
 }
 
 /// Map OFL color name to nightfall Attribute

@@ -26,6 +26,9 @@ pub mod gdtf_resolve;
 #[cfg(test)]
 mod gdtf_wire_tests;
 pub mod ofl;
+#[cfg(test)]
+mod ofl_function_tests;
+mod ofl_functions;
 
 /// Choose the merge rule for an attribute whose profile doesn't declare one.
 ///
