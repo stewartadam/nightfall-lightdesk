@@ -19,7 +19,9 @@
 //! Values are logical parameter values as the console holds them, before
 //! calibration offset and inversion. A relation keeps its follower inside the
 //! active function's DMX range: `Multiply` scales the follower's position in
-//! the function by the master's output level, and `Override` replaces it.
+//! the function by the master's level, and `Override` replaces it. A master's
+//! level is its position within its own active function, through that
+//! function's DMX profile, so a dimmer curve reaches its followers.
 //! Masters are read by the DMX they output, after their calibration offset
 //! and inversion, as the fixture sees them. The
 //! follower's active function is the first whose DMX range contains its DMX
@@ -401,7 +403,7 @@ impl Resolution<'_> {
                 let Some(master_value) = self.value(master, depth + 1) else {
                     continue;
                 };
-                let level = model.parameters[master].output_level(master_value);
+                let level = self.master_level(master, master_value, depth + 1);
                 value = match kind {
                     RelationKind::Multiply => from + (value - from) * level,
                     RelationKind::Override => from + (to - from) * level,
@@ -411,6 +413,40 @@ impl Resolution<'_> {
         self.values[index] = Some(value);
         self.resolved[index] = true;
         Some(value)
+    }
+
+    /// Returns the 0-1 level a relation master applies to its followers.
+    ///
+    /// When the master's active function has a DMX profile, the level is the
+    /// master's continuous position within that function read through the
+    /// profile, so a dimmer curve shapes what its followers receive the same
+    /// way it shapes the master's own output. The position is taken before
+    /// rounding to a DMX integer, so fades stay smooth at any resolution.
+    /// Otherwise, including for single-value functions, the level is the
+    /// master's position across its whole range. A master whose functions are
+    /// all inactive applies level 0, as the fixture ignores the channel.
+    fn master_level(&mut self, master: usize, value: f32, depth: usize) -> f32 {
+        let model = self.model;
+        let metadata = &model.parameters[master];
+        let output_level = metadata.output_level(value);
+        if metadata.functions.is_empty() {
+            return output_level;
+        }
+        let dmx = metadata.dmx_value(value);
+        let Some(function_index) = active_function(model, master, dmx, |mode_master| {
+            self.value(mode_master, depth + 1)
+                .map(|value| model.parameters[mode_master].dmx_value(value))
+        }) else {
+            return 0.0;
+        };
+        let function = &metadata.functions[function_index];
+        let span = function.dmx_to as f64 - function.dmx_from as f64;
+        if function.profile.is_empty() || span <= 0.0 {
+            return output_level;
+        }
+        let continuous_dmx = output_level as f64 * metadata.resolution.dmx_max() as f64;
+        let position = ((continuous_dmx - function.dmx_from as f64) / span).clamp(0.0, 1.0) as f32;
+        (evaluate_profile(&function.profile, position * 100.0) / 100.0).clamp(0.0, 1.0)
     }
 }
 
