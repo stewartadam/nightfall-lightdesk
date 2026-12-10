@@ -39,7 +39,7 @@ Most layers come from clips, and a clip's priority is a setting on the clip. The
 | Source | Priority | Description |
 |--------|----------|-------------|
 | DMX input | -128 | Incoming DMX that input routes send to fixtures. Everything else overrides it. |
-| Manual channel values | -127 | Console DMX channel values set with the `channel` command. |
+| Manual channel values | -127 | Console DMX channel values set with the `channel` command. The written byte also keeps its console channel on the wire until released, as [fixtures, patching, and DMX output](../domains/fixtures-and-output.md#console-universes-and-output-transports) describes. |
 | Clips | Set per clip, 0 by default | Sequences, FX, Step FX, and flows started from a clip use the clip's priority. |
 | Flow started directly | 0 | A flow started with the `flow start` command, outside a clip. |
 | Step FX started from its editor | 50 | Step FX playback started outside a clip. |

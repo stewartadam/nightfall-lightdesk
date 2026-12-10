@@ -21,6 +21,7 @@ const DIAGRAM_PAGES = [
   { path: "architecture/crate-map.html", diagrams: 1 },
   { path: "engine/frame-loop.html", diagrams: 4 },
   { path: "engine/command-path.html", diagrams: 2 },
+  { path: "domains/fixtures-and-output.html", diagrams: 6 },
   { path: "domains/programmer.html", diagrams: 4 },
   { path: "domains/cues-and-sequences.html", diagrams: 4 },
   { path: "domains/timing.html", diagrams: 1 },

@@ -9,14 +9,12 @@
 //! Tolerant opening of GDTF archives that `gdtf-rs` rejects.
 //!
 //! A small share of published archives fail strict parsing over details
-//! that do not affect what Nightfall reads from them: NaN placeholders in
-//! optional numeric attributes, missing `Pretty` or `Offset` attributes,
-//! gamut points written outside the spec's `{x,y,Y}` list syntax,
-//! vendor-specific wiring component types such as `VMXInput`, or laser
-//! geometries whose attributes the parser cannot read. When strict parsing fails, the
-//! archive's `description.xml` is rewritten to repair those faults and the
-//! archive is parsed again from memory. Archives that parse as published are
-//! never rewritten.
+//! that do not affect what Nightfall reads from them. When strict parsing
+//! fails, the archive's `description.xml` is rewritten to repair those faults
+//! and the archive is parsed again from memory. Archives that parse as
+//! published are never rewritten. The Developer Guide lists every repair, in
+//! "Repairs to malformed GDTF files" on the fixtures and output page. Update
+//! that table when you add or remove one.
 
 use std::fs::File;
 use std::io::{Cursor, Read};
