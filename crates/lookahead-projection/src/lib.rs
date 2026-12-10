@@ -318,7 +318,7 @@ fn track_instruction_values(
 ) {
     for (selection_index, fixture) in instruction.fixtures.iter().enumerate() {
         for (attribute, source) in &instruction.values {
-            let attribute = normalize_attribute_name(attribute);
+            let attribute = attribute.to_owned();
             let key = ProjectionKey {
                 fixture: fixture.clone(),
                 attribute,
@@ -362,7 +362,7 @@ fn collect_instruction_lookahead_values(
             }
 
             for (attribute, value_source) in &instruction.values {
-                let attribute = normalize_attribute_name(attribute);
+                let attribute = attribute.to_owned();
                 if !is_position_attribute(&attribute) {
                     continue;
                 }
@@ -413,7 +413,7 @@ fn record_visible_instruction_fixtures(
 ) {
     for (selection_index, fixture) in instruction.fixtures.iter().enumerate() {
         for (attribute, value_source) in &instruction.values {
-            let attribute = normalize_attribute_name(attribute);
+            let attribute = attribute.to_owned();
             if !is_intensity_attribute(&attribute) {
                 continue;
             }
@@ -470,16 +470,7 @@ fn is_position_attribute(attribute: &str) -> bool {
 
 /// Returns whether an attribute represents fixture intensity.
 fn is_intensity_attribute(attribute: &str) -> bool {
-    matches!(attribute, "Intensity" | "VirtualIntensity")
-}
-
-/// Normalizes attribute aliases used by the UI and engine.
-fn normalize_attribute_name(attribute: &str) -> String {
-    if attribute == "VirtualIntensity" {
-        "Intensity".to_owned()
-    } else {
-        attribute.to_owned()
-    }
+    attribute == "Intensity"
 }
 
 #[derive(Default)]
@@ -510,15 +501,7 @@ impl TrackedValues {
             fixture: fixture.clone(),
             attribute: "Intensity".to_owned(),
         };
-        let virtual_intensity_key = ProjectionKey {
-            fixture: fixture.clone(),
-            attribute: "VirtualIntensity".to_owned(),
-        };
-        let Some(value) = self
-            .values
-            .get(&intensity_key)
-            .or_else(|| self.values.get(&virtual_intensity_key))
-        else {
+        let Some(value) = self.values.get(&intensity_key) else {
             return true;
         };
         let Some(value) = value else {

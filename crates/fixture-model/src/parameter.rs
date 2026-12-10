@@ -444,9 +444,6 @@ impl ParameterMetadata {
     ///
     /// Sequential parameters always belong to the primary break 1.
     pub fn dmx_break(&self) -> Option<u16> {
-        if self.attribute == Attribute::VirtualIntensity {
-            return None;
-        }
         match &self.dmx_slots {
             DmxSlots::Sequential => Some(1),
             DmxSlots::Explicit { dmx_break, .. } => Some(*dmx_break),
@@ -463,10 +460,7 @@ impl ParameterMetadata {
 
     /// Returns true for parameters that dim an element.
     pub fn is_dimmer(&self) -> bool {
-        matches!(
-            self.attribute,
-            Attribute::Intensity | Attribute::VirtualIntensity
-        )
+        self.attribute == Attribute::Intensity
     }
 
     /// Returns true when the parameter's default is at or below its minimum,
@@ -778,15 +772,9 @@ mod tests {
         assert_eq!(metadata.logical_output(300.0), 0.0);
     }
 
-    /// Verifies only virtual slots make a parameter virtual; a virtual
-    /// intensity on footprint slots masters its fixture like a real dimmer.
+    /// Verifies only virtual slots make a parameter virtual.
     #[test]
     fn virtual_slots_make_parameters_virtual() {
-        let virtual_intensity = ParameterMetadata {
-            attribute: Attribute::VirtualIntensity,
-            ..Default::default()
-        };
-        assert!(!virtual_intensity.is_virtual());
         assert!(!ParameterMetadata::default().is_virtual());
         let virtual_slots = ParameterMetadata {
             dmx_slots: DmxSlots::Virtual,

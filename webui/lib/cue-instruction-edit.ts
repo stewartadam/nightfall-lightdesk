@@ -8,7 +8,6 @@
 
 import type * as types from "../types";
 import { fixtureRefKey } from "./selection-resolution";
-import { normalizeAttributeName } from "./utils";
 import { parameterValueForValueSource } from "./value-source";
 
 /** Creates an empty cue instruction that can receive values for one fixture ref. */
@@ -74,7 +73,7 @@ export function editGroupedInstructionValue(
   const position = refs.findIndex((ref) => fixtureRefKey(ref) === key);
   if (position < 0) return false;
   const valueKey = Object.keys(assertions.values).find(
-    (key) => normalizeAttributeName(key) === normalizeAttributeName(attribute),
+    (key) => key === attribute,
   );
   if (!valueKey) return false;
   const previous = assertions.values[valueKey];

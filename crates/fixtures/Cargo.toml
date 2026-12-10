@@ -51,7 +51,7 @@ name = "layer_stack"
 harness = false
 
 [[bench]]
-name = "vdim"
+name = "virtual_relations"
 harness = false
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

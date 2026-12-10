@@ -15,9 +15,9 @@ import {
 } from "./attribute-metadata";
 
 /**
- * Verifies exact metadata keys are preserved when a later normalized alias points to them.
+ * Verifies metadata resolves both by its key and by the typed attribute it describes.
  */
-test("exact attribute metadata takes precedence over normalized aliases", () => {
+test("attribute metadata resolves by key and by typed attribute", () => {
   setAttributeMetadata([
     {
       key: "Intensity",
@@ -26,38 +26,8 @@ test("exact attribute metadata takes precedence over normalized aliases", () => 
       category: AttributeCategory.Dimmer,
       sort_order: 0,
     },
-    {
-      key: "VirtualIntensity",
-      attribute: { type: "VirtualIntensity" },
-      label: "Virtual Intensity",
-      category: AttributeCategory.Dimmer,
-      sort_order: 1,
-    },
   ]);
 
   assert.equal(getAttributeMetadata("Intensity")?.attribute.type, "Intensity");
-  assert.equal(
-    getAttributeMetadata("VirtualIntensity")?.attribute.type,
-    "VirtualIntensity",
-  );
-});
-
-/**
- * Verifies normalized lookups still work when no exact metadata entry exists.
- */
-test("normalized aliases resolve when no exact attribute metadata exists", () => {
-  setAttributeMetadata([
-    {
-      key: "VirtualIntensity",
-      attribute: { type: "VirtualIntensity" },
-      label: "Virtual Intensity",
-      category: AttributeCategory.Dimmer,
-      sort_order: 1,
-    },
-  ]);
-
-  assert.equal(
-    getAttributeMetadata("Intensity")?.attribute.type,
-    "VirtualIntensity",
-  );
+  assert.equal(getAttributeMetadata({ type: "Intensity" })?.label, "Intensity");
 });

@@ -4181,9 +4181,9 @@ fn load_in_place_validation_failure_preserves_existing_world_state() {
     assert_eq!(after_value, baseline_value);
 }
 
-/// Verify restored fixtures initialize their virtual intensity parameter to full output.
+/// Verify restored fixtures initialize a built-in virtual dimmer to its full-scale default.
 #[test]
-fn load_initializes_virtual_intensity_to_full_scale() {
+fn load_initializes_virtual_dimmer_to_full_scale() {
     let mut world = setup_world();
     let fixture_uid = Uuid::from_u128(42);
 
@@ -4196,13 +4196,7 @@ fn load_initializes_virtual_intensity_to_full_scale() {
         elements: vec![FixtureElement {
             label: "Element 1".to_string(),
             parameters: vec![
-                ParameterMetadata {
-                    attribute: Attribute::VirtualIntensity,
-                    native_unit: Attribute::VirtualIntensity.native_unit(),
-                    value_polarity: Attribute::VirtualIntensity.value_polarity(),
-                    max: 255.0,
-                    ..Default::default()
-                },
+                nightfall_fixtures::library::virtual_dimmer::virtual_dimmer_parameter(),
                 ParameterMetadata {
                     attribute: Attribute::Red,
                     native_unit: Attribute::Red.native_unit(),
@@ -4263,8 +4257,8 @@ fn load_initializes_virtual_intensity_to_full_scale() {
     let vdim_entity = {
         let fixture_data_provider = world.resource::<FixtureDataProviderExt>();
         fixture_data_provider
-            .try_parameter_for_element_attribute(&fixture_ref, &Attribute::VirtualIntensity)
-            .expect("virtual intensity parameter should exist")
+            .try_parameter_for_element_attribute(&fixture_ref, &Attribute::Intensity)
+            .expect("virtual dimmer parameter should exist")
             .entity()
     };
 
@@ -4278,7 +4272,7 @@ fn load_initializes_virtual_intensity_to_full_scale() {
 
     let vdim = world
         .get::<Parameter>(vdim_entity)
-        .expect("virtual intensity component should exist");
+        .expect("virtual dimmer component should exist");
     assert_eq!(vdim.values.default_value, 255.0);
     assert_eq!(vdim.values.current_value, 255.0);
 

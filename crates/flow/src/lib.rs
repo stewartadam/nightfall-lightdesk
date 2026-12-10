@@ -134,7 +134,7 @@ impl Plugin for FlowPlugin {
         );
         app.add_systems(
             Render,
-            events::cleanup_released_flow_instances.in_set(VdimProcessing),
+            events::cleanup_released_flow_instances.in_set(OutputProcessing),
         );
 
         {

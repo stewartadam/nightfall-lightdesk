@@ -49,7 +49,6 @@ pub mod transport_holds;
 pub mod undo;
 pub mod universe;
 pub mod universe_stream;
-pub mod vdim;
 pub mod websocket;
 pub mod wire_layout;
 
@@ -168,19 +167,19 @@ pub mod prelude {
         DmxOperation, FixtureCommand, FixturePlacementPositionUpdate,
         FixturePlacementRotationUpdate, FixturePlugin, HeldTransportDmxChannelState,
         ManualDmxChannelState, ParkedOutput, ParkedVirtualParameters, RouteEndpoint,
-        VirtualIntensity,
+        VirtualRelations,
     };
 }
 
-/// `Render` system set, inside [`VdimProcessing`], in which virtual dimmers and virtual relation
-/// masters scale the composited values.
+/// `Render` system set, inside [`OutputProcessing`], in which virtual relation masters, virtual
+/// dimmers included, scale the composited values of the parameters that follow them.
 ///
 /// Systems that must see the values before that scaling, such as inhibit masters, order
 /// themselves before this set.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
-pub struct VirtualIntensity;
+pub struct VirtualRelations;
 
-/// `Render` system set, inside [`VdimProcessing`] and just before [`VirtualIntensity`], in which
+/// `Render` system set, inside [`OutputProcessing`] and just before [`VirtualRelations`], in which
 /// parked virtual parameters (those with no DMX slot) replace the composited ones.
 ///
 /// Virtual dimmers and virtual relation masters then apply the parked level to the parameters
@@ -189,7 +188,7 @@ pub struct VirtualIntensity;
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ParkedVirtualParameters;
 
-/// `Render` system set, last in [`VdimProcessing`], in which parked parameters replace whatever
+/// `Render` system set, last in [`OutputProcessing`], in which parked parameters replace whatever
 /// compositing, masters, virtual dimmers and relations produced, so a parked value is exactly the
 /// value that goes out.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
@@ -322,18 +321,20 @@ impl Plugin for FixturePlugin {
             Render,
             (
                 ParkedVirtualParameters
-                    .in_set(VdimProcessing)
-                    .before(VirtualIntensity),
-                ParkedOutput.in_set(VdimProcessing).after(VirtualIntensity),
+                    .in_set(OutputProcessing)
+                    .before(VirtualRelations),
+                ParkedOutput
+                    .in_set(OutputProcessing)
+                    .after(VirtualRelations),
             ),
         );
-        // Virtual dimmers and virtual relation masters scale the composited values before output.
+        // Virtual relation masters, virtual dimmers included, scale the composited values before
+        // output.
         app.add_systems(
             Render,
-            (vdim::apply_vdim, relations::apply_virtual_relations)
-                .chain()
-                .in_set(VdimProcessing)
-                .in_set(VirtualIntensity),
+            relations::apply_virtual_relations
+                .in_set(OutputProcessing)
+                .in_set(VirtualRelations),
         );
 
         // Runs after every event handler, like the console manual layer, so releases planned

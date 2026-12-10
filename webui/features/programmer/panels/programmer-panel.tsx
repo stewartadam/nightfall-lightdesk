@@ -59,7 +59,6 @@ import {
 import { useStore } from "../../../lib/use-nanostore";
 import { useShallowStore } from "../../../lib/use-shallow-store";
 import { useSharedStore } from "../../../lib/use-shared-store";
-import { normalizeAttributeName } from "../../../lib/utils";
 import type { LayerState } from "../../../lib/ws/types";
 import {
   activeInstances,
@@ -255,11 +254,10 @@ export default function ProgrammerPanel(props: ProgrammerPanelProps) {
 
       // Process aggregated attributes for parent row
       for (const [attr, paramValue] of Object.entries(row.attributes)) {
-        const normalizedAttr = normalizeAttributeName(attr);
-        allAttributes.add(normalizedAttr);
+        allAttributes.add(attr);
 
         if (paramValue.isRelative) {
-          attributeValues.relative[normalizedAttr] = {
+          attributeValues.relative[attr] = {
             value: paramValue.value,
             isPercentage: paramValue.isPercentage,
             isRelative: true,
@@ -267,7 +265,7 @@ export default function ProgrammerPanel(props: ProgrammerPanelProps) {
             blueprintSource: paramValue.blueprintSource,
           };
         } else {
-          attributeValues.absolute[normalizedAttr] = {
+          attributeValues.absolute[attr] = {
             value: paramValue.value,
             isPercentage: paramValue.isPercentage,
             isRelative: false,
@@ -319,11 +317,10 @@ export default function ProgrammerPanel(props: ProgrammerPanelProps) {
 
           // Process element attributes
           for (const [attr, paramValue] of Object.entries(element.attributes)) {
-            const normalizedAttr = normalizeAttributeName(attr);
-            allAttributes.add(normalizedAttr);
+            allAttributes.add(attr);
 
             if (paramValue.isRelative) {
-              elementAttributeValues.relative[normalizedAttr] = {
+              elementAttributeValues.relative[attr] = {
                 value: paramValue.value,
                 isPercentage: paramValue.isPercentage,
                 isRelative: true,
@@ -331,7 +328,7 @@ export default function ProgrammerPanel(props: ProgrammerPanelProps) {
                 blueprintSource: paramValue.blueprintSource,
               };
             } else {
-              elementAttributeValues.absolute[normalizedAttr] = {
+              elementAttributeValues.absolute[attr] = {
                 value: paramValue.value,
                 isPercentage: paramValue.isPercentage,
                 isRelative: false,

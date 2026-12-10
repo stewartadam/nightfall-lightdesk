@@ -296,7 +296,7 @@ async function readProgrammerOutput(page: Page, fixtureUid: string) {
     const stores = (window as any).appStores;
     const row = stores.parameters.get().get(uid);
     return {
-      intensity: Number(row?.raw?.VirtualIntensity ?? row?.raw?.Intensity ?? 0),
+      intensity: Number(row?.raw?.Intensity ?? 0),
       red: Number(row?.raw?.Red ?? 0),
       green: Number(row?.raw?.Green ?? 0),
       blue: Number(row?.raw?.Blue ?? 0),
@@ -573,8 +573,7 @@ test("embedded demo edits and plays the sample without backend traffic", async (
         const rows = Array.from(
           (window as any).appStores.parameters.get().values(),
         ) as any[];
-        return rows.filter((row) => Number(row.raw?.VirtualIntensity ?? 0) > 0)
-          .length;
+        return rows.filter((row) => Number(row.raw?.Intensity ?? 0) > 0).length;
       });
     })
     .toBeGreaterThan(0);

@@ -1786,9 +1786,9 @@ fn materialize_fixture_attribute_timing_overrides_instruction_fan() {
     );
 }
 
-/// Verifies virtual intensity release keeps LTP color asserted until dimmer is dark.
+/// Verifies dimmer release keeps LTP color asserted until dimmer is dark.
 #[test]
-fn release_holds_ltp_color_until_virtual_intensity_fade_completes() {
+fn release_holds_ltp_color_until_dimmer_fade_completes() {
     let mut app = App::new();
     app.init_resource::<DataProvider<Group>>();
     app.init_resource::<FixtureDataProviderExt>();
@@ -1797,13 +1797,13 @@ fn release_holds_ltp_color_until_virtual_intensity_fade_completes() {
         app.world_mut(),
         3,
         &[
-            (Attribute::VirtualIntensity, 0.0, 255.0),
+            (Attribute::Intensity, 0.0, 255.0),
             (Attribute::Red, 0.0, 255.0),
         ],
     );
-    let virtual_intensity_parameter = *parameters
-        .get(&Attribute::VirtualIntensity)
-        .expect("virtual intensity parameter should exist");
+    let dimmer_parameter = *parameters
+        .get(&Attribute::Intensity)
+        .expect("dimmer parameter should exist");
     let red_parameter = *parameters
         .get(&Attribute::Red)
         .expect("red parameter should exist");
@@ -1824,7 +1824,7 @@ fn release_holds_ltp_color_until_virtual_intensity_fade_completes() {
                 blueprint_application: None,
                 values: HashMap::from([
                     (
-                        Attribute::VirtualIntensity,
+                        Attribute::Intensity,
                         ValueSource::Inline(ParameterValue::Absolute { value: 255.0 }),
                     ),
                     (
@@ -1833,7 +1833,7 @@ fn release_holds_ltp_color_until_virtual_intensity_fade_completes() {
                     ),
                 ]),
                 transitions_by_attribute: HashMap::from([(
-                    Attribute::VirtualIntensity,
+                    Attribute::Intensity,
                     PartialTransition {
                         fade_out: Some(TransitionMode::Fixed(Duration::from_secs(3))),
                         ..Default::default()
@@ -1860,18 +1860,15 @@ fn release_holds_ltp_color_until_virtual_intensity_fade_completes() {
         None,
     );
 
-    let virtual_intensity_transition = materialized
+    let dimmer_transition = materialized
         .values
         .absolute
-        .get(virtual_intensity_parameter)
-        .expect("virtual intensity should be materialized")
+        .get(dimmer_parameter)
+        .expect("dimmer should be materialized")
         .1
         .as_ref()
-        .expect("virtual intensity should keep transition timing");
-    assert_eq!(
-        virtual_intensity_transition.fade_out(),
-        Duration::from_secs(3)
-    );
+        .expect("dimmer should keep transition timing");
+    assert_eq!(dimmer_transition.fade_out(), Duration::from_secs(3));
 
     let red_transition = materialized
         .values
@@ -1901,18 +1898,18 @@ fn release_holds_ltp_color_until_virtual_intensity_fade_completes() {
             released_at: Some(Duration::ZERO),
         },
     );
-    let virtual_intensity_value = *computed
+    let dimmer_value = *computed
         .absolute
-        .get(virtual_intensity_parameter)
-        .expect("virtual intensity should still output while fading");
+        .get(dimmer_parameter)
+        .expect("dimmer should still output while fading");
     let red_value = *computed
         .absolute
         .get(red_parameter)
-        .expect("red should remain asserted during virtual intensity fade");
+        .expect("red should remain asserted during dimmer fade");
 
     assert!(
-        (150.0..200.0).contains(&virtual_intensity_value),
-        "virtual intensity should be fading out, got {virtual_intensity_value}"
+        (150.0..200.0).contains(&dimmer_value),
+        "dimmer should be fading out, got {dimmer_value}"
     );
 
     assert_eq!(red_value, 255.0);
@@ -2374,9 +2371,9 @@ fn lit_dimmer_without_release_timing_still_holds() {
     );
 }
 
-/// Verifies release-cue Intensity timing resolves against virtual dimmer parameters.
+/// Verifies release-cue Intensity timing resolves against the fixture dimmer.
 #[test]
-fn release_cue_intensity_timing_resolves_virtual_intensity() {
+fn release_cue_intensity_timing_resolves_dimmer() {
     let mut app = App::new();
     app.init_resource::<DataProvider<Group>>();
     app.init_resource::<FixtureDataProviderExt>();
@@ -2385,13 +2382,13 @@ fn release_cue_intensity_timing_resolves_virtual_intensity() {
         app.world_mut(),
         4,
         &[
-            (Attribute::VirtualIntensity, 0.0, 255.0),
+            (Attribute::Intensity, 0.0, 255.0),
             (Attribute::Red, 0.0, 255.0),
         ],
     );
-    let virtual_intensity_parameter = *parameters
-        .get(&Attribute::VirtualIntensity)
-        .expect("virtual intensity parameter should exist");
+    let dimmer_parameter = *parameters
+        .get(&Attribute::Intensity)
+        .expect("dimmer parameter should exist");
     let red_parameter = *parameters
         .get(&Attribute::Red)
         .expect("red parameter should exist");
@@ -2457,26 +2454,23 @@ fn release_cue_intensity_timing_resolves_virtual_intensity() {
         release_materialized
             .values
             .absolute
-            .get(virtual_intensity_parameter)
+            .get(dimmer_parameter)
             .is_none(),
-        "release cue should carry timing without asserting virtual intensity"
+        "release cue should carry timing without asserting dimmer"
     );
     assert!(
         release_materialized
             .release_timing_overrides
-            .get(virtual_intensity_parameter)
+            .get(dimmer_parameter)
             .is_some(),
-        "release cue should materialize Intensity timing against virtual intensity"
+        "release cue should materialize Intensity timing against dimmer"
     );
 
     let release_timings = release_materialized.release_timings_by_parameter();
-    let virtual_intensity_transition = release_timings
-        .get(virtual_intensity_parameter)
-        .expect("release timing should resolve against virtual intensity");
-    assert_eq!(
-        virtual_intensity_transition.fade_out(),
-        Duration::from_secs(2)
-    );
+    let dimmer_transition = release_timings
+        .get(dimmer_parameter)
+        .expect("release timing should resolve against dimmer");
+    assert_eq!(dimmer_transition.fade_out(), Duration::from_secs(2));
     let red_transition = materialized
         .values
         .absolute
@@ -2489,9 +2483,9 @@ fn release_cue_intensity_timing_resolves_virtual_intensity() {
     assert_eq!(red_transition.fade_out(), Duration::ZERO);
 }
 
-/// Verifies cue-level release fade resolves against virtual dimmer parameters.
+/// Verifies cue-level release fade resolves against the fixture dimmer.
 #[test]
-fn release_cue_global_timing_resolves_virtual_intensity() {
+fn release_cue_global_timing_resolves_dimmer() {
     let mut app = App::new();
     app.init_resource::<DataProvider<Group>>();
     app.init_resource::<FixtureDataProviderExt>();
@@ -2500,13 +2494,13 @@ fn release_cue_global_timing_resolves_virtual_intensity() {
         app.world_mut(),
         5,
         &[
-            (Attribute::VirtualIntensity, 0.0, 255.0),
+            (Attribute::Intensity, 0.0, 255.0),
             (Attribute::Red, 0.0, 255.0),
         ],
     );
-    let virtual_intensity_parameter = *parameters
-        .get(&Attribute::VirtualIntensity)
-        .expect("virtual intensity parameter should exist");
+    let dimmer_parameter = *parameters
+        .get(&Attribute::Intensity)
+        .expect("dimmer parameter should exist");
     let red_parameter = *parameters
         .get(&Attribute::Red)
         .expect("red parameter should exist");
@@ -2570,14 +2564,14 @@ fn release_cue_global_timing_resolves_virtual_intensity() {
         release_materialized
             .values
             .absolute
-            .get(virtual_intensity_parameter)
+            .get(dimmer_parameter)
             .is_none(),
-        "release cue should not assert virtual intensity"
+        "release cue should not assert dimmer"
     );
     let release_timings = release_materialized.release_timings_by_parameter();
     let release_virtual_transition = release_timings
-        .get(virtual_intensity_parameter)
-        .expect("cue-level release timing should resolve against virtual intensity");
+        .get(dimmer_parameter)
+        .expect("cue-level release timing should resolve against dimmer");
     assert_eq!(
         release_virtual_transition.fade_out(),
         Duration::from_secs(2)

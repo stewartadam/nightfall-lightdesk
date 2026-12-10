@@ -52,7 +52,6 @@ export type FixtureWireLayout = {
 export function parameterDmxBreak(
   parameter: types.ParameterMetadata,
 ): number | null {
-  if (parameter.attribute.type === "VirtualIntensity") return null;
   const slots = parameter.dmx_slots;
   if (!slots || slots.type === "Sequential") return 1;
   if (slots.type === "Explicit") return slots.data.dmx_break;

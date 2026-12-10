@@ -153,10 +153,7 @@ impl MaterializedCue {
 
     /// Returns whether assertion fades for an attribute should use transition-in timing.
     fn attribute_uses_assertion_in_timing(attribute: &Attribute) -> bool {
-        !matches!(
-            attribute,
-            Attribute::Intensity | Attribute::VirtualIntensity
-        )
+        !matches!(attribute, Attribute::Intensity)
     }
 
     /// Resolves the merged authored transition overlays for a fixture attribute.

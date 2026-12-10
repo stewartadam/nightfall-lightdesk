@@ -195,9 +195,8 @@ pub mod prelude {
     pub use crate::variables::GlobalVariables;
     pub use crate::{
         AppState, ClientFeedback, ClientOutput, ClockUpdate, CommandFeedbackEgress, Compositing,
-        DeskEventSet, DmxOutput, EventHandling, InputHandling, LayerGeneration,
+        DeskEventSet, DmxOutput, EventHandling, InputHandling, LayerGeneration, OutputProcessing,
         PendingCommandExpansion, PendingCommandProcessing, ResyncHandling, StartupFrameCounter,
-        VdimProcessing,
     };
     pub use crate::{EngineCommand, register_engine_operation};
     pub use crate::{register_client_update_deserializer, register_update_deserializer};
@@ -224,9 +223,9 @@ impl Plugin for EnginePlugin {
                 ClockUpdate,
                 LayerGeneration.after(ClockUpdate),
                 Compositing.after(LayerGeneration),
-                VdimProcessing.after(Compositing),
-                ClientOutput.after(VdimProcessing),
-                DmxOutput.after(VdimProcessing),
+                OutputProcessing.after(Compositing),
+                ClientOutput.after(OutputProcessing),
+                DmxOutput.after(OutputProcessing),
             ),
         );
         app.init_resource::<ClientIngressGate>();
@@ -363,9 +362,10 @@ pub struct LayerGeneration;
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Compositing;
 
-/// [`Render`] system set for applying virtual dimmer processing after compositing.
+/// [`Render`] system set for processing composited values before they are sent: masters,
+/// park and virtual relations.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
-pub struct VdimProcessing;
+pub struct OutputProcessing;
 
 /// [`Render`] system set for publishing render-derived engine state to attached clients.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]

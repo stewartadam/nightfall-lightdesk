@@ -103,7 +103,8 @@ const OWNED_FIXTURE_PROFILE = {
         parameters: [
           {
             resolution: DmxValueResolution.Coarse,
-            attribute: { type: "VirtualIntensity" },
+            attribute: { type: "Intensity" },
+            dmx_slots: { type: "Virtual" },
             value_polarity: ParameterValuePolarity.Unsigned,
             min: 0,
             max: 255,

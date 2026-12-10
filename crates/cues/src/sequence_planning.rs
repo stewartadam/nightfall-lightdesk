@@ -892,10 +892,7 @@ fn record_selected_release_timing(
     ltp_release_timings: &mut Vec<LtpReleaseTiming>,
 ) {
     if matches!(metadata.merge_type, MergeStrategy::HTP)
-        && matches!(
-            metadata.attribute,
-            Attribute::Intensity | Attribute::VirtualIntensity
-        )
+        && matches!(metadata.attribute, Attribute::Intensity)
     {
         let release_duration = timing.delay_out().saturating_add(timing.fade_out());
         let entry = htp_release_by_fixture_uid

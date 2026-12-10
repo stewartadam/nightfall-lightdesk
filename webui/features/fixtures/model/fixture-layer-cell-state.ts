@@ -11,7 +11,6 @@ import {
   type FixtureValueWinningSource,
   fixtureValueSourceForLayer,
 } from "../../../lib/fixture-value-state";
-import { normalizeAttributeName } from "../../../lib/utils";
 import type {
   LayerElementParameterValues,
   LayerElementTransitionState,
@@ -47,7 +46,7 @@ export function fixtureLayerCellKey(
   elementIndex: number | undefined,
   attribute: string,
 ): string {
-  return `${fixtureUid}|${elementIndex ?? ""}|${normalizeAttributeName(attribute)}`;
+  return `${fixtureUid}|${elementIndex ?? ""}|${attribute}`;
 }
 
 /** Records one concrete fixture value assertion into the source-state accumulator. */
@@ -91,20 +90,11 @@ function buildTransitioningFixtureAttributeLookup(
     fixtureRow.parameters.forEach((parameters, index) => {
       for (const [attribute, isTransitioning] of Object.entries(parameters)) {
         if (!isTransitioning) continue;
-        const normalizedAttribute = normalizeAttributeName(attribute);
         transitioning.add(
-          fixtureLayerCellKey(
-            fixtureRow.fixture_uid,
-            index + 1,
-            normalizedAttribute,
-          ),
+          fixtureLayerCellKey(fixtureRow.fixture_uid, index + 1, attribute),
         );
         transitioning.add(
-          fixtureLayerCellKey(
-            fixtureRow.fixture_uid,
-            undefined,
-            normalizedAttribute,
-          ),
+          fixtureLayerCellKey(fixtureRow.fixture_uid, undefined, attribute),
         );
       }
     });
@@ -139,11 +129,7 @@ function visitAssertedFixtureAttributes(
   for (const fixtureRow of rows) {
     fixtureRow.parameters.forEach((parameters, index) => {
       for (const attribute of Object.keys(parameters)) {
-        visitor(
-          fixtureRow.fixture_uid,
-          index + 1,
-          normalizeAttributeName(attribute),
-        );
+        visitor(fixtureRow.fixture_uid, index + 1, attribute);
       }
     });
   }

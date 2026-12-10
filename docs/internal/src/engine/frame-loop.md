@@ -91,13 +91,13 @@ The example assumes launch quantize is off. When the Tempo panel sets it to **Be
 ```mermaid
 flowchart TB
   accTitle: System sets in the Render schedule
-  accDescr: ClockUpdate advances playback clocks. LayerGeneration builds each playback's layer. Playback levels scale those layers. Compositing merges the layers. VdimProcessing applies masters, virtual dimmers and relations. DmxOutput and ClientOutput both run after VdimProcessing.
+  accDescr: ClockUpdate advances playback clocks. LayerGeneration builds each playback's layer. Playback levels scale those layers. Compositing merges the layers. OutputProcessing applies masters, virtual dimmers and relations. DmxOutput and ClientOutput both run after OutputProcessing.
   clock[ClockUpdate] --> layers[LayerGeneration]
   layers --> level[[Playback levels and held buttons]]
   level --> merge[Compositing]
-  merge --> vdim[VdimProcessing]
-  vdim --> dmx[DmxOutput]
-  vdim --> client[ClientOutput]
+  merge --> output[OutputProcessing]
+  output --> dmx[DmxOutput]
+  output --> client[ClientOutput]
 ```
 
 The stages map onto the journey from [how a show becomes light](../concepts/show-to-light.md):
@@ -108,11 +108,11 @@ The stages map onto the journey from [how a show becomes light](../concepts/show
 | `LayerGeneration` | Each playback type paints its layer: sequences, cues, FX, Step FX, FX modules, flows, timelines, and the programmer. Incoming DMX also lands in its input layer here. | `First playback` paints a priority 0 layer with intensity and red partway up the fade. The programmer paints a priority 127 layer with intensity at 50%. |
 | Between layers and compositing | `controls` resolves held Flash and Swop buttons and scales each playback's intensity values by its level. These systems belong to no set. They order themselves after `LayerGeneration` and before `Compositing`. | If `First playback`'s fader sits at 50%, its intensity contribution halves. The programmer layer is unaffected. |
 | `Compositing` | The compositor sorts layers by priority and activation time, merges them, and writes the final value into each fixture parameter. | Intensity comes out at 50% from the programmer, and red follows `First playback`'s fade. |
-| `VdimProcessing` | Applies intensity masters, then virtual dimmers, then virtual relations to the merged values. Last, `park` writes each parked parameter's parked value over the result, so a parked value is exactly what goes out. | An intensity master that targets `Par 1` scales its intensity. Virtual dimming does not apply, because `Par 1` has a real intensity channel. `Par 1` isn't parked, so its values pass through. |
+| `OutputProcessing` | Applies intensity masters, then virtual dimmers, then virtual relations to the merged values. Last, `park` writes each parked parameter's parked value over the result, so a parked value is exactly what goes out. | An intensity master that targets `Par 1` scales its intensity. Virtual dimming does not apply, because `Par 1` has a real intensity channel. `Par 1` isn't parked, so its values pass through. |
 | `DmxOutput` | Resolves DMX routes, packs parameter values into console universes, composes output frames, and hands them to the Art-Net, sACN, and USB outputs. | Intensity, red, green, and blue land in channels 1 to 4 of console universe 1. If a DMX route sends that universe to Art-Net, the Art-Net worker receives the new frame. |
 | `ClientOutput` | Publishes render-derived state to clients: parameter values, layer stacks, playback status, and changed show objects. | The 3D visualizer and the **Fixtures** panel receive the new values. |
 
-`DmxOutput` and `ClientOutput` both run after `VdimProcessing`, but the engine doesn't order them against each other. The client systems that publish DMX and parameter state order themselves after `DmxOutput`, so they report the values that went to the outputs.
+`DmxOutput` and `ClientOutput` both run after `OutputProcessing`, but the engine doesn't order them against each other. The client systems that publish DMX and parameter state order themselves after `DmxOutput`, so they report the values that went to the outputs.
 
 Some sets in `Render` skip work when nothing changed. The compositor returns early when no layer and no parameter changed since its last run, so an idle show costs less than a fading one.
 
@@ -270,7 +270,7 @@ Acknowledgements of input go in `ClientFeedback` in `PostUpdate`. Render-derived
 | Clock, playback level, and master systems | `crates/clips/src/playback.rs`, `crates/clips/src/playback/clocks.rs`, `crates/controls/src/lib.rs` |
 | Armed launches for launch quantize | `forward_clip_ingress_actions` in `crates/clips/src/playback/clip_events.rs`, `crates/clips/src/launch_quantize.rs` |
 | Compositor and its removal observers | `crates/compositor/src/lib.rs`, `crates/compositor/src/system.rs` |
-| Virtual dimmers and virtual relations | `crates/fixtures/src/vdim.rs`, `crates/fixtures/src/relations.rs` |
+| Virtual dimmers and virtual relations | `crates/fixtures/src/relations.rs`, `crates/fixtures/src/library/virtual_dimmer.rs` |
 | Parked output | `crates/park/src/output.rs` |
 | DMX packing and output frames | `crates/fixtures/src/lib.rs`, `crates/fixtures/src/output_frames.rs` |
 

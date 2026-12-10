@@ -245,10 +245,7 @@ impl MaterializedCue {
                 continue;
             };
             if !matches!(parameter_ref.metadata.merge_type, MergeStrategy::HTP)
-                || !matches!(
-                    parameter_ref.metadata.attribute,
-                    Attribute::Intensity | Attribute::VirtualIntensity
-                )
+                || !matches!(parameter_ref.metadata.attribute, Attribute::Intensity)
                 || !parameter_ref.metadata.default_is_dark()
             {
                 continue;

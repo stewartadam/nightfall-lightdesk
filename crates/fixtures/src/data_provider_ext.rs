@@ -142,23 +142,13 @@ impl FixtureDataProviderExt {
             return Some(attribute.clone());
         }
 
-        if *attribute == Attribute::Intensity
-            && element
-                .parameters
-                .iter()
-                .any(|parameter| parameter.attribute == Attribute::VirtualIntensity)
-        {
-            return Some(Attribute::VirtualIntensity);
-        }
-
         None
     }
 
     /// Looks up a parameter by element and logical attribute, returning None if not found.
     ///
-    /// Prefers a parameter patched for the exact attribute. An `Intensity` request on an element
-    /// without one falls back to its `VirtualIntensity` parameter. Resolution uses the patched
-    /// parameter index only, so it costs one element lookup and a short scan per call.
+    /// Resolution uses the patched parameter index only, so it costs one element lookup and a
+    /// short scan per call.
     pub fn try_parameter_for_logical_attribute(
         &self,
         element_ref: &FixtureRef,
@@ -401,10 +391,7 @@ mod tests {
         let mut provider = FixtureDataProviderExt::default();
         provider
             .inner
-            .add(fixture(
-                uid,
-                vec![Attribute::Intensity, Attribute::VirtualIntensity],
-            ))
+            .add(fixture(uid, vec![Attribute::Intensity]))
             .unwrap();
 
         let element_ref = FixtureRef {
@@ -419,32 +406,12 @@ mod tests {
     }
 
     #[test]
-    fn logical_attribute_resolution_maps_intensity_to_virtual_parameter_metadata() {
-        let uid = Uuid::new_v4();
-        let mut provider = FixtureDataProviderExt::default();
-        provider
-            .inner
-            .add(fixture(uid, vec![Attribute::VirtualIntensity]))
-            .unwrap();
-
-        let element_ref = FixtureRef {
-            fixture_uid: uid,
-            index: Some(1),
-        };
-
-        assert_eq!(
-            provider.resolve_logical_attribute_for_element(&element_ref, &Attribute::Intensity),
-            Some(Attribute::VirtualIntensity)
-        );
-    }
-
-    #[test]
     fn logical_parameter_lookup_returns_concrete_parameter_instance() {
         let uid = Uuid::new_v4();
         let mut provider = FixtureDataProviderExt::default();
         provider
             .inner
-            .add(fixture(uid, vec![Attribute::VirtualIntensity]))
+            .add(fixture(uid, vec![Attribute::Intensity]))
             .unwrap();
 
         let element_ref = FixtureRef {
@@ -452,14 +419,14 @@ mod tests {
             index: Some(1),
         };
         let mut world = World::new();
-        let parameter = spawn_parameter(&mut world, Attribute::VirtualIntensity);
-        provider.add_parameter(element_ref.clone(), Attribute::VirtualIntensity, parameter);
+        let parameter = spawn_parameter(&mut world, Attribute::Intensity);
+        provider.add_parameter(element_ref.clone(), Attribute::Intensity, parameter);
 
         assert_eq!(
             provider.try_parameter_for_logical_attribute(&element_ref, &Attribute::Intensity),
             Some(ResolvedElementParameter {
                 instance: parameter,
-                attribute: Attribute::VirtualIntensity,
+                attribute: Attribute::Intensity,
             })
         );
     }

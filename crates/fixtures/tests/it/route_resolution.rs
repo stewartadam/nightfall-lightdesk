@@ -12,6 +12,7 @@ use moonshine_kind::Instance;
 use nightfall::prelude::*;
 use nightfall_dmx::prelude::*;
 use nightfall_fixture_model::prelude::*;
+use nightfall_fixtures::library::virtual_dimmer::virtual_dimmer_parameter;
 use nightfall_fixtures::prelude::*;
 use nightfall_fixtures::route_resolution::{
     derive_console_addresses, resolve_input_routes, resolve_output_routes,
@@ -111,9 +112,9 @@ fn spawn_generic_rgb_strobe_bar_probe_fixture(
     uid: Uuid,
 ) -> RgbStrobeBarProbeEntities {
     let white_param = param(Attribute::White);
-    let white_params = vec![param(Attribute::VirtualIntensity), white_param];
+    let white_params = vec![virtual_dimmer_parameter(), white_param];
     let rgb_params = vec![
-        param(Attribute::VirtualIntensity),
+        virtual_dimmer_parameter(),
         param(Attribute::Red),
         param(Attribute::Green),
         param(Attribute::Blue),

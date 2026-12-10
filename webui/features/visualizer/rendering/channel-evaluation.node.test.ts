@@ -434,14 +434,21 @@ test("body dimmers following a virtual master still master the fixture", () => {
     {
       label: "Body",
       parameters: [
-        parameter({ type: "VirtualIntensity" }, [fn("Master", 0, 255)], {
-          type: "Virtual",
-        }),
+        parameter(
+          { type: "Custom", data: { label: "Master" } },
+          [fn("Master", 0, 255)],
+          {
+            type: "Virtual",
+          },
+        ),
         parameter({ type: "Intensity" }, [
           fn("Dimmer", 0, 255, {
             relations: [
               {
-                master: { element: 0, attribute: { type: "VirtualIntensity" } },
+                master: {
+                  element: 0,
+                  attribute: { type: "Custom", data: { label: "Master" } },
+                },
                 kind: RelationKind.Multiply,
               },
             ],
@@ -452,7 +459,7 @@ test("body dimmers following a virtual master still master the fixture", () => {
     { label: "Pixel", parameters: [parameter({ type: "Red" })] },
   ];
   const [, [, pixel]] = extractFixtureDmxData(elements, [
-    { VirtualIntensity: 255, Intensity: 51 },
+    { Master: 255, Intensity: 51 },
     { Red: 255 },
   ]);
   near(pixel.intensity, 0.2, "pixel dimmed by the body dimmer");

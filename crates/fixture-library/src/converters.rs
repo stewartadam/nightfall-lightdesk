@@ -34,7 +34,7 @@ pub mod ofl;
 /// most recently activated layer wins.
 fn default_merge_strategy(attribute: &Attribute) -> MergeStrategy {
     match attribute {
-        Attribute::Intensity | Attribute::VirtualIntensity => MergeStrategy::HTP,
+        Attribute::Intensity => MergeStrategy::HTP,
         _ => MergeStrategy::LTP,
     }
 }

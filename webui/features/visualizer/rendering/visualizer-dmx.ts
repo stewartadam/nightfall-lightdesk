@@ -174,7 +174,6 @@ type ColorContribution = {
 /** Mapping from attribute type string to DMX property name */
 const ATTR_TO_PROP: Record<string, keyof VisualizerDmx> = {
   Intensity: "intensity",
-  VirtualIntensity: "intensity",
   Red: "red",
   Green: "green",
   Blue: "blue",
@@ -573,8 +572,8 @@ export function elementDeclaresAdditiveColor(element: FixtureElement): boolean {
 export function elementDeclaresIntensityControl(
   element: FixtureElement,
 ): boolean {
-  return element.parameters.some((parameter) =>
-    ["Intensity", "VirtualIntensity"].includes(parameter.attribute.type),
+  return element.parameters.some(
+    (parameter) => parameter.attribute.type === "Intensity",
   );
 }
 
@@ -674,9 +673,5 @@ function attributeOutputValue(
   output: Record<string, number>,
   attribute: FixtureElement["parameters"][number]["attribute"],
 ): number | undefined {
-  const key = attributeOutputKey(attribute);
-  if (attribute.type === "VirtualIntensity") {
-    return output.VirtualIntensity ?? output.Intensity;
-  }
-  return output[key];
+  return output[attributeOutputKey(attribute)];
 }

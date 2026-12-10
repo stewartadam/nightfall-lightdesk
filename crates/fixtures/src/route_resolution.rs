@@ -171,9 +171,6 @@ fn collect_fixture_parameters(
                     continue;
                 }
                 // Input routes may drive a virtual parameter from a console slot.
-                if metadata.attribute == Attribute::VirtualIntensity {
-                    metadata.attribute = Attribute::Intensity;
-                }
                 metadata.dmx_slots = DmxSlots::Sequential;
             }
             selected.push((instance.entity(), metadata));

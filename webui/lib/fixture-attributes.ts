@@ -77,10 +77,6 @@ function elementAttributeNames(element: types.FixtureElement): Set<string> {
     } else {
       attributes.add(attr.type);
     }
-
-    if (attr.type === "VirtualIntensity") {
-      attributes.add("Intensity");
-    }
   }
 
   elementAttributeCache.set(element, attributes);

@@ -20,7 +20,6 @@ import {
 import { focusOrAddPanel } from "../../../lib/panel-open-command";
 import { useStore } from "../../../lib/use-nanostore";
 import { useSharedStore } from "../../../lib/use-shared-store";
-import { normalizeAttributeName } from "../../../lib/utils";
 import type { LayerElementParameterValues } from "../../../lib/ws/types";
 import {
   dockApi,
@@ -97,9 +96,7 @@ export function createDmxChannelNavigationController(
     const elementParams = fixtureRow?.parameters[elementIndex - 1];
     return Boolean(
       elementParams &&
-        Object.keys(elementParams).some(
-          (key) => normalizeAttributeName(key) === attributeKey,
-        ),
+        Object.keys(elementParams).some((key) => key === attributeKey),
     );
   };
 

@@ -52,7 +52,7 @@ impl Guest for BasicModule {
         let mut absolute = Vec::new();
         for (index, target) in input.selection.into_iter().enumerate() {
             if !target.available_attributes.iter().any(|attribute| {
-                attribute == "Intensity" || attribute == "VirtualIntensity"
+                attribute == "Intensity"
             }) {
                 continue;
             }

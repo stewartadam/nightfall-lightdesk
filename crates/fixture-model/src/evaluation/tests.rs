@@ -616,13 +616,20 @@ fn dimmers_master_own_emitters_through_active_functions() {
     );
 }
 
+/// A virtual group master that a body dimmer follows.
+fn master() -> Attribute {
+    Attribute::Custom {
+        label: "Master".to_string(),
+    }
+}
+
 /// Verifies which dimmers master the whole fixture: real dimmers no relation
 /// names, including ones that only follow a virtual master.
 #[test]
 fn unlinked_real_dimmers_master_the_fixture() {
     let body = vec![
         parameter(
-            Attribute::VirtualIntensity,
+            master(),
             vec![function("Master", 0, 255)],
             DmxSlots::Virtual,
         ),
@@ -631,7 +638,7 @@ fn unlinked_real_dimmers_master_the_fixture() {
             vec![following(
                 function("Dimmer", 0, 255),
                 0,
-                Attribute::VirtualIntensity,
+                master(),
                 RelationKind::Multiply,
             )],
             real(),

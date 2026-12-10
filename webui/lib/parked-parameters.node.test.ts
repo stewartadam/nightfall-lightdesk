@@ -34,7 +34,7 @@ function parked(
 const entries = [
   parked("a", 1, { type: "Pan" }),
   parked("a", 2, { type: "Pan" }),
-  parked("b", 1, { type: "VirtualIntensity" }),
+  parked("b", 1, { type: "Intensity" }),
   parked("b", 1, {
     type: "Custom",
     data: { label: "Macro Speed" },

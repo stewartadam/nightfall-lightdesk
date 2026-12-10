@@ -149,7 +149,7 @@ impl Plugin for ControlsPlugin {
         app.add_systems(
             Render,
             masters::apply_master_inhibition
-                .in_set(VdimProcessing)
+                .in_set(OutputProcessing)
                 .before(nightfall_fixtures::ParkedVirtualParameters),
         );
 

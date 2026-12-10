@@ -10,42 +10,38 @@ use std::env;
 
 use bevy_app::{App, Update};
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
-use nightfall_dmx::prelude::{Attribute, DmxValueResolution};
-use nightfall_fixtures::testing::{
-    BENCH_FIXTURE_PARAMETERS, BENCH_VDIM_FIXTURE_PARAMETERS, patch_bench_fixtures_with_profile,
-};
-use nightfall_fixtures::vdim::apply_vdim;
+use nightfall_fixtures::relations::apply_virtual_relations;
+use nightfall_fixtures::testing::{patch_bench_fixtures, patch_bench_virtual_dimmer_fixtures};
 use nightfall_io::OutputTransport;
 
 const DEFAULT_FIXTURE_COUNTS: &[usize] = &[64, 512, 2_048];
 
-/// Registers the virtual dimmer benchmark group.
+/// Registers the virtual relation benchmark group.
 ///
-/// `rgbw_vdim` patches LED fixtures that each carry a virtual intensity channel, so every frame
-/// looks up and scales their colour parameters. `spot` patches fixtures without one, measuring
-/// the fixed per-frame cost the system adds to rigs that have no virtual dimmer.
-fn bench_vdim(c: &mut Criterion) {
+/// `rgbw_virtual_dimmer` patches LED fixtures dimmed by the built-in virtual dimmer, so every
+/// frame the console scales their colors through relations. `spot` patches fixtures without
+/// one, measuring the fixed per-frame cost the system adds to rigs with no virtual relations.
+fn bench_virtual_relations(c: &mut Criterion) {
     let fixture_counts = configured_counts(
-        "NIGHTFALL_VDIM_BENCH_FIXTURE_COUNTS",
+        "NIGHTFALL_VIRTUAL_RELATIONS_BENCH_FIXTURE_COUNTS",
         DEFAULT_FIXTURE_COUNTS,
     );
-    let profiles: [(&str, &[(Attribute, DmxValueResolution)]); 2] = [
-        ("rgbw_vdim", BENCH_VDIM_FIXTURE_PARAMETERS),
-        ("spot", BENCH_FIXTURE_PARAMETERS),
-    ];
 
-    let mut group = c.benchmark_group("vdim_apply");
+    let mut group = c.benchmark_group("virtual_relations_apply");
     for &fixture_count in &fixture_counts {
         group.throughput(Throughput::Elements(fixture_count as u64));
-        for (name, profile) in profiles {
+        for name in ["rgbw_virtual_dimmer", "spot"] {
             let mut app = App::new();
-            patch_bench_fixtures_with_profile(
-                app.world_mut(),
-                fixture_count,
-                &OutputTransport::Disabled,
-                profile,
-            );
-            app.add_systems(Update, apply_vdim);
+            if name == "spot" {
+                patch_bench_fixtures(app.world_mut(), fixture_count, &OutputTransport::Disabled);
+            } else {
+                patch_bench_virtual_dimmer_fixtures(
+                    app.world_mut(),
+                    fixture_count,
+                    &OutputTransport::Disabled,
+                );
+            }
+            app.add_systems(Update, apply_virtual_relations);
             app.update();
 
             let id = format!("{name}/fixtures={fixture_count}");
@@ -71,5 +67,5 @@ fn configured_counts(variable: &str, defaults: &[usize]) -> Vec<usize> {
         .unwrap_or_else(|| defaults.to_vec())
 }
 
-criterion_group!(benches, bench_vdim);
+criterion_group!(benches, bench_virtual_relations);
 criterion_main!(benches);

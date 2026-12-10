@@ -468,10 +468,7 @@ fn convert_channel_to_parameter(
         None => default_merge_strategy(&attribute),
     };
 
-    let scaled_by_intensity_masters = matches!(
-        attribute,
-        Attribute::Intensity | Attribute::VirtualIntensity
-    );
+    let scaled_by_intensity_masters = matches!(attribute, Attribute::Intensity);
 
     let position_range = match attribute {
         Attribute::Pan => position_range_degrees(channel, "Pan"),

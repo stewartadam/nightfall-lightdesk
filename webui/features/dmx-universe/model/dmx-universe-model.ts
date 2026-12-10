@@ -7,7 +7,6 @@
  */
 
 import { FIXTURE_VALUE_TEXT_COLORS } from "../../../lib/datagrid";
-import { normalizeAttributeName } from "../../../lib/utils";
 import type { Attribute } from "../../../types";
 export interface ChannelInfo {
   fixtureUid: string;
@@ -57,7 +56,7 @@ export function getAttributeName(attr: Attribute): string {
 
 /** Normalizes typed and patched attribute names for case-insensitive matching. */
 export function normalizeFixtureJumpAttributeSearch(value: string): string {
-  return normalizeAttributeName(value).trim().toLocaleLowerCase();
+  return value.trim().toLocaleLowerCase();
 }
 
 /** Parses fixture jump text as fixture ID, optional element, and optional attribute. */

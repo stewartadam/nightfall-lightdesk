@@ -24,7 +24,6 @@ import {
   fixtureRefKey,
   resolvedFixtureRefsForSelection,
 } from "../../../lib/selection-resolution";
-import { normalizeAttributeName } from "../../../lib/utils";
 import type * as types from "../../../types";
 import {
   normalizePlaybackUid,
@@ -394,9 +393,8 @@ export async function cuePartConflictIds(cue: types.Cue): Promise<Set<number>> {
       if (fixtureRefs.length === 0) continue;
 
       for (const attribute of Object.keys(instruction.assertions.values)) {
-        const normalizedAttribute = normalizeAttributeName(attribute);
         for (const fixtureRef of fixtureRefs) {
-          const writerKey = `${fixtureRefKey(fixtureRef)}:${normalizedAttribute}`;
+          const writerKey = `${fixtureRefKey(fixtureRef)}:${attribute}`;
           const writers = writersByFixtureAttribute.get(writerKey) ?? new Set();
           writers.add(partId);
           writersByFixtureAttribute.set(writerKey, writers);

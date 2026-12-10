@@ -169,7 +169,7 @@ function parameter(
       attributeType === "Tilt"
         ? DmxValueResolution.Fine
         : DmxValueResolution.Coarse,
-    scaled_by_intensity_masters: attributeType === "VirtualIntensity",
+    scaled_by_intensity_masters: attributeType === "Intensity",
     value_polarity:
       attributeType === "Pan" || attributeType === "Tilt"
         ? ParameterValuePolarity.Signed
@@ -371,15 +371,10 @@ function controlFirstStrobeElements(whiteSegmentCount = 16): FixtureElement[] {
     },
     { label: "Reset", parameters: [] },
     ...Array.from({ length: whiteSegmentCount }, (_, index) =>
-      element(`Strobe Dimmer ${index + 1}`, ["VirtualIntensity", "White"]),
+      element(`Strobe Dimmer ${index + 1}`, ["Intensity", "White"]),
     ),
     ...Array.from({ length: 96 }, (_, index) =>
-      element(`RGB Pixel ${index + 1}`, [
-        "VirtualIntensity",
-        "Red",
-        "Green",
-        "Blue",
-      ]),
+      element(`RGB Pixel ${index + 1}`, ["Intensity", "Red", "Green", "Blue"]),
     ),
   ];
 }
@@ -390,11 +385,11 @@ function controlFirstStrobeElements(whiteSegmentCount = 16): FixtureElement[] {
 function rgbStrobeBarElements(): FixtureElement[] {
   return [
     ...Array.from({ length: 24 }, (_, index) =>
-      element(`White Segment ${index + 1}`, ["VirtualIntensity", "White"]),
+      element(`White Segment ${index + 1}`, ["Intensity", "White"]),
     ),
     ...Array.from({ length: 24 }, (_, index) =>
       element(`Top RGB Segment ${index + 1}`, [
-        "VirtualIntensity",
+        "Intensity",
         "Red",
         "Green",
         "Blue",
@@ -402,7 +397,7 @@ function rgbStrobeBarElements(): FixtureElement[] {
     ),
     ...Array.from({ length: 24 }, (_, index) =>
       element(`Bottom RGB Segment ${index + 1}`, [
-        "VirtualIntensity",
+        "Intensity",
         "Red",
         "Green",
         "Blue",
@@ -922,9 +917,9 @@ test("rgb strobe bar renderer maps requested element groups left-to-right", () =
 });
 
 /**
- * Verifies indexed non-GDTF updates still drive RGB strobe bar white segments through virtual intensity.
+ * Verifies indexed non-GDTF updates still drive RGB strobe bar white segments through virtual dimmer.
  */
-test("rgb strobe bar renderer maps indexed white segment virtual intensity", () => {
+test("rgb strobe bar renderer maps indexed white segment virtual dimmer", () => {
   const instance = buildRgbStrobeBarFixture(
     "fixture-rgb-strobe-bar-indexed",
     rgbStrobeBarElements(),
@@ -965,7 +960,7 @@ test("rgb strobe bar renderer maps indexed white segment virtual intensity", () 
     firstWhiteMaterial.color.r < 0.01 &&
       firstWhiteMaterial.color.g < 0.01 &&
       firstWhiteMaterial.color.b < 0.01,
-    `expected indexed white segment to follow virtual intensity, got ${firstWhiteMaterial.color.r},${firstWhiteMaterial.color.g},${firstWhiteMaterial.color.b}`,
+    `expected indexed white segment to follow virtual dimmer, got ${firstWhiteMaterial.color.r},${firstWhiteMaterial.color.g},${firstWhiteMaterial.color.b}`,
   );
 });
 
@@ -1323,13 +1318,13 @@ test("extract element dmx exposes strobe shutter alias", () => {
 });
 
 /** Verifies white-only emitters inherit a sibling virtual dimmer. */
-test("fixture-level virtual intensity dims white-only emitters", () => {
+test("fixture-level virtual dimmer dims white-only emitters", () => {
   const elements = [
     { label: "White Segment 1", parameters: [parameter("White")] },
     {
       label: "Top RGB Segment 1",
       parameters: [
-        parameter("VirtualIntensity"),
+        parameter("Intensity"),
         parameter("Red"),
         parameter("Green"),
         parameter("Blue"),
@@ -1468,13 +1463,10 @@ test("white-only visualizer DMX contributes visible intensity", () => {
 
 /** Verifies logical Intensity output controls virtual white segment brightness. */
 test("virtual white visualizer DMX honors logical zero intensity", () => {
-  const whiteElement = element("White Segment 1", [
-    "VirtualIntensity",
-    "White",
-  ]);
+  const whiteElement = element("White Segment 1", ["Intensity", "White"]);
   const dmx = extractElementDmxData({ Intensity: 0, White: 255 }, whiteElement);
 
-  assert.equal(dmx.VirtualIntensity, 0);
+  assert.equal(dmx.Intensity, 0);
   assert.equal(dmx.white, 1);
   assert.equal(dmx.intensity, 0);
   assert.equal(dmx.red, 1);
@@ -1484,13 +1476,10 @@ test("virtual white visualizer DMX honors logical zero intensity", () => {
 
 /** Verifies virtual-dimmer white segments do not infer intensity from white alone. */
 test("virtual white visualizer DMX stays dark without intensity output", () => {
-  const whiteElement = element("White Segment 1", [
-    "VirtualIntensity",
-    "White",
-  ]);
+  const whiteElement = element("White Segment 1", ["Intensity", "White"]);
   const dmx = extractElementDmxData({ White: 255 }, whiteElement);
 
-  assert.equal(dmx.VirtualIntensity, undefined);
+  assert.equal(dmx.Intensity, undefined);
   assert.equal(dmx.white, 1);
   assert.equal(dmx.intensity, 0);
   assert.equal(dmx.red, 1);

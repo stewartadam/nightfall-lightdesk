@@ -8,7 +8,6 @@
 
 import type * as types from "../types";
 import { durationToSeconds } from "./duration";
-import { normalizeAttributeName } from "./utils";
 import {
   projectResolvedSpatialSelection,
   resolveTransitionModes,
@@ -160,9 +159,7 @@ function transitionForAttribute(
   if (!transitions) return undefined;
   return (
     transitions[attr] ??
-    Object.entries(transitions).find(
-      ([key]) => normalizeAttributeName(key) === attr,
-    )?.[1]
+    Object.entries(transitions).find(([key]) => key === attr)?.[1]
   );
 }
 
@@ -304,9 +301,6 @@ function attributeNameFromMetadata(param: types.ParameterMetadata): string {
   if (attr.type === "Custom" && attr.data) {
     return attr.data.label;
   }
-  if (attr.type === "VirtualIntensity") {
-    return "Intensity";
-  }
   return attr.type;
 }
 
@@ -320,8 +314,7 @@ function selectedElementHasAttribute(
   if (index === null || index === undefined) {
     return fixture.elements.some((element) =>
       element.parameters.some(
-        (param) =>
-          normalizeAttributeName(attributeNameFromMetadata(param)) === attr,
+        (param) => attributeNameFromMetadata(param) === attr,
       ),
     );
   }
@@ -329,8 +322,7 @@ function selectedElementHasAttribute(
   const element = fixture.elements[index - 1];
   if (!element) return false;
   return element.parameters.some(
-    (param) =>
-      normalizeAttributeName(attributeNameFromMetadata(param)) === attr,
+    (param) => attributeNameFromMetadata(param) === attr,
   );
 }
 
@@ -388,7 +380,7 @@ export async function selectionTimingPositionForFixtureAttribute(
 
 /** Lists normalized attribute names written by a cue instruction. */
 function attributesForInstruction(instruction: types.AssertionSet): string[] {
-  return Object.keys(instruction.values ?? {}).map(normalizeAttributeName);
+  return Object.keys(instruction.values ?? {});
 }
 
 /** Resolves cue part timing with parent cue timing underneath part overrides. */
@@ -629,9 +621,7 @@ export function deleteInstructionAttributeTiming(
 ) {
   const transitions = instruction.transitions_by_attribute;
   if (!transitions) return;
-  const keys = Object.keys(transitions).filter(
-    (key) => key === attr || normalizeAttributeName(key) === attr,
-  );
+  const keys = Object.keys(transitions).filter((key) => key === attr);
 
   for (const key of keys) {
     delete transitions[key][field];
@@ -661,7 +651,7 @@ export function deleteInstructionFixtureAttributeTiming(
       : sameFixtureRef(entry.fixture, fixtureWideRef);
     if (!matches) continue;
     const keys = Object.keys(entry.transitions_by_attribute).filter(
-      (key) => key === attr || normalizeAttributeName(key) === attr,
+      (key) => key === attr,
     );
     for (const key of keys) {
       delete entry.transitions_by_attribute[key][field];

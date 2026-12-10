@@ -96,7 +96,6 @@ function playbackCue(fixture: OwnedRgbFixture): object {
         assertions: {
           values: {
             Intensity: inlinePercent(1),
-            VirtualIntensity: inlinePercent(1),
             Red: inlinePercent(1),
             Green: inlinePercent(0),
             Blue: inlinePercent(0),
@@ -276,8 +275,7 @@ async function storeOwnedRgbFixture(page: Page): Promise<OwnedRgbFixture> {
         const attributes = new Set(
           element.parameters.map((parameter: any) => parameter.attribute?.type),
         );
-        return (attributes.has("Intensity") ||
-          attributes.has("VirtualIntensity")) &&
+        return attributes.has("Intensity") &&
           attributes.has("Red") &&
           attributes.has("Green") &&
           attributes.has("Blue")
@@ -362,13 +360,9 @@ async function outputSnapshot(
     const outputs = stores.getParametersImmediate();
     const rows = outputs.get(fixtureUid) ?? outputs.get(normalizedUid) ?? [];
     const row = rows[elementIndex - 1] ?? {};
-    const values = [
-      row.VirtualIntensity,
-      row.Intensity,
-      row.Red,
-      row.Green,
-      row.Blue,
-    ].filter((value): value is number => typeof value === "number");
+    const values = [row.Intensity, row.Red, row.Green, row.Blue].filter(
+      (value): value is number => typeof value === "number",
+    );
     return { peak: Math.max(0, ...values) };
   }, fixture);
 }

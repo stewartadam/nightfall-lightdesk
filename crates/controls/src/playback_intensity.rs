@@ -8,8 +8,8 @@
 
 //! Per-playback intensity scaling system.
 //!
-//! This system applies `InstanceControls::intensity_scale` to Intensity and VirtualIntensity
-//! parameters in each playback's layer BEFORE compositing. This allows individual instances
+//! This system applies `InstanceControls::intensity_scale` to Intensity
+//! parameters, virtual dimmers included, in each playback's layer BEFORE compositing. This allows individual instances
 //! to have their own control/intensity control.
 
 use bevy_ecs::prelude::*;
@@ -21,7 +21,7 @@ use nightfall_fixtures::prelude::*;
 use nightfall_instances::{HeldButtonEffect, InstanceControls};
 
 /// Attributes affected by playback intensity scaling.
-const INTENSITY_ATTRIBUTES: &[Attribute] = &[Attribute::Intensity, Attribute::VirtualIntensity];
+const INTENSITY_ATTRIBUTES: &[Attribute] = &[Attribute::Intensity];
 
 /// Scales a ParameterValue by a given intensity factor (0.0 - 1.0).
 fn scale_parameter_value(value: &ParameterValue, scale: f32) -> ParameterValue {
@@ -63,8 +63,8 @@ fn effective_intensity_scale(intensity_scale: f32, effect: Option<HeldButtonEffe
 
 /// System that applies per-playback intensity scaling to layers.
 ///
-/// This runs after layer generation but before compositing, scaling Intensity and
-/// VirtualIntensity parameters by the playback's intensity_scale. Playbacks a held fader Flash
+/// This runs after layer generation but before compositing, scaling Intensity
+/// parameters (virtual dimmers included) by the playback's intensity_scale. Playbacks a held fader Flash
 /// or Swop plays render at full instead, and those a Swop takes out (see
 /// [`HeldButtonEffect`]) drop out entirely.
 pub fn apply_playback_intensity(

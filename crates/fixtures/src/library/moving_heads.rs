@@ -34,12 +34,10 @@ pub(super) fn normalize_fixture_profile(fixture: &mut Fixture) {
 
     let vdim_parameter = virtual_dimmer_parameter();
     for element in fixture.elements.iter_mut().skip(1) {
-        let has_intensity = element.parameters.iter().any(|parameter| {
-            matches!(
-                parameter.attribute,
-                Attribute::Intensity | Attribute::VirtualIntensity
-            )
-        });
+        let has_intensity = element
+            .parameters
+            .iter()
+            .any(|parameter| matches!(parameter.attribute, Attribute::Intensity));
         let has_color = element.parameters.iter().any(|parameter| {
             matches!(
                 parameter.attribute,

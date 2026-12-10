@@ -2167,9 +2167,6 @@ test("cue editor overwrites tracked values with local assertions", async ({
               /** Normalizes identifiers emitted with or without UUID separators. */
               const normalizeUid = (uid: unknown) =>
                 String(uid).replaceAll("-", "").toLowerCase();
-              /** Normalizes virtual intensity to its storage attribute key. */
-              const normalizeAttribute = (attribute: string) =>
-                attribute === "VirtualIntensity" ? "Intensity" : attribute;
               const cue = Object.values(stores.cues.get()).find(
                 (candidate: any) =>
                   normalizeUid(candidate?.identifiers?.uid) ===
@@ -2178,8 +2175,7 @@ test("cue editor overwrites tracked values with local assertions", async ({
               return cue?.instructions?.some((instruction: any) =>
                 Object.entries(instruction.assertions.values ?? {}).some(
                   ([attribute, value]: [string, any]) =>
-                    normalizeAttribute(attribute) ===
-                      normalizeAttribute(trackedAttr) &&
+                    attribute === trackedAttr &&
                     value?.data?.data?.value === 88,
                 ),
               );

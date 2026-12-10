@@ -240,17 +240,6 @@ function compile(
   };
 }
 
-/** Returns an element's output for a parameter, if it has one. */
-function outputValue(
-  output: Record<string, number> | undefined,
-  parameter: ParameterMetadata,
-  key: string,
-): number | undefined {
-  return parameter.attribute.type === "VirtualIntensity"
-    ? (output?.VirtualIntensity ?? output?.Intensity)
-    : output?.[key];
-}
-
 /**
  * Evaluates `outputs`, one record per element, with a compiled fixture and
  * fills its reused result.
@@ -263,13 +252,10 @@ function evaluate(
   let offset = 0;
   for (let element = 0; element < elements.length; element++) {
     const parameters = elements[element].parameters;
+    const output = outputs[element];
     for (let index = 0; index < parameters.length; index++) {
       compiled.outputs[offset + index] =
-        outputValue(
-          outputs[element],
-          parameters[index],
-          keys[element][index],
-        ) ?? Number.NaN;
+        output?.[keys[element][index]] ?? Number.NaN;
     }
     offset += parameters.length;
   }

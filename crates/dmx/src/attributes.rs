@@ -49,7 +49,6 @@ pub enum AttributeCategory {
 pub enum Attribute {
     #[default]
     Intensity,
-    VirtualIntensity,
     Pan,
     Tilt,
     StrobeShutter,
@@ -125,7 +124,6 @@ impl Attribute {
         &[
             // Dimmer
             Attribute::Intensity,
-            Attribute::VirtualIntensity,
             // R/G/B
             Attribute::Red,
             Attribute::Green,
@@ -176,10 +174,9 @@ impl Attribute {
     /// Get the canonical category for this attribute.
     pub fn category(&self) -> AttributeCategory {
         match self {
-            Attribute::Intensity
-            | Attribute::VirtualIntensity
-            | Attribute::StrobeShutter
-            | Attribute::StrobeRate => AttributeCategory::Dimmer,
+            Attribute::Intensity | Attribute::StrobeShutter | Attribute::StrobeRate => {
+                AttributeCategory::Dimmer
+            }
             Attribute::Pan | Attribute::Tilt => AttributeCategory::Position,
             Attribute::Focus => AttributeCategory::Focus,
             Attribute::Red

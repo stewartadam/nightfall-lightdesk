@@ -54,7 +54,6 @@ import {
   fixtureRefKey,
   resolvedFixtureRefsForSelection,
 } from "../../../lib/selection-resolution";
-import { normalizeAttributeName } from "../../../lib/utils";
 import {
   parameterValueForValueSource,
   parameterValueToProcessedParameterValue,
@@ -513,7 +512,7 @@ export function cueValueConflictTooltip(conflict: CueValueConflict): string {
 
 /** Converts an attribute name into a stable grid key segment. */
 export function cueAttributeKey(attribute: string): string {
-  const slug = normalizeAttributeName(attribute)
+  const slug = attribute
     .trim()
     .toLocaleLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
@@ -585,7 +584,7 @@ export function trackedCueValueKey(
   ref: types.FixtureRef,
   attr: string,
 ): string {
-  return `${fixtureRefKey(ref)}:${normalizeAttributeName(attr)}`;
+  return `${fixtureRefKey(ref)}:${attr}`;
 }
 
 /** Returns whether a fixture ref targets the whole fixture. */
@@ -606,7 +605,7 @@ export function deleteTrackedElementValues(
 ): void {
   if (!isWholeFixtureRef(ref)) return;
   const prefix = `${ref.fixture_uid}:`;
-  const suffix = `:${normalizeAttributeName(attr)}`;
+  const suffix = `:${attr}`;
   for (const key of tracked.keys()) {
     if (key.startsWith(prefix) && key.endsWith(suffix)) {
       tracked.delete(key);
@@ -1105,8 +1104,7 @@ export function trackedSourcesForFixture(
 
 /** Returns whether an attribute can be pre-positioned by lookahead. */
 export function isLookaheadPositionAttribute(attr: string): boolean {
-  const normalized = normalizeAttributeName(attr);
-  return normalized === "Pan" || normalized === "Tilt";
+  return attr === "Pan" || attr === "Tilt";
 }
 
 /** Returns whether a concrete parameter value is an absolute assertion. */
@@ -1286,7 +1284,7 @@ export function attributeForGridColumn(
   if (!column) return undefined;
   const cueColumn = column as CueGridColumn;
   if (cueColumn.cueAttribute) return cueColumn.cueAttribute;
-  if (column.group) return normalizeAttributeName(column.group);
+  if (column.group) return column.group;
   const columnId = column.id ?? "";
   return (
     parseValueColumnId(columnId)?.attr ?? parseTimingColumnId(columnId)?.attr
@@ -1314,7 +1312,7 @@ export function deleteNormalizedAttributeKeys(
   if (!record) return false;
   let changed = false;
   for (const key of Object.keys(record)) {
-    if (key !== attr && normalizeAttributeName(key) !== attr) continue;
+    if (key !== attr) continue;
     delete record[key];
     changed = true;
   }
@@ -1327,9 +1325,7 @@ export function normalizedAttributeKey(
   attr: string,
 ): string | undefined {
   if (!record) return undefined;
-  return Object.keys(record).find(
-    (key) => key === attr || normalizeAttributeName(key) === attr,
-  );
+  return Object.keys(record).find((key) => key === attr);
 }
 
 /** Deletes only asserted values for an attribute while preserving timing metadata. */
@@ -1422,9 +1418,7 @@ export function instructionContainerHasAttribute(
 ): boolean {
   return (
     instructions?.some(({ assertions: instruction }) =>
-      Object.keys(instruction.values ?? {}).some(
-        (key) => key === attr || normalizeAttributeName(key) === attr,
-      ),
+      Object.keys(instruction.values ?? {}).some((key) => key === attr),
     ) ?? false
   );
 }
@@ -1650,15 +1644,15 @@ export function timingAttributesForInstruction(
 ): string[] {
   const attrs = new Set<string>();
   for (const attr of Object.keys(instruction.values ?? {})) {
-    attrs.add(normalizeAttributeName(attr));
+    attrs.add(attr);
   }
   for (const attr of Object.keys(instruction.transitions_by_attribute ?? {})) {
-    attrs.add(normalizeAttributeName(attr));
+    attrs.add(attr);
   }
   for (const fixtureTiming of instruction.transitions_by_fixture_attribute ??
     []) {
     for (const attr of Object.keys(fixtureTiming.transitions_by_attribute)) {
-      attrs.add(normalizeAttributeName(attr));
+      attrs.add(attr);
     }
   }
   return sortedAttributes([...attrs]);

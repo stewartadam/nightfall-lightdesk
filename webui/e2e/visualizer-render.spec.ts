@@ -61,7 +61,7 @@ type OwnedVisualizerCommand =
   | { module: "FixtureLibraryCommand"; command: FixtureLibraryCommand };
 type SyntheticRgbAttribute = Extract<
   Attribute,
-  { type: "VirtualIntensity" | "Red" | "Green" | "Blue" | "White" }
+  { type: "Intensity" | "Red" | "Green" | "Blue" | "White" }
 >;
 
 const OWNED_RGB_STROBE_BAR = {
@@ -124,7 +124,7 @@ function syntheticRgbParameter(
 }
 
 const SYNTHETIC_RGB_PARAMETERS = [
-  syntheticRgbParameter({ type: "VirtualIntensity" }, MergeStrategy.HTP, true),
+  syntheticRgbParameter({ type: "Intensity" }, MergeStrategy.HTP, true),
   syntheticRgbParameter({ type: "Red" }, MergeStrategy.LTP),
   syntheticRgbParameter({ type: "Green" }, MergeStrategy.LTP),
   syntheticRgbParameter({ type: "Blue" }, MergeStrategy.LTP),
@@ -924,6 +924,56 @@ test("rgb strobe bar command path dims white when intensity is zero", async ({
 });
 
 /**
+ * Verifies a built-in RGB strobe bar lights from a color alone, because its virtual
+ * dimmers start at full, and goes dark when those dimmers are set to zero.
+ */
+test("rgb strobe bar lights from color alone through its virtual dimmers", async ({
+  page,
+}, testInfo) => {
+  await page.goto(
+    "/?startup:draftRecovery=false&visualizer:offscreenCanvas=false",
+  );
+
+  await waitForVisualizerReady(page);
+  await expect(page.locator(inputSelector)).toBeVisible();
+  await expectVisualizerFpsLabel(page);
+  await waitForMainThreadVisualizerApi(page);
+  const fixtureUid = await installOwnedBackendFixture(
+    page,
+    OWNED_RGB_STROBE_BAR,
+  );
+  await waitForFixtureStoreHydration(page);
+
+  await submitCommand(page, `fix ${OWNED_RGB_STROBE_BAR.id} red @ 100`);
+  await expect
+    .poll(async () => rgbStrobeBarSceneStats(page, fixtureUid), {
+      timeout: 5_000,
+    })
+    .toMatchObject({ litTopCount: 24, litBottomCount: 24 });
+  if (ALWAYS_ATTACH_ARTIFACTS)
+    await testInfo.attach("strobe-bar-red-only", {
+      body: await page.screenshot({
+        clip: await largestVisibleCanvasBox(page),
+      }),
+      contentType: "image/png",
+    });
+
+  await submitCommand(page, `fix ${OWNED_RGB_STROBE_BAR.id} int @ 0`);
+  await expect
+    .poll(async () => rgbStrobeBarSceneStats(page, fixtureUid), {
+      timeout: 5_000,
+    })
+    .toMatchObject({ litTopCount: 0, litBottomCount: 0 });
+  if (ALWAYS_ATTACH_ARTIFACTS)
+    await testInfo.attach("strobe-bar-dimmer-zero", {
+      body: await page.screenshot({
+        clip: await largestVisibleCanvasBox(page),
+      }),
+      contentType: "image/png",
+    });
+});
+
+/**
  * Verifies commands light exact strip elements on the owned Generic wash beam. Tagged
  * `@gpu` although it reads scene state, because the strip stats lag behind on SwiftShader.
  */
@@ -959,7 +1009,7 @@ test(
       })
       .toMatchObject({
         absoluteIntensity: 255,
-        outputVirtualIntensity: 255,
+        outputIntensity: 255,
         outputRed: 255,
       });
 
@@ -2021,12 +2071,8 @@ async function installRotatingWashBeamFixture(page: Page): Promise<string> {
       offset: { type: "Absolute", data: { value: 0 } },
       is_inverted: false,
       is_snap: false,
-      merge_type:
-        attribute === "Intensity" || attribute === "VirtualIntensity"
-          ? "HTP"
-          : "LTP",
-      scaled_by_intensity_masters:
-        attribute === "Intensity" || attribute === "VirtualIntensity",
+      merge_type: attribute === "Intensity" ? "HTP" : "LTP",
+      scaled_by_intensity_masters: attribute === "Intensity",
     });
     const customParameter = (label: string) => ({
       resolution: "Coarse",
@@ -2065,7 +2111,7 @@ async function installRotatingWashBeamFixture(page: Page): Promise<string> {
           ...Array.from({ length: 12 }, (_, index) => ({
             label: `Beam ${index + 1}`,
             parameters: [
-              parameter("VirtualIntensity"),
+              parameter("Intensity"),
               parameter("Red"),
               parameter("Green"),
               parameter("Blue"),
@@ -2075,7 +2121,7 @@ async function installRotatingWashBeamFixture(page: Page): Promise<string> {
           ...Array.from({ length: 12 }, (_, index) => ({
             label: `Top Strip Pixel ${index + 1}`,
             parameters: [
-              parameter("VirtualIntensity"),
+              parameter("Intensity"),
               parameter("Red"),
               parameter("Green"),
               parameter("Blue"),
@@ -2086,7 +2132,7 @@ async function installRotatingWashBeamFixture(page: Page): Promise<string> {
           ...Array.from({ length: 12 }, (_, index) => ({
             label: `Bottom Strip Pixel ${index + 1}`,
             parameters: [
-              parameter("VirtualIntensity"),
+              parameter("Intensity"),
               parameter("Red"),
               parameter("Green"),
               parameter("Blue"),
@@ -2243,7 +2289,7 @@ async function rotatingWashBeamElementParameterState(
   elementIndex: number,
 ): Promise<{
   absoluteIntensity: number | null;
-  outputVirtualIntensity: number | null;
+  outputIntensity: number | null;
   outputRed: number | null;
 } | null> {
   return page.evaluate(
@@ -2258,15 +2304,14 @@ async function rotatingWashBeamElementParameterState(
           elementIndex - 1
         ] ?? {};
       if (!elementRow) return null;
-      const intensityValue =
-        elementRow.absolute?.Intensity ?? elementRow.absolute?.VirtualIntensity;
+      const intensityValue = elementRow.absolute?.Intensity;
       const resolvedIntensity =
         intensityValue?.type === "AbsolutePercent"
           ? intensityValue.data.value * 255
           : intensityValue?.data?.value;
       return {
         absoluteIntensity: resolvedIntensity ?? null,
-        outputVirtualIntensity: output.VirtualIntensity ?? null,
+        outputIntensity: output.Intensity ?? null,
         outputRed: output.Red ?? null,
       };
     },

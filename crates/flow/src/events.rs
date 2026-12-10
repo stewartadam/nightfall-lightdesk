@@ -1620,14 +1620,14 @@ mod tests {
             (
                 LayerGeneration,
                 Compositing.after(LayerGeneration),
-                VdimProcessing.after(Compositing),
+                OutputProcessing.after(Compositing),
             ),
         );
         app.add_systems(
             Update,
             (
                 compositor::<Parameter>.in_set(Compositing),
-                cleanup_released_flow_instances.in_set(VdimProcessing),
+                cleanup_released_flow_instances.in_set(OutputProcessing),
             ),
         );
 

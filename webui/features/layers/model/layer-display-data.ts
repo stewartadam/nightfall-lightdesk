@@ -17,7 +17,6 @@ import { COLOR_SWATCH_COLUMN_WIDTH } from "../../../lib/datagrid-color-cell";
 import type { FilterableGridColumn } from "../../../lib/datagrid-filtering";
 import { getFixtureAttributeNames } from "../../../lib/fixture-attributes";
 import { startPerformanceMeasure } from "../../../lib/performance-marks";
-import { normalizeAttributeName } from "../../../lib/utils";
 import type {
   LayerElementComputedState,
   LayerElementParameterValues,
@@ -127,7 +126,7 @@ function collectElementParameterAttributes(
   for (const fixtureValues of values) {
     for (const elementParameters of fixtureValues.parameters) {
       for (const attribute of Object.keys(elementParameters)) {
-        attributes.add(normalizeAttributeName(attribute));
+        attributes.add(attribute);
       }
     }
   }
