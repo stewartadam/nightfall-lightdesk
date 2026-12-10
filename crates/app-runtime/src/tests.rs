@@ -805,7 +805,7 @@ fn new_showfile_current_showfile_notification_uses_normalized_name() {
     };
     let factory = WorldFactory::new(test_log_config(), false, false, false);
     let mut app = factory
-        .build(request.bootstrap())
+        .build(crate::swap_orchestrator::swap_bootstrap(&request))
         .expect("named empty world factory build");
 
     queue_current_showfile_changed(&mut app, &request);
@@ -862,7 +862,12 @@ fn close_showfile_swap_leaves_a_world_waiting_for_a_show() {
     };
 
     let _previous_app = orchestrator
-        .stage_and_swap_with_before_commit(&factory, request.bootstrap(), 0, |_| {})
+        .stage_and_swap_with_before_commit(
+            &factory,
+            crate::swap_orchestrator::swap_bootstrap(&request),
+            0,
+            |_| {},
+        )
         .expect("close swap");
 
     // The engine's startup check moves it on to Initialized, as for a fresh process.
@@ -1952,7 +1957,7 @@ fn named_sample_show_is_standalone_and_recoverable() {
         include_sample_data: true,
     };
     let mut app = factory
-        .build(request.bootstrap())
+        .build(crate::swap_orchestrator::swap_bootstrap(&request))
         .expect("create named sample show");
     assert_eq!(lifecycle_state(&app), AppState::Ready);
     assert_eq!(

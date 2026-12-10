@@ -16,12 +16,6 @@ use std::collections::HashSet;
 use std::io::Cursor;
 use std::path::Path;
 
-use axum::{
-    Json,
-    extract::{DefaultBodyLimit, Multipart},
-    http::StatusCode,
-    response::{IntoResponse, Response},
-};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 use nightfall::prelude::*;
 use nightfall_showfile::ShowfileImportPolicy;
@@ -30,7 +24,7 @@ use sha2::{Digest, Sha256};
 use super::{assets::copy_imported_showfile_asset_file, paths::show_data_dir_path};
 
 /// Largest file accepted before normalizing, so a phone photo still uploads.
-const BOARD_IMAGE_UPLOAD_LIMIT_BYTES: usize = 5 * 1024 * 1024;
+pub const BOARD_IMAGE_UPLOAD_LIMIT_BYTES: usize = 5 * 1024 * 1024;
 
 /// Largest SVG stored as is; vector icons are far smaller, and big ones slow every client.
 const BOARD_IMAGE_SVG_LIMIT_BYTES: usize = 512 * 1024;
@@ -44,69 +38,22 @@ const BOARD_IMAGE_MAX_DECODED_SIDE: u32 = 8192;
 /// Most memory one upload may take while decoding.
 const BOARD_IMAGE_MAX_DECODED_BYTES: u64 = 256 * 1024 * 1024;
 
-/// Body returned after storing an uploaded board image.
-#[derive(serde::Serialize)]
-struct BoardImageUploadResponse {
-    /// ID to store on the board element.
-    image: String,
-}
-
-/// Limits board image upload bodies to the accepted file size plus multipart framing.
-pub(super) fn board_image_upload_limit() -> DefaultBodyLimit {
-    DefaultBodyLimit::max(BOARD_IMAGE_UPLOAD_LIMIT_BYTES + 64 * 1024)
-}
-
-/// Stores one uploaded image in the active show's board images and returns its ID.
+/// Normalizes uploaded image bytes and stores them in the open show's board images, returning
+/// the ID a board element stores.
 ///
-/// The image is normalized off the async runtime because decoding and resizing a large photo
-/// takes tens of milliseconds.
-pub(super) async fn upload_board_image(mut multipart: Multipart) -> Response {
-    let field = match multipart.next_field().await {
-        Ok(Some(field)) => field,
-        Ok(None) => return (StatusCode::BAD_REQUEST, "missing image upload").into_response(),
-        Err(error) => {
-            return (
-                StatusCode::BAD_REQUEST,
-                format!("failed to read upload: {error}"),
-            )
-                .into_response();
-        }
-    };
-    let bytes = match field.bytes().await {
-        Ok(bytes) if bytes.is_empty() => {
-            return (StatusCode::BAD_REQUEST, "the image file is empty").into_response();
-        }
-        Ok(bytes) if bytes.len() > BOARD_IMAGE_UPLOAD_LIMIT_BYTES => {
-            return (StatusCode::PAYLOAD_TOO_LARGE, "images can be at most 5 MB").into_response();
-        }
-        Ok(bytes) => bytes,
-        Err(error) => {
-            return (
-                StatusCode::BAD_REQUEST,
-                format!("failed to read upload: {error}"),
-            )
-                .into_response();
-        }
-    };
-
-    let stored = tokio::task::spawn_blocking(move || {
-        let show_data_dir = show_data_dir_path()?;
-        let (contents, extension) = normalize_board_image(&bytes)?;
-        store_board_image(&show_data_dir, &contents, extension)
-    })
-    .await;
-    match stored {
-        Ok(Ok(image)) => Json(BoardImageUploadResponse { image }).into_response(),
-        Ok(Err(error)) => (StatusCode::BAD_REQUEST, error).into_response(),
-        Err(error) => {
-            tracing::warn!(%error, "Board image upload task failed");
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "failed to store the image",
-            )
-                .into_response()
-        }
+/// Rejects empty and oversized uploads with a message the uploader can show. Callers on an
+/// async runtime run this off it, since decoding and resizing a large photo takes tens of
+/// milliseconds.
+pub fn store_uploaded_board_image(bytes: &[u8]) -> Result<String, String> {
+    if bytes.is_empty() {
+        return Err("the image file is empty".to_string());
     }
+    if bytes.len() > BOARD_IMAGE_UPLOAD_LIMIT_BYTES {
+        return Err("images can be at most 5 MB".to_string());
+    }
+    let show_data_dir = show_data_dir_path()?;
+    let (contents, extension) = normalize_board_image(bytes)?;
+    store_board_image(&show_data_dir, &contents, extension)
 }
 
 /// Turns uploaded bytes into what is stored: SVG text as is, any raster image as a PNG whose

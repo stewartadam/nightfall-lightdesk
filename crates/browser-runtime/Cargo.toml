@@ -19,7 +19,9 @@ nightfall-composition = { path = "../composition" }
 nightfall-engine = { path = "../engine" }
 nightfall-fixtures = { path = "../fixtures" }
 nightfall-framepace = { path = "../framepace" }
+nightfall = { path = "../common" }
 nightfall-showfile = { path = "../showfile" }
+nightfall-showfile-storage = { path = "../showfile-storage" }
 nightfall-timeline = { path = "../timeline", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
@@ -29,6 +31,10 @@ uuid.workspace = true
 [dev-dependencies]
 flate2 = "1.1"
 minicbor-serde.workspace = true
+tempfile.workspace = true
+
+[target.'cfg(target_os = "wasi")'.dependencies]
+tempfile.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 nightfall-workspace-hack = { version = "0.1", path = "../workspace-hack" }

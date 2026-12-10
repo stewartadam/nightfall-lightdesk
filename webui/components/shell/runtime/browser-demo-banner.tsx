@@ -14,10 +14,18 @@ import {
 } from "../../../lib/runtime-config";
 import { Button } from "../../ui/visual-language/button";
 
-/** Replaces the embedded demo world with a freshly seeded deterministic sample. */
+/**
+ * Replaces the embedded demo world with a freshly seeded deterministic sample, discarding
+ * the shows saved in the demo's browser storage.
+ */
 export function resetBrowserDemo(): void {
+  const config = configuredEngineRuntime(getWebSocketUrl());
   engineRuntime.stop();
-  engineRuntime.start(configuredEngineRuntime(getWebSocketUrl()));
+  engineRuntime.start(
+    config.mode === "embedded-demo"
+      ? { ...config, resetStorage: true }
+      : config,
+  );
 }
 
 /** Keeps the demo reset action available in the application toolbar. */

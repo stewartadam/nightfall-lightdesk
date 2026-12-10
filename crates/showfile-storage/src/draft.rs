@@ -6,10 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-use std::{
-    path::PathBuf,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::path::PathBuf;
 
 use bevy_ecs::{prelude::*, system::SystemParam};
 use bevy_state::state::State;
@@ -41,7 +38,7 @@ use super::{
 
 /// Result of a draft save attempt after comparing runtime state to the clean baseline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum DraftSaveOutcome {
+pub enum DraftSaveOutcome {
     /// Runtime state and the mounted draft already match the clean snapshot.
     SkippedClean,
     /// Runtime state is clean, but the draft files were rewritten to match the clean baseline.
@@ -56,7 +53,7 @@ pub(crate) enum DraftSaveOutcome {
 /// The open show's working draft, with everything a system needs to save it without a client
 /// asking: on a timer, when the last client leaves, and when the backend stops.
 #[derive(SystemParam)]
-pub(crate) struct OpenShowDraft<'w, 's> {
+pub struct OpenShowDraft<'w, 's> {
     save_state: ShowfileSaveState<'w, 's>,
     current_showfile: Res<'w, CurrentShowfile>,
     clean_snapshot_hash: ResMut<'w, ShowfileCleanSnapshotHash>,
@@ -66,7 +63,7 @@ pub(crate) struct OpenShowDraft<'w, 's> {
 impl OpenShowDraft<'_, '_> {
     /// Saves the open show's draft when it differs from its clean snapshot, and saves nothing
     /// while no show is open. See [`save_draft_showfile_if_dirty`].
-    pub(crate) fn save_if_dirty(&mut self) -> Result<DraftSaveOutcome, String> {
+    pub fn save_if_dirty(&mut self) -> Result<DraftSaveOutcome, String> {
         save_draft_showfile_if_dirty(
             &mut self.save_state,
             self.app_state.get(),
@@ -243,7 +240,7 @@ fn replace_working_draft_from_source(
 /// Saves nothing unless a show is open. With no show open the world's showfile name is unset,
 /// which is also how the show named "default" is stored, so a save would replace that show's
 /// draft with an empty project.
-pub(crate) fn save_draft_showfile_if_dirty(
+pub fn save_draft_showfile_if_dirty(
     showfile_save_state: &mut ShowfileSaveState,
     app_state: &AppState,
     showfile_name: Option<&str>,
@@ -357,15 +354,7 @@ fn save_draft_showfile_snapshot(
         )
     })?;
 
-    let temp_dir = draft_parent.join(format!(
-        ".{}.tmp-{}-{}",
-        showfile_folder_name(showfile_name)?,
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|duration| duration.as_nanos())
-            .unwrap_or(0)
-    ));
+    let temp_dir = temporary_showfile_dir(draft_parent, &showfile_folder_name(showfile_name)?);
     if temp_dir.exists() {
         std::fs::remove_dir_all(&temp_dir).map_err(|error| {
             format!(

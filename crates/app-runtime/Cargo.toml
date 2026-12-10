@@ -20,14 +20,10 @@ axum = { workspace = true, features = ["multipart"] }
 bevy_app.workspace = true
 bevy_diagnostic.workspace = true
 bevy_ecs = { workspace = true, features = ["debug"] }
-image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
-sha2 = "0.11"
 bevy_state.workspace = true
 bevy_tasks.workspace = true
 bevy_time.workspace = true
 jiff.workspace = true
-clonetree = "0.0.2"
-flate2 = "1.1"
 moonshine-kind.workspace = true
 nightfall = { path = "../common" }
 nightfall-config = { path = "../config" }
@@ -63,11 +59,11 @@ nightfall-output-sacn = { path = "../output_sacn", optional = true }
 nightfall-output-usb = { path = "../output_usb", optional = true }
 nightfall-instances = { path = "../instances" }
 nightfall-fx-module = { path = "../fx-module" }
-nightfall-programming = { path = "../programming" }
 nightfall-selection-runtime = { path = "../selection-runtime" }
 nightfall-references = { path = "../references", features = ["fx-module-host"] }
 nightfall-scene-objects = { path = "../scene-objects" }
 nightfall-showfile = { path = "../showfile" }
+nightfall-showfile-storage = { path = "../showfile-storage", features = ["fx-module"] }
 nightfall-timecode = { path = "../timecode" }
 nightfall-timeline = { path = "../timeline", default-features = false, features = ["http"] }
 nightfall-undo = { path = "../undo" }
@@ -106,14 +102,14 @@ full = ["audio", "ltc", "midi", "osc", "artnet", "sacn", "usb", "fixture-library
 audio = ["dep:nightfall-audio", "nightfall-timeline/audio"]
 beat-detection = ["dep:nightfall-beat-detection", "dep:reqwest"]
 ltc = ["dep:nightfall-input-ltc"]
-midi = ["dep:nightfall-input-midi", "nightfall-showfile/midi"]
-osc = ["dep:nightfall-input-osc", "nightfall-showfile/osc"]
+midi = ["dep:nightfall-input-midi", "nightfall-showfile/midi", "nightfall-showfile-storage/midi"]
+osc = ["dep:nightfall-input-osc", "nightfall-showfile/osc", "nightfall-showfile-storage/osc"]
 artnet = ["dep:nightfall-input-artnet", "dep:nightfall-output-artnet"]
 sacn = ["dep:nightfall-input-sacn", "dep:nightfall-output-sacn"]
 usb = ["dep:nightfall-output-usb"]
-fixture-library = ["dep:nightfall-fixture-library", "dep:nightfall-mvr-import", "object-library"]
+fixture-library = ["dep:nightfall-fixture-library", "dep:nightfall-mvr-import", "object-library", "nightfall-showfile-storage/fixture-library"]
 gdtf-share = ["dep:nightfall-gdtf-share", "fixture-library"]
-object-library = ["dep:nightfall-object-library"]
+object-library = ["dep:nightfall-object-library", "nightfall-showfile-storage/object-library"]
 debug = ["nightfall-engine/debug"]
 telemetry = ["dep:sentry", "dep:reqwest", "dep:sysinfo"]
 

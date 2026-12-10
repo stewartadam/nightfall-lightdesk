@@ -43,8 +43,9 @@ interface EngineExports {
   nf_create(
     samplePtr: number,
     sampleLen: number,
-    showfilePtr: number,
-    showfileLen: number,
+    showPtr: number,
+    showLen: number,
+    stored: number,
   ): number;
   nf_destroy(): void;
   nf_enqueue_command(ptr: number, len: number): number;
@@ -65,16 +66,25 @@ export interface StartedEmbeddedEngine {
 }
 
 /**
- * Instantiate the WASI demo engine module and build the engine from showfile JSON.
+ * Where the engine gets its show: showfile JSON it runs from memory without saving, or the
+ * name of a show folder in its preopened data directory.
+ */
+export type EmbeddedShowSource =
+  | { kind: "json"; json: string }
+  | { kind: "stored"; name: string };
+
+/**
+ * Instantiate the WASI demo engine module and build the engine from `show`.
  *
  * The module runs as a WASI reactor: stdout and stderr go to the worker console, and stderr
  * lines are kept so a trapped call reports the panic that caused it. `rootFds` are the
- * preopened directories the engine's `std::fs` calls reach.
+ * preopened directories the engine's `std::fs` calls reach; a stored show needs the data
+ * directory among them.
  */
 export async function startWasiEmbeddedEngine(
   wasmUrl: URL,
   sampleId: string,
-  showfileJson: string,
+  show: EmbeddedShowSource,
   rootFds: Fd[] = [],
 ): Promise<StartedEmbeddedEngine> {
   const stderrLines: string[] = [];
@@ -144,11 +154,19 @@ export async function startWasiEmbeddedEngine(
 
   call("Engine construction", () =>
     withInput(encoder.encode(sampleId), (samplePtr, sampleLen) =>
-      withInput(encoder.encode(showfileJson), (showfilePtr, showfileLen) =>
-        check(
-          exports.nf_create(samplePtr, sampleLen, showfilePtr, showfileLen),
-          "Engine construction failed",
-        ),
+      withInput(
+        encoder.encode(show.kind === "json" ? show.json : show.name),
+        (showPtr, showLen) =>
+          check(
+            exports.nf_create(
+              samplePtr,
+              sampleLen,
+              showPtr,
+              showLen,
+              show.kind === "stored" ? 1 : 0,
+            ),
+            "Engine construction failed",
+          ),
       ),
     ),
   );

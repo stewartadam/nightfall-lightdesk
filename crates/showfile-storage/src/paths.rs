@@ -8,24 +8,24 @@
 
 use std::path::{Component, Path, PathBuf};
 
-pub(super) const SHOWFILE_TIMELINE_AUDIO_DIR: &str = "timeline-audio";
-pub(super) const SHOWFILE_BACKUPS_DIR: &str = "backups";
-pub(super) const SHOWFILE_DRAFTS_DIR: &str = "drafts";
-pub(super) const SHOWFILE_TRASH_DIR: &str = "trash";
-pub(super) const SHOWFILE_FOLDER_EXTENSION: &str = "nightfall-show";
-pub(super) const SHOWFILE_SNAPSHOT_FILENAME: &str = "showfile.json";
-pub(super) const SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME: &str = "showfile.json.gz";
-pub(super) const SHOWFILE_MANIFEST_FILENAME: &str = "showfile-manifest.json";
-pub(super) const LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME: &str = "metadata.json";
-pub(super) const DEFAULT_SHOWFILE_NAME: &str = "default";
+pub const SHOWFILE_TIMELINE_AUDIO_DIR: &str = "timeline-audio";
+pub const SHOWFILE_BACKUPS_DIR: &str = "backups";
+pub const SHOWFILE_DRAFTS_DIR: &str = "drafts";
+pub const SHOWFILE_TRASH_DIR: &str = "trash";
+pub const SHOWFILE_FOLDER_EXTENSION: &str = "nightfall-show";
+pub const SHOWFILE_SNAPSHOT_FILENAME: &str = "showfile.json";
+pub const SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME: &str = "showfile.json.gz";
+pub const SHOWFILE_MANIFEST_FILENAME: &str = "showfile-manifest.json";
+pub const LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME: &str = "metadata.json";
+pub const DEFAULT_SHOWFILE_NAME: &str = "default";
 
 /// Resolve the on-disk path for the canonical or named showfile JSON snapshot.
-pub(super) fn showfile_path(name: Option<&str>) -> Result<PathBuf, String> {
+pub fn showfile_path(name: Option<&str>) -> Result<PathBuf, String> {
     Ok(showfile_snapshot_path_in_dir(&showfile_dir_path(name)?))
 }
 
 /// Normalize a loaded showfile name for active runtime state.
-pub(super) fn current_showfile_name(name: Option<&str>) -> Result<Option<String>, String> {
+pub fn current_showfile_name(name: Option<&str>) -> Result<Option<String>, String> {
     let stem = showfile_name_stem(name)?;
     if stem == DEFAULT_SHOWFILE_NAME {
         Ok(None)
@@ -35,18 +35,18 @@ pub(super) fn current_showfile_name(name: Option<&str>) -> Result<Option<String>
 }
 
 /// Resolve the folder for the canonical or named showfile.
-pub(super) fn showfile_dir_path(name: Option<&str>) -> Result<PathBuf, String> {
+pub fn showfile_dir_path(name: Option<&str>) -> Result<PathBuf, String> {
     Ok(showfile_root_dir_path()?.join(showfile_folder_name(name)?))
 }
 
 /// Build the folder name used for the canonical or named showfile.
-pub(super) fn showfile_folder_name(name: Option<&str>) -> Result<String, String> {
+pub fn showfile_folder_name(name: Option<&str>) -> Result<String, String> {
     let stem = showfile_name_stem(name)?;
     Ok(format!("{stem}.{SHOWFILE_FOLDER_EXTENSION}"))
 }
 
 /// Build the logical name stem used for showfile folders and backup folders.
-pub(super) fn showfile_name_stem(name: Option<&str>) -> Result<String, String> {
+pub fn showfile_name_stem(name: Option<&str>) -> Result<String, String> {
     let Some(name) = name.map(str::trim).filter(|name| !name.is_empty()) else {
         return Ok(DEFAULT_SHOWFILE_NAME.to_string());
     };
@@ -81,7 +81,7 @@ pub(super) fn showfile_name_stem(name: Option<&str>) -> Result<String, String> {
 }
 
 /// Return the logical showfile name stem for a show folder path.
-pub(super) fn showfile_name_from_dir(show_data_dir: &Path) -> Result<String, String> {
+pub fn showfile_name_from_dir(show_data_dir: &Path) -> Result<String, String> {
     let file_name = show_data_dir
         .file_name()
         .and_then(|name| name.to_str())
@@ -94,7 +94,7 @@ pub(super) fn showfile_name_from_dir(show_data_dir: &Path) -> Result<String, Str
 }
 
 /// Resolve the backups directory for a show folder.
-pub(super) fn showfile_backup_root_dir(show_data_dir: &Path) -> Result<PathBuf, String> {
+pub fn showfile_backup_root_dir(show_data_dir: &Path) -> Result<PathBuf, String> {
     Ok(show_data_dir
         .parent()
         .ok_or_else(|| format!("invalid showfile directory {}", show_data_dir.display()))?
@@ -102,27 +102,24 @@ pub(super) fn showfile_backup_root_dir(show_data_dir: &Path) -> Result<PathBuf, 
 }
 
 /// Resolve the root folder that contains one draft folder per showfile.
-pub(super) fn showfile_drafts_root_dir() -> Result<PathBuf, String> {
+pub fn showfile_drafts_root_dir() -> Result<PathBuf, String> {
     Ok(showfile_root_dir_path()?.join(SHOWFILE_DRAFTS_DIR))
 }
 
 /// Resolve the draft folder for a showfile in the configured app data root.
-pub(super) fn showfile_draft_dir_path(name: Option<&str>) -> Result<PathBuf, String> {
+pub fn showfile_draft_dir_path(name: Option<&str>) -> Result<PathBuf, String> {
     Ok(showfile_drafts_root_dir()?.join(showfile_folder_name(name)?))
 }
 
 /// Resolve the draft folder for a showfile under an explicit showfile root.
-pub(super) fn showfile_draft_dir_path_in_root(
-    root: &Path,
-    name: Option<&str>,
-) -> Result<PathBuf, String> {
+pub fn showfile_draft_dir_path_in_root(root: &Path, name: Option<&str>) -> Result<PathBuf, String> {
     Ok(root
         .join(SHOWFILE_DRAFTS_DIR)
         .join(showfile_folder_name(name)?))
 }
 
 /// Resolve the stored gzip snapshot, or the plain JSON interchange snapshot in a show folder.
-pub(super) fn showfile_snapshot_path_in_dir(path: &Path) -> PathBuf {
+pub fn showfile_snapshot_path_in_dir(path: &Path) -> PathBuf {
     let compressed = path.join(SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME);
     if compressed.exists() {
         compressed
@@ -132,7 +129,7 @@ pub(super) fn showfile_snapshot_path_in_dir(path: &Path) -> PathBuf {
 }
 
 /// Resolve a snapshot path from either a show folder or a direct JSON or gzip path.
-pub(super) fn showfile_snapshot_path_from_path(path: &Path) -> PathBuf {
+pub fn showfile_snapshot_path_from_path(path: &Path) -> PathBuf {
     if path.is_dir() {
         showfile_snapshot_path_in_dir(path)
     } else {
@@ -141,7 +138,7 @@ pub(super) fn showfile_snapshot_path_from_path(path: &Path) -> PathBuf {
 }
 
 /// Resolve the show folder containing a snapshot path.
-pub(super) fn showfile_snapshot_dir_from_path(path: &Path) -> Result<&Path, String> {
+pub fn showfile_snapshot_dir_from_path(path: &Path) -> Result<&Path, String> {
     if path.is_dir() {
         return Ok(path);
     }
@@ -155,60 +152,57 @@ pub(super) fn showfile_snapshot_dir_from_path(path: &Path) -> Result<&Path, Stri
 }
 
 /// Resolve the mounted showfile data directory for runtime asset writes.
-pub(super) fn show_data_dir_path() -> Result<PathBuf, String> {
+pub fn show_data_dir_path() -> Result<PathBuf, String> {
     nightfall::active_show_data_dir()
         .ok_or_else(|| "could not determine active show data directory".to_string())
 }
 
 /// Resolve the root directory that holds the open show's saved folder, draft and backups: the
 /// failover folder while this computer runs a failover pair's show, otherwise the showfiles root.
-pub(super) fn showfile_root_dir_path() -> Result<PathBuf, String> {
+pub fn showfile_root_dir_path() -> Result<PathBuf, String> {
     nightfall::show_storage_root()
         .ok_or_else(|| "could not determine Nightfall app data directory".to_string())
 }
 
 /// Resolve the root directory that contains this computer's own showfile folders, which the
 /// showfile list, trash and imports work with whichever show is open.
-pub(super) fn showfile_library_root_path() -> Result<PathBuf, String> {
+pub fn showfile_library_root_path() -> Result<PathBuf, String> {
     nightfall::nightfall_data_dir()
         .ok_or_else(|| "could not determine Nightfall app data directory".to_string())
 }
 
 /// Resolve the saved folder of one of this computer's own showfiles.
-pub(super) fn library_showfile_dir_path(name: Option<&str>) -> Result<PathBuf, String> {
+pub fn library_showfile_dir_path(name: Option<&str>) -> Result<PathBuf, String> {
     Ok(showfile_library_root_path()?.join(showfile_folder_name(name)?))
 }
 
 /// Resolve the working draft folder of one of this computer's own showfiles.
-pub(super) fn library_showfile_draft_dir_path(name: Option<&str>) -> Result<PathBuf, String> {
+pub fn library_showfile_draft_dir_path(name: Option<&str>) -> Result<PathBuf, String> {
     showfile_draft_dir_path_in_root(&showfile_library_root_path()?, name)
 }
 
 /// Stores the show about to open from `source` in the failover folder when it comes from there,
 /// and with this computer's own showfiles otherwise, so a failover pair's show and its drafts and
 /// saves never land among the local showfiles.
-pub(crate) fn select_show_storage_for_source(source: &Path) {
+pub fn select_show_storage_for_source(source: &Path) {
     let failover =
         nightfall::failover_data_dir().is_some_and(|failover_dir| source.starts_with(failover_dir));
     nightfall::set_show_storage_failover(failover);
 }
 
 /// Stores a newly created show with this computer's own showfiles.
-pub(crate) fn select_library_show_storage() {
+pub fn select_library_show_storage() {
     nightfall::set_show_storage_failover(false);
 }
 
 /// Reject names already occupied by this computer's saved shows or working drafts, including
 /// case variants.
-pub(super) fn validate_new_showfile_name(name: Option<&str>) -> Result<(), String> {
+pub fn validate_new_showfile_name(name: Option<&str>) -> Result<(), String> {
     validate_new_showfile_name_in_root(&showfile_library_root_path()?, name)
 }
 
 /// Check both storage locations without relying on readable snapshot or manifest contents.
-pub(super) fn validate_new_showfile_name_in_root(
-    root: &Path,
-    name: Option<&str>,
-) -> Result<(), String> {
+pub fn validate_new_showfile_name_in_root(root: &Path, name: Option<&str>) -> Result<(), String> {
     let folder = showfile_folder_name(name)?.to_lowercase();
     for directory in [root.to_path_buf(), root.join(SHOWFILE_DRAFTS_DIR)] {
         let entries = match std::fs::read_dir(&directory) {

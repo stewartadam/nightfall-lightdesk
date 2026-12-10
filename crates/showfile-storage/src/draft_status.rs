@@ -49,7 +49,7 @@ impl ResourceFeed for DraftSaveStatus {
 /// The status is only marked changed when its error changes, so a drafts folder that keeps
 /// failing republishes nothing on each autosave. A save skipped because no show is open says
 /// nothing about the drafts folder, so it leaves the status as it was.
-pub(crate) fn record_draft_save_result(
+pub fn record_draft_save_result(
     status: &mut ResMut<DraftSaveStatus>,
     result: &Result<DraftSaveOutcome, String>,
 ) {
@@ -79,7 +79,7 @@ pub fn draft_save_failure() -> Option<String> {
 
 /// Copies the active world's draft save status to [`draft_save_failure`] whenever it changes,
 /// including when a newly built world starts with a clean status.
-pub(crate) fn mirror_draft_save_status(status: Res<DraftSaveStatus>) {
+pub fn mirror_draft_save_status(status: Res<DraftSaveStatus>) {
     *DRAFT_SAVE_FAILURE
         .lock()
         .unwrap_or_else(PoisonError::into_inner) = status.error.clone();

@@ -356,49 +356,6 @@ fn all_references_reload_without_the_original_libraries() {
     assert!(prepared.warnings.is_empty(), "{:?}", prepared.warnings);
     original.close().unwrap();
     let loaded = read_export(&prepared);
-    let _guard = crate::process_config_lock().lock().unwrap();
-    let previous_data = nightfall::nightfall_data_dir();
-    let previous_show = nightfall::active_show_data_dir();
-    let isolated = tempfile::tempdir().unwrap();
-    nightfall::set_nightfall_data_dir(Some(isolated.path().to_owned()));
-    use nightfall_engine::logging::{LogConfig, TracingTarget};
-    let config = LogConfig::new(
-        |_| Ok(()),
-        std::sync::Arc::new(std::sync::RwLock::new(TracingTarget::default())),
-    );
-    let app = crate::WorldFactory::new(config, false, false, false)
-        .build(crate::WorldBootstrap::Showfile {
-            name: Some("exported".to_string()),
-            source: prepared.path(),
-        })
-        .unwrap();
-    assert_eq!(
-        app.world()
-            .resource::<PanelLayouts>()
-            .default_layout_id
-            .as_deref(),
-        unsaved_marker(&loaded)
-    );
-    assert!(
-        app.world()
-            .resource::<FixtureLibraryManager>()
-            .geometry_for_fixture(&export_fixture_ref())
-            .is_some()
-    );
-    assert_eq!(
-        std::fs::read(nightfall_fx_module::instances::fx_module_path("sparkle").unwrap()).unwrap(),
-        b"component bytes"
-    );
-    drop(app);
-    let mounted_root = nightfall::active_show_data_dir().unwrap();
-    super::super::manifest::read_current_showfile_manifest_from_dir(&mounted_root).unwrap();
-    nightfall::set_nightfall_data_dir(previous_data);
-    if let Some(root) = previous_show {
-        nightfall::set_active_show_data_dir(root);
-    } else {
-        nightfall::clear_active_show_data_dir();
-    }
-
     let mut world = bevy_ecs::prelude::World::new();
     register_settings_section(&mut world, PanelLayouts::SECTION);
     nightfall_showfile::apply_showfile_snapshot_to_world(&mut world, loaded.clone()).unwrap();

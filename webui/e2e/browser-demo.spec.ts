@@ -455,7 +455,7 @@ test("embedded demo edits and plays the sample without backend traffic", async (
     .toMatchObject({
       capabilities: {
         runtime_mode: "EmbeddedDemo",
-        disk_storage: false,
+        disk_storage: true,
         fx_modules: "Unavailable",
         timeline_audio: "BundledBrowser",
         network_dmx_output: false,
@@ -1056,13 +1056,30 @@ test("demo shell keeps runtime information in the bottom toolbar", async ({
   });
 });
 
+/** Send one showfile command and return its outcome, or `null` if none arrives in time. */
+async function sendShowfileCommand(
+  page: Page,
+  command: object,
+): Promise<{ type: string; data?: any } | null> {
+  return page.evaluate(async (command) => {
+    const stores = (window as any).appStores;
+    const result = await Promise.race([
+      stores.sendAndAwait({ module: "ShowfileCommand", command }),
+      new Promise((resolve) => setTimeout(() => resolve(null), 10_000)),
+    ]);
+    return (
+      (result as { outcome: { type: string; data?: any } } | null)?.outcome ??
+      null
+    );
+  }, command);
+}
+
 /**
- * Verify the demo, which has no disk storage, hides showfile storage actions and answers
- * load and save commands with an immediate failure instead of leaving them pending.
+ * Verify the demo keeps shows in browser storage: the menu offers the showfile actions, a
+ * show saved under a new name survives a page reload and opens again, and Reset demo
+ * deletes it.
  */
-test("demo hides showfile storage actions and fails them fast", async ({
-  page,
-}, testInfo) => {
+test("demo saves shows to browser storage", async ({ page }, testInfo) => {
   const path =
     process.env.NIGHTFALL_PLAYWRIGHT_VITE_MODE === "preview"
       ? "/demo/app/?e2e=1"
@@ -1075,7 +1092,7 @@ test("demo hides showfile storage actions and fails them fast", async ({
         () => (window as any).appStores.runtimeCapabilities.get()?.disk_storage,
       ),
     )
-    .toBe(false);
+    .toBe(true);
 
   await page
     .getByRole("region", { name: "Application status bar" })
@@ -1091,36 +1108,49 @@ test("demo hides showfile storage actions and fails them fast", async ({
     "Save Showfile",
     "Export Showfile",
   ]) {
-    await expect(page.getByRole("button", { name })).toHaveCount(0);
+    await expect(page.getByRole("button", { name })).toBeVisible();
   }
   await page.screenshot({
-    path: testInfo.outputPath("demo-menu-without-storage.png"),
+    path: testInfo.outputPath("demo-menu-with-storage.png"),
     fullPage: true,
   });
   await page.keyboard.press("Escape");
 
-  const results = await page.evaluate(async () => {
-    const stores = (window as any).appStores;
-    const commands = [
-      { type: "SaveShowfile" },
-      { type: "LoadNamedShowfile", data: "tour" },
-    ];
-    return Promise.all(
-      commands.map(async (command) => {
-        const result = await Promise.race([
-          stores.sendAndAwait({ module: "ShowfileCommand", command }),
-          new Promise((resolve) => setTimeout(() => resolve(null), 5_000)),
-        ]);
-        return result as { outcome: { type: string; data?: any } } | null;
-      }),
-    );
+  expect(
+    await sendShowfileCommand(page, {
+      type: "SaveNamedShowfile",
+      data: "tour",
+    }),
+  ).toMatchObject({ type: "Succeeded" });
+  const statusShowName = page.getByTestId("status-showfile-name");
+  await expect(statusShowName).toHaveText("tour");
+  // Give the worker's write-behind a chance to reach browser storage.
+  await page.waitForTimeout(2_500);
+
+  await page.reload();
+  await waitForDemoShow(page);
+  await expect(statusShowName).toHaveText("nightfall-demo");
+  expect(
+    await sendShowfileCommand(page, {
+      type: "LoadNamedShowfile",
+      data: "tour",
+    }),
+  ).toMatchObject({ type: "Succeeded" });
+  await expect(statusShowName).toHaveText("tour");
+  await page.screenshot({
+    path: testInfo.outputPath("demo-stored-show-reopened.png"),
+    fullPage: true,
   });
-  for (const result of results) {
-    expect(result?.outcome.type).toBe("Failed");
-    expect(result?.outcome.data?.code).toBe(
-      "showfile.disk_storage_unavailable",
-    );
-  }
+
+  await page.getByTestId("browser-demo-reset").click();
+  await waitForDemoShow(page);
+  await expect(statusShowName).toHaveText("nightfall-demo");
+  expect(
+    await sendShowfileCommand(page, {
+      type: "LoadNamedShowfile",
+      data: "tour",
+    }),
+  ).toMatchObject({ type: "Failed" });
 });
 
 /** Read the smoothed engine frame rate the UI shows in the status bar. */
