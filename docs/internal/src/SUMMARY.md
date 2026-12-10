@@ -25,6 +25,7 @@
 # Domain deep dives
 
 - [The programmer and storing cues](domains/programmer.md)
+- [Cues, sequences, and tracking](domains/cues-and-sequences.md)
 
 # Feature requirements
 
