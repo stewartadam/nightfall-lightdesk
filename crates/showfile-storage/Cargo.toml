@@ -1,0 +1,67 @@
+[package]
+name = "nightfall-showfile-storage"
+description = "Showfile lifecycle on std::fs: save, load, drafts, backups, trash, import and export"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+
+[dependencies]
+bevy_ecs.workspace = true
+bevy_state.workspace = true
+flate2 = "1.1"
+image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+jiff.workspace = true
+nightfall = { path = "../common" }
+nightfall-actions = { path = "../actions" }
+nightfall-clips = { path = "../clips" }
+nightfall-compositor = { path = "../compositor" }
+nightfall-controls = { path = "../controls" }
+nightfall-cues = { path = "../cues" }
+nightfall-dmx = { path = "../dmx" }
+nightfall-engine = { path = "../engine" }
+nightfall-fixture-library = { path = "../fixture-library", optional = true }
+nightfall-fixtures = { path = "../fixtures" }
+nightfall-flow = { path = "../flow", default-features = false }
+nightfall-fx = { path = "../fx" }
+nightfall-fx-module = { path = "../fx-module", optional = true }
+nightfall-macros = { path = "../macros" }
+nightfall-object-library = { path = "../object-library", optional = true }
+nightfall-programming = { path = "../programming" }
+nightfall-scene-objects = { path = "../scene-objects" }
+nightfall-showfile = { path = "../showfile" }
+nightfall-tempo = { path = "../tempo" }
+nightfall-timeline = { path = "../timeline", default-features = false }
+nightfall-undo = { path = "../undo" }
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11"
+tempfile.workspace = true
+tracing.workspace = true
+typeshare.workspace = true
+uuid.workspace = true
+zip = { version = "9.9", default-features = false, features = ["deflate"] }
+
+[features]
+fixture-library = ["dep:nightfall-fixture-library"]
+fx-module = ["dep:nightfall-fx-module", "nightfall-flow/fx-module"]
+midi = ["nightfall-showfile/midi"]
+object-library = ["dep:nightfall-object-library"]
+osc = ["nightfall-showfile/osc"]
+
+[dev-dependencies]
+bevy_app.workspace = true
+nightfall-fixture-model = { path = "../fixture-model" }
+nightfall-input-midi = { path = "../input_midi" }
+nightfall-input-osc = { path = "../input_osc" }
+nightfall-io = { path = "../io" }
+nightfall-timecode = { path = "../timecode" }
+
+# Copy-on-write clones need native filesystem calls that WASI lacks.
+[target.'cfg(not(target_os = "wasi"))'.dependencies]
+clonetree = "0.0.2"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+nightfall-workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[lints]
+workspace = true

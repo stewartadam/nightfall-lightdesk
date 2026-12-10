@@ -17,7 +17,7 @@
 use std::cell::RefCell;
 use std::sync::atomic::Ordering;
 
-use crate::{BrowserEngine, CONSTRUCTION_STAGE, construction_stage_name};
+use crate::{BrowserEngine, CONSTRUCTION_STAGE, DemoShowSource, construction_stage_name};
 
 thread_local! {
     /// The page's engine, present between a successful [`nf_create`] and [`nf_destroy`].
@@ -107,8 +107,20 @@ pub extern "C" fn nf_result_len() -> usize {
     RESULT.with(|result| result.borrow().len())
 }
 
-/// Build the page's engine from a sample ID and canonical showfile JSON, replacing any
-/// engine already running.
+/// Directory the worker preopens over browser storage, holding show folders and drafts.
+const DEMO_DATA_DIR: &str = "/nightfall";
+/// Scratch directory the worker preopens in memory, for export staging and temporary files.
+///
+/// WASI has no temporary directory of its own, so `tempfile` is pointed here before the
+/// engine starts.
+const DEMO_TEMP_DIR: &str = "/tmp";
+
+/// Build the page's engine from a sample ID and either showfile JSON or a stored show name,
+/// replacing any engine already running.
+///
+/// With `stored` set, the show bytes name a show folder in [`DEMO_DATA_DIR`] and the engine
+/// saves and opens shows there. Otherwise they hold canonical showfile JSON and the engine runs
+/// without storage.
 ///
 /// # Safety
 ///
@@ -117,22 +129,27 @@ pub extern "C" fn nf_result_len() -> usize {
 pub unsafe extern "C" fn nf_create(
     sample_ptr: *const u8,
     sample_len: usize,
-    showfile_ptr: *const u8,
-    showfile_len: usize,
+    show_ptr: *const u8,
+    show_len: usize,
+    stored: u32,
 ) -> u32 {
     install_panic_hook();
     // SAFETY: forwarded from the caller's contract.
-    let (sample, showfile) = unsafe {
-        (
-            input(sample_ptr, sample_len),
-            input(showfile_ptr, showfile_len),
-        )
+    let (sample, show) = unsafe { (input(sample_ptr, sample_len), input(show_ptr, show_len)) };
+    let (Ok(sample), Ok(show)) = (std::str::from_utf8(sample), std::str::from_utf8(show)) else {
+        return fail("Sample ID and show must be UTF-8");
     };
-    let (Ok(sample), Ok(showfile)) = (std::str::from_utf8(sample), std::str::from_utf8(showfile))
-    else {
-        return fail("Sample ID and showfile must be UTF-8");
+    let source = if stored == 0 {
+        DemoShowSource::Json(show)
+    } else {
+        // An Err means an earlier engine in this module already set the same directory.
+        let _ = tempfile::env::override_temp_dir(std::path::Path::new(DEMO_TEMP_DIR));
+        DemoShowSource::Stored {
+            data_dir: DEMO_DATA_DIR.into(),
+            show_name: show,
+        }
     };
-    match BrowserEngine::create_core(sample.to_owned(), showfile) {
+    match BrowserEngine::create_core(sample.to_owned(), source) {
         Ok(created) => {
             ENGINE.with(|engine| *engine.borrow_mut() = Some(created));
             OK

@@ -8,6 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
+#[cfg(not(target_os = "wasi"))]
 use clonetree::{Options, clone_tree};
 use jiff::ZonedDateTime;
 
@@ -27,8 +28,17 @@ pub(super) fn copy_directory_recursive_excluding_names(
     destination_dir: &Path,
     excluded_names: &[&str],
 ) -> Result<(), String> {
-    let options = clone_tree_options_excluding_names(excluded_names);
-    clone_tree(source_dir, destination_dir, &options).map_err(|error| {
+    #[cfg(not(target_os = "wasi"))]
+    let result = clone_tree(
+        source_dir,
+        destination_dir,
+        &clone_tree_options_excluding_names(excluded_names),
+    )
+    .map_err(|error| error.to_string());
+    #[cfg(target_os = "wasi")]
+    let result = copy_tree_excluding_names(source_dir, destination_dir, excluded_names)
+        .map_err(|error| error.to_string());
+    result.map_err(|error| {
         format!(
             "failed to clone show-data directory {} to {}: {}",
             source_dir.display(),
@@ -38,7 +48,36 @@ pub(super) fn copy_directory_recursive_excluding_names(
     })
 }
 
+/// Copy a directory tree file by file, skipping entries with excluded names, where the WASI
+/// filesystem offers no copy-on-write clone.
+#[cfg(target_os = "wasi")]
+fn copy_tree_excluding_names(
+    source_dir: &Path,
+    destination_dir: &Path,
+    excluded_names: &[&str],
+) -> std::io::Result<()> {
+    std::fs::create_dir_all(destination_dir)?;
+    for entry in std::fs::read_dir(source_dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if excluded_names
+            .iter()
+            .any(|excluded| name.to_str() == Some(*excluded))
+        {
+            continue;
+        }
+        let destination = destination_dir.join(&name);
+        if entry.file_type()?.is_dir() {
+            copy_tree_excluding_names(&entry.path(), &destination, excluded_names)?;
+        } else {
+            std::fs::copy(entry.path(), destination)?;
+        }
+    }
+    Ok(())
+}
+
 /// Build clonetree options that skip any source entry matching an excluded file name.
+#[cfg(not(target_os = "wasi"))]
 fn clone_tree_options_excluding_names(excluded_names: &[&str]) -> Options {
     excluded_names.iter().fold(Options::new(), |options, name| {
         options.glob(format!("!{name}"))

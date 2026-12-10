@@ -338,7 +338,7 @@ mod tests {
     /// same frame.
     #[test]
     fn storage_commands_fail_fast_without_disk_storage() {
-        let mut app = disk_storage_guard_app(RuntimeCapabilities::embedded_demo());
+        let mut app = disk_storage_guard_app(RuntimeCapabilities::embedded_demo(false));
         let commands = [
             ShowfileCommand::NewShowfile,
             ShowfileCommand::SaveShowfile,

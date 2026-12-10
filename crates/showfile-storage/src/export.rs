@@ -109,7 +109,7 @@ impl PreparedShowfileExport {
 }
 
 /// Streams a prepared directory into a ZIP, preserving empty folders and returning its file inventory.
-pub(crate) fn archive_directory<W: Write + Seek>(
+pub fn archive_directory<W: Write + Seek>(
     zip: &mut zip::ZipWriter<W>,
     source: &Path,
     name: &str,
@@ -393,7 +393,26 @@ fn collect_models(
     Ok(())
 }
 
+/// Warns about each referenced FX component in hosts without FX modules, which have none to
+/// embed.
+#[cfg(not(feature = "fx-module"))]
+fn collect_modules(
+    collector: &mut ReferenceCollector<'_>,
+    snapshot: &ShowfileSnapshot,
+    _source: &Path,
+    _app_data: &Path,
+) -> Result<(), String> {
+    for module in &snapshot.fx_module {
+        collector.warnings.push(format!(
+            "FX module {} is not available here and was left out",
+            module.module_name
+        ));
+    }
+    Ok(())
+}
+
 /// Embeds the referenced FX components under their module names for normal show-local runtime lookup.
+#[cfg(feature = "fx-module")]
 fn collect_modules(
     collector: &mut ReferenceCollector<'_>,
     snapshot: &ShowfileSnapshot,

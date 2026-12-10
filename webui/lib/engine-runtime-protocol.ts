@@ -16,6 +16,8 @@ export type EngineRuntimeConfig =
       mode: "embedded-demo";
       sampleId: string;
       showfileUrl: string;
+      /** Discard the demo's browser storage and start again from the bundled show. */
+      resetStorage?: boolean;
     };
 
 /** Browser-engine measurements exposed for feasibility tests and diagnostics. */

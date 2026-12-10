@@ -62,11 +62,20 @@ pub(super) fn replace_showfile_dir_with_temp(
     })
 }
 
+/// The OS process ID, or 0 under WASI, which has no processes; the timestamp beside it in
+/// temporary names keeps them unique there.
+fn process_id() -> u32 {
+    #[cfg(target_os = "wasi")]
+    return 0;
+    #[cfg(not(target_os = "wasi"))]
+    std::process::id()
+}
+
 /// Build a unique temporary directory path beside a show-data directory.
 pub(super) fn temporary_showfile_dir(parent: &Path, folder_name: &str) -> PathBuf {
     parent.join(format!(
         ".{folder_name}.tmp-{}-{}",
-        std::process::id(),
+        process_id(),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|duration| duration.as_nanos())
@@ -187,7 +196,7 @@ pub(super) fn read_showfile_snapshot(name: Option<&str>) -> Result<ShowfileSnaps
 }
 
 /// Read and deserialize a showfile snapshot from an explicit path.
-pub(crate) fn read_showfile_snapshot_from_path(path: &Path) -> Result<ShowfileSnapshot, String> {
+pub fn read_showfile_snapshot_from_path(path: &Path) -> Result<ShowfileSnapshot, String> {
     let path = showfile_snapshot_path_from_path(path);
     let filename = path.display().to_string();
     tracing::debug!("Loading showfile: {}", filename);
@@ -196,7 +205,7 @@ pub(crate) fn read_showfile_snapshot_from_path(path: &Path) -> Result<ShowfileSn
 }
 
 /// Decode bounded gzip or plain JSON, validating the complete stream and checksum when within the limit.
-pub(super) fn read_showfile_json_from_path(path: &Path) -> Result<String, String> {
+pub fn read_showfile_json_from_path(path: &Path) -> Result<String, String> {
     let path = showfile_snapshot_path_from_path(path);
     let filename = path.display().to_string();
     let file = std::fs::File::open(&path)
@@ -265,7 +274,7 @@ pub(super) fn hash_showfile_snapshot_with_metadata(
 /// the show runs, such as variables driven by a playing timeline's parameter lanes, and the
 /// backup follows them through live state checkpoints instead of reloading the whole show.
 /// Launch quantize stays in, since only a reload carries it to the backup.
-pub(crate) fn live_showfile_revision(mut snapshot: ShowfileSnapshot) -> Result<u64, String> {
+pub fn live_showfile_revision(mut snapshot: ShowfileSnapshot) -> Result<u64, String> {
     snapshot.variables.clear();
     snapshot.tempo.bpm = 0.0;
     snapshot.tempo.beats_per_bar = 0;
@@ -488,13 +497,6 @@ mod tests {
             read_showfile_snapshot_from_path(&draft).unwrap().settings["audio"]["output_device"],
             "draft selection"
         );
-        let diagnostic =
-            crate::diagnostic_showfile::read_stored_showfile(directory.clone()).unwrap();
-        assert_eq!(
-            serialize_showfile_snapshot_json(&diagnostic.snapshot).unwrap(),
-            json
-        );
-
         write_showfile_json_with_manifest_to_dir(&snapshot, &directory, hash).unwrap();
         assert!(!path.exists());
         assert_eq!(

@@ -6,10 +6,12 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-//! Showfile lifecycle composition and public integration facade.
+//! Showfile lifecycle on `std::fs`: command routing, persistence, replacement loading, snapshot
+//! contracts, revisions, imports, exports, drafts, backups, the trash, assets and operator
+//! feedback.
 //!
-//! Responsibility-focused child modules own command routing, persistence, replacement loading,
-//! snapshot contracts, revisions, imports, draft management, assets, and operator feedback.
+//! The desktop app runs it on the native filesystem, and the browser demo runs it on the WASI
+//! filesystem its engine worker backs with browser storage. HTTP routes stay with the host.
 
 #[cfg(test)]
 use std::path::Path;
@@ -24,6 +26,7 @@ use nightfall_clips::InstanceIndex;
 use nightfall_compositor::prelude::*;
 use nightfall_engine::prelude::*;
 use nightfall_fixtures::prelude::*;
+#[cfg(feature = "fx-module")]
 use nightfall_fx_module::prelude::*;
 use nightfall_programming::prelude::*;
 use nightfall_showfile::{ShowfileCommand, ShowfileRevisionSelection};
@@ -31,7 +34,7 @@ use nightfall_undo::prelude::*;
 
 /// External resource staged with a newly created show before its draft is published.
 #[derive(Debug)]
-pub(crate) struct InitialShowfileAsset {
+pub struct InitialShowfileAsset {
     /// Path within the new show folder; only normal relative components are accepted.
     pub relative_path: &'static str,
     /// Source file resolved from the application resource directory.
@@ -40,23 +43,32 @@ pub(crate) struct InitialShowfileAsset {
 
 mod assets;
 mod backup;
-mod board_images;
+pub mod board_images;
 mod commands;
 mod draft;
 mod draft_status;
 pub mod export;
 mod feedback;
-mod http_routes;
 mod import;
-mod listing;
+pub mod listing;
 mod load;
 mod manifest;
-mod paths;
+pub mod paths;
 mod revision;
 mod save;
 mod state;
 mod storage;
-mod trash;
+pub mod trash;
+mod world_swap;
+
+pub use world_swap::{PendingWorldSwap, PendingWorldSwapRequest};
+
+/// Returns the mutex used to serialize tests that mutate process-wide configuration.
+#[cfg(test)]
+pub(crate) fn process_config_lock() -> &'static std::sync::Mutex<()> {
+    static LOCK: std::sync::OnceLock<std::sync::Mutex<()>> = std::sync::OnceLock::new();
+    LOCK.get_or_init(std::sync::Mutex::default)
+}
 
 #[cfg(all(test, feature = "object-library"))]
 use assets::copy_imported_scene_object_assets;
@@ -80,7 +92,7 @@ use commands::effective_save_showfile_name;
 pub use commands::handle_events;
 #[cfg(test)]
 use draft::normalize_clean_snapshot_hash_metadata;
-pub(crate) use draft::{DraftSaveOutcome, OpenShowDraft, save_draft_showfile_if_dirty};
+pub use draft::{DraftSaveOutcome, OpenShowDraft, save_draft_showfile_if_dirty};
 use draft::{
     prepare_showfile_session, prepare_working_draft_for_save, remove_draft_showfile,
     replace_working_draft_with_saved_snapshot, save_initial_draft_showfile_snapshot,
@@ -88,22 +100,21 @@ use draft::{
 pub use draft_status::DraftSaveStatus;
 use draft_status::clear_draft_save_failure;
 pub use draft_status::draft_save_failure;
-pub(crate) use draft_status::mirror_draft_save_status;
-pub(crate) use draft_status::record_draft_save_result;
+pub use draft_status::mirror_draft_save_status;
+pub use draft_status::record_draft_save_result;
 use feedback::*;
-pub(crate) use http_routes::register_showfile_http_routes;
 #[cfg(test)]
 use import::resolve_import_showfile_path;
 use import::{import_showfile_path, merge_showfile_snapshots};
-pub(crate) use load::ShowfileLoadState;
+pub use load::ShowfileLoadState;
 #[cfg(test)]
 use load::load_showfile_in_place;
 pub use load::load_showfile_into_world;
 use load::load_showfile_snapshot_from_state;
 #[cfg(test)]
 use manifest::{read_current_showfile_manifest_from_dir, write_showfile_manifest_to_dir};
-pub(crate) use nightfall_showfile::ShowfileSaveState;
-pub(crate) use nightfall_showfile::validate_showfile_snapshot_json;
+pub use nightfall_showfile::ShowfileSaveState;
+pub use nightfall_showfile::validate_showfile_snapshot_json;
 use nightfall_showfile::{
     RoutesSnapshot, ShowfileApplyState, ShowfileMetadata, ShowfileSnapshot,
     apply_showfile_snapshot, current_showfile_metadata, serialize_showfile_snapshot_json,
@@ -112,9 +123,9 @@ use nightfall_showfile::{
 };
 #[cfg(test)]
 use nightfall_showfile::{ShowfileLoadDomain, ordered_showfile_load_domains};
-pub(crate) use paths::select_library_show_storage;
+pub use paths::select_library_show_storage;
 use paths::*;
-pub(crate) use save::{
+pub use save::{
     persist_new_showfile_draft_from_world, refresh_clean_snapshot_hash_after_showfile_bootstrap,
     refresh_clean_snapshot_hash_from_world, serialize_showfile_snapshot_json_from_world,
 };
@@ -125,7 +136,9 @@ use storage::{
     repair_showfile_manifest_for_existing_snapshot_to_dir, replace_showfile_dir_with_temp,
     temporary_showfile_dir, write_showfile_snapshot_with_manifest_to_dir,
 };
-pub(crate) use storage::{live_showfile_revision, read_showfile_snapshot_from_path};
+pub use storage::{
+    live_showfile_revision, read_showfile_json_from_path, read_showfile_snapshot_from_path,
+};
 use trash::{
     empty_showfile_trash_in_root, restore_trashed_showfile_in_root, trash_showfile_in_root,
 };

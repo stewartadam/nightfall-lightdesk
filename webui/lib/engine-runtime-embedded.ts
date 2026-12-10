@@ -7,14 +7,25 @@
  */
 
 import {
+  DEMO_SHOW_NAME,
+  type DemoStorage,
+  openDemoStorage,
+} from "./demo-opfs-storage";
+import {
   type EmbeddedBrowserEngine,
+  type EmbeddedShowSource,
   startWasiEmbeddedEngine,
 } from "./embedded-engine-wasi";
 import type { EngineRuntimeConfig } from "./engine-runtime-protocol";
 import type { EmbeddedRuntimeFactory } from "./engine-runtime-worker-core";
 import { inflateGzipBounded } from "./gzip-bounded";
+import { getLogger } from "./logger";
+
+const log = getLogger(import.meta.url);
 
 const MAX_EMBEDDED_SHOWFILE_BYTES = 16 * 1024 * 1024;
+/** How often the engine's file changes are written to browser storage. */
+const STORAGE_FLUSH_INTERVAL_MS = 1000;
 const Status = {
   Disconnected: "disconnected",
   Connecting: "connecting",
@@ -37,14 +48,23 @@ export const createEmbeddedRuntime: EmbeddedRuntimeFactory = ({
   let embeddedTickTotalMs = 0;
   let embeddedTickMaxMs = 0;
   let embeddedWasmMemory: WebAssembly.Memory | null = null;
+  let embeddedStorage: DemoStorage | null = null;
+  let embeddedFlushTimer: ReturnType<typeof setInterval> | null = null;
+  let embeddedFlushing = false;
   /** Stop and release the embedded WASM adapter, if active. */
   function stopEmbeddedRuntime(): void {
     if (embeddedTickTimer) {
       clearInterval(embeddedTickTimer);
       embeddedTickTimer = null;
     }
+    if (embeddedFlushTimer) {
+      clearInterval(embeddedFlushTimer);
+      embeddedFlushTimer = null;
+    }
     embeddedEngine?.free();
     embeddedEngine = null;
+    embeddedStorage?.close();
+    embeddedStorage = null;
     embeddedLastTickMs = 0;
     embeddedInitMs = 0;
     embeddedTickRateHz = 0;
@@ -74,7 +94,7 @@ export const createEmbeddedRuntime: EmbeddedRuntimeFactory = ({
 
   /** Advance the embedded engine and feed its output through the shared decoder. */
   function tickEmbeddedRuntime(): void {
-    if (!embeddedEngine) return;
+    if (!embeddedEngine || embeddedFlushing) return;
     const now = performance.now();
     const deltaMs = embeddedLastTickMs === 0 ? 0 : now - embeddedLastTickMs;
     embeddedLastTickMs = now;
@@ -108,10 +128,11 @@ export const createEmbeddedRuntime: EmbeddedRuntimeFactory = ({
 
   /**
    * Fetch the immutable gzip-compressed showfile selected by the browser-demo
-   * release config and return its JSON text. The byte limit applies to both
-   * the transferred body and the unpacked snapshot.
+   * release config, rejecting bodies over the byte limit.
    */
-  async function fetchEmbeddedShowfile(showfileUrl: string): Promise<string> {
+  async function fetchEmbeddedShowfileGz(
+    showfileUrl: string,
+  ): Promise<Uint8Array> {
     const response = await fetch(showfileUrl, { cache: "force-cache" });
     if (!response.ok) {
       throw new Error(
@@ -127,11 +148,49 @@ export const createEmbeddedRuntime: EmbeddedRuntimeFactory = ({
         `showfile exceeds ${MAX_EMBEDDED_SHOWFILE_BYTES} byte limit`,
       );
     }
+    return new Uint8Array(await response.arrayBuffer());
+  }
+
+  /**
+   * Choose where the engine's show comes from: the show folder in browser storage when the
+   * browser can give the demo one, otherwise the bundled show's JSON, unpacked within the
+   * byte limit and run from memory. `resetStorage` discards stored shows first.
+   */
+  async function resolveEmbeddedShow(
+    showfileUrl: string,
+    resetStorage: boolean,
+  ): Promise<EmbeddedShowSource> {
+    try {
+      embeddedStorage = await openDemoStorage(
+        () => fetchEmbeddedShowfileGz(showfileUrl),
+        resetStorage,
+      );
+    } catch (error) {
+      log.warn("Browser storage is unavailable; running from memory", error);
+      embeddedStorage = null;
+    }
+    if (embeddedStorage) return { kind: "stored", name: DEMO_SHOW_NAME };
     const showfileBytes = await inflateGzipBounded(
-      new Uint8Array(await response.arrayBuffer()),
+      await fetchEmbeddedShowfileGz(showfileUrl),
       MAX_EMBEDDED_SHOWFILE_BYTES,
     );
-    return new TextDecoder().decode(showfileBytes);
+    return { kind: "json", json: new TextDecoder().decode(showfileBytes) };
+  }
+
+  /**
+   * Write the engine's file changes to browser storage, holding ticks until the write ends
+   * so the engine never sees a half-synced file tree.
+   */
+  async function flushEmbeddedStorage(): Promise<void> {
+    if (!embeddedStorage || embeddedFlushing) return;
+    embeddedFlushing = true;
+    try {
+      await embeddedStorage.flush();
+    } catch (error) {
+      postError(`Unable to write the demo's browser storage: ${error}`);
+    } finally {
+      embeddedFlushing = false;
+    }
   }
 
   /** Load and start the worker-local WASM engine adapter. */
@@ -144,8 +203,15 @@ export const createEmbeddedRuntime: EmbeddedRuntimeFactory = ({
     let stage = "module import";
     try {
       stage = "showfile fetch";
-      const showfileJson = await fetchEmbeddedShowfile(config.showfileUrl);
-      if (!isCurrent(generation)) return;
+      const show = await resolveEmbeddedShow(
+        config.showfileUrl,
+        config.resetStorage ?? false,
+      );
+      if (!isCurrent(generation)) {
+        embeddedStorage?.close();
+        embeddedStorage = null;
+        return;
+      }
 
       stage = "WASM initialization and engine construction";
       // Generated by `pnpm run wasm:demo`; its output remains a build artifact.
@@ -156,13 +222,22 @@ export const createEmbeddedRuntime: EmbeddedRuntimeFactory = ({
       const started = await startWasiEmbeddedEngine(
         wasmUrl,
         config.sampleId,
-        showfileJson,
+        show,
+        embeddedStorage?.preopens ?? [],
       );
       if (!isCurrent(generation)) {
         started.engine.free();
+        embeddedStorage?.close();
+        embeddedStorage = null;
         return;
       }
       embeddedEngine = started.engine;
+      if (embeddedStorage) {
+        embeddedFlushTimer = setInterval(
+          () => void flushEmbeddedStorage(),
+          STORAGE_FLUSH_INTERVAL_MS,
+        );
+      }
 
       embeddedInitMs = performance.now() - initStartMs;
       embeddedWasmMemory = started.memory;
