@@ -15,10 +15,12 @@ use nightfall_dmx::prelude::*;
 use nightfall_fixture_model::prelude::*;
 use nightfall_fixtures::prelude::*;
 use open_fixture_library::schema::OflPrecedence;
-use open_fixture_library::{OflChannel, OflFixture, OflMatrix, OflMode};
+use open_fixture_library::{OflChannel, OflFixture, OflMatrix, OflMode, scale_dmx_value};
 use uuid::Uuid;
 
-use crate::converters::ofl_functions::{ChannelFunctions, WheelCatalog, channel_functions};
+use crate::converters::ofl_functions::{
+    ChannelFunctions, WheelCatalog, channel_functions, scale_range,
+};
 use crate::converters::{apply_position_physical_range, default_merge_strategy};
 use crate::{FixtureLibraryError, Result};
 
@@ -116,11 +118,13 @@ fn channel_byte_index(ofl: &OflFixture) -> ChannelIndex<'_> {
     let mut index = HashMap::new();
     // (alias, target channel key) of every switching channel alias.
     let mut switches: Vec<(String, String)> = Vec::new();
+    let mut switching: HashMap<String, SwitchingAlias> = HashMap::new();
 
     for (key, channel) in ofl.available_channels() {
         index_channel(
             &mut index,
             &mut switches,
+            &mut switching,
             None,
             key,
             ElementSlot::Shared,
@@ -144,6 +148,7 @@ fn channel_byte_index(ofl: &OflFixture) -> ChannelIndex<'_> {
                 index_channel(
                     &mut index,
                     &mut switches,
+                    &mut switching,
                     Some(&pixel_key),
                     template_key,
                     element,
@@ -182,6 +187,7 @@ fn channel_byte_index(ofl: &OflFixture) -> ChannelIndex<'_> {
     ChannelIndex {
         bytes: index,
         aliases_by_target,
+        switching,
     }
 }
 
@@ -192,15 +198,32 @@ struct ChannelIndex<'a> {
     bytes: HashMap<String, ChannelByte<'a>>,
     /// The switching aliases that select each coarse channel by default.
     aliases_by_target: HashMap<String, Vec<String>>,
+    /// What each switching alias drives, by alias key.
+    switching: HashMap<String, SwitchingAlias>,
 }
 
-/// Adds one channel's coarse key and fine aliases to `index`, and records its switching
-/// channel aliases in `switches` with the channel each selects by default.
+/// A switching channel alias: the trigger channel whose value picks what the alias's
+/// slot drives, and the channel each trigger range picks.
+#[derive(Debug)]
+struct SwitchingAlias {
+    /// Key of the trigger channel.
+    trigger_key: String,
+    /// Width, in bytes, the trigger's capability ranges are written in.
+    trigger_bytes: u8,
+    /// Each trigger DMX range with the key of the channel it selects, or `None` when
+    /// the slot is unused in that range.
+    options: Vec<([u32; 2], Option<String>)>,
+}
+
+/// Adds one channel's coarse key and fine aliases to `index`, records its switching
+/// channel aliases in `switches` with the channel each selects by default, and in
+/// `switching` with the channel each of its capability ranges selects.
 ///
 /// For a template channel, `pixel_key` replaces `$pixelKey` in every key it names.
 fn index_channel<'a>(
     index: &mut HashMap<String, ChannelByte<'a>>,
     switches: &mut Vec<(String, String)>,
+    switching: &mut HashMap<String, SwitchingAlias>,
     pixel_key: Option<&str>,
     coarse_template: &str,
     element: ElementSlot,
@@ -239,6 +262,38 @@ fn index_channel<'a>(
             switches.push((key_for(alias), key_for(target)));
         }
     }
+    let trigger_bytes = channel.value_resolution();
+    let full_range = [0, scale_dmx_value(u32::MAX, 4, trigger_bytes)];
+    for capability in channel.capabilities() {
+        for (alias, target) in &capability.switch_channels {
+            let alias = switching
+                .entry(key_for(alias))
+                .or_insert_with(|| SwitchingAlias {
+                    trigger_key: coarse_key.clone(),
+                    trigger_bytes,
+                    options: Vec::new(),
+                });
+            alias.options.push((
+                capability.dmx_range.unwrap_or(full_range),
+                target.as_deref().map(key_for),
+            ));
+        }
+    }
+    // The range holding the trigger's default comes first, so a slot read without the
+    // trigger's value drives the channel the trigger selects at rest.
+    let resting = channel
+        .default_value
+        .as_ref()
+        .and_then(|value| value.at_resolution(trigger_bytes))
+        .unwrap_or(0);
+    for alias in switching
+        .values_mut()
+        .filter(|alias| alias.trigger_key == coarse_key)
+    {
+        alias
+            .options
+            .sort_by_key(|([start, end], _)| !(*start..=*end).contains(&resting));
+    }
     index.insert(
         coarse_key.clone(),
         ChannelByte {
@@ -256,8 +311,11 @@ fn index_channel<'a>(
 /// Positions matter on the wire: a `null` entry, an unknown key or a fine alias all
 /// occupy a DMX slot, so every parameter gets explicit 1-based offsets taken from its
 /// position in the list instead of being packed after the previous parameter.
-fn collect_mode_parameters<'a>(ofl: &'a OflFixture, mode: &OflMode) -> Vec<ModeParameter<'a>> {
-    let index = channel_byte_index(ofl);
+fn collect_mode_parameters<'a>(
+    ofl: &OflFixture,
+    mode: &OflMode,
+    index: &ChannelIndex<'a>,
+) -> Vec<ModeParameter<'a>> {
     let keys = ofl.mode_channel_keys(mode);
     let listed: HashSet<&str> = keys.iter().flatten().map(String::as_str).collect();
     let mut parameters: Vec<ModeParameter<'a>> = Vec::new();
@@ -316,11 +374,20 @@ fn resolution_for_width(width: usize) -> Option<DmxValueResolution> {
 /// fixture-wide channels, then one element per pixel and per pixel group that the mode
 /// uses. Each parameter keeps the DMX slots its channels occupy in the mode, and a
 /// parameter whose mode also lists its fine aliases is widened to 16, 24 or 32 bits.
+/// A switching channel alias drives the functions of every channel its trigger can
+/// select, each under a mode master condition on the trigger.
 fn convert_mode_channels(ofl: &OflFixture, mode: &OflMode) -> Vec<FixtureElement> {
     let mut by_element: BTreeMap<ElementSlot, Vec<(u16, ParameterMetadata)>> = BTreeMap::new();
     let wheels = WheelCatalog::new(ofl);
+    let index = channel_byte_index(ofl);
+    // Element, position in the element and width of every converted parameter, by
+    // coarse key.
+    let mut converted: HashMap<String, (ElementSlot, usize, u8)> = HashMap::new();
+    // Switching parameters to link once their triggers exist: element, position in
+    // the element, width and alias.
+    let mut switched: Vec<(ElementSlot, usize, u8, &SwitchingAlias)> = Vec::new();
 
-    for parameter in collect_mode_parameters(ofl, mode) {
+    for parameter in collect_mode_parameters(ofl, mode, &index) {
         // Only bytes named contiguously from the coarse channel are usable: a
         // fine alias without its coarse channel cannot be driven on its own. Widths
         // beyond 32 bits keep their four most significant bytes.
@@ -346,10 +413,33 @@ fn convert_mode_channels(ofl: &OflFixture, mode: &OflMode) -> Vec<FixtureElement
             },
             &wheels,
         ) {
-            by_element
-                .entry(parameter.element)
-                .or_default()
-                .push((coarse_slot, metadata));
+            let parameters = by_element.entry(parameter.element).or_default();
+            converted.insert(
+                parameter.coarse_key.clone(),
+                (parameter.element, parameters.len(), bytes),
+            );
+            if let Some(alias) = index.switching.get(&parameter.coarse_key) {
+                switched.push((parameter.element, parameters.len(), bytes, alias));
+            }
+            parameters.push((coarse_slot, metadata));
+        }
+    }
+
+    for (element, position, bytes, alias) in switched {
+        let Some(&(trigger_element, trigger_position, trigger_bytes)) =
+            converted.get(&alias.trigger_key)
+        else {
+            continue;
+        };
+        let Some(master) = trigger_reference(&by_element, trigger_element, trigger_position) else {
+            continue;
+        };
+        let functions = switched_functions(&index, &wheels, alias, master, bytes, trigger_bytes);
+        if let Some((_, metadata)) = by_element
+            .get_mut(&element)
+            .and_then(|parameters| parameters.get_mut(position))
+        {
+            metadata.functions = functions;
         }
     }
 
@@ -376,6 +466,72 @@ fn convert_mode_channels(ofl: &OflFixture, mode: &OflMode) -> Vec<FixtureElement
                     .collect(),
             }
         })
+        .collect()
+}
+
+/// Returns the reference by which a switching parameter names its trigger: the
+/// trigger's element index and attribute.
+///
+/// References find a parameter by attribute within its element, so this returns
+/// `None`, leaving the switching parameter unlinked, when another parameter of the
+/// element shares the trigger's attribute, as well as when the trigger is not in
+/// `by_element`.
+fn trigger_reference(
+    by_element: &BTreeMap<ElementSlot, Vec<(u16, ParameterMetadata)>>,
+    element: ElementSlot,
+    position: usize,
+) -> Option<ElementParameterRef> {
+    let element_index = u32::try_from(by_element.keys().position(|key| *key == element)?).ok()?;
+    let parameters = by_element.get(&element)?;
+    let attribute = parameters.get(position)?.1.attribute.clone();
+    let shared = parameters
+        .iter()
+        .filter(|(_, parameter)| parameter.attribute == attribute)
+        .count()
+        > 1;
+    (!shared).then_some(ElementParameterRef {
+        element: element_index,
+        attribute,
+    })
+}
+
+/// Returns the functions of a `bytes`-wide switching parameter: every channel its
+/// trigger can select contributes its functions, each active only while `master`, the
+/// trigger at `trigger_bytes` wide, sits in the range that selects that channel.
+///
+/// Ranges selecting an unused slot, or a channel that is not a coarse channel,
+/// contribute nothing.
+fn switched_functions(
+    index: &ChannelIndex<'_>,
+    wheels: &WheelCatalog<'_>,
+    alias: &SwitchingAlias,
+    master: ElementParameterRef,
+    bytes: u8,
+    trigger_bytes: u8,
+) -> Vec<ParameterFunction> {
+    alias
+        .options
+        .iter()
+        .filter_map(|([start, end], target)| {
+            let target = target.as_ref()?;
+            let channel = index.bytes.get(target).filter(|byte| byte.byte == 0)?;
+            let (dmx_from, dmx_to) = scale_range(*start, *end, alias.trigger_bytes, trigger_bytes);
+            let condition = ModeMasterCondition {
+                master: master.clone(),
+                dmx_from,
+                dmx_to,
+            };
+            let functions = channel_functions(target, channel.channel, bytes, wheels).functions;
+            Some(
+                functions
+                    .into_iter()
+                    .map(move |function| ParameterFunction {
+                        mode_master: Some(condition.clone()),
+                        ..function
+                    }),
+            )
+        })
+        .flatten()
         .collect()
 }
 
@@ -437,6 +593,18 @@ fn convert_channel_to_parameter(
         is_snap,
     } = channel_functions(channel_key, channel, bytes, wheels);
     let attribute = attribute.or_else(|| map_channel_key_to_attribute(channel_key))?;
+    // A switching trigger with a generic attribute is named by its key, so switched
+    // slots can find it among other generic channels in every mode.
+    let switches = channel
+        .capabilities()
+        .iter()
+        .any(|capability| !capability.switch_channels.is_empty());
+    let attribute = match attribute {
+        Attribute::Custom { .. } if switches => Attribute::Custom {
+            label: channel_key.to_string(),
+        },
+        attribute => attribute,
+    };
 
     let merge_type = match channel.precedence {
         Some(OflPrecedence::Htp) => MergeStrategy::HTP,

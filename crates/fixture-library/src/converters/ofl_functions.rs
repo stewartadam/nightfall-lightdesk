@@ -267,7 +267,7 @@ pub(super) fn channel_functions(
 /// Scales an inclusive OFL DMX range from `from_bytes` to a `to_bytes`-wide parameter
 /// so neighbouring ranges stay contiguous: a widened range starts at its first value's
 /// lowest fine step and ends at its last value's highest one.
-fn scale_range(start: u32, end: u32, from_bytes: u8, to_bytes: u8) -> (u32, u32) {
+pub(super) fn scale_range(start: u32, end: u32, from_bytes: u8, to_bytes: u8) -> (u32, u32) {
     if to_bytes <= from_bytes {
         return (
             scale_dmx_value(start, from_bytes, to_bytes),
