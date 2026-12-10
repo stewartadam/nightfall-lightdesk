@@ -30,14 +30,19 @@
 use nightfall_workspace_hack as _;
 
 mod channel;
+mod entity;
 pub mod fixture;
 mod matrix;
 pub mod schema;
 
 pub use channel::scale_dmx_value;
+pub use entity::{OflEntity, OflUnit};
 pub use fixture::OflFixture;
 pub use matrix::OflPixel;
-pub use schema::{OflCapability, OflChannel, OflMatrix, OflMode, OflModeChannel, OflPhysical};
+pub use schema::{
+    OflCapability, OflChannel, OflMatrix, OflMode, OflModeChannel, OflPhysical, OflWheel,
+    OflWheelNames, OflWheelSlot,
+};
 use thiserror::Error;
 
 /// Errors that can occur when parsing OFL fixtures

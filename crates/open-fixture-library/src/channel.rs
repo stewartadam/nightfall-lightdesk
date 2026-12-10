@@ -8,7 +8,8 @@
 
 //! Channel and capability semantics from the OFL fixture format
 
-use crate::schema::{OflCapability, OflChannel, OflDmxValue};
+use crate::entity::OflUnit;
+use crate::schema::{OflCapability, OflChannel, OflDmxValue, OflWheelNames};
 
 /// Widest DMX value, in bytes, that fits a `u32`.
 const MAX_VALUE_BYTES: u8 = 4;
@@ -95,23 +96,23 @@ impl OflDmxValue {
 }
 
 impl OflCapability {
+    /// Returns the names of the wheels the capability acts on. OFL defaults a missing
+    /// `wheel` to the wheel named like the channel, so `channel_key` fills that case.
+    pub fn wheel_names<'a>(&'a self, channel_key: &'a str) -> Vec<&'a str> {
+        match &self.wheel {
+            None => vec![channel_key],
+            Some(OflWheelNames::One(name)) => vec![name.as_str()],
+            Some(OflWheelNames::Many(names)) => names.iter().map(String::as_str).collect(),
+        }
+    }
+
     /// Returns the rotation, in degrees, at the start and end of the capability's DMX
     /// range, or `None` when it is not written in degrees (for example as a percentage).
     pub fn angle_range_degrees(&self) -> Option<(f32, f32)> {
-        if let (Some(start), Some(end)) = (&self.angle_start, &self.angle_end) {
-            return Some((parse_degrees(start)?, parse_degrees(end)?));
-        }
-        let angle = parse_degrees(self.angle.as_deref()?)?;
-        Some((angle, angle))
+        let (start, end) = self.entity_range("angle")?;
+        (start.unit == OflUnit::Degrees && end.unit == OflUnit::Degrees)
+            .then_some((start.value, end.value))
     }
-}
-
-/// Parses an OFL degree value such as `"540deg"` or `"-90.5deg"`.
-fn parse_degrees(text: &str) -> Option<f32> {
-    text.strip_suffix("deg")?
-        .parse()
-        .ok()
-        .filter(|value: &f32| value.is_finite())
 }
 
 /// Returns the largest DMX value of a `bytes`-wide resolution.

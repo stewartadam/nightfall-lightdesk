@@ -64,6 +64,10 @@ pub struct OflFixtureSchema {
     /// Matrix pixel configuration (optional)
     pub matrix: Option<OflMatrix>,
 
+    /// Wheels keyed by wheel name, in definition order
+    #[serde(default)]
+    pub wheels: IndexMap<String, OflWheel>,
+
     /// Available modes
     pub modes: Vec<OflMode>,
 
@@ -279,25 +283,86 @@ pub struct OflCapability {
     /// Color (for ColorIntensity) (optional)
     pub color: Option<String>,
 
-    /// Brightness start (optional)
-    pub brightness_start: Option<String>,
+    /// Wheel or wheels the capability acts on (WheelSlot, WheelRotation and similar);
+    /// absent means the wheel named like the channel
+    pub wheel: Option<OflWheelNames>,
 
-    /// Brightness end (optional)
-    pub brightness_end: Option<String>,
+    /// Wheel slot selected across the whole DMX range, 1-based; a fraction such as
+    /// `1.5` sits between two slots
+    pub slot_number: Option<f32>,
 
-    /// Fixed rotation angle, such as `"90deg"` or `"50%"` (Pan and Tilt) (optional)
-    pub angle: Option<String>,
+    /// Wheel slot at the start of the DMX range, for a range that scrolls across slots
+    pub slot_number_start: Option<f32>,
 
-    /// Rotation angle at the start of the DMX range (Pan and Tilt) (optional)
-    pub angle_start: Option<String>,
+    /// Wheel slot at the end of the DMX range, for a range that scrolls across slots
+    pub slot_number_end: Option<f32>,
 
-    /// Rotation angle at the end of the DMX range (Pan and Tilt) (optional)
-    pub angle_end: Option<String>,
+    /// Shutter state or strobe kind of a ShutterStrobe capability, such as `"Open"`,
+    /// `"Closed"`, `"Strobe"`, `"Pulse"` or `"RampUp"`
+    pub shutter_effect: Option<String>,
+
+    /// Hex colors a ColorPreset capability shows, such as `["#ff0000", "#00ff00"]`
+    #[serde(default)]
+    pub colors: Vec<String>,
+
+    /// Free-text name of the effect an Effect capability runs
+    pub effect_name: Option<String>,
+
+    /// Built-in effect an Effect capability runs (`"ColorJump"` or `"ColorFade"`)
+    pub effect_preset: Option<String>,
 
     /// Switching channel aliases mapped to the channel each one becomes in this
     /// capability's DMX range; `None` maps the alias to an unused slot
     #[serde(default)]
     pub switch_channels: IndexMap<String, Option<String>>,
+
+    /// Additional properties stored as JSON, including entity values such as `speedStart`
+    /// or `angle` (read them with [`OflCapability::entity_range`])
+    #[serde(flatten)]
+    pub extra: HashMap<String, serde_json::Value>,
+}
+
+/// The wheel or wheels a capability acts on
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum OflWheelNames {
+    /// A single wheel, by name
+    One(String),
+    /// Several wheels moved together, by name
+    Many(Vec<String>),
+}
+
+/// A wheel of colors, gobos or prisms inside a fixture
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OflWheel {
+    /// Direction the wheel turns as the slot number rises (`"CW"` or `"CCW"`) (optional)
+    pub direction: Option<String>,
+
+    /// Slots in wheel order; slot number 1 is the first entry
+    pub slots: Vec<OflWheelSlot>,
+}
+
+/// One slot of a wheel
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OflWheelSlot {
+    /// Slot type, such as `"Open"`, `"Color"`, `"Gobo"` or `"Prism"`
+    #[serde(rename = "type")]
+    pub slot_type: String,
+
+    /// Display name, such as `"Red"` or `"Dots"` (optional)
+    pub name: Option<String>,
+
+    /// Hex colors of a Color slot; several for a split or dichroic slot
+    #[serde(default)]
+    pub colors: Vec<String>,
+
+    /// Gobo image reference, such as `"gobos/chauvet/dots"` (Gobo slots) (optional)
+    pub resource: Option<String>,
+
+    /// Number of facets of a Prism slot (optional)
+    pub facets: Option<u32>,
 
     /// Additional properties stored as JSON
     #[serde(flatten)]
