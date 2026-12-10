@@ -26,6 +26,7 @@
 
 - [The programmer and storing cues](domains/programmer.md)
 - [Cues, sequences, and tracking](domains/cues-and-sequences.md)
+- [Timing and the override chain](domains/timing.md)
 
 # Feature requirements
 

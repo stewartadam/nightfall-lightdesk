@@ -23,6 +23,7 @@ const DIAGRAM_PAGES = [
   { path: "engine/command-path.html", diagrams: 2 },
   { path: "domains/programmer.html", diagrams: 4 },
   { path: "domains/cues-and-sequences.html", diagrams: 4 },
+  { path: "domains/timing.html", diagrams: 1 },
   { path: "contributing/testing.html", diagrams: 1 },
   { path: "contributing/writing-style.html", diagrams: 1 },
 ];
