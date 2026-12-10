@@ -522,7 +522,7 @@ pub(super) fn map_color_to_attribute(color: &str) -> Option<Attribute> {
         "blue" => Some(Attribute::Blue),
         "white" => Some(Attribute::White),
         "warm white" | "warmwhite" => Some(Attribute::WarmWhite),
-        "cool white" | "coolwhite" => Some(Attribute::CoolWhite),
+        "cold white" | "cool white" | "coolwhite" => Some(Attribute::CoolWhite),
         "amber" => Some(Attribute::Amber),
         "uv" | "ultraviolet" => Some(Attribute::UV),
         "cyan" => Some(Attribute::Cyan),

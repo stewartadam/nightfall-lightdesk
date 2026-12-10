@@ -252,6 +252,10 @@ mod ofl_tests {
             map_color_to_attribute("cool white"),
             Some(Attribute::CoolWhite)
         );
+        assert_eq!(
+            map_color_to_attribute("Cold White"),
+            Some(Attribute::CoolWhite)
+        );
         assert_eq!(map_color_to_attribute("amber"), Some(Attribute::Amber));
         assert_eq!(map_color_to_attribute("uv"), Some(Attribute::UV));
         assert_eq!(map_color_to_attribute("cyan"), Some(Attribute::Cyan));
