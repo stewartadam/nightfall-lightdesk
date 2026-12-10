@@ -10,13 +10,13 @@ Some type names end in a suffix or start with a prefix that says how the type re
 
 | Name | Meaning | Example |
 |---|---|---|
-| `<Type>Descriptor` | A plain struct that spells out everything about a `<Type>` in public fields, with every field set. Build a compact or opaque type from it, or hand it to code that lists or presents things. | `MaterializedTransitionDescriptor` |
+| `<Type>Descriptor` | A plain struct with public fields that holds everything about a `<Type>`, with every field set. You build a compact or private type from it, or pass it to code that lists or shows things. | `MaterializedTransitionDescriptor` |
 | `Partial<Type>` | A `<Type>` with every field optional. An unset field inherits from another value, while a set field overrides it, even when set to zero. | `PartialTransition` |
 | `<Owner>Part` | A cue part or another part that the domain names. "Part" here is a noun from the domain, not a suffix about the type. | `CuePart` |
 
 A descriptor and a partial type both mirror another type's fields, but they answer different questions. A descriptor is complete, so you can build the real type from it without looking anything up. A partial type is incomplete on purpose, and you resolve it by layering it over another value. The [timing override chain](../domains/timing.md) shows partial transitions resolving this way.
 
-Don't name a spelled-out form `<Type>Parts`. Use `<Type>Descriptor`, so the name doesn't collide with domain parts such as `CuePart`.
+When a type stores its data in a compact or private form, name the plain struct you build it from `<Type>Descriptor`, not `<Type>Parts`. For example, `MaterializedTransition` packs its durations into integers, and you build one from a `MaterializedTransitionDescriptor` that holds ordinary `Duration` fields. A `Parts` name would read like a domain part such as `CuePart`.
 
 `PartialResult` is an exception that predates this convention. It holds a complete value together with the issues an operation ran into, not a value with optional fields.
 
