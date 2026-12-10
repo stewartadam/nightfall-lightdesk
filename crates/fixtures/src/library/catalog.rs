@@ -9,6 +9,7 @@
 //! Catalog of compiled built-in fixture profiles offered by every runtime.
 
 use super::commands::AvailableFixtureInfo;
+use super::virtual_dimmer::link_virtual_dimmers;
 use super::{moving_heads, normalize_fixture_profile, pixel_bars, strobes};
 use crate::prelude::Fixture;
 
@@ -79,6 +80,7 @@ impl BuiltinFixtureProfile {
         let offered = self.modes.iter().find(|offered| offered.name == mode)?;
         let mut fixture = (offered.build)(id, self.make, self.model);
         normalize_fixture_profile(&mut fixture);
+        link_virtual_dimmers(&mut fixture);
         fixture.mode = mode.to_string();
         Some(fixture)
     }

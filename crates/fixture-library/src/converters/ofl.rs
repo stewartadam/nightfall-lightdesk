@@ -316,7 +316,8 @@ fn resolution_for_width(width: usize) -> Option<DmxValueResolution> {
 /// uses. Each parameter keeps the DMX slots its channels occupy in the mode, and a
 /// parameter whose mode also lists its fine aliases is widened to 16, 24 or 32 bits.
 fn convert_mode_channels(ofl: &OflFixture, mode: &OflMode) -> Vec<FixtureElement> {
-    let mut by_element: BTreeMap<ElementSlot, Vec<(u16, ParameterMetadata)>> = BTreeMap::new();
+    let mut by_element: BTreeMap<ElementSlot, Vec<(u16, bool, ParameterMetadata)>> =
+        BTreeMap::new();
 
     for parameter in collect_mode_parameters(ofl, mode) {
         // Only bytes named contiguously from the coarse channel are usable: a
@@ -333,6 +334,7 @@ fn convert_mode_channels(ofl: &OflFixture, mode: &OflMode) -> Vec<FixtureElement
         };
         let coarse_slot = offsets[0];
         let bytes = offsets.len() as u8;
+        let colorless = is_colorless_color_intensity(parameter.channel);
         if let Some(metadata) = convert_channel_to_parameter(
             &parameter.coarse_key,
             parameter.channel,
@@ -343,10 +345,11 @@ fn convert_mode_channels(ofl: &OflFixture, mode: &OflMode) -> Vec<FixtureElement
                 offsets,
             },
         ) {
-            by_element
-                .entry(parameter.element)
-                .or_default()
-                .push((coarse_slot, metadata));
+            by_element.entry(parameter.element).or_default().push((
+                coarse_slot,
+                colorless,
+                metadata,
+            ));
         }
     }
 
@@ -358,7 +361,8 @@ fn convert_mode_channels(ofl: &OflFixture, mode: &OflMode) -> Vec<FixtureElement
     by_element
         .into_iter()
         .map(|(element, mut parameters)| {
-            parameters.sort_by_key(|(slot, _)| *slot);
+            parameters.sort_by_key(|(slot, _, _)| *slot);
+            rename_extra_dimmers(&mut parameters);
             let label = match element {
                 ElementSlot::Shared if ofl.matrix().is_some() => "Master".to_string(),
                 ElementSlot::Shared => "Main".to_string(),
@@ -369,11 +373,41 @@ fn convert_mode_channels(ofl: &OflFixture, mode: &OflMode) -> Vec<FixtureElement
                 label,
                 parameters: parameters
                     .into_iter()
-                    .map(|(_, parameter)| parameter)
+                    .map(|(_, _, parameter)| parameter)
                     .collect(),
             }
         })
         .collect()
+}
+
+/// Returns true when an OFL channel's first capability is a `ColorIntensity` with no color,
+/// which imports as a dimmer.
+fn is_colorless_color_intensity(channel: &OflChannel) -> bool {
+    channel.capabilities().first().is_some_and(|capability| {
+        capability.capability_type == "ColorIntensity" && capability.color.is_none()
+    })
+}
+
+/// Renames colorless color intensity channels to a custom "Color Intensity" attribute when
+/// their element also has a real `Intensity` channel, so an element never has two dimmers
+/// under one name. Each parameter is paired with whether it is a colorless color intensity.
+fn rename_extra_dimmers(parameters: &mut [(u16, bool, ParameterMetadata)]) {
+    let has_real_dimmer = parameters
+        .iter()
+        .any(|(_, colorless, parameter)| !colorless && parameter.attribute == Attribute::Intensity);
+    if !has_real_dimmer {
+        return;
+    }
+    let color_intensity = Attribute::Custom {
+        label: "Color Intensity".to_string(),
+    };
+    for (_, colorless, parameter) in parameters.iter_mut() {
+        if *colorless && parameter.attribute == Attribute::Intensity {
+            parameter.native_unit = color_intensity.native_unit();
+            parameter.value_polarity = color_intensity.value_polarity();
+            parameter.attribute = color_intensity.clone();
+        }
+    }
 }
 
 /// Returns the element label of every matrix pixel in [`OflMatrix::pixels`] order.
@@ -492,8 +526,8 @@ fn map_ofl_capability_to_attribute(cap: &open_fixture_library::OflCapability) ->
             if let Some(color) = &cap.color {
                 map_color_to_attribute(color)
             } else {
-                // No color specified, use VirtualIntensity as fallback
-                Some(Attribute::VirtualIntensity)
+                // A colorless color intensity still drives a real channel; treat it as a dimmer.
+                Some(Attribute::Intensity)
             }
         }
         "Pan" => Some(Attribute::Pan),

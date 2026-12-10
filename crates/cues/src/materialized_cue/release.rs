@@ -135,7 +135,8 @@ impl MaterializedCue {
             });
     }
 
-    /// Returns intensity release duration by fixture for this cue's output.
+    /// Returns intensity release duration by fixture for this cue's output, counting only
+    /// dimmers that release dark: a dimmer that rests lit gives its colors nothing to wait for.
     fn htp_intensity_release_duration_by_fixture_uid(
         &self,
         data_provider: &FixtureDataProviderExt,
@@ -156,6 +157,7 @@ impl MaterializedCue {
                     parameter_ref.metadata.attribute,
                     Attribute::Intensity | Attribute::VirtualIntensity
                 )
+                || !parameter_ref.metadata.default_is_dark()
             {
                 continue;
             }

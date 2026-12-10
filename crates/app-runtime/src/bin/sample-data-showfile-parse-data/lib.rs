@@ -29,6 +29,7 @@ use nightfall_dmx::prelude::*;
 use nightfall_engine::logging::{LogConfig, TracingTarget};
 use nightfall_engine::prelude::*;
 use nightfall_fixture_model::prelude::*;
+use nightfall_fixtures::library::virtual_dimmer::{link_virtual_dimmers, virtual_dimmer_parameter};
 use nightfall_fixtures::placement::{FixturePlacement, PlacementPosition, PlacementRotation};
 use nightfall_fixtures::prelude::*;
 use nightfall_flow::{builtin_nodes as flow_nodes, prelude::*};
@@ -165,12 +166,12 @@ fn add_fixture(world: &mut World) -> Result<FixtureRef, String> {
         index: Some(1),
     };
     let parameters = vec![
-        parameter_metadata(Attribute::VirtualIntensity, MergeStrategy::HTP, true),
+        virtual_dimmer_parameter(),
         parameter_metadata(Attribute::Red, MergeStrategy::LTP, false),
         parameter_metadata(Attribute::Green, MergeStrategy::LTP, false),
         parameter_metadata(Attribute::Blue, MergeStrategy::LTP, false),
     ];
-    let fixture = Fixture {
+    let mut fixture = Fixture {
         identifiers: Identifiers {
             id: 1001,
             uid: fixture_uid,
@@ -181,7 +182,7 @@ fn add_fixture(world: &mut World) -> Result<FixtureRef, String> {
         mode: "RGB".to_owned(),
         elements: vec![FixtureElement {
             label: "Cell 1".to_owned(),
-            parameters: parameters.clone(),
+            parameters,
         }],
         physical: None,
         placement: FixturePlacement {
@@ -200,6 +201,8 @@ fn add_fixture(world: &mut World) -> Result<FixtureRef, String> {
         library_asset_etag: None,
         rig_source: None,
     };
+    link_virtual_dimmers(&mut fixture);
+    let parameters = fixture.elements[0].parameters.clone();
 
     let mut system_state: SystemState<(Commands, ResMut<FixtureDataProviderExt>)> =
         SystemState::new(world);
@@ -208,15 +211,7 @@ fn add_fixture(world: &mut World) -> Result<FixtureRef, String> {
         .expect("sample data system parameters should be available");
     for metadata in parameters {
         let attribute = metadata.attribute.clone();
-        let values = if metadata.attribute == Attribute::VirtualIntensity {
-            ParameterValues {
-                default_value: 255.0,
-                current_value: 255.0,
-                highlight_value: 255.0,
-            }
-        } else {
-            ParameterValues::default()
-        };
+        let values = ParameterValues::from_metadata(&metadata);
         let entity = commands
             .spawn_instance(Parameter { metadata, values })
             .instance();
@@ -585,7 +580,7 @@ fn add_fx(world: &mut World, fixture_ref: FixtureRef) -> Result<(), String> {
             },
             selection: SelectionExpr::Resolved(vec![fixture_ref]).into(),
             attributes: HashMap::from([(
-                Attribute::VirtualIntensity,
+                Attribute::Intensity,
                 FxWaveform {
                     params: FxWaveformParams {
                         kind: WaveformKind::Sin,

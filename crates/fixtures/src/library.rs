@@ -24,6 +24,7 @@ pub mod instantiate;
 mod moving_heads;
 mod pixel_bars;
 mod strobes;
+pub mod virtual_dimmer;
 
 #[cfg(test)]
 mod tests;

@@ -19,6 +19,7 @@ mod midi_devices;
 mod retired_builtin_models;
 mod settings_sections;
 mod speed_names;
+mod virtual_dimmers;
 
 use nightfall_fixtures::routes::{DmxRange, OutputSource};
 use serde_json::Value;
@@ -48,6 +49,7 @@ pub(crate) fn migrate_showfile_json(showfile: &mut Value, version: u32) -> Resul
             26 => fx_waveform_fractions::migrate_v26_to_v27(showfile)?,
             27 => midi_devices::migrate_v27_to_v28(showfile)?,
             28 => intensity_master_flag::migrate_v28_to_v29(showfile)?,
+            29 => virtual_dimmers::migrate_v29_to_v30(showfile)?,
             _ => return Err(format!("no migration from showfile version {version}")),
         }
         version += 1;

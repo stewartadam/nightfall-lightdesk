@@ -469,6 +469,14 @@ impl ParameterMetadata {
         )
     }
 
+    /// Returns true when the parameter's default is at or below its minimum,
+    /// so releasing it to the default takes it dark. A parameter without a
+    /// default DMX value rests at zero.
+    pub fn default_is_dark(&self) -> bool {
+        self.default_dmx
+            .is_none_or(|dmx| self.logical_value_from_dmx(dmx) <= self.min)
+    }
+
     /// Returns true for parameters that emit light of their own color: color
     /// attributes and any parameter with a function driving a measured emitter.
     pub fn is_emitter(&self) -> bool {

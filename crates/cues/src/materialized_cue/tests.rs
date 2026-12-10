@@ -1808,11 +1808,6 @@ fn release_holds_ltp_color_until_virtual_intensity_fade_completes() {
         .get(&Attribute::Red)
         .expect("red parameter should exist");
     app.world_mut()
-        .get_mut::<Parameter>(virtual_intensity_parameter.entity())
-        .expect("virtual intensity parameter component should exist")
-        .values
-        .default_value = 255.0;
-    app.world_mut()
         .get_mut::<Parameter>(red_parameter.entity())
         .expect("red parameter component should exist")
         .metadata
@@ -1921,6 +1916,98 @@ fn release_holds_ltp_color_until_virtual_intensity_fade_completes() {
     );
 
     assert_eq!(red_value, 255.0);
+}
+
+/// Verifies a dimmer that rests lit does not hold its LTP colors on release: it never goes
+/// dark, so holding the color would only brighten the fixture until the color snapped off.
+#[test]
+fn release_does_not_hold_ltp_color_for_dimmers_that_rest_lit() {
+    let mut app = App::new();
+    app.init_resource::<DataProvider<Group>>();
+    app.init_resource::<FixtureDataProviderExt>();
+
+    let (fixture_ref, parameters) = add_single_element_fixture(
+        app.world_mut(),
+        3,
+        &[
+            (Attribute::Intensity, 0.0, 255.0),
+            (Attribute::Red, 0.0, 255.0),
+        ],
+    );
+    let dimmer_parameter = *parameters
+        .get(&Attribute::Intensity)
+        .expect("dimmer parameter should exist");
+    let red_parameter = *parameters
+        .get(&Attribute::Red)
+        .expect("red parameter should exist");
+    app.world_mut()
+        .get_mut::<Parameter>(dimmer_parameter.entity())
+        .expect("dimmer parameter component should exist")
+        .metadata
+        .default_dmx = Some(255);
+    app.world_mut()
+        .get_mut::<Parameter>(red_parameter.entity())
+        .expect("red parameter component should exist")
+        .metadata
+        .merge_type = MergeStrategy::LTP;
+
+    let cue = Cue {
+        instructions: vec![BoundAssertionSet {
+            selection: SpatialSelection {
+                source: SelectionExpr::Resolved(vec![fixture_ref]),
+                clauses: vec![],
+                union: Vec::new(),
+            },
+            assertions: AssertionSet {
+                blueprint_application: None,
+                values: HashMap::from([
+                    (
+                        Attribute::Intensity,
+                        ValueSource::Inline(ParameterValue::Absolute { value: 70.0 }),
+                    ),
+                    (
+                        Attribute::Red,
+                        ValueSource::Inline(ParameterValue::Absolute { value: 255.0 }),
+                    ),
+                ]),
+                transitions_by_attribute: HashMap::from([(
+                    Attribute::Intensity,
+                    PartialTransition {
+                        fade_out: Some(TransitionMode::Fixed(Duration::from_secs(3))),
+                        ..Default::default()
+                    },
+                )]),
+                ..Default::default()
+            },
+        }],
+        ..Default::default()
+    };
+
+    let (mut materialized, _) = make_materialized_cue(app.world_mut(), &cue);
+    let mut system_state = SystemState::<(
+        Res<FixtureDataProviderExt>,
+        Query<InstanceRef<Parameter>>,
+    )>::new(app.world_mut());
+    let (fixture_data_provider, parameter_query) = system_state
+        .get(app.world_mut())
+        .expect("test system parameters should be available");
+
+    materialized.release_with_ltp_hold_at_playback_position(
+        &fixture_data_provider,
+        &parameter_query,
+        None,
+    );
+
+    let red_delay_out = materialized
+        .values
+        .absolute
+        .get(red_parameter)
+        .expect("red should be materialized")
+        .1
+        .as_ref()
+        .map(|transition| transition.delay_out())
+        .unwrap_or_default();
+    assert_eq!(red_delay_out, Duration::ZERO);
 }
 
 /// Verifies release-cue Intensity timing resolves against virtual dimmer parameters.

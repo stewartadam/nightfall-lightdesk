@@ -449,7 +449,7 @@ pub(super) fn add_visualizer_demo_fx(world: &mut World) {
         cycle_scale: Default::default(),
         lanes: vec![
             FxLane {
-                attribute: Attribute::VirtualIntensity,
+                attribute: Attribute::Intensity,
                 timing_override: None,
                 phase_override: None,
                 absolute: Some(FxTrack {
@@ -557,7 +557,7 @@ pub(super) fn add_visualizer_demo_fx(world: &mut World) {
         cycle_scale: Default::default(),
         lanes: vec![
             FxLane {
-                attribute: Attribute::VirtualIntensity,
+                attribute: Attribute::Intensity,
                 timing_override: None,
                 phase_override: None,
                 absolute: Some(FxTrack {

@@ -167,9 +167,7 @@ impl CompositorParameter for Parameter {
         let logical_range = self.metadata.logical_range();
         ParameterCompositingContext {
             default_value: self.values.default_value,
-            logical_min,
             uses_htp_merge: matches!(self.metadata.merge_type, MergeStrategy::HTP),
-            is_virtual_intensity: matches!(self.metadata.attribute, Attribute::VirtualIntensity),
             absolute_percent: AbsolutePercentScale {
                 min: logical_min,
                 range: logical_range,

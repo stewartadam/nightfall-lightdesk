@@ -14,6 +14,7 @@ use nightfall_dmx::prelude::{Attribute, ParameterUnit, ParameterValue};
 use nightfall_fixture_model::prelude::*;
 use uuid::Uuid;
 
+use super::virtual_dimmer::virtual_dimmer_parameter;
 use crate::prelude::*;
 
 /// Creates the 308-channel strobe matrix, which has 16 white segments.
@@ -52,23 +53,7 @@ pub(super) fn create_strobe(
     white_segment_count: usize,
     firmware_strobes: bool,
 ) -> Fixture {
-    let vdim_parameter = ParameterMetadata {
-        dmx_slots: Default::default(),
-        functions: Vec::new(),
-        default_dmx: None,
-        highlight_dmx: None,
-        attribute: Attribute::VirtualIntensity,
-        native_unit: Attribute::VirtualIntensity.native_unit(),
-        value_polarity: Attribute::VirtualIntensity.value_polarity(),
-        is_inverted: false,
-        is_snap: false,
-        max: 255.0,
-        offset: ParameterValue::Absolute { value: 0.0 },
-        merge_type: MergeStrategy::HTP,
-        min: 0.0,
-        resolution: DmxValueResolution::Coarse,
-        scaled_by_intensity_masters: true,
-    };
+    let vdim_parameter = virtual_dimmer_parameter();
 
     let rgb_parameters = vec![
         vdim_parameter.clone(),
@@ -314,23 +299,7 @@ pub(super) fn create_strobe(
 /// then bottom RGB left-to-right.
 /// in 16ch mode strobe goes from 0-8=full 9=34.7bpm, 15=43.08bpm 23=55.5bpm 31=70.78bpm 64=147.7bpm 128=257.3bpm 192=465bpm (~7.8hz)
 pub(super) fn create_rgb_strobe_bar_168(id: u32, make: &str, model: &str) -> Fixture {
-    let vdim_parameter = ParameterMetadata {
-        dmx_slots: Default::default(),
-        functions: Vec::new(),
-        default_dmx: None,
-        highlight_dmx: None,
-        attribute: Attribute::VirtualIntensity,
-        native_unit: Attribute::VirtualIntensity.native_unit(),
-        value_polarity: Attribute::VirtualIntensity.value_polarity(),
-        is_inverted: false,
-        is_snap: false,
-        max: 255.0,
-        offset: ParameterValue::Absolute { value: 0.0 },
-        merge_type: MergeStrategy::HTP,
-        min: 0.0,
-        resolution: DmxValueResolution::Coarse,
-        scaled_by_intensity_masters: true,
-    };
+    let vdim_parameter = virtual_dimmer_parameter();
 
     let rgb_parameters = vec![
         vdim_parameter.clone(),

@@ -189,16 +189,7 @@ fn add_fixture(world: &mut World, fixture: Fixture) {
         element.parameters.iter().for_each(|parameter_metadata| {
             let mut commands: Commands<'_, '_> = world.commands();
 
-            // VirtualIntensity defaults to 100% (255) so fixtures are visible when patched
-            let values = if parameter_metadata.attribute == Attribute::VirtualIntensity {
-                ParameterValues {
-                    default_value: 255.0,
-                    current_value: 255.0,
-                    highlight_value: 255.0,
-                }
-            } else {
-                ParameterValues::default()
-            };
+            let values = ParameterValues::from_metadata(parameter_metadata);
 
             let parameter_cmds = commands.spawn_instance(Parameter {
                 metadata: parameter_metadata.clone(),

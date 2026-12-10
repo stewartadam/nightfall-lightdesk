@@ -292,12 +292,8 @@ impl AbsolutePercentScale {
 pub struct ParameterCompositingContext {
     /// Value the parameter rests at when nothing asserts it.
     pub default_value: ParameterDmxValue,
-    /// Minimum logical value, which releasing virtual intensities fade toward.
-    pub logical_min: ParameterDmxValue,
     /// Whether same-priority layers merge highest-takes-precedence.
     pub uses_htp_merge: bool,
-    /// Whether the parameter is a virtual intensity, which keeps asserting while it releases.
-    pub is_virtual_intensity: bool,
     /// Conversion for absolute percentage values.
     pub absolute_percent: AbsolutePercentScale,
     /// Logical value per 100% of a relative percentage offset.
@@ -458,9 +454,7 @@ pub(crate) mod test_support {
         fn compositing_context(&self) -> ParameterCompositingContext {
             ParameterCompositingContext {
                 default_value: self.default_value,
-                logical_min: self.min,
                 uses_htp_merge: matches!(self.merge_mode, TestMergeMode::Htp),
-                is_virtual_intensity: matches!(self.attribute, Attribute::VirtualIntensity),
                 absolute_percent: AbsolutePercentScale {
                     min: self.min,
                     range: self.max - self.min,
