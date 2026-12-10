@@ -78,7 +78,7 @@ function ownedParameter(
     is_inverted: false,
     is_snap: false,
     merge_type: "HTP",
-    use_grandmaster: attribute === "Intensity",
+    scaled_by_intensity_masters: attribute === "Intensity",
   };
 }
 
@@ -774,7 +774,7 @@ test("sequence timings grid paints active playback progress behind timing cells"
       is_inverted: false,
       is_snap: false,
       merge_type: "HTP",
-      use_grandmaster: true,
+      scaled_by_intensity_masters: true,
     };
 
     stores.attributeMetadata.set([

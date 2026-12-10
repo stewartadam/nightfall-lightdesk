@@ -67,7 +67,7 @@ pub(super) fn create_strobe(
         merge_type: MergeStrategy::HTP,
         min: 0.0,
         resolution: DmxValueResolution::Coarse,
-        use_grandmaster: true,
+        scaled_by_intensity_masters: true,
     };
 
     let rgb_parameters = vec![
@@ -87,7 +87,7 @@ pub(super) fn create_strobe(
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -104,7 +104,7 @@ pub(super) fn create_strobe(
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -121,7 +121,7 @@ pub(super) fn create_strobe(
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
     ];
 
@@ -142,7 +142,7 @@ pub(super) fn create_strobe(
             merge_type: MergeStrategy::HTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
     ];
 
@@ -161,7 +161,7 @@ pub(super) fn create_strobe(
         merge_type: MergeStrategy::LTP,
         min: 0.0,
         resolution: DmxValueResolution::Fine,
-        use_grandmaster: false,
+        scaled_by_intensity_masters: false,
     };
 
     let rotation_speed_parameter = ParameterMetadata {
@@ -181,7 +181,7 @@ pub(super) fn create_strobe(
         merge_type: MergeStrategy::LTP,
         min: 0.0,
         resolution: DmxValueResolution::Coarse,
-        use_grandmaster: false,
+        scaled_by_intensity_masters: false,
     };
 
     let reset_parameter = ParameterMetadata {
@@ -201,7 +201,7 @@ pub(super) fn create_strobe(
         merge_type: MergeStrategy::LTP,
         min: 0.0,
         resolution: DmxValueResolution::Coarse,
-        use_grandmaster: false,
+        scaled_by_intensity_masters: false,
     };
 
     let strobe_rate_parameter = ParameterMetadata {
@@ -219,7 +219,7 @@ pub(super) fn create_strobe(
         merge_type: MergeStrategy::LTP,
         min: 0.0,
         resolution: DmxValueResolution::Coarse,
-        use_grandmaster: false,
+        scaled_by_intensity_masters: false,
     };
 
     let strobe_duration_parameter = ParameterMetadata {
@@ -239,7 +239,7 @@ pub(super) fn create_strobe(
         merge_type: MergeStrategy::LTP,
         min: 0.0,
         resolution: DmxValueResolution::Coarse,
-        use_grandmaster: false,
+        scaled_by_intensity_masters: false,
     };
 
     let mut elements = Vec::with_capacity(96 + white_segment_count + 7);
@@ -329,7 +329,7 @@ pub(super) fn create_rgb_strobe_bar_168(id: u32, make: &str, model: &str) -> Fix
         merge_type: MergeStrategy::HTP,
         min: 0.0,
         resolution: DmxValueResolution::Coarse,
-        use_grandmaster: true,
+        scaled_by_intensity_masters: true,
     };
 
     let rgb_parameters = vec![
@@ -349,7 +349,7 @@ pub(super) fn create_rgb_strobe_bar_168(id: u32, make: &str, model: &str) -> Fix
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -366,7 +366,7 @@ pub(super) fn create_rgb_strobe_bar_168(id: u32, make: &str, model: &str) -> Fix
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -383,7 +383,7 @@ pub(super) fn create_rgb_strobe_bar_168(id: u32, make: &str, model: &str) -> Fix
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
     ];
 
@@ -404,7 +404,7 @@ pub(super) fn create_rgb_strobe_bar_168(id: u32, make: &str, model: &str) -> Fix
             merge_type: MergeStrategy::HTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
     ];
 

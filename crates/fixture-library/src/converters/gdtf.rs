@@ -261,7 +261,7 @@ fn convert_channel_to_parameter(
     let (resolution, dmx_slots) = resolved_channel_slots(resolved)?;
 
     let merge_type = super::default_merge_strategy(&attribute);
-    let use_grandmaster = matches!(
+    let scaled_by_intensity_masters = matches!(
         attribute,
         Attribute::Intensity | Attribute::VirtualIntensity
     );
@@ -287,7 +287,7 @@ fn convert_channel_to_parameter(
         is_inverted: false,
         is_snap: logical_channel.snap,
         merge_type,
-        use_grandmaster,
+        scaled_by_intensity_masters,
     };
     apply_position_physical_range(
         &mut metadata,

@@ -108,7 +108,7 @@ const OWNED_TILTED_STROBE = {
 function syntheticRgbParameter(
   attribute: SyntheticRgbAttribute,
   mergeType: MergeStrategy,
-  useGrandmaster = false,
+  scaledByIntensityMasters = false,
 ): ParameterMetadata {
   return {
     resolution: DmxValueResolution.Coarse,
@@ -119,7 +119,7 @@ function syntheticRgbParameter(
     is_inverted: false,
     is_snap: false,
     merge_type: mergeType,
-    use_grandmaster: useGrandmaster,
+    scaled_by_intensity_masters: scaledByIntensityMasters,
   };
 }
 
@@ -2025,7 +2025,7 @@ async function installRotatingWashBeamFixture(page: Page): Promise<string> {
         attribute === "Intensity" || attribute === "VirtualIntensity"
           ? "HTP"
           : "LTP",
-      use_grandmaster:
+      scaled_by_intensity_masters:
         attribute === "Intensity" || attribute === "VirtualIntensity",
     });
     const customParameter = (label: string) => ({
@@ -2037,7 +2037,7 @@ async function installRotatingWashBeamFixture(page: Page): Promise<string> {
       is_inverted: false,
       is_snap: false,
       merge_type: "LTP",
-      use_grandmaster: false,
+      scaled_by_intensity_masters: false,
     });
 
     stores.fixtures.set({
@@ -2357,7 +2357,7 @@ async function installMovingSpotFixture(page: Page): Promise<string> {
       is_inverted: false,
       is_snap: false,
       merge_type: attribute === "Intensity" ? "HTP" : "LTP",
-      use_grandmaster: attribute === "Intensity",
+      scaled_by_intensity_masters: attribute === "Intensity",
     });
     const customParameter = (label: string, max = 255) => ({
       resolution: "Coarse",
@@ -2368,7 +2368,7 @@ async function installMovingSpotFixture(page: Page): Promise<string> {
       is_inverted: false,
       is_snap: true,
       merge_type: "LTP",
-      use_grandmaster: false,
+      scaled_by_intensity_masters: false,
     });
 
     stores.fixtures.set({

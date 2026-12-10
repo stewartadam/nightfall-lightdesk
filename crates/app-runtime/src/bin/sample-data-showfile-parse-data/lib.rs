@@ -238,7 +238,7 @@ fn add_fixture(world: &mut World) -> Result<FixtureRef, String> {
 fn parameter_metadata(
     attribute: Attribute,
     merge_type: MergeStrategy,
-    use_grandmaster: bool,
+    scaled_by_intensity_masters: bool,
 ) -> ParameterMetadata {
     ParameterMetadata {
         dmx_slots: Default::default(),
@@ -255,7 +255,7 @@ fn parameter_metadata(
         merge_type,
         min: 0.0,
         resolution: DmxValueResolution::Coarse,
-        use_grandmaster,
+        scaled_by_intensity_masters,
     }
 }
 

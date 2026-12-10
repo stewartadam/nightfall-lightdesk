@@ -43,7 +43,7 @@ fn param(attribute: Attribute, merge_type: MergeStrategy) -> ParameterMetadata {
         is_inverted: false,
         is_snap: false,
         merge_type,
-        use_grandmaster: false,
+        scaled_by_intensity_masters: false,
     }
 }
 

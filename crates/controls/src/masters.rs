@@ -586,7 +586,7 @@ pub fn apply_master_inhibition(
         .collect();
 
     for mut parameter in &mut param_query {
-        if !parameter.metadata.use_grandmaster
+        if !parameter.metadata.scaled_by_intensity_masters
             || !MASTER_INTENSITY_ATTRIBUTES.contains(&parameter.metadata.attribute)
         {
             continue;

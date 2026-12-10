@@ -41,7 +41,7 @@ fn create_test_parameter(
                 is_inverted: false,
                 is_snap: false,
                 merge_type,
-                use_grandmaster: false,
+                scaled_by_intensity_masters: false,
             },
             values: Default::default(),
         })

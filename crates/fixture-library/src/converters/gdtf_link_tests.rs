@@ -336,7 +336,10 @@ fn links_to_shared_slot_copies_resolve_to_the_owner() {
     assert_eq!(red.functions[0].relations[0].master.element, owner);
     let copy = parameter(&fixture, "Cell B", &Attribute::Intensity);
     assert_eq!(copy.dmx_slots, DmxSlots::Virtual);
-    assert!(!copy.use_grandmaster, "the copy mirrors the owner's dimmer");
+    assert!(
+        !copy.scaled_by_intensity_masters,
+        "the copy mirrors the owner's dimmer"
+    );
 }
 
 /// Verifies masters scale each light path once: virtual dimmers that follow
@@ -364,20 +367,17 @@ fn virtual_dimmers_respond_to_masters_once_per_path() {
                     ),
             )
     };
-    let grandmaster = |fixture: &Fixture, element: &str| {
-        parameter(fixture, element, &Attribute::Intensity).use_grandmaster
+    let mastered = |fixture: &Fixture, element: &str| {
+        parameter(fixture, element, &Attribute::Intensity).scaled_by_intensity_masters
     };
 
     let (virtual_root, _) = convert(&bar(None));
-    assert!(grandmaster(&virtual_root, "Body"), "chain root responds");
-    assert!(!grandmaster(&virtual_root, "Pixel"), "follower does not");
+    assert!(mastered(&virtual_root, "Body"), "chain root responds");
+    assert!(!mastered(&virtual_root, "Pixel"), "follower does not");
 
     let (physical_root, _) = convert(&bar(Some(&[1])));
-    assert!(
-        grandmaster(&physical_root, "Body"),
-        "physical dimmer responds"
-    );
-    assert!(!grandmaster(&physical_root, "Pixel"), "follower does not");
+    assert!(mastered(&physical_root, "Body"), "physical dimmer responds");
+    assert!(!mastered(&physical_root, "Pixel"), "follower does not");
 }
 
 /// Verifies a root virtual dimmer gives up master response only when a
@@ -410,14 +410,15 @@ fn root_virtual_dimmers_on_a_separate_path_keep_master_response() {
                 ),
         );
     let (fixture, _) = convert(&builder);
-    let grandmaster =
-        |element: &str| parameter(&fixture, element, &Attribute::Intensity).use_grandmaster;
-    assert!(grandmaster("Beam"), "physical dimmer responds");
+    let mastered = |element: &str| {
+        parameter(&fixture, element, &Attribute::Intensity).scaled_by_intensity_masters
+    };
+    assert!(mastered("Beam"), "physical dimmer responds");
     assert!(
-        !grandmaster("Cell"),
+        !mastered("Cell"),
         "the beam dimmer already scales the cell below it"
     );
-    assert!(grandmaster("Ring"), "the ring is outside the beam dimmer");
+    assert!(mastered("Ring"), "the ring is outside the beam dimmer");
 }
 
 /// Verifies a virtual dimmer that masters no channel keeps responding to
@@ -433,7 +434,7 @@ fn virtual_dimmers_mastering_nothing_keep_master_response() {
                 .channel(ChannelSpec::new("Beam", "ColorAdd_R", &[2])),
         );
     let (fixture, _) = convert(&builder);
-    assert!(parameter(&fixture, "Beam", &Attribute::Intensity).use_grandmaster);
+    assert!(parameter(&fixture, "Beam", &Attribute::Intensity).scaled_by_intensity_masters);
 }
 
 /// Builds a two-lens blinder like the ROXX CLUSTER B2-FC: a master dimmer on

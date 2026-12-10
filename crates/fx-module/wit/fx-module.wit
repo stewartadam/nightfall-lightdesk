@@ -6,7 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-package nightfall:fx-module@0.1.0;
+package nightfall:fx-module@0.2.0;
 
 interface shared {
   type uuid = string;
@@ -117,7 +117,7 @@ interface shared {
     is-inverted: bool,
     is-snap: bool,
     merge-type: merge-strategy,
-    use-grandmaster: bool,
+    scaled-by-intensity-masters: bool,
   }
 
   record fixture-element {

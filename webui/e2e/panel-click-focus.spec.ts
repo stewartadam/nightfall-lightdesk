@@ -55,7 +55,7 @@ async function seedAndOpenPanels(page: Page): Promise<void> {
       is_inverted: false,
       is_snap: false,
       merge_type: attribute === "Intensity" ? "HTP" : "LTP",
-      use_grandmaster: attribute === "Intensity",
+      scaled_by_intensity_masters: attribute === "Intensity",
     });
 
     /** Builds an embedded sequence setup or release cue. */

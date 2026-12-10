@@ -247,7 +247,7 @@ for (const forceWebGL of [false, true]) {
                 is_inverted: false,
                 is_snap: false,
                 merge_type: "LTP",
-                use_grandmaster: false,
+                scaled_by_intensity_masters: false,
                 functions: [
                   {
                     name: "Index",

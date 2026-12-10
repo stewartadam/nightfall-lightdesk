@@ -288,7 +288,7 @@ fn set_virtual_dimmer_master_response(
         }
     }
     for (element, position) in silenced {
-        elements[element].parameters[position].use_grandmaster = false;
+        elements[element].parameters[position].scaled_by_intensity_masters = false;
     }
 }
 

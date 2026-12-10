@@ -46,7 +46,7 @@ fn create_rgbw_bar(id: u32, make: &str, model: &str, segments: usize) -> Fixture
             merge_type: MergeStrategy::HTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: true,
+            scaled_by_intensity_masters: true,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -63,7 +63,7 @@ fn create_rgbw_bar(id: u32, make: &str, model: &str, segments: usize) -> Fixture
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -80,7 +80,7 @@ fn create_rgbw_bar(id: u32, make: &str, model: &str, segments: usize) -> Fixture
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -97,7 +97,7 @@ fn create_rgbw_bar(id: u32, make: &str, model: &str, segments: usize) -> Fixture
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -114,7 +114,7 @@ fn create_rgbw_bar(id: u32, make: &str, model: &str, segments: usize) -> Fixture
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
     ];
 
@@ -161,7 +161,7 @@ pub(super) fn create_rgb_bar_60(id: u32, make: &str, model: &str) -> Fixture {
             merge_type: MergeStrategy::HTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: true,
+            scaled_by_intensity_masters: true,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -178,7 +178,7 @@ pub(super) fn create_rgb_bar_60(id: u32, make: &str, model: &str) -> Fixture {
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -195,7 +195,7 @@ pub(super) fn create_rgb_bar_60(id: u32, make: &str, model: &str) -> Fixture {
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -212,7 +212,7 @@ pub(super) fn create_rgb_bar_60(id: u32, make: &str, model: &str) -> Fixture {
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
     ];
 
@@ -260,7 +260,7 @@ pub(super) fn create_grb_bar_40(id: u32, make: &str, model: &str) -> Fixture {
             merge_type: MergeStrategy::HTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: true,
+            scaled_by_intensity_masters: true,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -277,7 +277,7 @@ pub(super) fn create_grb_bar_40(id: u32, make: &str, model: &str) -> Fixture {
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -294,7 +294,7 @@ pub(super) fn create_grb_bar_40(id: u32, make: &str, model: &str) -> Fixture {
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -311,7 +311,7 @@ pub(super) fn create_grb_bar_40(id: u32, make: &str, model: &str) -> Fixture {
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
     ];
 
@@ -359,7 +359,7 @@ pub(super) fn create_rgb_bar_40(id: u32, make: &str, model: &str) -> Fixture {
             merge_type: MergeStrategy::HTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: true,
+            scaled_by_intensity_masters: true,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -376,7 +376,7 @@ pub(super) fn create_rgb_bar_40(id: u32, make: &str, model: &str) -> Fixture {
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -393,7 +393,7 @@ pub(super) fn create_rgb_bar_40(id: u32, make: &str, model: &str) -> Fixture {
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -410,7 +410,7 @@ pub(super) fn create_rgb_bar_40(id: u32, make: &str, model: &str) -> Fixture {
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
     ];
 

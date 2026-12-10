@@ -221,7 +221,7 @@ fn render_fixture_metadata_layer(
     if first_parameter.is_snap {
         value += 100.0;
     }
-    if first_parameter.use_grandmaster {
+    if first_parameter.scaled_by_intensity_masters {
         value += 1_000.0;
     }
     if matches!(

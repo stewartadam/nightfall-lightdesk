@@ -154,7 +154,7 @@ function ownedFixture(): object {
             is_inverted: false,
             is_snap: false,
             merge_type: "HTP",
-            use_grandmaster: true,
+            scaled_by_intensity_masters: true,
           },
         ],
       },

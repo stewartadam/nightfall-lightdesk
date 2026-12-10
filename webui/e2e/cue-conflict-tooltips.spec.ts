@@ -91,7 +91,7 @@ test("cue part conflict value cells show explanatory hover tooltip", async ({
                 is_inverted: false,
                 is_snap: false,
                 merge_type: "LTP",
-                use_grandmaster: false,
+                scaled_by_intensity_masters: false,
               },
             ],
           },
