@@ -24,6 +24,7 @@
 
 # Domain deep dives
 
+- [Fixtures, patching, and DMX output](domains/fixtures-and-output.md)
 - [The programmer and storing cues](domains/programmer.md)
 
 # Feature requirements
