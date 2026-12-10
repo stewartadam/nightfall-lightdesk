@@ -28,7 +28,7 @@ A `Sequence` carries the following fields:
 
 - `steps`, the cue UIDs in playback order. Cue IDs are scoped to their sequence, so two sequences can each have a cue 1. When the engine materializes a sequence, a step whose cue is missing becomes an empty placeholder cue with a `FollowPrevious` trigger, and the engine logs a warning. The placeholder keeps cue positions aligned with the authored steps, so `goto 3` still lands on the third step and a running chase flows through the gap.
 - `setup_cue` and `release_cue`, two embedded `Cue` values that are not part of `steps`. The setup cue's values sit underneath every step. The release cue only supplies timing when the sequence stops. After cue and sequence edits, programmer stores, and show loads, `sync_release_cue_rows` gives the release cue one row per value-bearing step instruction, with the step's selection and values but none of its timing, so you can set release timing per fixture attribute.
-- `default_timing`, a complete `Transition` that fills any timing a step cue leaves unset.
+- `default_timing`, a complete `Transition` that fills any timing a step cue leaves unset. [Timing and the override chain](timing.md) explains how timing resolves.
 - `tracking_mode`, the tracking behavior that cues inherit.
 - `wrap`, which makes Go on the last cue return to the first.
 - `release_on_start`, which the engine stores but doesn't read during playback.
@@ -250,6 +250,7 @@ When every release transition has finished, plus a 10-millisecond grace period, 
 
 ## Related topics
 
+- [Timing and the override chain](timing.md)
 - [Priorities and merging](../concepts/priorities-and-merging.md)
 - [The frame loop](../engine/frame-loop.md)
 - [Crate map](../architecture/crate-map.md)
