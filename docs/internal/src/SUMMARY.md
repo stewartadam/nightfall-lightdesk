@@ -22,6 +22,10 @@
 - [From command to state change](engine/command-path.md)
 - [Control layers](engine/control-layers.md)
 
+# Domain deep dives
+
+- [The programmer and storing cues](domains/programmer.md)
+
 # Feature requirements
 
 - [Launch quantize](requirements/launch-quantize.md)
