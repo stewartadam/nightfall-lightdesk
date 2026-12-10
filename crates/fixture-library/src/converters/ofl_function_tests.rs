@@ -360,3 +360,139 @@ fn mixed_units_and_percentage_positions_stay_unauthored() {
         [("Pan", 0, 255, 0.0, 1.0, PhysicalUnit::None)]
     );
 }
+
+/// Builds a fixture whose "Mode" trigger, resting at `mode_default`, switches two
+/// aliases, with a second Generic channel listed beside it.
+fn switching_fixture(mode_default: u32) -> OflFixture {
+    let json = serde_json::json!({
+        "$schema": "https://raw.githubusercontent.com/OpenLightingProject/open-fixture-library/master/schemas/fixture.json",
+        "name": "Switching Mover",
+        "categories": ["Moving Head"],
+        "meta": { "authors": ["Test"], "createDate": "2024-01-01", "lastModifyDate": "2024-01-01" },
+        "availableChannels": {
+            "Mode": {
+                "defaultValue": mode_default,
+                "capabilities": [
+                    { "dmxRange": [0, 127], "type": "Generic", "switchChannels": { "Red / Speed": "Red", "Macro": null } },
+                    { "dmxRange": [128, 255], "type": "Generic", "switchChannels": { "Red / Speed": "Speed", "Macro": "Shutter" } }
+                ]
+            },
+            "Aux": { "capability": { "type": "Generic" } },
+            "Red": { "capability": { "type": "ColorIntensity", "color": "Red" } },
+            "Speed": { "capability": { "type": "Speed", "speedStart": "slow", "speedEnd": "fast" } },
+            "Shutter": { "capability": { "type": "ShutterStrobe", "shutterEffect": "Strobe" } }
+        },
+        "modes": [
+            { "name": "Switched", "channels": ["Aux", "Mode", "Red / Speed", "Macro"] },
+            { "name": "No trigger", "channels": ["Red / Speed"] }
+        ]
+    });
+    OflFixture::from_json(&json.to_string()).expect("fixture should parse")
+}
+
+/// A mode master condition as its master's attribute and DMX range.
+type Condition = (Attribute, u32, u32);
+
+/// Returns each function's attribute with its mode master's attribute and DMX range.
+fn conditions(parameter: &ParameterMetadata) -> Vec<(&str, Option<Condition>)> {
+    parameter
+        .functions
+        .iter()
+        .map(|function| {
+            let condition = function.mode_master.as_ref().map(|condition| {
+                (
+                    condition.master.attribute.clone(),
+                    condition.dmx_from,
+                    condition.dmx_to,
+                )
+            });
+            (function.attribute.as_str(), condition)
+        })
+        .collect()
+}
+
+/// Verifies a switching alias drives every channel its trigger can select, each under
+/// a condition on the trigger's range, skips ranges that leave the slot unused, and
+/// names a generic trigger by its key so the condition finds it among other generic
+/// channels.
+#[test]
+fn switching_aliases_become_mode_master_functions() {
+    let (fixture, _) =
+        convert_ofl_to_fixture(&switching_fixture(0), "Switched", 1).expect("mode should convert");
+    let parameters = &fixture.elements[0].parameters;
+    let generic = Attribute::Custom {
+        label: "Generic".to_string(),
+    };
+    let mode = Attribute::Custom {
+        label: "Mode".to_string(),
+    };
+    assert_eq!(parameters[0].attribute, generic);
+    assert_eq!(parameters[1].attribute, mode);
+
+    assert_eq!(parameters[2].attribute, Attribute::Red);
+    assert_eq!(
+        conditions(&parameters[2]),
+        [
+            ("ColorAdd_R", Some((mode.clone(), 0, 127))),
+            ("Speed", Some((mode.clone(), 128, 255))),
+        ]
+    );
+    assert_eq!(
+        conditions(&parameters[3]),
+        [("Shutter1Strobe", Some((mode.clone(), 128, 255)))]
+    );
+    let master = &parameters[2].functions[0]
+        .mode_master
+        .as_ref()
+        .expect("switched functions should be conditional")
+        .master;
+    assert_eq!(master.element, 0);
+
+    // The trigger's value picks which channel the switched slot drives.
+    let elements = fixture
+        .elements
+        .iter()
+        .map(|element| element.parameters.clone());
+    let mut evaluator = FixtureEvaluator::new(FixtureModel::new(elements, true));
+    let active = |evaluator: &mut FixtureEvaluator, mode: f32| {
+        let readings = evaluator.read(&[Some(0.0), Some(mode), Some(100.0), Some(100.0)]);
+        (
+            readings[2].and_then(|reading| reading.function),
+            readings[3].and_then(|reading| reading.function),
+        )
+    };
+    assert_eq!(active(&mut evaluator, 10.0), (Some(0), None));
+    assert_eq!(active(&mut evaluator, 200.0), (Some(1), Some(0)));
+}
+
+/// Verifies a switching alias whose trigger the mode does not list keeps only the
+/// functions of the channel the trigger selects by default, without conditions.
+#[test]
+fn switching_alias_without_its_trigger_keeps_the_default_channel() {
+    let (fixture, _) = convert_ofl_to_fixture(&switching_fixture(0), "No trigger", 1)
+        .expect("mode should convert");
+    assert_eq!(
+        conditions(&fixture.elements[0].parameters[0]),
+        [("ColorAdd_R", None)]
+    );
+}
+
+/// Verifies the channel a trigger selects at rest comes first among a switched slot's
+/// functions, so the slot reads as that channel while the trigger has no value.
+#[test]
+fn resting_trigger_range_comes_first() {
+    let (fixture, _) = convert_ofl_to_fixture(&switching_fixture(200), "Switched", 1)
+        .expect("mode should convert");
+    let switched = &fixture.elements[0].parameters[2];
+    assert_eq!(
+        switched.attribute,
+        Attribute::Custom {
+            label: "Speed".to_string()
+        }
+    );
+    let order: Vec<_> = conditions(switched)
+        .into_iter()
+        .map(|(attribute, _)| attribute)
+        .collect();
+    assert_eq!(order, ["Speed", "ColorAdd_R"]);
+}

@@ -832,7 +832,7 @@ mod ofl_tests {
                 (
                     main.clone(),
                     Attribute::Custom {
-                        label: "Generic".into()
+                        label: "Mode".into()
                     },
                     vec![1]
                 ),
