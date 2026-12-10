@@ -167,7 +167,7 @@ pub mod prelude {
     pub use crate::{
         DmxOperation, FixtureCommand, FixturePlacementPositionUpdate,
         FixturePlacementRotationUpdate, FixturePlugin, HeldTransportDmxChannelState,
-        ManualDmxChannelState, ParkedOutput, ParkedVirtualIntensity, RouteEndpoint,
+        ManualDmxChannelState, ParkedOutput, ParkedVirtualParameters, RouteEndpoint,
         VirtualIntensity,
     };
 }
@@ -181,12 +181,13 @@ pub mod prelude {
 pub struct VirtualIntensity;
 
 /// `Render` system set, inside [`VdimProcessing`] and just before [`VirtualIntensity`], in which
-/// parked virtual intensity values replace the composited ones.
+/// parked virtual parameters (those with no DMX slot) replace the composited ones.
 ///
-/// Virtual dimmers then scale their color parameters by the parked level. Inhibit masters order
-/// themselves before this set, so they never scale a parked value.
+/// Virtual dimmers and virtual relation masters then apply the parked level to the parameters
+/// they control. Inhibit masters order themselves before this set, so they never scale a parked
+/// value.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
-pub struct ParkedVirtualIntensity;
+pub struct ParkedVirtualParameters;
 
 /// `Render` system set, last in [`VdimProcessing`], in which parked parameters replace whatever
 /// compositing, masters, virtual dimmers and relations produced, so a parked value is exactly the
@@ -320,7 +321,7 @@ impl Plugin for FixturePlugin {
         app.configure_sets(
             Render,
             (
-                ParkedVirtualIntensity
+                ParkedVirtualParameters
                     .in_set(VdimProcessing)
                     .before(VirtualIntensity),
                 ParkedOutput.in_set(VdimProcessing).after(VirtualIntensity),

@@ -150,7 +150,7 @@ impl Plugin for ControlsPlugin {
             Render,
             masters::apply_master_inhibition
                 .in_set(VdimProcessing)
-                .before(nightfall_fixtures::ParkedVirtualIntensity),
+                .before(nightfall_fixtures::ParkedVirtualParameters),
         );
 
         app.add_client_feed::<websocket::MastersFeed>()
