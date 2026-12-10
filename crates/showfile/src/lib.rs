@@ -257,6 +257,41 @@ mod tests {
         assert_eq!(parsed.cues[0].instructions[0].assertions, assertions);
     }
 
+    /// Load a schema 28 showfile whose parameters carry `use_grandmaster`: the flag comes back
+    /// as `scaled_by_intensity_masters` with its value kept.
+    #[test]
+    fn schema_28_showfile_with_grandmaster_flag_loads() {
+        let mut snapshot = contributors::collect_save_contributions(&[]);
+        snapshot
+            .fixtures
+            .push(nightfall_fixtures::prelude::Fixture {
+                elements: vec![nightfall_fixtures::prelude::FixtureElement {
+                    parameters: vec![Default::default(), Default::default()],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+        let mut showfile = serde_json::to_value(&snapshot).unwrap();
+        showfile["metadata"]["showfileVersion"] = 28.into();
+        let parameters = showfile["fixtures"][0]["elements"][0]["parameters"]
+            .as_array_mut()
+            .unwrap();
+        for (parameter, flag) in parameters.iter_mut().zip([true, false]) {
+            let parameter = parameter.as_object_mut().unwrap();
+            parameter.remove("scaled_by_intensity_masters").unwrap();
+            parameter.insert("use_grandmaster".to_string(), flag.into());
+        }
+
+        let parsed = parse_showfile_snapshot_json(&showfile.to_string(), "schema-28").unwrap();
+
+        let flags: Vec<bool> = parsed.fixtures[0].elements[0]
+            .parameters
+            .iter()
+            .map(|parameter| parameter.scaled_by_intensity_masters)
+            .collect();
+        assert_eq!(flags, [true, false]);
+    }
+
     /// A schema 24 show with flat desk settings and separate IO settings loads them as sections.
     #[test]
     fn schema_24_showfile_with_flat_settings_loads() {
