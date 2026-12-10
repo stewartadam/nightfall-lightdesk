@@ -49,6 +49,7 @@
     "wasm:demo": "node scripts/build-wasm.mjs demo"
   },
   "dependencies": {
+    "@bjorn3/browser_wasi_shim": "^0.4.2",
     "@dagrejs/dagre": "^3.1.4",
     "@dschz/solid-flow": "^0.2.6",
     "@floating-ui/dom": "^1.8.0",

@@ -5,10 +5,6 @@ license.workspace = true
 edition.workspace = true
 publish = false
 
-[package.metadata.cargo-shear]
-# Listed only to enable bevy_platform's `web` feature in the browser build.
-ignored = ["bevy_platform"]
-
 [lib]
 crate-type = ["cdylib", "rlib"]
 
@@ -19,7 +15,6 @@ bevy_diagnostic.workspace = true
 bevy_ecs = { workspace = true, features = ["debug"] }
 bevy_state.workspace = true
 bevy_time.workspace = true
-js-sys = "0.3"
 nightfall-composition = { path = "../composition" }
 nightfall-engine = { path = "../engine" }
 nightfall-fixtures = { path = "../fixtures" }
@@ -28,16 +23,8 @@ nightfall-showfile = { path = "../showfile" }
 nightfall-timeline = { path = "../timeline", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
-serde-wasm-bindgen = "0.6"
 tracing.workspace = true
-wasm-bindgen = "0.2"
 uuid.workspace = true
-
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-bevy_app = { workspace = true, features = ["web"] }
-bevy_platform = { workspace = true, features = ["web"] }
-uuid = { workspace = true, features = ["js"] }
-web-sys = { version = "0.3", features = ["DedicatedWorkerGlobalScope"] }
 
 [dev-dependencies]
 flate2 = "1.1"
