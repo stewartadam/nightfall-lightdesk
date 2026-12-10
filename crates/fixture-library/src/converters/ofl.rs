@@ -463,7 +463,7 @@ fn convert_channel_to_parameter(
     resolution: DmxValueResolution,
     bytes: u8,
     dmx_slots: DmxSlots,
-    wheels: &WheelCatalog,
+    wheels: &WheelCatalog<'_>,
 ) -> Option<ParameterMetadata> {
     let ChannelFunctions {
         functions,
