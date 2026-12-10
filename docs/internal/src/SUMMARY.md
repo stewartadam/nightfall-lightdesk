@@ -13,6 +13,7 @@
 - [How the pieces fit together](architecture/system-overview.md)
 - [How the engine and the web UI talk](architecture/client-protocol.md)
 - [Web UI architecture](architecture/web-ui.md)
+- [Showfiles and loading a show](architecture/showfiles.md)
 - [Crate map](architecture/crate-map.md)
 - [Worktree tooling](architecture/worktree-tooling.md)
 
