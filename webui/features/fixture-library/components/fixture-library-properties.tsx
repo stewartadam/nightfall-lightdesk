@@ -604,11 +604,11 @@ export default function FixtureLibraryProperties(
                                                 <Show
                                                   when={
                                                     row.parameter
-                                                      .use_grandmaster
+                                                      .scaled_by_intensity_masters
                                                   }
                                                 >
                                                   <span class="rounded bg-neutral-800 px-1.5 py-0.5">
-                                                    Grandmaster
+                                                    Intensity masters
                                                   </span>
                                                 </Show>
                                               </div>

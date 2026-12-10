@@ -110,7 +110,7 @@ pub(super) fn create_rotating_wash_beam_194(id: u32, make: &str, model: &str) ->
                 merge_type: MergeStrategy::LTP,
                 min: 0.0,
                 resolution: DmxValueResolution::Fine,
-                use_grandmaster: false,
+                scaled_by_intensity_masters: false,
             },
             custom_parameter("Tilt Speed"),
             ParameterMetadata {
@@ -332,7 +332,7 @@ fn parameter(
     attribute: Attribute,
     resolution: DmxValueResolution,
     merge_type: MergeStrategy,
-    use_grandmaster: bool,
+    scaled_by_intensity_masters: bool,
 ) -> ParameterMetadata {
     ParameterMetadata {
         dmx_slots: Default::default(),
@@ -349,7 +349,7 @@ fn parameter(
         merge_type,
         min: 0.0,
         resolution,
-        use_grandmaster,
+        scaled_by_intensity_masters,
     }
 }
 
@@ -501,7 +501,7 @@ pub(super) fn create_moving_spot(id: u32, make: &str, model: &str) -> Fixture {
             merge_type: MergeStrategy::HTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: true,
+            scaled_by_intensity_masters: true,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -518,7 +518,7 @@ pub(super) fn create_moving_spot(id: u32, make: &str, model: &str) -> Fixture {
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Fine,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -535,7 +535,7 @@ pub(super) fn create_moving_spot(id: u32, make: &str, model: &str) -> Fixture {
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Fine,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -552,7 +552,7 @@ pub(super) fn create_moving_spot(id: u32, make: &str, model: &str) -> Fixture {
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -569,7 +569,7 @@ pub(super) fn create_moving_spot(id: u32, make: &str, model: &str) -> Fixture {
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -586,7 +586,7 @@ pub(super) fn create_moving_spot(id: u32, make: &str, model: &str) -> Fixture {
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -603,7 +603,7 @@ pub(super) fn create_moving_spot(id: u32, make: &str, model: &str) -> Fixture {
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -620,7 +620,7 @@ pub(super) fn create_moving_spot(id: u32, make: &str, model: &str) -> Fixture {
             merge_type: MergeStrategy::LTP,
             min: 0.0,
             resolution: DmxValueResolution::Coarse,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         },
     ];
 

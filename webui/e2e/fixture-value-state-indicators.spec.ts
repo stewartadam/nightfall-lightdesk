@@ -35,7 +35,7 @@ async function seedFixtureValueStates(page: Page) {
       is_inverted: false,
       is_snap: false,
       merge_type: "HTP",
-      use_grandmaster: true,
+      scaled_by_intensity_masters: true,
     });
 
     stores.attributeMetadata.set([
@@ -231,7 +231,7 @@ async function seedSequenceFixtureIntensityValues(page: Page) {
       is_inverted: false,
       is_snap: false,
       merge_type: "HTP",
-      use_grandmaster: true,
+      scaled_by_intensity_masters: true,
     });
 
     stores.attributeMetadata.set([
@@ -349,7 +349,7 @@ async function seedParentAssertedFixtureIntensityValues(page: Page) {
       is_inverted: false,
       is_snap: false,
       merge_type: "HTP",
-      use_grandmaster: true,
+      scaled_by_intensity_masters: true,
     });
 
     stores.attributeMetadata.set([
@@ -436,7 +436,7 @@ async function seedVirtualDimmerFixtureValues(page: Page) {
       is_inverted: false,
       is_snap: false,
       merge_type: "HTP",
-      use_grandmaster: true,
+      scaled_by_intensity_masters: true,
     });
 
     stores.attributeMetadata.set([

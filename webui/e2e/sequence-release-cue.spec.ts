@@ -109,7 +109,7 @@ function ownedParameter(
     is_inverted: false,
     is_snap: false,
     merge_type: "HTP",
-    use_grandmaster: attribute === "Intensity",
+    scaled_by_intensity_masters: attribute === "Intensity",
   };
 }
 

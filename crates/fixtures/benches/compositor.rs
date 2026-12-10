@@ -378,7 +378,7 @@ fn spawn_parameters(app: &mut App, parameter_count: usize) -> Vec<Instance<Param
         is_inverted: false,
         is_snap: false,
         merge_type: MergeStrategy::LTP,
-        use_grandmaster: false,
+        scaled_by_intensity_masters: false,
     };
 
     (0..parameter_count)
@@ -416,7 +416,7 @@ fn register_fixture_data(app: &mut App, parameters: &[Instance<Parameter>]) {
         is_inverted: false,
         is_snap: false,
         merge_type: MergeStrategy::LTP,
-        use_grandmaster: false,
+        scaled_by_intensity_masters: false,
     };
     let fixture = Fixture {
         identifiers: Identifiers {

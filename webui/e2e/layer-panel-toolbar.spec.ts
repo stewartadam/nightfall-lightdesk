@@ -90,7 +90,7 @@ async function seedLayerData(page: Page) {
       is_inverted: false,
       is_snap: false,
       merge_type: "HTP",
-      use_grandmaster: true,
+      scaled_by_intensity_masters: true,
     });
 
     stores.fixtures.set({
@@ -193,7 +193,7 @@ async function seedSequenceLayerIntensityData(page: Page) {
       is_inverted: false,
       is_snap: false,
       merge_type: "HTP",
-      use_grandmaster: true,
+      scaled_by_intensity_masters: true,
     });
 
     stores.fixtures.set({

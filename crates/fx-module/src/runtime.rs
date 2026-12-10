@@ -562,7 +562,7 @@ fn to_wit_parameter_metadata(
         is_inverted: metadata.is_inverted,
         is_snap: metadata.is_snap,
         merge_type: to_wit_merge_strategy(metadata.merge_type),
-        use_grandmaster: metadata.use_grandmaster,
+        scaled_by_intensity_masters: metadata.scaled_by_intensity_masters,
     }
 }
 
@@ -809,7 +809,7 @@ mod tests {
                         value_polarity: Attribute::Intensity.value_polarity(),
                         is_snap: true,
                         merge_type: MergeStrategy::LTP,
-                        use_grandmaster: true,
+                        scaled_by_intensity_masters: true,
                         ..Default::default()
                     },
                     ParameterMetadata {

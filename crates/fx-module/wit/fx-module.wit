@@ -117,7 +117,7 @@ interface shared {
     is-inverted: bool,
     is-snap: bool,
     merge-type: merge-strategy,
-    use-grandmaster: bool,
+    scaled-by-intensity-masters: bool,
   }
 
   record fixture-element {

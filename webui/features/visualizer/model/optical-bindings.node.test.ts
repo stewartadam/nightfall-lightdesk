@@ -57,7 +57,7 @@ function parameter(
     is_inverted: false,
     is_snap: false,
     merge_type: MergeStrategy.HTP,
-    use_grandmaster: false,
+    scaled_by_intensity_masters: false,
     functions: [
       {
         name: fnAttribute,

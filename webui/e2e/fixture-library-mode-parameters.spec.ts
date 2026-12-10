@@ -47,7 +47,7 @@ const OWNED_FIXTURE_PROFILE = {
             is_inverted: false,
             is_snap: false,
             merge_type: MergeStrategy.HTP,
-            use_grandmaster: true,
+            scaled_by_intensity_masters: true,
           },
           {
             resolution: DmxValueResolution.Fine,
@@ -59,7 +59,7 @@ const OWNED_FIXTURE_PROFILE = {
             is_inverted: true,
             is_snap: false,
             merge_type: MergeStrategy.LTP,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
           },
           {
             resolution: DmxValueResolution.Coarse,
@@ -71,7 +71,7 @@ const OWNED_FIXTURE_PROFILE = {
             is_inverted: false,
             is_snap: true,
             merge_type: MergeStrategy.LTP,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
             functions: [
               {
                 name: "Gobo Select",
@@ -111,7 +111,7 @@ const OWNED_FIXTURE_PROFILE = {
             is_inverted: false,
             is_snap: false,
             merge_type: MergeStrategy.HTP,
-            use_grandmaster: true,
+            scaled_by_intensity_masters: true,
           },
           {
             resolution: DmxValueResolution.Coarse,
@@ -123,7 +123,7 @@ const OWNED_FIXTURE_PROFILE = {
             is_inverted: false,
             is_snap: true,
             merge_type: MergeStrategy.LTP,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
           },
         ],
       },

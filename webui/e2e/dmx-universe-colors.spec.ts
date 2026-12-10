@@ -42,7 +42,7 @@ async function seedDmxUniverseColorState(page: Page) {
       is_inverted: false,
       is_snap: false,
       merge_type: "LTP",
-      use_grandmaster: true,
+      scaled_by_intensity_masters: true,
     });
 
     stores.fixtures.set({
@@ -203,7 +203,7 @@ async function seedDmxUniverseJumpState(page: Page) {
         is_inverted: false,
         is_snap: false,
         merge_type: "LTP",
-        use_grandmaster: true,
+        scaled_by_intensity_masters: true,
       });
 
       stores.fixtures.set({

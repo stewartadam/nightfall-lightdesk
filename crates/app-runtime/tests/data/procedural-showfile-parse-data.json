@@ -1,7 +1,7 @@
 {
   "metadata": {
     "nightfallVersion": "0.1.0-alpha.5",
-    "showfileVersion": 28,
+    "showfileVersion": 29,
     "lastSavedUnixSec": 1800000000
   },
   "fixtures": [
@@ -39,7 +39,7 @@
               "is_inverted": false,
               "is_snap": false,
               "merge_type": "HTP",
-              "use_grandmaster": true
+              "scaled_by_intensity_masters": true
             },
             {
               "dmx_slots": {
@@ -62,7 +62,7 @@
               "is_inverted": false,
               "is_snap": false,
               "merge_type": "LTP",
-              "use_grandmaster": false
+              "scaled_by_intensity_masters": false
             },
             {
               "dmx_slots": {
@@ -85,7 +85,7 @@
               "is_inverted": false,
               "is_snap": false,
               "merge_type": "LTP",
-              "use_grandmaster": false
+              "scaled_by_intensity_masters": false
             },
             {
               "dmx_slots": {
@@ -108,7 +108,7 @@
               "is_inverted": false,
               "is_snap": false,
               "merge_type": "LTP",
-              "use_grandmaster": false
+              "scaled_by_intensity_masters": false
             }
           ]
         }

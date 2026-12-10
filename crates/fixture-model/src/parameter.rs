@@ -408,8 +408,13 @@ pub struct ParameterMetadata {
     pub is_snap: bool,
     /// The merge strategy for this parameter
     pub merge_type: MergeStrategy,
-    /// Whether this parameter should respond to grandmaster intensity
-    pub use_grandmaster: bool,
+    /// Whether intensity masters scale this parameter.
+    ///
+    /// Every intensity master applies, whether it targets all fixtures, a group or a
+    /// selection. Importers clear it on virtual dimmers whose light path another dimmer
+    /// already scales, and playback faders skip those dimmers too, so the level is not
+    /// applied twice.
+    pub scaled_by_intensity_masters: bool,
 }
 
 impl Default for ParameterMetadata {
@@ -429,7 +434,7 @@ impl Default for ParameterMetadata {
             is_inverted: false,
             is_snap: false,
             merge_type: MergeStrategy::HTP,
-            use_grandmaster: false,
+            scaled_by_intensity_masters: false,
         }
     }
 }
@@ -650,7 +655,7 @@ mod tests {
             "is_inverted": false,
             "is_snap": false,
             "merge_type": "HTP",
-            "use_grandmaster": true
+            "scaled_by_intensity_masters": true
         }))
         .expect("deserialize legacy parameter metadata");
 

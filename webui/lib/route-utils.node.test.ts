@@ -31,7 +31,7 @@ function makeParam(attribute: types.Attribute): types.ParameterMetadata {
     is_inverted: false,
     is_snap: false,
     merge_type: types.MergeStrategy.HTP,
-    use_grandmaster: true,
+    scaled_by_intensity_masters: true,
   };
 }
 

@@ -169,7 +169,7 @@ function parameter(
       attributeType === "Tilt"
         ? DmxValueResolution.Fine
         : DmxValueResolution.Coarse,
-    use_grandmaster: attributeType === "VirtualIntensity",
+    scaled_by_intensity_masters: attributeType === "VirtualIntensity",
     value_polarity:
       attributeType === "Pan" || attributeType === "Tilt"
         ? ParameterValuePolarity.Signed
@@ -328,7 +328,7 @@ function customParameter(
     merge_type: MergeStrategy.LTP,
     offset: { type: "Absolute", data: { value: 0 } },
     resolution: DmxValueResolution.Coarse,
-    use_grandmaster: false,
+    scaled_by_intensity_masters: false,
   };
 }
 

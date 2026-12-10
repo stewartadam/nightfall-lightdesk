@@ -14,6 +14,7 @@
 mod action_references;
 mod assertion_sets;
 mod fx_waveform_fractions;
+mod intensity_master_flag;
 mod midi_devices;
 mod retired_builtin_models;
 mod settings_sections;
@@ -46,6 +47,7 @@ pub(crate) fn migrate_showfile_json(showfile: &mut Value, version: u32) -> Resul
             25 => retired_builtin_models::migrate_v25_to_v26(showfile)?,
             26 => fx_waveform_fractions::migrate_v26_to_v27(showfile)?,
             27 => midi_devices::migrate_v27_to_v28(showfile)?,
+            28 => intensity_master_flag::migrate_v28_to_v29(showfile)?,
             _ => return Err(format!("no migration from showfile version {version}")),
         }
         version += 1;

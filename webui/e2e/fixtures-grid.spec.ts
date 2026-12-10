@@ -120,7 +120,7 @@ function ownedFixtureParameter(attribute: string): object {
     is_inverted: false,
     is_snap: false,
     merge_type: attribute === "Intensity" ? "HTP" : "LTP",
-    use_grandmaster: attribute === "Intensity",
+    scaled_by_intensity_masters: attribute === "Intensity",
   };
 }
 

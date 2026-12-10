@@ -43,12 +43,12 @@ fn scale_parameter_value(value: &ParameterValue, scale: f32) -> ParameterValue {
 
 /// Returns true when a playback's intensity scale applies to a parameter.
 ///
-/// Intensity parameters scale, except virtual dimmers that do not use the
-/// grand master: their light path is already scaled through another dimmer
+/// Intensity parameters scale, except virtual dimmers that intensity masters
+/// do not scale: their light path is already scaled through another dimmer
 /// (see the GDTF converter), so scaling them too would apply the fader twice.
 fn scales_with_playback(metadata: &ParameterMetadata) -> bool {
     INTENSITY_ATTRIBUTES.contains(&metadata.attribute)
-        && !(metadata.dmx_slots == DmxSlots::Virtual && !metadata.use_grandmaster)
+        && !(metadata.dmx_slots == DmxSlots::Virtual && !metadata.scaled_by_intensity_masters)
 }
 
 /// Returns the intensity factor a playback renders with: its clamped fader scale, or full
@@ -111,9 +111,9 @@ pub fn apply_playback_intensity(
 mod tests {
     use super::*;
 
-    /// Verifies playback scaling skips only virtual dimmers that do not use
-    /// the grand master, and keeps plain intensity parameters whatever their
-    /// grand master flag.
+    /// Verifies playback scaling skips only virtual dimmers that intensity
+    /// masters do not scale, and keeps plain intensity parameters whatever
+    /// their master flag.
     #[test]
     fn playback_scaling_skips_virtual_dimmers_on_another_path() {
         let intensity = ParameterMetadata::default();
@@ -124,7 +124,7 @@ mod tests {
         };
         assert!(!scales_with_playback(&virtual_dimmer));
         assert!(scales_with_playback(&ParameterMetadata {
-            use_grandmaster: true,
+            scaled_by_intensity_masters: true,
             ..virtual_dimmer
         }));
         assert!(!scales_with_playback(&ParameterMetadata {

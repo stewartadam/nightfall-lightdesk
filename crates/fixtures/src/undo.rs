@@ -708,7 +708,7 @@ mod tests {
                         is_inverted: false,
                         is_snap: false,
                         merge_type: MergeStrategy::LTP,
-                        use_grandmaster: true,
+                        scaled_by_intensity_masters: true,
                     }],
                 })
                 .collect(),
@@ -906,7 +906,7 @@ mod tests {
                         is_inverted: false,
                         is_snap: false,
                         merge_type: MergeStrategy::LTP,
-                        use_grandmaster: true,
+                        scaled_by_intensity_masters: true,
                     }],
                 },
                 FixtureElement {
@@ -926,7 +926,7 @@ mod tests {
                         is_inverted: false,
                         is_snap: false,
                         merge_type: MergeStrategy::LTP,
-                        use_grandmaster: true,
+                        scaled_by_intensity_masters: true,
                     }],
                 },
                 FixtureElement {
@@ -946,7 +946,7 @@ mod tests {
                         is_inverted: false,
                         is_snap: false,
                         merge_type: MergeStrategy::LTP,
-                        use_grandmaster: true,
+                        scaled_by_intensity_masters: true,
                     }],
                 },
             ],

@@ -35,7 +35,7 @@ function element(label = "Cell"): FixtureElement {
       merge_type: MergeStrategy.LTP,
       offset: { type: "Absolute", data: { value: 0 } },
       resolution: DmxValueResolution.Coarse,
-      use_grandmaster: false,
+      scaled_by_intensity_masters: false,
       value_polarity: ParameterValuePolarity.Unsigned,
     })),
   };
