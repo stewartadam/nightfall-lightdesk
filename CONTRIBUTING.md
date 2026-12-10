@@ -695,7 +695,7 @@ With the worktree dashboard running, `wt service start -s docs-user` (or the fir
 
 CI builds every book under `docs/` on PRs that change it, with the mdBook version pinned in `config/cargo-tools.json`, and fails on any error or warning mdBook logs.
 
-Internal design decisions, BRDs, and developer reference live in the Developer Guide, a separate mdBook in `docs/internal/`, with navigation in `docs/internal/src/SUMMARY.md`. Keep internal content in that source tree so it is excluded from the user manual, including its search index and downloadable output. Follow the guide's [writing style](docs/internal/src/contributing/writing-style.md) page when adding to either book. Developer Guide pages can include Mermaid diagrams in `mermaid` code blocks; the page loads a pinned Mermaid build from jsDelivr to render them.
+Internal design decisions, BRDs, and developer reference live in the Developer Guide, a separate mdBook in `docs/internal/`, with navigation in `docs/internal/src/SUMMARY.md`. Keep internal content in that source tree so it is excluded from the user manual, including its search index and downloadable output. Follow the guide's [writing style](docs/internal/src/contributing/writing-style.md) page when adding to either book, and the [UI design principles](docs/internal/src/contributing/ui-design-principles.md) page when changing the web UI. Developer Guide pages can include Mermaid diagrams in `mermaid` code blocks; the page loads a pinned Mermaid build from jsDelivr to render them.
 
 ```sh
 mdbook build docs/internal
