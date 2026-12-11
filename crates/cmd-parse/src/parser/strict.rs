@@ -71,7 +71,8 @@ use crate::lexicon::aliases::{AliasCanonicalizationContext, canonicalize_token};
 use crate::parser::analysis::CommandPrefixContext;
 use crate::parser::analysis::{PathStatus, TokenId};
 use crate::parser::parse_specs::{
-    AttributeParseSpecId, attribute_parse_spec, validate_attribute_surface,
+    AttributeParseSpecId, attribute_parse_spec, is_custom_attribute_word,
+    validate_attribute_surface,
 };
 use crate::selection_language::parse_spatial_selection_text;
 use crate::slots::contracts::ClauseId;

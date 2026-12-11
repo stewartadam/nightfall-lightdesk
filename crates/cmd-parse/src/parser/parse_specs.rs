@@ -365,11 +365,20 @@ pub fn duration_value_prefix(raw: &str) -> bool {
     )
 }
 
+/// Checks an unquoted attribute word against the spec's reserved and forbidden words.
+///
+/// A reserved command head followed only by digits, such as `fix1` or `cue5`, is rejected too, so
+/// a missing space reports an error instead of setting an attribute named after the command.
 pub fn validate_attribute_surface(
     spec: &AttributeParseSpec,
     surface: &str,
 ) -> Result<(), AttributeSurfaceError> {
-    if spec.forbid_reserved_heads && is_reserved_command_head_text(surface) {
+    if spec.forbid_reserved_heads
+        && (is_reserved_command_head_text(surface)
+            || is_reserved_command_head_text(
+                surface.trim_end_matches(|ch: char| ch.is_ascii_digit()),
+            ))
+    {
         return Err(AttributeSurfaceError::ReservedCommandHead);
     }
 
@@ -403,8 +412,19 @@ pub fn attribute_lexeme_is_allowed(
     }
 
     spec.allow_custom_word
-        && surface.chars().all(|ch| ch.is_ascii_alphabetic())
+        && is_custom_attribute_word(surface)
         && attribute_surface_is_allowed(spec, surface)
+}
+
+/// Returns whether an unquoted word has the shape of a fixture attribute name.
+///
+/// GDTF attribute names start with a letter and may continue with digits and underscores, such
+/// as `Color1`, `Gobo2WheelSpin`, or `ColorSub_C`, so those must be accepted without quoting.
+/// Words starting with a digit stay reserved for numbers and ids.
+pub fn is_custom_attribute_word(surface: &str) -> bool {
+    let mut chars = surface.chars();
+    chars.next().is_some_and(|ch| ch.is_ascii_alphabetic())
+        && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
 }
 
 pub fn is_reserved_command_head_text(token: &str) -> bool {

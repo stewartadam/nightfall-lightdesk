@@ -106,7 +106,7 @@ pub(crate) fn parse_tokenized_prefix<'i>(
         prefix, &context, inventory,
     ));
     let typing_word = !context.has_trailing_whitespace
-        && prefix.ends_with(|ch: char| ch.is_ascii_alphanumeric() || ch == '-');
+        && prefix.ends_with(|ch: char| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_'));
     for branch in &mut branches {
         if branch.cursor.furthest_pos < consumed_end {
             if context.has_trailing_whitespace
