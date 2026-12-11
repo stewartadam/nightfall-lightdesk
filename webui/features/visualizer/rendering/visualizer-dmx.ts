@@ -164,19 +164,20 @@ function getDmxFromPool(): VisualizerDmx {
   return dmx;
 }
 
+/** Display RGB of a profile color, components 0-1. */
 type ColorContribution = {
   r: number;
   g: number;
   b: number;
-  scale?: number;
 };
 
-/** Mapping from attribute type string to DMX property name */
+/**
+ * Mapping from attribute type string to DMX property name. Colors reach the
+ * element through their functions' emitter colors; `White` is also kept as
+ * its own level for renderers with white segments.
+ */
 const ATTR_TO_PROP: Record<string, keyof VisualizerDmx> = {
   Intensity: "intensity",
-  Red: "red",
-  Green: "green",
-  Blue: "blue",
   White: "white",
   Frost: "frost",
   Prism: "prism",
@@ -184,18 +185,6 @@ const ATTR_TO_PROP: Record<string, keyof VisualizerDmx> = {
   Tilt: "tilt",
   Zoom: "zoom",
   StrobeShutter: "strobeShutter",
-};
-
-/** Approximate RGB contributions for non-RGB attributes */
-const ATTR_TO_COLOR: Record<string, ColorContribution> = {
-  White: { r: 1.0, g: 1.0, b: 1.0 },
-  WarmWhite: { r: 1.0, g: 0.85, b: 0.7 },
-  CoolWhite: { r: 0.75, g: 0.85, b: 1.0 },
-  Amber: { r: 1.0, g: 0.6, b: 0.1 },
-  Cyan: { r: 0.0, g: 1.0, b: 1.0 },
-  Magenta: { r: 1.0, g: 0.0, b: 1.0 },
-  Yellow: { r: 1.0, g: 1.0, b: 0.0 },
-  UV: { r: 0.3, g: 0.0, b: 0.5, scale: 0.6 },
 };
 
 /** Convert a parameter-space output value into the normalized visualizer range. */
@@ -343,9 +332,6 @@ function visualizerDmxFromChannels(
   fixtureIntensity: number | undefined,
 ): VisualizerDmx {
   const dmx = getDmxFromPool();
-  let baseRed = 0;
-  let baseGreen = 0;
-  let baseBlue = 0;
   let addRed = 0;
   let addGreen = 0;
   let addBlue = 0;
@@ -362,7 +348,6 @@ function visualizerDmxFromChannels(
     const param = channel.parameter;
     const attrType = param.attribute.type;
     const prop = ATTR_TO_PROP[attrType];
-    const color = ATTR_TO_COLOR[attrType];
     if (prop === "intensity" && channel.mastersOwnEmitters) {
       declaresIntensityControl = false;
       continue;
@@ -376,13 +361,16 @@ function visualizerDmxFromChannels(
           : normalizeParameterOutput(channel.value, param)
         : channel.level;
 
-    // Profile colors take precedence over attribute-name approximations.
     if (channel.function?.emitter_color) {
       const emitter = cieDisplayColor(channel.function.emitter_color);
       addRed += emitter.r * normalized;
       addGreen += emitter.g * normalized;
       addBlue += emitter.b * normalized;
-      if (prop === "intensity") {
+      if (attrType === "UV") {
+        dmx.uv = Math.max(dmx.uv, normalized);
+      } else if (prop === "white") {
+        dmx.white = normalized;
+      } else if (prop === "intensity") {
         hasIntensity = true;
         dmx.intensity = normalized;
       }
@@ -419,35 +407,16 @@ function visualizerDmxFromChannels(
       }
       continue;
     }
-    if (!prop && !color) continue;
-    if (color) {
-      const scale = color.scale ?? 1.0;
-      if (attrType === "UV") {
-        dmx.uv = Math.max(dmx.uv, normalized);
-      }
-      addRed += color.r * normalized * scale;
-      addGreen += color.g * normalized * scale;
-      addBlue += color.b * normalized * scale;
+    if (!prop) continue;
+    if (prop === "intensity") {
+      hasIntensity = true;
     }
-    if (prop) {
-      if (prop === "red") {
-        baseRed = normalized;
-      } else if (prop === "green") {
-        baseGreen = normalized;
-      } else if (prop === "blue") {
-        baseBlue = normalized;
-      } else {
-        if (prop === "intensity") {
-          hasIntensity = true;
-        }
-        dmx[prop] = normalized;
-      }
-    }
+    dmx[prop] = normalized;
   }
 
-  dmx.red = Math.min(1, baseRed + addRed);
-  dmx.green = Math.min(1, baseGreen + addGreen);
-  dmx.blue = Math.min(1, baseBlue + addBlue);
+  dmx.red = Math.min(1, addRed);
+  dmx.green = Math.min(1, addGreen);
+  dmx.blue = Math.min(1, addBlue);
   const filtersSource =
     hasFilter ||
     physical.kelvin !== undefined ||
@@ -526,42 +495,20 @@ export function extractFixtureDmxData(
   return result;
 }
 
-/** Attribute types that drive an additive emitter; CMY here are subtractive flags. */
-const ADDITIVE_COLOR_ATTRIBUTES = new Set([
-  "Red",
-  "Green",
-  "Blue",
-  "White",
-  "WarmWhite",
-  "CoolWhite",
-  "Amber",
-  "UV",
-]);
-
-/** Matches GDTF additive color-mixing attributes (`ColorAdd_R`, `ColorRGB_Red`, ...). */
-const ADDITIVE_COLOR_FUNCTION = /^Color(Add|RGB)_/;
-
 /** Additive-color declarations per element, computed once per element object. */
 const elementAdditiveColorCache = new WeakMap<FixtureElement, boolean>();
 
 /**
- * Returns true when the element's channels in the active mode mix color
- * additively: RGB-family attributes, GDTF `ColorAdd_*`/`ColorRGB_*`
- * functions, or functions carrying a measured emitter color. Such an element
- * produces its own light color, so all emitters at zero means no light rather
- * than a white lamp behind its filters.
+ * Returns true when any of the element's functions drives an emitter color,
+ * which the engine's profile fix-ups give every additive color function.
+ * Such an element produces its own light color, so all emitters at zero
+ * means no light rather than a white lamp behind its filters.
  */
 export function elementDeclaresAdditiveColor(element: FixtureElement): boolean {
   let declares = elementAdditiveColorCache.get(element);
   if (declares === undefined) {
-    declares = element.parameters.some(
-      (parameter) =>
-        ADDITIVE_COLOR_ATTRIBUTES.has(parameter.attribute.type) ||
-        (parameter.functions ?? []).some(
-          (fn) =>
-            fn.emitter_color !== undefined ||
-            ADDITIVE_COLOR_FUNCTION.test(fn.attribute),
-        ),
+    declares = element.parameters.some((parameter) =>
+      (parameter.functions ?? []).some((fn) => fn.emitter_color !== undefined),
     );
     elementAdditiveColorCache.set(element, declares);
   }

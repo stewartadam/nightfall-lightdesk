@@ -18,13 +18,17 @@ import {
   isFixtureEvaluationLoaded,
   loadFixtureEvaluation,
 } from "./channel-evaluation";
+import { fixedUpElement } from "./fixed-up-profiles.test-support";
 import { FixtureColorState } from "./fixture-color-state";
 import { FixtureDmxSnapshot } from "./fixture-dmx-snapshot";
 import { extractFixtureDmxData, resetDmxPool } from "./visualizer-dmx";
 
-/** Provides independently controllable red and shutter channels with normalized physical ranges. */
+/**
+ * Provides independently controllable red and shutter channels with
+ * normalized physical ranges, fixed up as the engine patches them.
+ */
 function element(label = "Cell"): FixtureElement {
-  return {
+  return fixedUpElement({
     label,
     parameters: (["Red", "StrobeShutter"] as const).map((type) => ({
       attribute: { type },
@@ -38,7 +42,7 @@ function element(label = "Cell"): FixtureElement {
       scaled_by_intensity_masters: false,
       value_polarity: ParameterValuePolarity.Unsigned,
     })),
-  };
+  });
 }
 
 // Module evaluation is synchronous, so the fixture model cannot have finished
@@ -163,7 +167,10 @@ test("cached DMX permits strobes to advance between engine messages", () => {
   const fixtures = { bar: { elements: [element()] } };
   const outputs = new Map([["bar", [{ Red: 1, StrobeShutter: 0.5 }]]]);
   const first = cache.read(outputs, fixtures).get("bar")!;
-  assert.equal(colors.update(first, undefined, 0).get("Cell")!.intensity, 1);
+  const firstIntensity = colors
+    .update(first, undefined, 0)
+    .get("Cell")!.intensity;
+  assert.ok(Math.abs(firstIntensity - 1) < 1e-9);
   const next = cache.read(outputs, fixtures).get("bar")!;
   assert.equal(next, first);
   const intensities = [0.02, 0.04, 0.06, 0.08, 0.1].map(
