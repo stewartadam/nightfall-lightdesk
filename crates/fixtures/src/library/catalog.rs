@@ -8,6 +8,8 @@
 
 //! Catalog of compiled built-in fixture profiles offered by every runtime.
 
+use nightfall_fixture_model::prelude::*;
+
 use super::commands::AvailableFixtureInfo;
 use super::virtual_dimmer::link_virtual_dimmers;
 use super::{moving_heads, normalize_fixture_profile, pixel_bars, strobes};
@@ -75,12 +77,16 @@ impl BuiltinFixtureProfile {
     /// Instantiates this profile as a fixture with the given ID in the requested mode.
     ///
     /// Returns `None` when `mode` is not one of the profile's advertised modes, so
-    /// callers cannot persist a fixture labelled with a mode the profile never offered.
+    /// callers cannot persist a fixture labelled with a mode the profile never offered. The
+    /// fixture is fixed up like an imported one, so its colors carry GDTF functions.
     pub fn create_fixture(&self, id: u32, mode: &str) -> Option<Fixture> {
         let offered = self.modes.iter().find(|offered| offered.name == mode)?;
         let mut fixture = (offered.build)(id, self.make, self.model);
         normalize_fixture_profile(&mut fixture);
         link_virtual_dimmers(&mut fixture);
+        for element in &mut fixture.elements {
+            fix_up_element(&mut element.parameters);
+        }
         fixture.mode = mode.to_string();
         Some(fixture)
     }

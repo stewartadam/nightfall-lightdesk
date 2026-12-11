@@ -1,7 +1,7 @@
 {
   "metadata": {
     "nightfallVersion": "0.1.0-beta.2",
-    "showfileVersion": 30,
+    "showfileVersion": 31,
     "lastSavedUnixSec": 1800000000
   },
   "fixtures": [
@@ -118,13 +118,18 @@
               },
               "functions": [
                 {
-                  "name": "Red",
-                  "attribute": "Red",
+                  "name": "ColorAdd_R",
+                  "attribute": "ColorAdd_R",
                   "dmx_from": 0,
                   "dmx_to": 255,
                   "physical_from": 0.0,
                   "physical_to": 1.0,
-                  "physical_unit": "None",
+                  "physical_unit": "ColorComponent",
+                  "emitter_color": {
+                    "x": 0.64,
+                    "y": 0.33,
+                    "Y": 21.3
+                  },
                   "relations": [
                     {
                       "master": {
@@ -163,13 +168,18 @@
               },
               "functions": [
                 {
-                  "name": "Green",
-                  "attribute": "Green",
+                  "name": "ColorAdd_G",
+                  "attribute": "ColorAdd_G",
                   "dmx_from": 0,
                   "dmx_to": 255,
                   "physical_from": 0.0,
                   "physical_to": 1.0,
-                  "physical_unit": "None",
+                  "physical_unit": "ColorComponent",
+                  "emitter_color": {
+                    "x": 0.3,
+                    "y": 0.6,
+                    "Y": 71.5
+                  },
                   "relations": [
                     {
                       "master": {
@@ -208,13 +218,18 @@
               },
               "functions": [
                 {
-                  "name": "Blue",
-                  "attribute": "Blue",
+                  "name": "ColorAdd_B",
+                  "attribute": "ColorAdd_B",
                   "dmx_from": 0,
                   "dmx_to": 255,
                   "physical_from": 0.0,
                   "physical_to": 1.0,
-                  "physical_unit": "None",
+                  "physical_unit": "ColorComponent",
+                  "emitter_color": {
+                    "x": 0.15,
+                    "y": 0.06,
+                    "Y": 7.2
+                  },
                   "relations": [
                     {
                       "master": {
