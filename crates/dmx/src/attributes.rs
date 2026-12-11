@@ -171,6 +171,20 @@ impl Attribute {
             .map_or(u8::MAX, |index| index as u8)
     }
 
+    /// Returns the subtractive color flag that removes this additive primary from white light:
+    /// cyan for red, magenta for green and yellow for blue.
+    ///
+    /// A flag at `100 - primary` passes the same share of that primary as an emitter at
+    /// `primary`, so CMY-only fixtures can follow red, green and blue values.
+    pub fn subtractive_complement(&self) -> Option<Attribute> {
+        match self {
+            Attribute::Red => Some(Attribute::Cyan),
+            Attribute::Green => Some(Attribute::Magenta),
+            Attribute::Blue => Some(Attribute::Yellow),
+            _ => None,
+        }
+    }
+
     /// Get the canonical category for this attribute.
     pub fn category(&self) -> AttributeCategory {
         match self {
@@ -297,6 +311,25 @@ mod tests {
             assert_eq!(row.category, attribute.category());
             assert_eq!(row.sort_order, attribute.sort_order());
         }
+    }
+
+    /// Verifies each additive primary pairs with the flag that filters it, and nothing else does.
+    #[test]
+    fn additive_primaries_pair_with_their_subtractive_flags() {
+        assert_eq!(
+            Attribute::Red.subtractive_complement(),
+            Some(Attribute::Cyan)
+        );
+        assert_eq!(
+            Attribute::Green.subtractive_complement(),
+            Some(Attribute::Magenta)
+        );
+        assert_eq!(
+            Attribute::Blue.subtractive_complement(),
+            Some(Attribute::Yellow)
+        );
+        assert_eq!(Attribute::Cyan.subtractive_complement(), None);
+        assert_eq!(Attribute::White.subtractive_complement(), None);
     }
 
     /// Verifies position and level attributes use their expected native units.

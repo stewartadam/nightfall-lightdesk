@@ -153,6 +153,26 @@ test("subtractive CMY filters a white lamp", () => {
 });
 
 /**
+ * Verifies a lamp whose only color mixing is CMY renders white while every
+ * flag rests open, rather than dark like additive emitters at zero.
+ */
+test("open CMY flags leave a white lamp white", () => {
+  resetDmxPool();
+  const element = lamp(
+    custom("ColorSub_C", 0, 1),
+    custom("ColorSub_M", 0, 1),
+    custom("ColorSub_Y", 0, 1),
+  );
+  const open = extractVisualizerDmx(
+    { Intensity: 255, ColorSub_C: 0, ColorSub_M: 0, ColorSub_Y: 0 },
+    element,
+  );
+  near(open.red, 1, "red passes");
+  near(open.green, 1, "green passes");
+  near(open.blue, 1, "blue passes");
+});
+
+/**
  * Verifies brightness and subtractive amounts follow their authored physical
  * range rather than the position within the DMX range: HSB brightness from
  * 25% to 100% starts at a quarter, and cyan authored from full to no

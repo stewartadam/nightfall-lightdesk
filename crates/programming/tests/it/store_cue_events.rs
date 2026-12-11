@@ -92,6 +92,7 @@ fn assertions(attribute: Attribute, value: f32) -> AssertionSet {
         transitions_by_attribute: Default::default(),
         transitions_by_fixture_attribute: Default::default(),
         color_path_id: None,
+        primaries_over_flags: Vec::new(),
     }
 }
 
@@ -124,6 +125,7 @@ fn add_programmer_values(app: &mut App, selection: SelectionExpr, values: &[(Att
                 transitions_by_attribute: Default::default(),
                 transitions_by_fixture_attribute: Default::default(),
                 color_path_id: None,
+                primaries_over_flags: Vec::new(),
             },
         });
 }
@@ -920,6 +922,7 @@ fn store_cue_replace_flattens_programmer_instruction_per_fixture_reference() {
             transitions_by_attribute: Default::default(),
             transitions_by_fixture_attribute: Default::default(),
             color_path_id: None,
+            primaries_over_flags: Vec::new(),
         },
     };
     app.world_mut()
@@ -984,6 +987,7 @@ fn store_cue_replace_flattens_spatial_grid_timings_by_iteration_index() {
             transitions_by_attribute: Default::default(),
             transitions_by_fixture_attribute: Default::default(),
             color_path_id: None,
+            primaries_over_flags: Vec::new(),
         },
     };
     app.world_mut()
@@ -1085,6 +1089,7 @@ fn store_cue_replace_promotes_row_timings_before_coalescing_rows() {
                 transitions_by_attribute: Default::default(),
                 transitions_by_fixture_attribute: Default::default(),
                 color_path_id: None,
+                primaries_over_flags: Vec::new(),
             },
         });
     app.world_mut()
@@ -1104,6 +1109,7 @@ fn store_cue_replace_promotes_row_timings_before_coalescing_rows() {
                 transitions_by_attribute: Default::default(),
                 transitions_by_fixture_attribute: Default::default(),
                 color_path_id: None,
+                primaries_over_flags: Vec::new(),
             },
         });
 
@@ -1422,6 +1428,7 @@ fn store_cue_non_replace_modes_compact_legacy_all_element_selection_rows() {
                 transitions_by_attribute: Default::default(),
                 transitions_by_fixture_attribute: Default::default(),
                 color_path_id: None,
+                primaries_over_flags: Vec::new(),
             },
         };
         let cue = cue_with_instructions(1, vec![legacy_all_element_row], Vec::new());

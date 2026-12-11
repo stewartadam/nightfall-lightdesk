@@ -158,6 +158,9 @@ fn blueprint_compatibility_warnings(
                 fixture_data_provider
                     .resolve_logical_attribute_for_element(&element_ref, attribute)
                     .is_some()
+                    || fixture_data_provider
+                        .try_value_target_for_attribute(&element_ref, attribute)
+                        .is_some()
             });
             if supported {
                 continue;
@@ -401,6 +404,7 @@ pub fn handle_blueprint_events(
                             transitions_by_attribute: transitions_by_attribute.clone(),
                             transitions_by_fixture_attribute: Default::default(),
                             color_path_id: None,
+                            primaries_over_flags: Vec::new(),
                         },
                     });
                 }

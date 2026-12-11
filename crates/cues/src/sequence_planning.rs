@@ -821,9 +821,14 @@ fn record_release_instruction_timings(
             );
             for attribute in &release_timing_attributes {
                 for fixture_ref in &fixture_refs {
-                    let Some(resolved_parameter) = fixture_data_provider
-                        .try_parameter_for_logical_attribute(fixture_ref, attribute)
-                    else {
+                    let Some(resolved_parameter) = MaterializedCue::resolve_value_target(
+                        &bound_instructions.assertions,
+                        &bound_instructions.assertions.values,
+                        fixture_ref,
+                        attribute,
+                        fixture_data_provider,
+                    )
+                    .map(|target| target.parameter) else {
                         continue;
                     };
                     let Some(metadata) = resolved_parameter_metadata(
