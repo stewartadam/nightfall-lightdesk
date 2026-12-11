@@ -170,23 +170,16 @@ pub(super) fn save_outgoing_show_draft(bevy_app: &mut App) -> Option<String> {
     /// Saves the draft of the current show when it differs from its clean snapshot, and
     /// records the result in the draft save status.
     fn save_draft(
-        mut showfile_save_state: systems::showfile_events::ShowfileSaveState,
-        current_showfile: bevy_ecs::prelude::Res<systems::showfile_events::CurrentShowfile>,
-        mut clean_snapshot_hash: bevy_ecs::prelude::ResMut<
-            systems::showfile_events::ShowfileCleanSnapshotHash,
-        >,
+        mut draft: systems::showfile_events::OpenShowDraft,
         mut draft_save_status: bevy_ecs::prelude::ResMut<systems::showfile_events::DraftSaveStatus>,
     ) -> Result<systems::showfile_events::DraftSaveOutcome, String> {
-        let result = systems::showfile_events::save_draft_showfile_if_dirty(
-            &mut showfile_save_state,
-            current_showfile.name(),
-            &mut clean_snapshot_hash,
-        );
+        let result = draft.save_if_dirty();
         systems::showfile_events::record_draft_save_result(&mut draft_save_status, &result);
         result
     }
 
     match bevy_app.world_mut().run_system_once(save_draft) {
+        Ok(Ok(systems::showfile_events::DraftSaveOutcome::NoShowOpen)) => None,
         Ok(Ok(outcome)) => {
             tracing::debug!(
                 ?outcome,

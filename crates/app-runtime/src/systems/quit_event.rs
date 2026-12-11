@@ -12,9 +12,7 @@ use nightfall_engine::prelude::*;
 
 /// Handle quit commands by requesting shutdown and emitting `AppExit`.
 pub fn handle_events(
-    mut showfile_save_state: super::showfile_events::ShowfileSaveState,
-    current_showfile: Res<super::showfile_events::CurrentShowfile>,
-    mut clean_snapshot_hash: ResMut<super::showfile_events::ShowfileCleanSnapshotHash>,
+    mut draft: super::showfile_events::OpenShowDraft,
     mut events: MessageReader<CommandEnvelope<EngineCommand>>,
     mut quit_event: MessageWriter<AppExit>,
     mut responder: CommandResponder,
@@ -23,11 +21,7 @@ pub fn handle_events(
     for event in events.read() {
         if let EngineCommand::Quit = &event.command {
             tracing::info!("Requesting application shutdown");
-            if let Err(error) = super::showfile_events::save_draft_showfile_if_dirty(
-                &mut showfile_save_state,
-                current_showfile.name(),
-                &mut clean_snapshot_hash,
-            ) {
+            if let Err(error) = draft.save_if_dirty() {
                 tracing::error!("Failed to preserve showfile draft before quit: {}", error);
                 if let Err(completion_error) = responder.fail(
                     event.command_id,

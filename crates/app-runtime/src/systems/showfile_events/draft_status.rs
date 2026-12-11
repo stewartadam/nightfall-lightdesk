@@ -47,11 +47,15 @@ impl ResourceFeed for DraftSaveStatus {
 /// Records the result of a draft save in the status clients follow.
 ///
 /// The status is only marked changed when its error changes, so a drafts folder that keeps
-/// failing republishes nothing on each autosave.
+/// failing republishes nothing on each autosave. A save skipped because no show is open says
+/// nothing about the drafts folder, so it leaves the status as it was.
 pub(crate) fn record_draft_save_result(
     status: &mut ResMut<DraftSaveStatus>,
     result: &Result<DraftSaveOutcome, String>,
 ) {
+    if matches!(result, Ok(DraftSaveOutcome::NoShowOpen)) {
+        return;
+    }
     let error = result.as_ref().err();
     if status.error.as_ref() != error {
         status.error = error.cloned();
@@ -107,8 +111,8 @@ mod tests {
         world.is_resource_changed::<DraftSaveStatus>()
     }
 
-    /// A failure is published once, repeats of it publish nothing, and the next save that works
-    /// clears it.
+    /// A failure is published once, repeats of it and saves skipped with no show open publish
+    /// nothing, and the next save that works clears it.
     #[test]
     fn draft_save_status_follows_failures_without_republishing_repeats() {
         let mut world = World::new();
@@ -121,6 +125,11 @@ mod tests {
             Some("disk full")
         );
         assert!(!record(&mut world, Err("disk full".to_string())));
+        assert!(!record(&mut world, Ok(DraftSaveOutcome::NoShowOpen)));
+        assert_eq!(
+            world.resource::<DraftSaveStatus>().error.as_deref(),
+            Some("disk full")
+        );
         assert!(record(&mut world, Ok(DraftSaveOutcome::SavedDirtyDraft)));
         assert_eq!(world.resource::<DraftSaveStatus>().error, None);
     }
