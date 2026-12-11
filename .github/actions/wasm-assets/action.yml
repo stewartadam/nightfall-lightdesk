@@ -25,7 +25,7 @@ runs:
         esac
         case "$WASM_PACKAGE" in
           wasm-bridge) name=bridge; directory=wasm; entries="nightfall_wasm_bridge.js nightfall_wasm_bridge.d.ts nightfall_wasm_bridge_bg.wasm" ;;
-          browser-runtime) name=demo; directory=browser-runtime; entries="nightfall_browser_runtime.wasm" ;;
+          browser-runtime) name=demo; directory=browser-runtime; entries="nightfall_browser_runtime.wasm.gz" ;;
           *) echo "Unsupported WASM package: $WASM_PACKAGE" >&2; exit 1 ;;
         esac
         echo "name=$name" >> "$GITHUB_OUTPUT"

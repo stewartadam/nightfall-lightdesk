@@ -7,9 +7,10 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { gzipSync } from "node:zlib";
 
 /**
  * How each package builds: `wasm-pack` packages carry wasm-bindgen glue, and `wasi`
@@ -127,7 +128,7 @@ function run(command, args) {
 }
 
 /**
- * Builds one WASI package with cargo and copies its module into the web assets.
+ * Builds one WASI package with cargo and writes its gzipped module into the web assets.
  * @param {string} name
  * @param {boolean} dev
  */
@@ -141,7 +142,10 @@ function buildWasiPackage(name, dev) {
     artifact,
   );
   mkdirSync(outDir, { recursive: true });
-  copyFileSync(built, join(outDir, artifact));
+  // The page unpacks the module itself, which keeps it well under static hosts' per-file
+  // limits. Dev builds favor speed over size.
+  const compressed = gzipSync(readFileSync(built), { level: dev ? 1 : 9 });
+  writeFileSync(join(outDir, `${artifact}.gz`), compressed);
 }
 
 /** Builds the requested packages in order and exits with the first failure. */
