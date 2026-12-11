@@ -516,6 +516,7 @@ pub struct GdtfBuilder {
     modes: Vec<ModeSpec>,
     extra_files: Vec<(String, Vec<u8>)>,
     emitters: Vec<(String, [f64; 3])>,
+    attribute_colors: Vec<(String, [f64; 3])>,
     dmx_profiles: Vec<(String, Vec<[f64; 5]>)>,
     revisions: Vec<String>,
 }
@@ -533,6 +534,7 @@ impl GdtfBuilder {
             modes: Vec::new(),
             extra_files: Vec::new(),
             emitters: Vec::new(),
+            attribute_colors: Vec::new(),
             dmx_profiles: Vec::new(),
             revisions: Vec::new(),
         }
@@ -597,6 +599,13 @@ impl GdtfBuilder {
     /// Adds an emitter with a CIE `x, y, Y` color.
     pub fn emitter(mut self, name: &str, color: [f64; 3]) -> Self {
         self.emitters.push((name.to_string(), color));
+        self
+    }
+
+    /// Gives the definition of `attribute` a `Color` (CIE x, y, Y), as GDTF does for color
+    /// mixing attributes.
+    pub fn attribute_color(mut self, attribute: &str, color: [f64; 3]) -> Self {
+        self.attribute_colors.push((attribute.to_string(), color));
         self
     }
 
@@ -724,9 +733,15 @@ impl GdtfBuilder {
 
         xml.push_str("<AttributeDefinitions>\n<FeatureGroups>\n<FeatureGroup Name=\"Control\" Pretty=\"Control\"><Feature Name=\"Control\"/></FeatureGroup>\n</FeatureGroups>\n<Attributes>\n");
         for name in names {
+            let color = self
+                .attribute_colors
+                .iter()
+                .find(|(attribute, _)| attribute == name)
+                .map(|(_, [x, y, luminance])| format!(" Color=\"{x},{y},{luminance}\""))
+                .unwrap_or_default();
             let _ = writeln!(
                 xml,
-                "<Attribute Name=\"{name}\" Pretty=\"{name}\" Feature=\"Control.Control\" PhysicalUnit=\"{}\"/>",
+                "<Attribute Name=\"{name}\" Pretty=\"{name}\" Feature=\"Control.Control\" PhysicalUnit=\"{}\"{color}/>",
                 physical_unit(name),
                 name = escape(name),
             );

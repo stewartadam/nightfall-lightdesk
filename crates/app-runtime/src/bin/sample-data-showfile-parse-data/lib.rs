@@ -202,6 +202,9 @@ fn add_fixture(world: &mut World) -> Result<FixtureRef, String> {
         rig_source: None,
     };
     link_virtual_dimmers(&mut fixture);
+    for element in &mut fixture.elements {
+        fix_up_element(&mut element.parameters);
+    }
     let parameters = fixture.elements[0].parameters.clone();
 
     let mut system_state: SystemState<(Commands, ResMut<FixtureDataProviderExt>)> =

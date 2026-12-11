@@ -104,6 +104,38 @@ pub enum PhysicalUnit {
     ColorComponent,
 }
 
+impl PhysicalUnit {
+    /// Returns the name GDTF gives the unit in an attribute definition's `PhysicalUnit`.
+    ///
+    /// Names match the variants except angular acceleration, which GDTF spells `AngularAccc`.
+    pub fn gdtf_name(self) -> &'static str {
+        match self {
+            Self::None => "None",
+            Self::Percent => "Percent",
+            Self::Length => "Length",
+            Self::Mass => "Mass",
+            Self::Time => "Time",
+            Self::Temperature => "Temperature",
+            Self::LuminousIntensity => "LuminousIntensity",
+            Self::Angle => "Angle",
+            Self::Force => "Force",
+            Self::Frequency => "Frequency",
+            Self::Current => "Current",
+            Self::Voltage => "Voltage",
+            Self::Power => "Power",
+            Self::Energy => "Energy",
+            Self::Area => "Area",
+            Self::Volume => "Volume",
+            Self::Speed => "Speed",
+            Self::Acceleration => "Acceleration",
+            Self::AngularSpeed => "AngularSpeed",
+            Self::AngularAcceleration => "AngularAccc",
+            Self::WaveLength => "WaveLength",
+            Self::ColorComponent => "ColorComponent",
+        }
+    }
+}
+
 /// What a profile function does to the optics of the beams it reaches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[typeshare::typeshare]

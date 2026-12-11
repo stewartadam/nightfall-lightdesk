@@ -14,7 +14,9 @@
 
 pub mod asset;
 pub mod evaluation;
+pub mod gdtf_attributes;
 pub mod parameter;
+pub mod profile_fixups;
 
 /// Prelude for ergonomic imports.
 pub mod prelude {
@@ -22,10 +24,14 @@ pub mod prelude {
     pub use crate::evaluation::{
         ChannelReading, FixtureEvaluator, FixtureModel, MAX_RELATION_DEPTH, RelationScope,
     };
+    pub use crate::gdtf_attributes::{
+        GDTF_ATTRIBUTES, GdtfAttribute, gdtf_attribute, gdtf_attribute_name,
+    };
     pub use crate::parameter::{
         CieColor, DmxSlots, ElementParameterRef, FunctionRelation, MergeStrategy,
         ModeMasterCondition, OpticalFunction, OpticalFunctionKind, ParameterFunction,
         ParameterFunctionSet, ParameterMetadata, PhysicalUnit, PrismFacet, ProfilePoint,
         RelationKind, evaluate_profile,
     };
+    pub use crate::profile_fixups::fix_up_element;
 }

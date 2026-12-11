@@ -7,110 +7,44 @@
  */
 
 //! GDTF attribute definitions the editor adds when a channel first uses an attribute.
+//!
+//! Definitions come from the fixture model's GDTF attribute table, the same one the profile
+//! fix-ups read, so a fixture the editor writes carries the units, ranges and colors that an
+//! imported fixture would be fixed up to.
 
 use gdtf::fixture_type::FixtureType;
+use nightfall_fixture_model::prelude::*;
 use quick_xml::escape::escape;
 
-/// Definition of one GDTF attribute from the specification's attribute list.
-pub(super) struct CatalogAttribute {
-    /// Attribute name, e.g. `ColorAdd_R`.
-    pub name: &'static str,
-    /// Short name shown on consoles.
-    pub pretty: &'static str,
-    /// Feature group the attribute belongs to.
-    pub group: &'static str,
-    /// Feature within the group.
-    pub feature: &'static str,
-    /// GDTF physical unit name.
-    pub unit: &'static str,
-    /// Physical range a new function covers.
-    pub physical: (f64, f64),
-    /// CIE x, y and Y of an additive color emitter.
-    pub color: Option<[f64; 3]>,
-}
-
-/// Attributes the editor knows how to define; others become custom control attributes.
-pub(super) const CATALOG: &[CatalogAttribute] = &[
-    entry("Dimmer", "Dim", "Dimmer", "Dimmer", "None", (0.0, 1.0)),
-    entry("Pan", "P", "Position", "PanTilt", "Angle", (-270.0, 270.0)),
-    entry("Tilt", "T", "Position", "PanTilt", "Angle", (-135.0, 135.0)),
-    color("ColorAdd_R", "R", [0.7347, 0.2653, 100.0]),
-    color("ColorAdd_G", "G", [0.1596, 0.8404, 100.0]),
-    color("ColorAdd_B", "B", [0.0366, 0.0001, 100.0]),
-    color("ColorAdd_W", "W", [0.3127, 0.3290, 100.0]),
-    color("ColorAdd_RY", "Amber", [0.5951, 0.4040, 100.0]),
-    color("ColorAdd_UV", "UV", [0.1724, 0.0048, 100.0]),
-    entry("Color1", "C1", "Color", "Color", "None", (0.0, 0.0)),
-    entry(
-        "CTO",
-        "CTO",
-        "Color",
-        "Color",
-        "Temperature",
-        (6500.0, 3200.0),
-    ),
-    entry("Gobo1", "G1", "Gobo", "Gobo", "None", (0.0, 0.0)),
-    entry("Shutter1", "Sh1", "Beam", "Beam", "None", (0.0, 1.0)),
-    entry(
-        "Shutter1Strobe",
-        "Strobe1",
-        "Beam",
-        "Beam",
-        "Frequency",
-        (0.0, 20.0),
-    ),
-    entry("Iris", "Iris", "Beam", "Beam", "None", (0.0, 1.0)),
-    entry("Prism1", "Prism1", "Beam", "Beam", "None", (0.0, 1.0)),
-    entry("Frost1", "Frost1", "Beam", "Beam", "None", (0.0, 1.0)),
-    entry("Zoom", "Zoom", "Focus", "Focus", "Angle", (10.0, 40.0)),
-    entry("Focus1", "Focus1", "Focus", "Focus", "None", (0.0, 1.0)),
-    entry(
-        "Control1",
-        "Ctrl1",
-        "Control",
-        "Control",
-        "None",
-        (0.0, 1.0),
-    ),
+/// Attributes the editor offers when choosing a channel's attribute, in menu order.
+const OFFERED: &[&str] = &[
+    "Dimmer",
+    "Pan",
+    "Tilt",
+    "ColorAdd_R",
+    "ColorAdd_G",
+    "ColorAdd_B",
+    "ColorAdd_W",
+    "ColorAdd_RY",
+    "ColorAdd_UV",
+    "Color1",
+    "CTO",
+    "Gobo1",
+    "Shutter1",
+    "Shutter1Strobe",
+    "Iris",
+    "Prism1",
+    "Frost1",
+    "Zoom",
+    "Focus1",
+    "Control1",
 ];
 
-/// Builds a catalog entry without an emitter color.
-const fn entry(
-    name: &'static str,
-    pretty: &'static str,
-    group: &'static str,
-    feature: &'static str,
-    unit: &'static str,
-    physical: (f64, f64),
-) -> CatalogAttribute {
-    CatalogAttribute {
-        name,
-        pretty,
-        group,
-        feature,
-        unit,
-        physical,
-        color: None,
-    }
-}
-
-/// Builds an additive color mixing entry with its emitter color.
-const fn color(name: &'static str, pretty: &'static str, cie: [f64; 3]) -> CatalogAttribute {
-    CatalogAttribute {
-        name,
-        pretty,
-        group: "Color",
-        feature: "RGB",
-        unit: "ColorComponent",
-        physical: (0.0, 1.0),
-        color: Some(cie),
-    }
-}
-
-/// Lists the catalog for clients choosing a channel's attribute, in catalog order.
+/// Lists the offered attributes for clients choosing a channel's attribute, in menu order.
 pub(super) fn options() -> Vec<super::commands::DraftAttributeOption> {
-    CATALOG
+    OFFERED
         .iter()
+        .filter_map(|name| find(name))
         .map(|attribute| super::commands::DraftAttributeOption {
             name: attribute.name.to_string(),
             pretty: attribute.pretty.to_string(),
@@ -119,19 +53,26 @@ pub(super) fn options() -> Vec<super::commands::DraftAttributeOption> {
         .collect()
 }
 
-/// Looks up an attribute in the catalog by its GDTF name.
-pub(super) fn find(name: &str) -> Option<&'static CatalogAttribute> {
-    CATALOG.iter().find(|attribute| attribute.name == name)
+/// Looks up an attribute in the GDTF attribute table by its exact name.
+fn find(name: &str) -> Option<&'static GdtfAttribute> {
+    GDTF_ATTRIBUTES
+        .iter()
+        .find(|attribute| attribute.name == name)
 }
 
 /// Physical range a new function for `attribute` covers.
 pub(super) fn physical_range(attribute: &str) -> (f64, f64) {
-    find(attribute).map_or((0.0, 1.0), |attribute| attribute.physical)
+    find(attribute).map_or((0.0, 1.0), |attribute| {
+        (
+            f64::from(attribute.physical.0),
+            f64::from(attribute.physical.1),
+        )
+    })
 }
 
 /// Adds the definition of `attribute`, and its feature group and feature, when the fixture type lacks it.
 ///
-/// Attributes outside the catalog are defined as custom attributes under
+/// Attributes outside the GDTF attribute table are defined as custom attributes under
 /// `Control.Control` with no physical unit.
 pub(super) fn ensure_attribute(
     fixture_type: &mut FixtureType,
@@ -156,13 +97,13 @@ pub(super) fn ensure_attribute(
 
     let color = catalog
         .and_then(|entry| entry.color)
-        .map(|[x, y, luminance]| format!(r#" Color="{x},{y},{luminance}""#))
+        .map(|color| format!(r#" Color="{},{},{}""#, color.x, color.y, color.luminance))
         .unwrap_or_default();
     let xml = format!(
         r#"<Attribute Name="{name}" Pretty="{pretty}" Feature="{group}.{feature}" PhysicalUnit="{unit}"{color}/>"#,
         name = escape(attribute),
         pretty = escape(catalog.map_or(attribute, |entry| entry.pretty)),
-        unit = catalog.map_or("None", |entry| entry.unit),
+        unit = catalog.map_or("None", |entry| entry.unit.gdtf_name()),
     );
     let definition = quick_xml::de::from_str(&xml).map_err(|error| error.to_string())?;
     fixture_type

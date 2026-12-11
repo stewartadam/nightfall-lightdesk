@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use bevy_ecs::prelude::*;
+use nightfall_fixture_model::prelude::*;
 use nightfall_fixtures::library::catalog;
 use nightfall_fixtures::prelude::{Fixture, FixtureGeometry};
 use uuid::Uuid;
@@ -410,8 +411,24 @@ impl FixtureLibraryManager {
         ))
     }
 
-    /// Converts one mode of a profile into a fixture and optional geometry.
+    /// Converts one mode of a profile into a fixture and optional geometry, with every
+    /// element's profile fixed up (see [`fix_up_element`]) whatever the profile's source.
     fn convert_profile(
+        profile: &FixtureProfile,
+        make: &str,
+        model: &str,
+        mode: &str,
+        id: u32,
+    ) -> Result<(Fixture, Option<FixtureGeometry>)> {
+        let (mut fixture, geometry) = Self::convert_source(profile, make, model, mode, id)?;
+        for element in &mut fixture.elements {
+            fix_up_element(&mut element.parameters);
+        }
+        Ok((fixture, geometry))
+    }
+
+    /// Converts one mode of a profile from its source format, as the source describes it.
+    fn convert_source(
         profile: &FixtureProfile,
         make: &str,
         model: &str,
@@ -874,6 +891,23 @@ mod revision_tests {
                 Some(profile.revision.as_str())
             );
             assert_eq!(manager.geometry_for_fixture(&fixture), geometry);
+        }
+    }
+
+    /// Verifies patching fixes up the profile: a CTO channel left at GDTF's 0-1 default range
+    /// is patched in Kelvin, for the fresh conversion and the cached one alike.
+    #[test]
+    fn patched_fixtures_are_fixed_up() {
+        let (_dir, manager) = library(&[("a.gdtf", revision("Body", 0.0, "CTO"))]);
+        for id in [1, 2] {
+            let (fixture, _) = manager
+                .create_fixture("Rev Test", "Fixture", "Mode", id)
+                .unwrap();
+            let function = &fixture.elements[0].parameters[0].functions[0];
+            assert_eq!(
+                (function.physical_from, function.physical_to),
+                (6500.0, 3200.0)
+            );
         }
     }
 
