@@ -51,10 +51,16 @@ function showfileTimelineAudioFiles(path) {
 /** Print deterministic release-size evidence for the browser-demo runtime. */
 function main() {
   const groups = {
-    engineWasm: measure(matchingAssets(/^nightfall_browser_runtime-.*\.wasm$/)),
+    engineWasm: measure(
+      matchingAssets(/^nightfall_browser_runtime\.wasm-.*\.gz$/),
+    ),
     worker: measure(matchingAssets(/^engine-runtime-worker-.*\.js$/)),
     sampleAudio: measure(showfileTimelineAudioFiles(showfilePath)),
-    demoCode: measure(matchingAssets(/\.(?:css|js|wasm)$/)),
+    demoCode: measure(
+      matchingAssets(
+        /\.(?:css|js|wasm)$|^nightfall_browser_runtime\.wasm-.*\.gz$/,
+      ),
+    ),
   };
   const total = {
     rawBytes: groups.demoCode.rawBytes + groups.sampleAudio.rawBytes,

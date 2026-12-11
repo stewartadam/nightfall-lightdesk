@@ -18,7 +18,7 @@ export function checkDistributionWasm(directory, embeddedDemo) {
     /nightfall_wasm_bridge_bg[^/]*\.wasm$/.test(file),
   );
   const engine = files.filter((file) =>
-    /nightfall_browser_runtime[^/]*\.wasm$/.test(file),
+    /nightfall_browser_runtime[^/]*\.gz$/.test(file),
   );
   assert.equal(
     bridge.length,

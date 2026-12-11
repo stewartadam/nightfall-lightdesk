@@ -32,7 +32,7 @@ test("distribution checks require the bridge and scope the embedded engine", (t)
     /must contain its WASM engine/,
   );
   writeFileSync(
-    join(directory, "assets/nightfall_browser_runtime-xyz.wasm"),
+    join(directory, "assets/nightfall_browser_runtime.wasm-xyz.gz"),
     "engine",
   );
   checkDistributionWasm(directory, true);

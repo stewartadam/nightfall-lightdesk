@@ -13,6 +13,7 @@ import {
   WASI,
   File as WasiFile,
 } from "@bjorn3/browser_wasi_shim";
+import { fetchGzippedWasm } from "./gzip-bounded";
 import { getLogger } from "./logger";
 
 const log = getLogger(import.meta.url);
@@ -102,9 +103,10 @@ export async function startWasiEmbeddedEngine(
     ...rootFds,
   ];
   const wasi = new WASI([], [], fds);
-  const { instance } = await WebAssembly.instantiateStreaming(fetch(wasmUrl), {
-    wasi_snapshot_preview1: wasi.wasiImport,
-  });
+  const { instance } = await WebAssembly.instantiateStreaming(
+    fetchGzippedWasm(wasmUrl),
+    { wasi_snapshot_preview1: wasi.wasiImport },
+  );
   const exports = instance.exports as unknown as EngineExports;
   wasi.initialize({ exports });
 
