@@ -2389,6 +2389,125 @@ fn sequence_cmy_color_path_uses_grouped_hsv_midpoint() {
     );
 }
 
+/// Rewrites a CMY cue's flag values as the red, green and blue values that complement them.
+fn as_rgb_cue(mut cue: Cue) -> Cue {
+    for instruction in &mut cue.instructions {
+        instruction.assertions.values = instruction
+            .assertions
+            .values
+            .drain()
+            .map(|(attribute, source)| {
+                let primary = match attribute {
+                    Attribute::Cyan => Attribute::Red,
+                    Attribute::Magenta => Attribute::Green,
+                    Attribute::Yellow => Attribute::Blue,
+                    other => return (other, source),
+                };
+                let ValueSource::Inline(ParameterValue::AbsolutePercent { value }) = source else {
+                    panic!("CMY test cues hold absolute percentages");
+                };
+                (
+                    primary,
+                    ValueSource::Inline(ParameterValue::AbsolutePercent {
+                        value: (1.0 - value.as_f32()).into(),
+                    }),
+                )
+            })
+            .collect();
+    }
+    cue
+}
+
+/// Verifies a color path on red, green and blue values drives a CMY-only fixture through the
+/// same route as the equivalent cyan, magenta and yellow values.
+#[test]
+fn sequence_cmy_color_path_follows_rgb_values() {
+    let mut app = App::new();
+    app.init_resource::<DataProvider<Cue>>();
+    app.init_resource::<DataProvider<Group>>();
+    app.init_resource::<FixtureDataProviderExt>();
+
+    let (fixture_ref, cyan_parameter, magenta_parameter, yellow_parameter) =
+        add_cmy_fixture(app.world_mut(), 727);
+    let cyan_cue_uid = Uuid::new_v4();
+    let yellow_cue_uid = Uuid::new_v4();
+    let cyan_cue = as_rgb_cue(cmy_cue(
+        1,
+        cyan_cue_uid,
+        "cyan from rgb",
+        fixture_ref.clone(),
+        ColorPathRgb {
+            red: 1.0,
+            green: 0.0,
+            blue: 0.0,
+        },
+        PartialTransition::default(),
+        None,
+    ));
+    let yellow_cue = as_rgb_cue(cmy_cue(
+        2,
+        yellow_cue_uid,
+        "yellow from rgb via hsv",
+        fixture_ref,
+        ColorPathRgb {
+            red: 0.0,
+            green: 0.0,
+            blue: 1.0,
+        },
+        PartialTransition {
+            fade_in: Some(TransitionMode::Fixed(Duration::from_secs(1))),
+            ..Default::default()
+        },
+        Some(ColorPathId(2)),
+    ));
+
+    {
+        let mut cue_data_provider = app.world_mut().resource_mut::<DataProvider<Cue>>();
+        cue_data_provider.add(cyan_cue).unwrap();
+        cue_data_provider.add(yellow_cue).unwrap();
+    }
+
+    let sequence = build_sequence(
+        "rgb on cmy hsv color path",
+        vec![cyan_cue_uid.into(), yellow_cue_uid.into()],
+    );
+    let mut msequence = materialize_sequence(&mut app, &sequence);
+    let settled_clock = InstanceClock {
+        position: Duration::from_secs(10),
+        ..Default::default()
+    };
+    let settled_layer =
+        render_sequence_layer_at_clock(&mut app, &mut msequence, Some(&settled_clock));
+    assert!(
+        settled_layer.absolute.get(cyan_parameter).copied() > Some(250.0),
+        "red @ 0 should close nothing out of cyan's complement, so cyan is full"
+    );
+    msequence.next_at_playback_position(Some(settled_clock.position));
+
+    let midpoint_clock = InstanceClock {
+        position: settled_clock.position + Duration::from_millis(500),
+        ..Default::default()
+    };
+    let midpoint_layer =
+        render_sequence_layer_at_clock(&mut app, &mut msequence, Some(&midpoint_clock));
+    let cyan = midpoint_layer.absolute.get(cyan_parameter).copied();
+    let magenta = midpoint_layer.absolute.get(magenta_parameter).copied();
+    let yellow = midpoint_layer.absolute.get(yellow_parameter).copied();
+
+    assert!(
+        cyan > Some(240.0),
+        "HSV midpoint should keep cyan high, got {cyan:?}"
+    );
+    assert!(
+        magenta.is_some_and(|magenta| magenta < 10.0),
+        "HSV midpoint should avoid magenta, got {magenta:?}"
+    );
+    assert!(
+        yellow > Some(240.0),
+        "HSV midpoint should keep yellow high, got {yellow:?}"
+    );
+}
+
 /// Verifies RGB fades without a color path retain native per-emitter interpolation.
 #[test]
 fn sequence_rgb_without_color_path_uses_native_interpolation() {

@@ -152,6 +152,7 @@ fn assertions(attribute: Attribute, value: f32) -> AssertionSet {
         transitions_by_attribute: Default::default(),
         transitions_by_fixture_attribute: Default::default(),
         color_path_id: None,
+        primaries_over_flags: Vec::new(),
     }
 }
 
@@ -261,6 +262,7 @@ fn assertion_instruction(
         transitions_by_attribute: Default::default(),
         transitions_by_fixture_attribute: Default::default(),
         color_path_id: None,
+        primaries_over_flags: Vec::new(),
     }
 }
 

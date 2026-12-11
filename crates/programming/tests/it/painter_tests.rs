@@ -83,6 +83,7 @@ fn create_test_instruction() -> BoundAssertionSet {
             transitions_by_fixture_attribute: Default::default(),
             transitions: Default::default(),
             color_path_id: None,
+            primaries_over_flags: Vec::new(),
         },
     }
 }
@@ -234,6 +235,7 @@ fn programmer_group_range_fade_outputs_interpolated_red_values() {
                 transitions_by_attribute: Default::default(),
                 transitions_by_fixture_attribute: Default::default(),
                 color_path_id: None,
+                primaries_over_flags: Vec::new(),
             },
         });
 
@@ -307,6 +309,7 @@ fn programmer_layer_is_repainted_only_when_its_inputs_change() {
                 transitions_by_attribute: Default::default(),
                 transitions_by_fixture_attribute: Default::default(),
                 color_path_id: None,
+                primaries_over_flags: Vec::new(),
             },
         });
 
@@ -360,6 +363,7 @@ fn programmer_clear_after_fade_out_releases_without_timing() {
                 transitions_by_attribute: Default::default(),
                 transitions_by_fixture_attribute: Default::default(),
                 color_path_id: None,
+                primaries_over_flags: Vec::new(),
             },
         });
 
@@ -544,6 +548,7 @@ fn test_painter_updates_existing_layer_when_instruction_changes() {
                 transitions_by_fixture_attribute: Default::default(),
                 transitions: Default::default(),
                 color_path_id: None,
+                primaries_over_flags: Vec::new(),
             },
         });
     }
@@ -617,6 +622,7 @@ fn test_painter_handles_multiple_instructions_correctly() {
                 transitions_by_fixture_attribute: Default::default(),
                 transitions: Default::default(),
                 color_path_id: None,
+                primaries_over_flags: Vec::new(),
             },
         })
     };
@@ -642,6 +648,7 @@ fn test_painter_handles_multiple_instructions_correctly() {
                 transitions_by_fixture_attribute: Default::default(),
                 transitions: Default::default(),
                 color_path_id: None,
+                primaries_over_flags: Vec::new(),
             },
         })
     };
@@ -667,6 +674,7 @@ fn test_painter_handles_multiple_instructions_correctly() {
                 transitions_by_fixture_attribute: Default::default(),
                 transitions: Default::default(),
                 color_path_id: None,
+                primaries_over_flags: Vec::new(),
             },
         })
     };

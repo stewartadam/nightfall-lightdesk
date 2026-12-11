@@ -14,6 +14,8 @@ fixture 1>4 @ 100
 
 `@` sets a value; without an explicit attribute it sets intensity. These values are percentages. `1>4` selects fixtures 1 through 4. A fixture element uses a dotted address, such as `fixture 1.2`. Use only attributes available in the fixture's selected mode.
 
+Red, green, and blue also color fixtures that mix color only with cyan, magenta, and yellow flags. Each sets its opposite flag to the rest of the range: `red @ 100` takes cyan out, and `red @ 100 green @ 0 blue @ 0` turns the fixture red. Red alone leaves magenta and yellow open, so the beam stays white. When a command sets both a color and its flag, such as `red @ 100 cyan @ 50`, the flag value wins; across separate commands, the later one wins.
+
 Selection order matters for fanned values and effects. Use Selection Inspector to inspect structured selections before simplifying or storing them.
 
 ## Store and play

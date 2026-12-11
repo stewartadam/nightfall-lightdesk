@@ -81,6 +81,7 @@ fn instruction_with_red_blue() -> AssertionSet {
         transitions_by_attribute: Default::default(),
         transitions_by_fixture_attribute: Default::default(),
         color_path_id: None,
+        primaries_over_flags: Vec::new(),
     }
 }
 
@@ -863,6 +864,7 @@ fn test_release_programmer_values_matches_group_selection_with_wildcard_indices(
                 transitions_by_attribute: Default::default(),
                 transitions_by_fixture_attribute: Default::default(),
                 color_path_id: None,
+                primaries_over_flags: Vec::new(),
             },
         });
     }
@@ -995,6 +997,7 @@ fn test_release_programmer_values_removes_fixture_from_group_range_instruction()
                 transitions_by_attribute: Default::default(),
                 transitions_by_fixture_attribute: Default::default(),
                 color_path_id: None,
+                primaries_over_flags: Vec::new(),
             },
         });
     }
@@ -1092,6 +1095,7 @@ fn test_explicitly_approved_desk_release_removes_fixture_from_group_range_instru
                 transitions_by_attribute: Default::default(),
                 transitions_by_fixture_attribute: Default::default(),
                 color_path_id: None,
+                primaries_over_flags: Vec::new(),
             },
         });
     }

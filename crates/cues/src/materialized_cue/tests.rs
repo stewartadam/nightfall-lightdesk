@@ -2676,6 +2676,176 @@ fn materialize_inverts_only_targeted_attributes() {
     );
 }
 
+/// Builds a one-instruction cue that sets percentage values on the given fixtures.
+fn percent_cue(fixtures: &[FixtureRef], values: &[(Attribute, f32)]) -> Cue {
+    Cue {
+        instructions: vec![BoundAssertionSet {
+            selection: SpatialSelection {
+                source: SelectionExpr::Resolved(fixtures.to_vec()),
+                clauses: Vec::new(),
+                union: Vec::new(),
+            },
+            assertions: AssertionSet {
+                blueprint_application: None,
+                values: values
+                    .iter()
+                    .map(|(attribute, value)| {
+                        (
+                            attribute.clone(),
+                            ValueSource::Inline(ParameterValue::AbsolutePercent {
+                                value: (*value).into(),
+                            }),
+                        )
+                    })
+                    .collect(),
+                ..Default::default()
+            },
+        }],
+        ..Default::default()
+    }
+}
+
+/// Reads one materialized value as a percentage, panicking when it is missing or not a percent.
+fn materialized_percent(cue: &MaterializedCue, parameter: Instance<Parameter>) -> f32 {
+    match cue
+        .values
+        .absolute
+        .get(parameter)
+        .expect("parameter should be materialized")
+        .0
+    {
+        ParameterValue::AbsolutePercent { value } => value.as_f32(),
+        ref value => panic!("expected a percentage value, got {value:?}"),
+    }
+}
+
+/// Verifies red, green and blue drive a CMY-only fixture's flags with complemented values, an
+/// explicit flag value wins over the translation, and an RGB fixture is left untouched.
+#[test]
+fn materialize_translates_rgb_onto_cmy_only_fixtures() {
+    let mut app = App::new();
+    app.init_resource::<DataProvider<Group>>();
+    app.init_resource::<FixtureDataProviderExt>();
+
+    let (cmy_fixture, cmy) = add_single_element_fixture(
+        app.world_mut(),
+        1,
+        &[
+            (Attribute::Cyan, 0.0, 255.0),
+            (Attribute::Magenta, 0.0, 255.0),
+            (Attribute::Yellow, 0.0, 255.0),
+        ],
+    );
+    let (rgb_fixture, rgb) = add_single_element_fixture(
+        app.world_mut(),
+        2,
+        &[
+            (Attribute::Red, 0.0, 255.0),
+            (Attribute::Green, 0.0, 255.0),
+            (Attribute::Blue, 0.0, 255.0),
+        ],
+    );
+
+    let red = percent_cue(
+        &[cmy_fixture.clone(), rgb_fixture],
+        &[
+            (Attribute::Red, 1.0),
+            (Attribute::Green, 0.0),
+            (Attribute::Blue, 0.25),
+        ],
+    );
+    let (materialized, _) = make_materialized_cue(app.world_mut(), &red);
+    assert_eq!(
+        materialized_percent(&materialized, cmy[&Attribute::Cyan]),
+        0.0
+    );
+    assert_eq!(
+        materialized_percent(&materialized, cmy[&Attribute::Magenta]),
+        1.0
+    );
+    assert_eq!(
+        materialized_percent(&materialized, cmy[&Attribute::Yellow]),
+        0.75
+    );
+    assert_eq!(
+        materialized_percent(&materialized, rgb[&Attribute::Red]),
+        1.0
+    );
+    assert_eq!(
+        materialized_percent(&materialized, rgb[&Attribute::Blue]),
+        0.25
+    );
+
+    let red_only = percent_cue(std::slice::from_ref(&cmy_fixture), &[(Attribute::Red, 1.0)]);
+    let (materialized, _) = make_materialized_cue(app.world_mut(), &red_only);
+    assert_eq!(
+        materialized_percent(&materialized, cmy[&Attribute::Cyan]),
+        0.0
+    );
+    assert!(
+        materialized
+            .values
+            .absolute
+            .get(cmy[&Attribute::Magenta])
+            .is_none(),
+        "red alone must leave magenta at its default"
+    );
+
+    let explicit_cyan = percent_cue(
+        std::slice::from_ref(&cmy_fixture),
+        &[(Attribute::Red, 1.0), (Attribute::Cyan, 0.5)],
+    );
+    let (materialized, _) = make_materialized_cue(app.world_mut(), &explicit_cyan);
+    assert_eq!(
+        materialized_percent(&materialized, cmy[&Attribute::Cyan]),
+        0.5
+    );
+
+    let mut later_red = percent_cue(
+        std::slice::from_ref(&cmy_fixture),
+        &[(Attribute::Cyan, 0.5)],
+    );
+    let red_command = percent_cue(&[], &[(Attribute::Red, 1.0)]);
+    later_red.instructions[0]
+        .assertions
+        .merge(red_command.instructions[0].assertions.clone());
+    let (materialized, _) = make_materialized_cue(app.world_mut(), &later_red);
+    assert_eq!(
+        materialized_percent(&materialized, cmy[&Attribute::Cyan]),
+        0.0,
+        "red merged after cyan should open the cyan flag"
+    );
+}
+
+/// Verifies releasing red on a CMY-only fixture releases its cyan flag.
+#[test]
+fn materialize_releases_cmy_flag_for_released_primary() {
+    let mut app = App::new();
+    app.init_resource::<DataProvider<Group>>();
+    app.init_resource::<FixtureDataProviderExt>();
+    let (cmy_fixture, cmy) = add_single_element_fixture(
+        app.world_mut(),
+        1,
+        &[
+            (Attribute::Cyan, 0.0, 255.0),
+            (Attribute::Magenta, 0.0, 255.0),
+            (Attribute::Yellow, 0.0, 255.0),
+        ],
+    );
+    let mut cue = percent_cue(&[cmy_fixture], &[]);
+    cue.instructions[0]
+        .assertions
+        .values
+        .insert(Attribute::Red, ValueSource::Release);
+
+    let (materialized, _) = make_materialized_cue(app.world_mut(), &cue);
+    assert!(
+        materialized
+            .release_values
+            .contains(&ParameterRef::from(cmy[&Attribute::Cyan]))
+    );
+}
+
 #[test]
 fn materialize_cue_parts_share_start_and_override_in_order() {
     let mut app = App::new();
