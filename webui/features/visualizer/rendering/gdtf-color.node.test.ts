@@ -21,7 +21,18 @@ import {
   ParameterValuePolarity,
 } from "../../../types";
 import { loadFixtureEvaluation } from "./channel-evaluation";
-import { extractVisualizerDmx, resetDmxPool } from "./visualizer-dmx";
+import { fixedUpElement } from "./fixed-up-profiles.test-support";
+import {
+  extractVisualizerDmx as extractRawVisualizerDmx,
+  resetDmxPool,
+} from "./visualizer-dmx";
+
+/** Extracts visualizer values after fixing up colors as the engine does on patch. */
+const extractVisualizerDmx: typeof extractRawVisualizerDmx = (
+  output,
+  element,
+  fixtureIntensity,
+) => extractRawVisualizerDmx(output, fixedUpElement(element), fixtureIntensity);
 
 before(() => loadFixtureEvaluation());
 
