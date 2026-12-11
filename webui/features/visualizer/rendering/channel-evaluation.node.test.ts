@@ -26,7 +26,17 @@ import {
   evaluateFixtureChannels,
   loadFixtureEvaluation,
 } from "./channel-evaluation";
-import { extractFixtureDmxData, resetDmxPool } from "./visualizer-dmx";
+import { fixedUp } from "./fixed-up-profiles.test-support";
+import {
+  extractFixtureDmxData as extractRawFixtureDmxData,
+  resetDmxPool,
+} from "./visualizer-dmx";
+
+/** Extracts visualizer values after fixing up color functions as the engine does on patch. */
+const extractFixtureDmxData: typeof extractRawFixtureDmxData = (
+  elements,
+  outputs,
+) => extractRawFixtureDmxData(fixedUp(elements), outputs);
 
 before(() => loadFixtureEvaluation());
 
