@@ -132,12 +132,26 @@ fn prism_facet(facet: &gdtf::wheel::PrismFacet) -> Option<PrismFacet> {
     })
 }
 
-/// Returns the measured color of the emitter a function drives, if it declares one.
+/// Returns the color of the emitter an additive function drives: the measured color of its
+/// linked emitter, else the color the file's definition of its attribute gives.
+///
+/// Subtractive and other functions return `None` even when their attribute has a color, as
+/// GDTF colors `ColorSub_*` attributes by the filter they make. Additive functions the file
+/// leaves uncolored get the color GDTF's attribute list assigns from the profile fix-ups.
 fn emitter_color(fixture_type: &FixtureType, function: &ChannelFunction) -> Option<CieColor> {
-    match &function.emitter(fixture_type)?.optic {
-        EmitterOptic::Color { color, .. } => Some(cie(color)),
-        EmitterOptic::WaveLength { .. } => None,
+    if let Some(emitter) = function.emitter(fixture_type) {
+        return match &emitter.optic {
+            EmitterOptic::Color { color, .. } => Some(cie(color)),
+            EmitterOptic::WaveLength { .. } => None,
+        };
     }
+    if !function.attribute.to_string().starts_with("ColorAdd_") {
+        return None;
+    }
+    function
+        .attribute(fixture_type)
+        .and_then(|attribute| attribute.color.as_ref())
+        .map(cie)
 }
 
 /// Returns inclusive `(from, to)` bounds for ascending start values ending at `last`.
@@ -450,6 +464,34 @@ mod tests {
             .emitter_color
             .unwrap();
         assert_eq!((color.x, color.y, color.luminance), (0.405, 0.54, 60.0));
+    }
+
+    /// Verifies additive functions without a linked emitter take their attribute definition's
+    /// color, while subtractive functions stay uncolored even when their attribute has one.
+    #[test]
+    fn attribute_colors_stand_in_for_missing_emitters() {
+        let dir = tempfile::tempdir().unwrap();
+        let metadata = GdtfBuilder::new("Test", "Attribute colors")
+            .attribute_color("ColorAdd_RY", [0.5, 0.45, 50.0])
+            .attribute_color("ColorSub_C", [0.225, 0.329, 78.7])
+            .geometry(GeometrySpec::generic("Base"))
+            .mode(
+                ModeSpec::new("Mode", "Base")
+                    .channel(
+                        ChannelSpec::new("Base", "ColorAdd_RY", &[1])
+                            .function(FunctionSpec::new("ColorAdd_RY")),
+                    )
+                    .channel(
+                        ChannelSpec::new("Base", "ColorSub_C", &[2])
+                            .function(FunctionSpec::new("ColorSub_C")),
+                    ),
+            )
+            .write_metadata(dir.path());
+        let (fixture, _) = convert_gdtf_to_fixture(&metadata, "Mode", 1).unwrap();
+        let parameters = &fixture.elements[0].parameters;
+        let amber = parameters[0].functions[0].emitter_color.unwrap();
+        assert_eq!((amber.x, amber.y, amber.luminance), (0.5, 0.45, 50.0));
+        assert_eq!(parameters[1].functions[0].emitter_color, None);
     }
 
     /// Verifies color wheel sets carry their slot's filter color and open slots stay uncolored-white.
