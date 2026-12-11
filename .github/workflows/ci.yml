@@ -351,6 +351,42 @@ jobs:
             gh api --method POST "repos/$GH_REPO/issues/$PR_NUMBER/comments" -f body="$body" > /dev/null
           fi
 
+  preview-failed:
+    name: Report a failed preview
+    needs: [selection, browser-demo, docs, preview]
+    # Draft previews, `/republish` runs, and reruns build a preview nobody watches in the checks
+    # list, and the CI gate ignores the preview. A ready PR's first run reports through its checks.
+    # A preview cancelled by a newer one is superseded rather than failed.
+    if: >-
+      !cancelled() && needs.selection.outputs.browser_preview == 'true' &&
+      needs.preview.result != 'success' && needs.preview.result != 'cancelled' &&
+      (inputs.preview || github.event.pull_request.draft || github.run_attempt != '1')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Only comments on the PR; checks out and downloads nothing.
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Comment the failed run on the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ needs.selection.outputs.preview_pr }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+          DEMO_RESULT: ${{ needs.browser-demo.result }}
+          DOCS_RESULT: ${{ needs.docs.result }}
+        run: |
+          if [[ "$DEMO_RESULT" != success ]]; then
+            stage="the browser demo did not build"
+          elif [[ "$DOCS_RESULT" != success && "$DOCS_RESULT" != skipped ]]; then
+            stage="the documentation did not build"
+          else
+            stage="the deploy failed"
+          fi
+          gh api --method POST "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
+            -f body="**Browser preview failed** for ${HEAD_SHA}: ${stage}. See [the CI run](${RUN_URL})." > /dev/null
+
   source-checks:
     name: Prek hooks and script tests
     needs: scope

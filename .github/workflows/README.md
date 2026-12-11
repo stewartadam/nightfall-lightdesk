@@ -131,6 +131,10 @@ flows, which still run whenever the browser distribution is selected. The
 `Browser preview` job starts as soon as that build finishes, publishes it at
 `https://pr-<number>-<worker>.<subdomain>.workers.dev/demo/app/`, and keeps one
 comment on the PR pointing at the latest preview. It is not part of the CI gate.
+When a draft's preview, a `/republish` run, or a rerun fails to build or deploy the
+preview, the **Report a failed preview** job comments on the PR with the failed stage
+and a link to the run. A ready PR's first run reports a failed build through its
+checks instead.
 When the PR touches the mdBook inputs, the preview also waits for the
 **Documentation** job, including on drafts and `/republish` runs, and publishes the
 books beside the demo: the manual from `docs/` at the preview's root (for example
@@ -170,7 +174,7 @@ or 👎 when it finishes.
 | Comment | Effect |
 | --- | --- |
 | `/recheck-cla` | Asks cla-assistant.io to revalidate the PR, then waits up to two minutes for the `license/cla` status. Use it when the check is stuck on "Waiting for status to be reported". Works on fork PRs. |
-| `/republish` | On a draft PR, reruns the preview job of an earlier preview-only run for the same commit (from opening the draft or an earlier `/republish`), or else starts a manual CI run that builds and deploys only the preview from the PR branch. On a ready PR, reruns the **Browser preview** job of the PR's latest CI run. If that run's demo artifact expired, it reruns the whole run; if a failed job skipped the preview, it reruns the failed jobs. When CI is still running or never selected a preview, it explains why in a comment instead. |
+| `/republish` | On a draft PR, reruns the preview job of an earlier preview-only run for the same commit (from opening the draft or an earlier `/republish`), or else starts a manual CI run that builds and deploys only the preview from the PR branch. On a ready PR, reruns the **Browser preview** job of the PR's latest CI run. If that run's demo artifact expired, it reruns the whole run; if a failed job skipped the preview, it reruns the failed jobs. When CI is still running or never selected a preview, it explains why in a comment instead. If the run it starts fails to build or deploy the preview, CI comments a link to that run. |
 | `/review` | Reruns the [Claude mergeability review](#claude-mergeability-review) for the PR's current commit. `/review skip-policy` also waives the size and path check for that commit. Runs from `claude-review.yml`. |
 
 They run from the default branch's copy of their workflow, never the PR's, and

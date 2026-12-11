@@ -139,6 +139,7 @@ test("builds and tests have no GitHub permissions or release secrets", () => {
     "ci.yml/release-notes-edit": { contents: "read" },
     "release-notes-edit.yml/edit": { contents: "read" },
     "ci.yml/preview": { "pull-requests": "write" },
+    "ci.yml/preview-failed": { "pull-requests": "write" },
     "ci.yml/gate": { "pull-requests": "read" },
     // Uses the permissionless job token only to look up public action commits.
     "ci.yml/actions-lock": {},
@@ -388,6 +389,15 @@ test("browser previews deploy same-run artifacts without source or build tools",
     assert.equal(step.with?.postCommands, undefined);
     assert.doesNotMatch(step.run ?? "", /\b(?:npm|npx|pnpm|cargo|rustup)\b/);
   }
+});
+
+/** The preview failure reporter only comments on the PR: it acquires nothing and holds no secrets. */
+test("failed previews are reported without source, artifacts, or secrets", () => {
+  const reporter = workflows["ci.yml"].jobs["preview-failed"];
+  assert.deepEqual(reporter.needs, ["selection", "browser-demo", "docs", "preview"]);
+  assert.match(reporter.if, /needs\.selection\.outputs\.browser_preview == 'true'/);
+  assert.deepEqual(stepActions(reporter), []);
+  assert.doesNotMatch(JSON.stringify(reporter), /secrets\./);
 });
 
 /** The symbol uploader holds only the error service token, verifies its tool, and treats symbols as data. */

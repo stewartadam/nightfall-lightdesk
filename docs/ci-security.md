@@ -107,6 +107,9 @@ Publication (fresh runner; contents: write; no Apple credentials)
   authority, only a token limited to Workers Scripts edits and a
   `pull-requests: write` GitHub token, and never acquires source or build caches.
   Fork PRs never select a preview, so they never reach this credential.
+  When a selected preview fails, a separate job holding only a `pull-requests: write`
+  token comments the failed run's link on the PR. It acquires no source or artifacts
+  and holds no secrets.
 - **PR commands:** `pr-commands.yml` runs on PR comments from the default
   branch's copy of the workflow, never the PR's, and only for commenters with
   write or admin access (checked by the pinned `github/command` action). It never
