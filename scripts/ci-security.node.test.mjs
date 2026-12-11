@@ -394,8 +394,16 @@ test("browser previews deploy same-run artifacts without source or build tools",
 /** The preview failure reporter only comments on the PR: it acquires nothing and holds no secrets. */
 test("failed previews are reported without source, artifacts, or secrets", () => {
   const reporter = workflows["ci.yml"].jobs["preview-failed"];
-  assert.deepEqual(reporter.needs, ["selection", "browser-demo", "docs", "preview"]);
-  assert.match(reporter.if, /needs\.selection\.outputs\.browser_preview == 'true'/);
+  assert.deepEqual(reporter.needs, [
+    "selection",
+    "browser-demo",
+    "docs",
+    "preview",
+  ]);
+  assert.match(
+    reporter.if,
+    /needs\.selection\.outputs\.browser_preview == 'true'/,
+  );
   assert.deepEqual(stepActions(reporter), []);
   assert.doesNotMatch(JSON.stringify(reporter), /secrets\./);
 });
