@@ -371,9 +371,11 @@ pub(super) fn map_gdtf_attribute_to_nightfall(
         "ColorAdd_R" | "ColorRGB_Red" => Some(Attribute::Red),
         "ColorAdd_G" | "ColorRGB_Green" => Some(Attribute::Green),
         "ColorAdd_B" | "ColorRGB_Blue" => Some(Attribute::Blue),
-        "ColorAdd_C" | "ColorRGB_Cyan" => Some(Attribute::Cyan),
-        "ColorAdd_M" | "ColorRGB_Magenta" => Some(Attribute::Magenta),
-        "ColorAdd_Y" | "ColorRGB_Yellow" => Some(Attribute::Yellow),
+        // Subtractive CMY flags and additive cyan, magenta, and yellow emitters share one
+        // Nightfall attribute each; the visualizer tells them apart by GDTF function name.
+        "ColorSub_C" | "ColorAdd_C" | "ColorRGB_Cyan" => Some(Attribute::Cyan),
+        "ColorSub_M" | "ColorAdd_M" | "ColorRGB_Magenta" => Some(Attribute::Magenta),
+        "ColorSub_Y" | "ColorAdd_Y" | "ColorRGB_Yellow" => Some(Attribute::Yellow),
         "ColorAdd_W" => Some(Attribute::White),
         "ColorAdd_WW" => Some(Attribute::WarmWhite),
         "ColorAdd_CW" => Some(Attribute::CoolWhite),
