@@ -18,7 +18,6 @@
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Inspector } from "three/examples/jsm/inspector/Inspector.js";
 import {
-  ACESFilmicToneMapping,
   InspectorBase,
   Mesh,
   PerspectiveCamera,
@@ -70,6 +69,7 @@ import {
   updateFloorTransparency,
   updateOrbitTargetIndicator,
 } from "./scene-environment";
+import { applyVisualizerToneMapping } from "./tone-mapping";
 import { supplyWebGpuCanvasContext } from "./webgpu-canvas-context";
 
 export {
@@ -127,7 +127,7 @@ export function createRenderer(config: RendererConfig): WebGPURenderer {
   });
   renderer.setPixelRatio(Math.min(config.devicePixelRatio ?? 2, 2));
   renderer.setClearColor(config.clearColor ?? 0x1a1a2e, 1);
-  renderer.toneMapping = ACESFilmicToneMapping;
+  applyVisualizerToneMapping(renderer);
   return renderer;
 }
 
