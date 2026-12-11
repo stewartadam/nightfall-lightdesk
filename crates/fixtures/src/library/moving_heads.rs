@@ -14,12 +14,13 @@ use nightfall_dmx::prelude::{Attribute, ParameterValue};
 use nightfall_fixture_model::prelude::*;
 use uuid::Uuid;
 
+use super::virtual_dimmer::{link_virtual_dimmers, virtual_dimmer_parameter};
 use crate::prelude::*;
 
 /// Updates known built-in fixture profiles that may have been persisted before profile fixes.
 ///
 /// The rotating wash beam and the linear wash bar derived from it share the wash optics
-/// and zoom calibration; only the wash beam's emitters need their virtual intensity restored.
+/// and zoom calibration; only the wash beam's emitters need their virtual dimmers restored and linked to their colors.
 pub(super) fn normalize_fixture_profile(fixture: &mut Fixture) {
     if matches!(
         fixture.layout,
@@ -31,19 +32,12 @@ pub(super) fn normalize_fixture_profile(fixture: &mut Fixture) {
         return;
     }
 
-    let vdim_parameter = parameter(
-        Attribute::VirtualIntensity,
-        DmxValueResolution::Coarse,
-        MergeStrategy::HTP,
-        true,
-    );
+    let vdim_parameter = virtual_dimmer_parameter();
     for element in fixture.elements.iter_mut().skip(1) {
-        let has_intensity = element.parameters.iter().any(|parameter| {
-            matches!(
-                parameter.attribute,
-                Attribute::Intensity | Attribute::VirtualIntensity
-            )
-        });
+        let has_intensity = element
+            .parameters
+            .iter()
+            .any(|parameter| matches!(parameter.attribute, Attribute::Intensity));
         let has_color = element.parameters.iter().any(|parameter| {
             matches!(
                 parameter.attribute,
@@ -60,6 +54,7 @@ pub(super) fn normalize_fixture_profile(fixture: &mut Fixture) {
             element.parameters.insert(0, vdim_parameter.clone());
         }
     }
+    link_virtual_dimmers(fixture);
 }
 
 /// Fills missing wash photometry and replaces the control element's zoom functions with the
@@ -85,12 +80,7 @@ fn normalize_wash_optics(fixture: &mut Fixture) {
 /// then the 24 decorative strip pixels top-left-to-right followed by bottom-left-to-right.
 pub(super) fn create_rotating_wash_beam_194(id: u32, make: &str, model: &str) -> Fixture {
     let mut elements = Vec::with_capacity(37);
-    let vdim_parameter = parameter(
-        Attribute::VirtualIntensity,
-        DmxValueResolution::Coarse,
-        MergeStrategy::HTP,
-        true,
-    );
+    let vdim_parameter = virtual_dimmer_parameter();
 
     elements.push(FixtureElement {
         label: "Control".to_owned(),

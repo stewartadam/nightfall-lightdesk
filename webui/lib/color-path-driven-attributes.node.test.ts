@@ -34,7 +34,7 @@ test("isColorPathVectorAttribute recognizes color path output emitters", () => {
 
 /** Verifies non-color attributes are not marked as color path-derived cells. */
 test("isColorPathVectorAttribute rejects unsupported emitter attributes", () => {
-  for (const attribute of ["Intensity", "VirtualIntensity"]) {
+  for (const attribute of ["Intensity"]) {
     assert.equal(isColorPathVectorAttribute(attribute), false, attribute);
   }
 });

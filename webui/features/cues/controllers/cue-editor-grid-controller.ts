@@ -34,7 +34,6 @@ import { msToDuration } from "../../../lib/duration";
 import { createEffect } from "../../../lib/solid-compat";
 import { useStore } from "../../../lib/use-nanostore";
 import { useShallowStore } from "../../../lib/use-shallow-store";
-import { normalizeAttributeName } from "../../../lib/utils";
 import { useWorkspaceActivity } from "../../../lib/workspace-activity";
 import {
   activeInstances,
@@ -208,24 +207,24 @@ export function createCueEditorGridController(
 
     for (const row of rows) {
       for (const attr of Object.keys(row.attributes.abs)) {
-        attributeSet.add(normalizeAttributeName(attr));
+        attributeSet.add(attr);
       }
       for (const attr of Object.keys(row.attributes.rel)) {
-        attributeSet.add(normalizeAttributeName(attr));
+        attributeSet.add(attr);
       }
       for (const attr of row.attributes.release) {
-        attributeSet.add(normalizeAttributeName(attr));
+        attributeSet.add(attr);
       }
       if (displayMode() === "values" && showTrackedValues()) {
         for (const attr of Object.keys(row.trackedAttributes)) {
-          attributeSet.add(normalizeAttributeName(attr));
+          attributeSet.add(attr);
         }
         for (const attr of Object.keys(row.lookaheadAttributes)) {
-          attributeSet.add(normalizeAttributeName(attr));
+          attributeSet.add(attr);
         }
       }
       for (const attr of Object.keys(row.transitions)) {
-        attributeSet.add(normalizeAttributeName(attr));
+        attributeSet.add(attr);
       }
     }
 
@@ -239,7 +238,7 @@ export function createCueEditorGridController(
     for (const row of flatRows()) {
       for (const attr of row.applicableAttributes) {
         if (!rowSupportsValueAttribute(row, attr)) continue;
-        attributeSet.add(normalizeAttributeName(attr));
+        attributeSet.add(attr);
       }
     }
 
@@ -276,7 +275,7 @@ export function createCueEditorGridController(
               ? 200
               : attributeValueColumnWidth(),
             sizing: "fixed",
-            group: normalizeAttributeName(attr),
+            group: attr,
             cueAttribute: attr,
             cueColumnKind: "value",
             ...cueColumnVisibilityMeta(
@@ -293,7 +292,7 @@ export function createCueEditorGridController(
         ({ field, title }): CueGridColumn => ({
           title,
           id: cueAttributeTimingColumnId(attr, field),
-          group: normalizeAttributeName(attr),
+          group: attr,
           width: 70,
           sizing: "fixed",
           cueAttribute: attr,

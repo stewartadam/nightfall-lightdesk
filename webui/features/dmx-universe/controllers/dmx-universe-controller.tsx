@@ -20,7 +20,6 @@ import {
 } from "../../../lib/route-utils";
 import { useStore } from "../../../lib/use-nanostore";
 import { useSharedStore } from "../../../lib/use-shared-store";
-import { normalizeAttributeName } from "../../../lib/utils";
 import {
   fixtures,
   layerStack,
@@ -118,7 +117,7 @@ export function DmxUniverseController(_props: DmxUniverseControllerProps) {
 
           element.parameters.forEach((param, parameterIndex) => {
             const attrName = getAttributeName(param.attribute);
-            const attributeKey = normalizeAttributeName(attrName);
+            const attributeKey = attrName;
             const addresses = patch.parameterAddresses[parameterIndex] ?? [];
 
             addresses.forEach((address, byte) => {

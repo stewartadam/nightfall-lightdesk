@@ -9,7 +9,6 @@
 import { attributeMetadata } from "../state/appStores";
 import type * as types from "../types";
 import { setStoreAction } from "./nanostore-action";
-import { normalizeAttributeName } from "./utils";
 
 const metadataByKey = new Map<string, types.AttributeMetadata>();
 
@@ -25,11 +24,6 @@ function rebuildCache(metadata: readonly types.AttributeMetadata[]) {
   for (const item of metadata) {
     metadataByKey.set(item.key, item);
     metadataByKey.set(keyForAttribute(item.attribute), item);
-
-    const normalizedKey = normalizeAttributeName(item.key);
-    if (normalizedKey !== item.key && !metadataByKey.has(normalizedKey)) {
-      metadataByKey.set(normalizedKey, item);
-    }
   }
 }
 
@@ -45,9 +39,7 @@ export function getAttributeMetadata(
   attribute: types.Attribute | string,
 ): types.AttributeMetadata | undefined {
   const key = keyForAttribute(attribute);
-  return (
-    metadataByKey.get(key) ?? metadataByKey.get(normalizeAttributeName(key))
-  );
+  return metadataByKey.get(key);
 }
 
 /**

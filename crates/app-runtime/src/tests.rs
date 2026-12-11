@@ -1342,17 +1342,17 @@ async fn sample_data_element_virtual_dimmer_overrides_parent_fixture_intensity()
     let element_vdim_value = {
         let fixture_provider = app.world().resource::<FixtureDataProviderExt>();
         let vdim_parameter = fixture_provider
-            .try_parameter_for_element_attribute(&first_white_element, &Attribute::VirtualIntensity)
-            .expect("fixture 601 first strobe dimmer should expose virtual intensity");
+            .try_parameter_for_element_attribute(&first_white_element, &Attribute::Intensity)
+            .expect("fixture 601 first strobe dimmer should expose a virtual dimmer");
         app.world()
             .get::<Parameter>(vdim_parameter.entity())
-            .expect("virtual intensity parameter entity should exist")
+            .expect("virtual dimmer parameter entity should exist")
             .values
             .current_value
     };
     assert!(
         (element_vdim_value - 204.0).abs() < f32::EPSILON,
-        "element virtual intensity should be 80%, got {element_vdim_value}"
+        "element virtual dimmer should be 80%, got {element_vdim_value}"
     );
 }
 
@@ -1418,11 +1418,11 @@ async fn sample_data_generic_strip_element_intensity_scales_red_output() {
     };
     assert_eq!(
         red_at_zero_intensity_start, 0.0,
-        "first strip red output should be scaled down by element virtual intensity"
+        "first strip red output should be scaled down by element virtual dimmer"
     );
     assert_eq!(
         red_at_zero_intensity_end, 0.0,
-        "last strip red output should be scaled down by element virtual intensity"
+        "last strip red output should be scaled down by element virtual dimmer"
     );
 
     queue_startup_command(
@@ -1441,13 +1441,13 @@ async fn sample_data_generic_strip_element_intensity_scales_red_output() {
             .expect("fixture 1010 top strip pixel should resolve intensity to virtual dimmer");
         app.world()
             .get::<Parameter>(vdim_parameter.instance.entity())
-            .expect("virtual intensity parameter entity should exist")
+            .expect("virtual dimmer parameter entity should exist")
             .values
             .current_value
     };
     assert_eq!(
         vdim_at_full_intensity_start, 255.0,
-        "first strip should hold a full element virtual intensity value"
+        "first strip should hold a full element virtual dimmer value"
     );
 
     let red_at_full_intensity_start = {
@@ -1474,11 +1474,11 @@ async fn sample_data_generic_strip_element_intensity_scales_red_output() {
     };
     assert_eq!(
         red_at_full_intensity_start, 255.0,
-        "first strip red output should be visible when element virtual intensity is full"
+        "first strip red output should be visible when element virtual dimmer is full"
     );
     assert_eq!(
         red_at_full_intensity_end, 255.0,
-        "last strip red output should be visible when element virtual intensity is full"
+        "last strip red output should be visible when element virtual dimmer is full"
     );
 }
 

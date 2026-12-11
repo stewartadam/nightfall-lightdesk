@@ -6,8 +6,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { normalizeAttributeName } from "./utils";
-
 const COLOR_PATH_VECTOR_ATTRIBUTES = new Set([
   "Red",
   "Green",
@@ -24,7 +22,7 @@ const COLOR_PATH_VECTOR_ATTRIBUTES = new Set([
 
 /** Returns whether an attribute is part of a runtime-supported color path output group. */
 export function isColorPathVectorAttribute(attribute: string): boolean {
-  return COLOR_PATH_VECTOR_ATTRIBUTES.has(normalizeAttributeName(attribute));
+  return COLOR_PATH_VECTOR_ATTRIBUTES.has(attribute);
 }
 
 /** Returns whether a cue value cell should be marked as path-derived output. */

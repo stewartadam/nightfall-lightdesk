@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use crate::data_provider_ext::FixtureDataProviderExt;
 use crate::fixture::{Fixture, FixtureElement};
+use crate::library::virtual_dimmer::{link_virtual_dimmers, virtual_dimmer_parameter};
 use crate::parameter::{Parameter, ParameterValues};
 use crate::routes::{OutputDestination, ResolvedOutputDestinations};
 
@@ -36,13 +37,12 @@ pub const BENCH_FIXTURE_PARAMETERS: &[(Attribute, DmxValueResolution)] = &[
     (Attribute::StrobeShutter, DmxValueResolution::Coarse),
 ];
 
-/// Per-element attributes of an RGBW LED fixture dimmed through a virtual intensity channel.
-pub const BENCH_VDIM_FIXTURE_PARAMETERS: &[(Attribute, DmxValueResolution)] = &[
-    (Attribute::VirtualIntensity, DmxValueResolution::Coarse),
-    (Attribute::Red, DmxValueResolution::Coarse),
-    (Attribute::Green, DmxValueResolution::Coarse),
-    (Attribute::Blue, DmxValueResolution::Coarse),
-    (Attribute::White, DmxValueResolution::Coarse),
+/// Per-element color attributes of an RGBW LED fixture dimmed by a built-in virtual dimmer.
+const BENCH_VIRTUAL_DIMMER_COLORS: &[Attribute] = &[
+    Attribute::Red,
+    Attribute::Green,
+    Attribute::Blue,
+    Attribute::White,
 ];
 
 /// One patched parameter spawned by [`patch_bench_fixtures`].
@@ -77,13 +77,44 @@ pub fn patch_bench_fixtures_with_profile(
     transport: &OutputTransport,
     profile: &[(Attribute, DmxValueResolution)],
 ) -> Vec<BenchParameter> {
+    let parameters: Vec<ParameterMetadata> = profile
+        .iter()
+        .map(|(attribute, resolution)| bench_parameter_metadata(attribute.clone(), *resolution))
+        .collect();
+    patch_bench_fixtures_with_parameters(world, fixture_count, transport, &parameters)
+}
+
+/// Patches fixtures like [`patch_bench_fixtures`], each an RGBW LED element dimmed by the
+/// built-in virtual dimmer, so every frame the console applies its relations to the colors.
+pub fn patch_bench_virtual_dimmer_fixtures(
+    world: &mut World,
+    fixture_count: usize,
+    transport: &OutputTransport,
+) -> Vec<BenchParameter> {
+    let parameters: Vec<ParameterMetadata> = std::iter::once(virtual_dimmer_parameter())
+        .chain(BENCH_VIRTUAL_DIMMER_COLORS.iter().map(|attribute| {
+            bench_parameter_metadata(attribute.clone(), DmxValueResolution::Coarse)
+        }))
+        .collect();
+    patch_bench_fixtures_with_parameters(world, fixture_count, transport, &parameters)
+}
+
+/// Patches `fixture_count` single-element fixtures whose element has `parameters`, linking any
+/// virtual dimmer to its colors. Virtual parameters get no output destination.
+fn patch_bench_fixtures_with_parameters(
+    world: &mut World,
+    fixture_count: usize,
+    transport: &OutputTransport,
+    parameters: &[ParameterMetadata],
+) -> Vec<BenchParameter> {
     world.init_resource::<FixtureDataProviderExt>();
-    let footprint = bench_fixture_footprint(profile);
+    let footprint = bench_fixture_footprint(parameters);
     let fixtures_per_universe = USABLE_CHANNELS_PER_UNIVERSE / footprint;
-    let mut patched = Vec::with_capacity(fixture_count * profile.len());
+    let mut patched = Vec::with_capacity(fixture_count * parameters.len());
 
     for fixture_index in 0..fixture_count {
-        let fixture = bench_fixture(fixture_index, profile);
+        let mut fixture = bench_fixture(fixture_index, parameters);
+        link_virtual_dimmers(&mut fixture);
         let fixture_ref = FixtureRef {
             fixture_uid: fixture.identifiers.uid,
             index: Some(1),
@@ -92,32 +123,35 @@ pub fn patch_bench_fixtures_with_profile(
         let mut address = (fixture_index as u16 % fixtures_per_universe) * footprint + 1;
         let first_parameter = patched.len();
 
-        for (parameter_index, (attribute, resolution)) in profile.iter().enumerate() {
-            let byte_count = *resolution as u16 / 8;
-            let addresses = (address..address + byte_count).collect();
-            address += byte_count;
+        for (parameter_index, metadata) in fixture.elements[0].parameters.iter().enumerate() {
+            let destinations = if metadata.is_virtual() {
+                Vec::new()
+            } else {
+                let byte_count = metadata.resolution as u16 / 8;
+                let addresses = (address..address + byte_count).collect();
+                address += byte_count;
+                vec![OutputDestination {
+                    transport: transport.clone(),
+                    universe,
+                    addresses,
+                }]
+            };
 
             let entity = world
                 .spawn((
                     Parameter {
-                        metadata: bench_parameter_metadata(attribute.clone(), *resolution),
+                        metadata: metadata.clone(),
                         values: ParameterValues {
                             current_value: ((fixture_index + parameter_index) % 256) as f32,
                             ..Default::default()
                         },
                     },
-                    ResolvedOutputDestinations {
-                        destinations: vec![OutputDestination {
-                            transport: transport.clone(),
-                            universe,
-                            addresses,
-                        }],
-                    },
+                    ResolvedOutputDestinations { destinations },
                 ))
                 .id();
             patched.push(BenchParameter {
                 fixture_ref: fixture_ref.clone(),
-                attribute: attribute.clone(),
+                attribute: metadata.attribute.clone(),
                 // SAFETY: the entity was spawned with a `Parameter` component above.
                 instance: unsafe { Instance::from_entity_unchecked(entity) },
             });
@@ -139,21 +173,26 @@ pub fn patch_bench_fixtures_with_profile(
 
 /// Returns the number of universes [`patch_bench_fixtures`] uses for `fixture_count` fixtures.
 pub fn bench_universe_count(fixture_count: usize) -> usize {
-    let fixtures_per_universe =
-        (USABLE_CHANNELS_PER_UNIVERSE / bench_fixture_footprint(BENCH_FIXTURE_PARAMETERS)) as usize;
+    let footprint = BENCH_FIXTURE_PARAMETERS
+        .iter()
+        .map(|(_, resolution)| *resolution as u16 / 8)
+        .sum::<u16>();
+    let fixtures_per_universe = (USABLE_CHANNELS_PER_UNIVERSE / footprint) as usize;
     fixture_count.div_ceil(fixtures_per_universe)
 }
 
-/// Returns the number of DMX channels one fixture with `profile` occupies.
-fn bench_fixture_footprint(profile: &[(Attribute, DmxValueResolution)]) -> u16 {
-    profile
+/// Returns the number of DMX channels one fixture with `parameters` occupies, leaving out
+/// virtual parameters.
+fn bench_fixture_footprint(parameters: &[ParameterMetadata]) -> u16 {
+    parameters
         .iter()
-        .map(|(_, resolution)| *resolution as u16 / 8)
+        .filter(|parameter| !parameter.is_virtual())
+        .map(|parameter| parameter.resolution as u16 / 8)
         .sum()
 }
 
 /// Builds the single-element fixture definition registered for `fixture_index`.
-fn bench_fixture(fixture_index: usize, profile: &[(Attribute, DmxValueResolution)]) -> Fixture {
+fn bench_fixture(fixture_index: usize, parameters: &[ParameterMetadata]) -> Fixture {
     Fixture {
         identifiers: Identifiers {
             id: fixture_index as u32 + 1,
@@ -164,12 +203,7 @@ fn bench_fixture(fixture_index: usize, profile: &[(Attribute, DmxValueResolution
         model: "bench spot".to_owned(),
         elements: vec![FixtureElement {
             label: "element 1".to_owned(),
-            parameters: profile
-                .iter()
-                .map(|(attribute, resolution)| {
-                    bench_parameter_metadata(attribute.clone(), *resolution)
-                })
-                .collect(),
+            parameters: parameters.to_vec(),
         }],
         ..Default::default()
     }

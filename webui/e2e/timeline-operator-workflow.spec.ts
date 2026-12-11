@@ -439,7 +439,7 @@ test("clip speed automation controls Step FX playback and output", async ({
       return {
         speed: instance?.speed,
         elapsed: elapsed ? elapsed.secs + elapsed.nanos / 1e9 : undefined,
-        output: raw?.VirtualIntensity ?? raw?.Intensity,
+        output: raw?.Intensity,
         at: Date.now(),
       };
     }, TIMELINE_ID);

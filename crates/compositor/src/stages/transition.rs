@@ -233,13 +233,12 @@ fn transition_should_skip_output(
     context: LayerCompositingContext,
 ) -> bool {
     let Some(transition) = transition else {
-        return is_releasing && !parameter.is_virtual_intensity;
+        return is_releasing;
     };
 
     if is_releasing {
         let elapsed = elapsed_since_release(transition, context).unwrap_or_default();
-        return transition.transition_release_parameter_ratio_at_elapsed(elapsed) >= 1.0
-            && !parameter.is_virtual_intensity;
+        return transition.transition_release_parameter_ratio_at_elapsed(elapsed) >= 1.0;
     }
 
     if assertion_uses_out_timing(parameter, asserted - base) {
@@ -322,14 +321,6 @@ fn absolute_release_target(
     parameter_ref: ParameterRef,
     base: &ComputedLayer,
 ) -> ParameterDmxValue {
-    if parameter.is_virtual_intensity {
-        return base
-            .absolute
-            .get(parameter_ref)
-            .copied()
-            .unwrap_or(parameter.logical_min);
-    }
-
     base.absolute
         .get(parameter_ref)
         .copied()
@@ -916,56 +907,15 @@ mod tests {
         );
     }
 
-    /// Verifies virtual dimmers blackout on release instead of exposing their default full value.
+    /// Verifies a dimmer that defaults to full, such as a built-in virtual dimmer, releases
+    /// toward its default like every other parameter, so a color left behind stays lit.
     #[test]
-    fn virtual_intensity_release_without_transition_targets_blackout() {
+    fn dimmer_release_with_transition_fades_toward_its_default() {
         let mut world = World::new();
-        let param =
-            create_test_parameter(&mut world, TestMergeMode::Htp, Attribute::VirtualIntensity);
+        let param = create_test_parameter(&mut world, TestMergeMode::Htp, Attribute::Intensity);
         world
             .get_mut::<TestParameter>(param.entity())
-            .expect("virtual intensity parameter should exist")
-            .default_value = 255.0;
-
-        let mut layer = Layer::new("test".to_string(), Priority(1));
-        layer.absolute.insert(
-            param,
-            (ParameterValue::AbsolutePercent { value: 0.28.into() }, None),
-        );
-
-        let base = ComputedLayer::default();
-        let mut param_query_state = world.query::<InstanceMut<TestParameter>>();
-        let param_query = param_query_state.query_mut(&mut world);
-
-        let computed = apply_transitions_with_compositing_context(
-            &mut layer,
-            &base,
-            &param_query,
-            true,
-            LayerCompositingContext {
-                position: Duration::from_secs(10),
-                released_at: Some(Duration::from_secs(10)),
-            },
-        );
-
-        assert_eq!(
-            *computed
-                .absolute
-                .get(param)
-                .expect("virtual intensity should output a release value"),
-            0.0
-        );
-    }
-
-    /// Verifies virtual dimmers fade down before the release layer restores default/base output.
-    #[test]
-    fn virtual_intensity_release_with_transition_fades_toward_blackout() {
-        let mut world = World::new();
-        let param =
-            create_test_parameter(&mut world, TestMergeMode::Htp, Attribute::VirtualIntensity);
-        world
-            .get_mut::<TestParameter>(param.entity())
-            .expect("virtual intensity parameter should exist")
+            .expect("dimmer parameter should exist")
             .default_value = 255.0;
 
         let transition = create_test_transition(
@@ -1000,63 +950,11 @@ mod tests {
         let value = *computed
             .absolute
             .get(param)
-            .expect("virtual intensity should output a release fade value");
+            .expect("dimmer should output a release fade value");
 
         assert!(
-            (35.0..=37.0).contains(&value),
-            "virtual intensity should fade from 28% toward blackout, got {value}"
-        );
-    }
-
-    /// Verifies virtual dimmers release to active base output before blackout fallback.
-    #[test]
-    fn virtual_intensity_release_with_base_fades_toward_base() {
-        let mut world = World::new();
-        let param =
-            create_test_parameter(&mut world, TestMergeMode::Htp, Attribute::VirtualIntensity);
-        world
-            .get_mut::<TestParameter>(param.entity())
-            .expect("virtual intensity parameter should exist")
-            .default_value = 255.0;
-
-        let transition = create_test_transition(
-            Duration::ZERO,
-            Duration::ZERO,
-            Duration::ZERO,
-            Duration::from_secs(1),
-        );
-        let mut layer = Layer::new("test".to_string(), Priority(2));
-        layer.absolute.insert(
-            param,
-            (
-                ParameterValue::AbsolutePercent { value: 1.0.into() },
-                Some(transition),
-            ),
-        );
-
-        let mut base = ComputedLayer::default();
-        base.absolute.insert(param, 64.0);
-        let mut param_query_state = world.query::<InstanceMut<TestParameter>>();
-        let param_query = param_query_state.query_mut(&mut world);
-
-        let computed = apply_transitions_with_compositing_context(
-            &mut layer,
-            &base,
-            &param_query,
-            true,
-            LayerCompositingContext {
-                position: Duration::from_millis(10500),
-                released_at: Some(Duration::from_secs(10)),
-            },
-        );
-        let value = *computed
-            .absolute
-            .get(param)
-            .expect("virtual intensity should output a release fade value");
-
-        assert!(
-            (159.0..=160.0).contains(&value),
-            "virtual intensity should fade from full toward the active base, got {value}"
+            (162.0..=164.5).contains(&value),
+            "dimmer should fade from 28% toward its full default, got {value}"
         );
     }
 

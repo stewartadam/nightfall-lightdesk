@@ -26,8 +26,7 @@ export interface GridCellByIdentifierOptions {
 
 /** Converts an attribute name into the cue editor's stable grid key segment. */
 export function cueGridAttributeKey(attribute: string): string {
-  const normalized = attribute === "VirtualIntensity" ? "Intensity" : attribute;
-  const slug = normalized
+  const slug = attribute
     .trim()
     .toLocaleLowerCase()
     .replace(/[^a-z0-9]+/g, "-")

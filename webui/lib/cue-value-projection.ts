@@ -9,7 +9,6 @@
 import type * as types from "../types";
 import { sameFixtureUid } from "./cue-timing-values";
 import type { ProcessedParameterValue } from "./datagrid";
-import { normalizeAttributeName } from "./utils";
 import {
   parameterValueForValueSource,
   parameterValueToProcessedParameterValue,
@@ -79,9 +78,8 @@ export function projectCueInstructionValuesForFixtureRef(
   if (position === undefined) return projected;
 
   for (const [attr, source] of Object.entries(values ?? {})) {
-    const normalizedAttr = normalizeAttributeName(attr);
     if (source.type === "Release") {
-      projected.release.add(normalizedAttr);
+      projected.release.add(attr);
       continue;
     }
 
@@ -95,9 +93,9 @@ export function projectCueInstructionValuesForFixtureRef(
     if (!processedValue) continue;
 
     if (processedValue.isRelative) {
-      projected.rel[normalizedAttr] = processedValue;
+      projected.rel[attr] = processedValue;
     } else {
-      projected.abs[normalizedAttr] = processedValue;
+      projected.abs[attr] = processedValue;
     }
   }
 

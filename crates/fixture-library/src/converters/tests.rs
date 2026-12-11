@@ -572,6 +572,61 @@ mod ofl_tests {
         assert_eq!(physical.lumens, DEFAULT_LUMENS);
     }
 
+    /// Verifies a colorless OFL Color Intensity channel imports as the dimmer when it is the only
+    /// one, and as a custom "Color Intensity" next to a real dimmer, so no element has two
+    /// `Intensity` parameters.
+    #[test]
+    fn test_colorless_color_intensity_imports_as_dimmer_unless_one_exists() {
+        use open_fixture_library::OflFixture;
+
+        use super::super::ofl::*;
+
+        let fixture_json = r#"{
+            "$schema": "https://raw.githubusercontent.com/OpenLightingProject/open-fixture-library/master/schemas/fixture.json",
+            "name": "Test Wash",
+            "categories": ["Color Changer"],
+            "meta": {
+                "authors": ["Test"],
+                "createDate": "2024-01-01",
+                "lastModifyDate": "2024-01-01"
+            },
+            "availableChannels": {
+                "Dimmer": { "capabilities": [{ "type": "Intensity", "dmxRange": [0, 255] }] },
+                "Color Level": { "capabilities": [{ "type": "ColorIntensity", "dmxRange": [0, 255] }] },
+                "Red": { "capabilities": [{ "type": "ColorIntensity", "color": "Red", "dmxRange": [0, 255] }] }
+            },
+            "modes": [
+                { "name": "with-dimmer", "channels": ["Dimmer", "Color Level", "Red"] },
+                { "name": "without-dimmer", "channels": ["Color Level", "Red"] }
+            ]
+        }"#;
+
+        let ofl = OflFixture::from_json(fixture_json).expect("fixture JSON should parse");
+        let attributes = |mode: &str| -> Vec<Attribute> {
+            let (fixture, _) = convert_ofl_to_fixture(&ofl, mode, 1).expect("mode should convert");
+            fixture.elements[0]
+                .parameters
+                .iter()
+                .map(|parameter| parameter.attribute.clone())
+                .collect()
+        };
+
+        assert_eq!(
+            attributes("with-dimmer"),
+            vec![
+                Attribute::Intensity,
+                Attribute::Custom {
+                    label: "Color Intensity".to_string()
+                },
+                Attribute::Red,
+            ]
+        );
+        assert_eq!(
+            attributes("without-dimmer"),
+            vec![Attribute::Intensity, Attribute::Red]
+        );
+    }
+
     /// Verifies OFL channels without a `precedence` field merge HTP for intensity and LTP
     /// otherwise, while an explicit `precedence` still overrides the attribute default.
     #[test]

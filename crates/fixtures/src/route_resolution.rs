@@ -129,8 +129,8 @@ fn range_contains(range: Option<DmxRange>, value: u16) -> bool {
 ///
 /// Whole-fixture selections keep the profile's footprint offsets. Element or
 /// parameter selections are rebased so the first selected byte lands on the
-/// route's address. `VirtualIntensity` parameters are included only for
-/// input routes that request them; they are placed as sequential bytes.
+/// route's address. Virtual parameters, which have no DMX slot, are included
+/// only for input routes that request them; they are placed as sequential bytes.
 /// Only parameters on `dmx_break` are laid out; secondary breaks keep their
 /// break-relative offsets since each break has its own start address.
 fn collect_fixture_parameters(
@@ -166,12 +166,11 @@ fn collect_fixture_parameters(
                 continue;
             };
             let mut metadata = param_ref.metadata.clone();
-            if metadata.attribute == Attribute::VirtualIntensity {
+            if metadata.dmx_break().is_none() {
                 if !include_virtual {
                     continue;
                 }
-                // Input routes may drive virtual intensity from a console slot.
-                metadata.attribute = Attribute::Intensity;
+                // Input routes may drive a virtual parameter from a console slot.
                 metadata.dmx_slots = DmxSlots::Sequential;
             }
             selected.push((instance.entity(), metadata));
@@ -956,4 +955,64 @@ pub fn resolve_output_routes(
 
     routing.set_output_feeds(feeds);
     universes.clear_output_route_values();
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy_ecs::system::SystemState;
+
+    use super::*;
+
+    /// Verifies a GDTF virtual dimmer, an `Intensity` with no DMX slot, is left out of an
+    /// element's wire layout unless virtual parameters are requested, and is then placed on a
+    /// sequential slot ahead of the colors.
+    #[test]
+    fn slotless_dimmers_are_laid_out_only_when_virtual_parameters_are_requested() {
+        let mut world = World::new();
+        let provider = FixtureDataProviderExt::default();
+        let fixture_uid = Uuid::new_v4();
+        let element = FixtureRef {
+            fixture_uid,
+            index: Some(1),
+        };
+        let mut spawn = |attribute: Attribute, dmx_slots: DmxSlots| {
+            let entity = world
+                .spawn(Parameter {
+                    metadata: ParameterMetadata {
+                        attribute: attribute.clone(),
+                        dmx_slots,
+                        ..Default::default()
+                    },
+                    values: Default::default(),
+                })
+                .id();
+            // SAFETY: entity was just spawned in this world with a Parameter component.
+            let parameter = unsafe { Instance::from_entity_unchecked(entity) };
+            provider.add_parameter(element.clone(), attribute, parameter);
+            entity
+        };
+        let dimmer = spawn(Attribute::Intensity, DmxSlots::Virtual);
+        let red = spawn(Attribute::Red, DmxSlots::Sequential);
+
+        let mut state = SystemState::<Query<InstanceRef<Parameter>>>::new(&mut world);
+        let query = state.get(&world).expect("parameter query is available");
+        let targets = |include_virtual: bool| -> Vec<Entity> {
+            collect_fixture_parameters(
+                &provider,
+                &query,
+                fixture_uid,
+                Some(1),
+                None,
+                1,
+                include_virtual,
+            )
+            .parameters
+            .into_iter()
+            .map(|parameter| parameter.target)
+            .collect()
+        };
+
+        assert_eq!(targets(false), vec![red]);
+        assert_eq!(targets(true), vec![dimmer, red]);
+    }
 }

@@ -7,7 +7,6 @@
  */
 
 import { ObjectType } from "../types";
-import { normalizeAttributeName } from "./utils";
 import type { LayerElementParameterValues, LayerState } from "./ws/types";
 
 export type FixtureValueWinningSource = "manual" | "input" | "normal";
@@ -76,9 +75,7 @@ function rowHasAttribute(
 
   const hasAttribute = (parameters: Record<string, unknown> | undefined) =>
     parameters !== undefined &&
-    Object.keys(parameters).some(
-      (key) => normalizeAttributeName(key) === attribute,
-    );
+    Object.keys(parameters).some((key) => key === attribute);
 
   if (elementIndex !== undefined) {
     return hasAttribute(fixtureRow.parameters[elementIndex - 1]);
@@ -100,7 +97,7 @@ function rowElementIndexesWithAttribute(
   const indexes: number[] = [];
   fixtureRow.parameters.forEach((parameters, index) => {
     const hasAttribute = Object.keys(parameters).some(
-      (key) => normalizeAttributeName(key) === attribute,
+      (key) => key === attribute,
     );
     if (hasAttribute) {
       indexes.push(index + 1);

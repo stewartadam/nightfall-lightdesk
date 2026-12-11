@@ -19,10 +19,7 @@ import {
   createAttrValueColumns,
 } from "../../../lib/datagrid";
 import type { FilterableGridColumn } from "../../../lib/datagrid-filtering";
-import {
-  normalizeAttributeName,
-  resolveParameterValue,
-} from "../../../lib/utils";
+import { resolveParameterValue } from "../../../lib/utils";
 import type {
   LayerElementParameterValues,
   LayerState,
@@ -107,11 +104,10 @@ export function recordAttributeValues(
 
   const targetValues = isRelative ? target.relative : target.absolute;
   for (const [attr, paramValue] of Object.entries(entries)) {
-    const normalizedAttr = normalizeAttributeName(attr);
-    allAttributes?.add(normalizedAttr);
+    allAttributes?.add(attr);
     const processed = resolveParameterValue(paramValue);
     if (processed.value !== null) {
-      targetValues[normalizedAttr] = {
+      targetValues[attr] = {
         value: processed.value,
         isPercentage: processed.isPercentage,
         isRelative,
@@ -128,7 +124,7 @@ export function recordAttributeNames(
   if (!entries) return;
 
   for (const attr of Object.keys(entries)) {
-    allAttributes.add(normalizeAttributeName(attr));
+    allAttributes.add(attr);
   }
 }
 
@@ -142,9 +138,8 @@ export function outputValuesForRawValues(
   if (!raw) return outputValues;
 
   for (const [attr, value] of Object.entries(raw)) {
-    const normalizedAttr = normalizeAttributeName(attr);
-    if (showAllOutputValues || assertedAttributes.has(normalizedAttr)) {
-      outputValues[normalizedAttr] = value;
+    if (showAllOutputValues || assertedAttributes.has(attr)) {
+      outputValues[attr] = value;
     }
   }
 
@@ -161,7 +156,7 @@ export function parentRowValueState(
   const raw = param?.raw ?? {};
 
   for (const attr of Object.keys(raw)) {
-    allAttributes?.add(normalizeAttributeName(attr));
+    allAttributes?.add(attr);
   }
 
   recordAttributeValues(attributes, param?.absolute, false, allAttributes);
@@ -193,7 +188,7 @@ export function elementRowValueState(
   const raw = element?.raw ?? {};
 
   for (const attr of Object.keys(raw)) {
-    allAttributes?.add(normalizeAttributeName(attr));
+    allAttributes?.add(attr);
   }
 
   recordAttributeValues(attributes, element?.absolute, false, allAttributes);
@@ -320,15 +315,11 @@ export function layerHasAssertedAttribute(
     if (!elementParams) {
       return false;
     }
-    return Object.keys(elementParams).some(
-      (key) => normalizeAttributeName(key) === attribute,
-    );
+    return Object.keys(elementParams).some((key) => key === attribute);
   }
 
   return fixtureRow.parameters.some((elementParams) =>
-    Object.keys(elementParams).some(
-      (key) => normalizeAttributeName(key) === attribute,
-    ),
+    Object.keys(elementParams).some((key) => key === attribute),
   );
 }
 
@@ -347,7 +338,7 @@ export function layerParameterValuesForAttribute(
   const values: types.ParameterValue[] = [];
   const collectValue = (parameters: Record<string, types.ParameterValue>) => {
     for (const [key, value] of Object.entries(parameters)) {
-      if (normalizeAttributeName(key) === attribute) {
+      if (key === attribute) {
         values.push(value);
       }
     }
@@ -395,7 +386,7 @@ export function buildFixtureParameterMetadataIndex(
   fixture.elements.forEach((element, index) => {
     const elementIndex = index + 1;
     for (const parameter of element.parameters) {
-      const attribute = normalizeAttributeName(parameter.attribute.type);
+      const attribute = parameter.attribute.type;
       aggregateParameters.set(
         attribute,
         aggregateParameters.get(attribute) ?? parameter,
@@ -458,7 +449,10 @@ export function fixtureAttributeIsVirtualDimmer(
     elementIndex,
     attribute,
   );
-  return parameter?.attribute.type === "VirtualIntensity";
+  return (
+    parameter?.attribute.type === "Intensity" &&
+    parameter.dmx_slots?.type === "Virtual"
+  );
 }
 
 /** Adds the virtual-dimmer function badge without replacing higher-priority value badges. */

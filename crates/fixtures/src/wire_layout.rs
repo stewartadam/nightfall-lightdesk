@@ -231,15 +231,11 @@ mod tests {
                     offsets: vec![1],
                 },
             ),
-            ParameterMetadata {
-                attribute: Attribute::VirtualIntensity,
-                ..Default::default()
-            },
             metadata(DmxValueResolution::Coarse, explicit(&[2])),
         ];
         let layout = WireLayout::new(params.iter().enumerate());
         assert_eq!(layout.parameters.len(), 1);
-        assert_eq!(layout.parameters[0].target, 3);
+        assert_eq!(layout.parameters[0].target, 2);
         assert_eq!(layout.footprint(), 2);
     }
 

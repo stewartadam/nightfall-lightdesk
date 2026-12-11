@@ -98,7 +98,7 @@ Two kinds of control scale intensity, at different points:
 
 ## Park overrides everything
 
-Park is not a layer and has no priority. A parameter parks at the value it outputs when parked, or at a value given with `park … @`. It then outputs its parked value after the merge, masters, virtual dimmers and virtual relations, so nothing else can change it. A parked virtual intensity is written before virtual dimmers scale the color attributes, so the element still dims by the parked level. Park survives `clear` and is saved with the show.
+Park is not a layer and has no priority. A parameter parks at the value it outputs when parked, or at a value given with `park … @`. It then outputs its parked value after the merge, masters and virtual relations, so nothing else can change it. A parked virtual dimmer is written before its relations scale the color attributes, so the element still dims by the parked level. Park survives `clear` and is saved with the show.
 
 ## Inspect the stack in the app
 

@@ -420,7 +420,7 @@ async function seedParentAssertedFixtureIntensityValues(page: Page) {
 }
 
 /**
- * Seeds a fixture whose visible Intensity column is backed by VirtualIntensity metadata.
+ * Seeds a fixture whose visible Intensity column is backed by a virtual dimmer.
  */
 async function seedVirtualDimmerFixtureValues(page: Page) {
   await page.evaluate((fixtureUid) => {
@@ -457,7 +457,10 @@ async function seedVirtualDimmerFixtureValues(page: Page) {
         elements: [
           {
             label: "Pixel 1",
-            parameters: [parameter("VirtualIntensity"), parameter("Red")],
+            parameters: [
+              { ...parameter("Intensity"), dmx_slots: { type: "Virtual" } },
+              parameter("Red"),
+            ],
           },
         ],
       },
@@ -469,9 +472,9 @@ async function seedVirtualDimmerFixtureValues(page: Page) {
           {
             uid: fixtureUid,
             color: "rgb(128, 0, 0)",
-            raw: { VirtualIntensity: 127.5, Red: 128 },
+            raw: { Intensity: 127.5, Red: 128 },
             absolute: {
-              VirtualIntensity: {
+              Intensity: {
                 type: "AbsolutePercent",
                 data: { value: 0.5 },
               },
@@ -480,9 +483,9 @@ async function seedVirtualDimmerFixtureValues(page: Page) {
               {
                 elementIndex: 1,
                 color: "rgb(128, 0, 0)",
-                raw: { VirtualIntensity: 127.5, Red: 128 },
+                raw: { Intensity: 127.5, Red: 128 },
                 absolute: {
-                  VirtualIntensity: {
+                  Intensity: {
                     type: "AbsolutePercent",
                     data: { value: 0.5 },
                   },

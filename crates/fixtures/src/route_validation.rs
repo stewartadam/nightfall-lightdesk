@@ -1117,6 +1117,7 @@ mod tests {
     use nightfall::prelude::Identifiers;
 
     use super::*;
+    use crate::library::virtual_dimmer::virtual_dimmer_parameter;
     use crate::routes::{InputRoute, OutputRoute};
 
     fn make_fixture(uid: Uuid, id: u32, params: Vec<ParameterMetadata>) -> Fixture {
@@ -2314,15 +2315,16 @@ mod tests {
         assert!(issues.is_empty());
     }
 
+    /// Verifies a virtual dimmer takes no DMX slot, so adjacent fixtures sized by their color channels do not overlap.
     #[test]
-    fn virtual_intensity_excluded_from_footprint() {
+    fn virtual_dimmer_excluded_from_footprint() {
         let uid_a = Uuid::new_v4();
         let uid_b = Uuid::new_v4();
         let mut provider = FixtureDataProviderExt::default();
 
-        // Create fixtures with VirtualIntensity + RGB (4 params, but only 3 DMX channels)
+        // Create fixtures with a virtual dimmer + RGB (4 params, but only 3 DMX channels)
         let params_with_virtual = vec![
-            param(Attribute::VirtualIntensity),
+            virtual_dimmer_parameter(),
             param(Attribute::Red),
             param(Attribute::Green),
             param(Attribute::Blue),
@@ -2336,9 +2338,9 @@ mod tests {
             .add(make_fixture(uid_b, 212, params_with_virtual))
             .unwrap();
 
-        // Fixture A at address 1: occupies 1-3 (3 DMX channels, excluding VirtualIntensity)
-        // Fixture B at address 4: occupies 4-6 (3 DMX channels, excluding VirtualIntensity)
-        // If VirtualIntensity was counted, A would occupy 1-4, overlapping with B at 4
+        // Fixture A at address 1: occupies 1-3 (3 DMX channels, excluding the virtual dimmer)
+        // Fixture B at address 4: occupies 4-6 (3 DMX channels, excluding the virtual dimmer)
+        // If the virtual dimmer was counted, A would occupy 1-4, overlapping with B at 4
         let output_routes = OutputRoutes {
             routes: vec![
                 OutputRoute {
@@ -2383,12 +2385,12 @@ mod tests {
             &provider,
         );
 
-        // Should NOT report transport address overlap since VirtualIntensity doesn't consume DMX
+        // Should NOT report transport address overlap since a virtual dimmer consumes no DMX
         assert!(
             !issues
                 .iter()
                 .any(|issue| issue.message.contains("Transport address overlap")),
-            "VirtualIntensity should be excluded from footprint calculation. Issues: {:?}",
+            "Virtual dimmers should be excluded from footprint calculation. Issues: {:?}",
             issues
         );
     }

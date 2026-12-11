@@ -95,7 +95,7 @@ function rgbCue(
         },
         assertions: {
           values: {
-            VirtualIntensity: inlinePercent(1),
+            Intensity: inlinePercent(1),
             Red: inlinePercent(color.red),
             Green: inlinePercent(color.green),
             Blue: inlinePercent(color.blue),

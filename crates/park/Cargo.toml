@@ -26,6 +26,7 @@ typeshare.workspace = true
 nightfall-workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
+nightfall-fixture-model = { path = "../fixture-model" }
 serde_json.workspace = true
 uuid.workspace = true
 

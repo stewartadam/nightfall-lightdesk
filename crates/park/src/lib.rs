@@ -18,7 +18,7 @@ use bevy_app::{App, Plugin};
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use nightfall_actions::{ActionAppExt, ActionDescriptor};
 use nightfall_engine::prelude::*;
-use nightfall_fixtures::prelude::{ParkedOutput, ParkedVirtualIntensity};
+use nightfall_fixtures::prelude::{ParkedOutput, ParkedVirtualParameters};
 use nightfall_undo::prelude::*;
 #[cfg(not(target_arch = "wasm32"))]
 use nightfall_workspace_hack as _;
@@ -68,10 +68,10 @@ impl Plugin for ParkPlugin {
             (
                 (
                     output::resolve_park_targets,
-                    output::apply_parked_virtual_intensity,
+                    output::apply_parked_virtual_parameters,
                 )
                     .chain()
-                    .in_set(ParkedVirtualIntensity),
+                    .in_set(ParkedVirtualParameters),
                 output::apply_parked_output.in_set(ParkedOutput),
             ),
         );

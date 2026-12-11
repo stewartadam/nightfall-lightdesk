@@ -261,10 +261,7 @@ fn convert_channel_to_parameter(
     let (resolution, dmx_slots) = resolved_channel_slots(resolved)?;
 
     let merge_type = super::default_merge_strategy(&attribute);
-    let scaled_by_intensity_masters = matches!(
-        attribute,
-        Attribute::Intensity | Attribute::VirtualIntensity
-    );
+    let scaled_by_intensity_masters = matches!(attribute, Attribute::Intensity);
 
     let semantics = super::gdtf_functions::channel_semantics(
         fixture_type,

@@ -356,8 +356,7 @@ export function guideCompletionToken(
         : "removed";
     case "intensity":
       return allRowsMatch(observation.fixtureIds, (row) => {
-        const value =
-          row.attributes.Intensity ?? row.attributes.VirtualIntensity;
+        const value = row.attributes.Intensity;
         return (
           value !== undefined &&
           !value.isRelative &&

@@ -2862,7 +2862,7 @@ test("Step FX sheet editor completes the first-release authoring workflow", asyn
         const parameters = stores.parameters.get();
         const values = fixtures.map((fixture: any) => {
           const raw = parameters.get(fixture.identifiers.uid)?.raw;
-          return raw?.VirtualIntensity ?? raw?.Intensity;
+          return raw?.Intensity;
         });
         return (
           values.length === 4 &&

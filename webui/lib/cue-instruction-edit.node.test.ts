@@ -35,7 +35,7 @@ test("editGroupedInstructionValue updates one element without competing assertio
     data: { value: 0.5 },
   };
   instruction.assertions.values = {
-    VirtualIntensity: { type: "Inline", data: oldValue },
+    Intensity: { type: "Inline", data: oldValue },
     Blue: { type: "Inline", data: oldValue },
   };
   instruction.assertions.transitions.fade_in = {
@@ -59,11 +59,10 @@ test("editGroupedInstructionValue updates one element without competing assertio
     instruction.assertions.values.Blue,
     before.assertions.values.Blue,
   );
-  assert.deepEqual(instruction.assertions.values.VirtualIntensity, {
+  assert.deepEqual(instruction.assertions.values.Intensity, {
     type: "Fanned",
     data: { values: [newValue, oldValue] },
   });
-  assert.equal(instruction.assertions.values.Intensity, undefined);
 });
 
 /** Verifies editing a fan retains the sampled values at every untouched selection position. */

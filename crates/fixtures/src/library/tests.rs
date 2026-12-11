@@ -25,7 +25,9 @@ use super::commands::{LibraryFixtureInstance, LibraryFixtureModeUpdate};
 use super::instantiate::{
     LibraryFixtureRequest, LibraryFixtureTemplate, create_library_fixtures, update_library_fixtures,
 };
-use super::{create_fixture_from_library, moving_heads, normalize_fixture_profile, strobes};
+use super::{
+    create_fixture_from_library, moving_heads, normalize_fixture_profile, strobes, virtual_dimmer,
+};
 use crate::prelude::{Fixture, FixtureDataProviderExt, Parameter};
 
 /// Calculates the non-virtual DMX footprint of a built-in fixture profile.
@@ -34,7 +36,7 @@ fn footprint(fixture: &Fixture) -> u16 {
         .elements
         .iter()
         .flat_map(|element| element.parameters.iter())
-        .filter(|parameter| parameter.attribute != Attribute::VirtualIntensity)
+        .filter(|parameter| parameter.dmx_break().is_some())
         .map(|parameter| parameter.resolution.channel_width())
         .sum()
 }
@@ -55,7 +57,7 @@ fn generic_pixel_profiles_preserve_structure_and_channel_order() {
             .map(|parameter| &parameter.attribute)
             .collect::<Vec<_>>(),
         vec![
-            &Attribute::VirtualIntensity,
+            &Attribute::Intensity,
             &Attribute::Red,
             &Attribute::Green,
             &Attribute::Blue,
@@ -76,7 +78,7 @@ fn generic_pixel_profiles_preserve_structure_and_channel_order() {
             .map(|parameter| &parameter.attribute)
             .collect::<Vec<_>>(),
         vec![
-            &Attribute::VirtualIntensity,
+            &Attribute::Intensity,
             &Attribute::Red,
             &Attribute::Green,
             &Attribute::Blue,
@@ -96,7 +98,7 @@ fn generic_pixel_profiles_preserve_structure_and_channel_order() {
             .map(|parameter| &parameter.attribute)
             .collect::<Vec<_>>(),
         vec![
-            &Attribute::VirtualIntensity,
+            &Attribute::Intensity,
             &Attribute::Red,
             &Attribute::Green,
             &Attribute::Blue,
@@ -152,7 +154,7 @@ fn grb_pixel_tape_profile_matches_120_channel_order() {
             .map(|parameter| &parameter.attribute)
             .collect::<Vec<_>>(),
         vec![
-            &Attribute::VirtualIntensity,
+            &Attribute::Intensity,
             &Attribute::Green,
             &Attribute::Red,
             &Attribute::Blue,
@@ -180,7 +182,7 @@ fn strobe_matrix_profile_matches_308_channel_order() {
             .iter()
             .map(|parameter| &parameter.attribute)
             .collect::<Vec<_>>(),
-        vec![&Attribute::VirtualIntensity, &Attribute::White]
+        vec![&Attribute::Intensity, &Attribute::White]
     );
 }
 
@@ -257,7 +259,7 @@ fn rgb_strobe_bar_profile_matches_168_channel_footprint_and_element_order() {
             .iter()
             .map(|parameter| &parameter.attribute)
             .collect::<Vec<_>>(),
-        vec![&Attribute::VirtualIntensity, &Attribute::White]
+        vec![&Attribute::Intensity, &Attribute::White]
     );
     assert_eq!(fixture.elements[24].label, "Top RGB Segment 1");
     assert_eq!(fixture.elements[47].label, "Top RGB Segment 24");
@@ -287,7 +289,7 @@ fn rotating_wash_beam_profile_matches_194_channel_footprint_and_element_order() 
             .map(|parameter| &parameter.attribute)
             .collect::<Vec<_>>(),
         vec![
-            &Attribute::VirtualIntensity,
+            &Attribute::Intensity,
             &Attribute::Red,
             &Attribute::Green,
             &Attribute::Blue,
@@ -422,15 +424,16 @@ fn linear_wash_bar_normalization_matches_new_bar_and_keeps_operator_settings() {
     assert_eq!(control_zoom_degrees(&stored, 255.0), 34.0);
 }
 
-/// Verifies persisted wash-beam emitters gain one virtual intensity without duplicate insertion.
+/// Verifies persisted wash-beam emitters gain one virtual dimmer, linked to their colors, without
+/// duplicate insertion or duplicate relations.
 #[test]
-fn wash_beam_normalization_restores_missing_virtual_intensity_once() {
+fn wash_beam_normalization_restores_missing_virtual_dimmer_once() {
     let mut fixture =
         moving_heads::create_rotating_wash_beam_194(1, "Generic", "12-segment Rotating Wash Beam");
     for element in fixture.elements.iter_mut().skip(1) {
         element
             .parameters
-            .retain(|parameter| parameter.attribute != Attribute::VirtualIntensity);
+            .retain(|parameter| parameter.attribute != Attribute::Intensity);
     }
 
     normalize_fixture_profile(&mut fixture);
@@ -441,11 +444,19 @@ fn wash_beam_normalization_restores_missing_virtual_intensity_once() {
             element
                 .parameters
                 .iter()
-                .filter(|parameter| parameter.attribute == Attribute::VirtualIntensity)
+                .filter(|parameter| parameter.attribute == Attribute::Intensity)
                 .count(),
             1
         );
-        assert_eq!(element.parameters[0].attribute, Attribute::VirtualIntensity);
+        assert_eq!(element.parameters[0].attribute, Attribute::Intensity);
+        assert!(element.parameters[0].is_virtual());
+        for color in element.parameters.iter().filter(|parameter| {
+            virtual_dimmer::VIRTUAL_DIMMER_TARGETS.contains(&parameter.attribute)
+        }) {
+            for function in &color.functions {
+                assert_eq!(function.relations.len(), 1);
+            }
+        }
     }
 }
 

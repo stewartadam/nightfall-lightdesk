@@ -62,8 +62,8 @@ impl ParameterIndex {
     /// Returns the parameter of `element` that a logical `attribute` writes to, with the concrete
     /// attribute it controls.
     ///
-    /// The exact attribute wins. Intensity on an element without a dimmer falls back to its
-    /// `VirtualIntensity` parameter.
+    /// A virtual dimmer is an `Intensity` parameter like any other dimmer, so the logical
+    /// attribute is the concrete one.
     pub fn parameter_for_logical_attribute(
         &self,
         element: &FixtureRef,
@@ -77,11 +77,7 @@ impl ParameterIndex {
                 .map(|(attribute, instance)| (attribute, *instance))
         };
 
-        find(attribute).or_else(|| {
-            (*attribute == Attribute::Intensity)
-                .then(|| find(&Attribute::VirtualIntensity))
-                .flatten()
-        })
+        find(attribute)
     }
 
     /// Returns the element and attribute that `parameter` controls.

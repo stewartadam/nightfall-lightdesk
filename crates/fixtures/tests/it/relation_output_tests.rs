@@ -215,6 +215,36 @@ fn virtual_multiply_master_scales_follower_output() {
     );
 }
 
+/// Verifies the built-in virtual dimmer dims its colors along its power curve, within one DMX
+/// step of the exact curve, so built-in fixtures keep the dimming they had.
+#[test]
+fn builtin_virtual_dimmer_follows_its_power_curve() {
+    use nightfall_fixtures::library::virtual_dimmer::{
+        VIRTUAL_DIMMER_GAMMA, virtual_dimmer_parameter,
+    };
+    for dimmer in [0.0f32, 13.0, 64.0, 128.0, 200.0, 255.0] {
+        let output = slot_one_output(vec![
+            Channel {
+                metadata: virtual_dimmer_parameter(),
+                value: dimmer,
+            },
+            Channel {
+                metadata: param(
+                    Attribute::Red,
+                    red_slot(),
+                    vec![intensity_of(0, RelationKind::Multiply)],
+                ),
+                value: 255.0,
+            },
+        ]);
+        let expected = (255.0 * (dimmer / 255.0).powf(VIRTUAL_DIMMER_GAMMA)).round();
+        assert!(
+            (output as f32 - expected).abs() <= 1.0,
+            "dimmer {dimmer}: expected {expected}, got {output}"
+        );
+    }
+}
+
 /// Verifies a virtual override master replaces its follower's DMX output.
 #[test]
 fn virtual_override_master_replaces_follower_output() {

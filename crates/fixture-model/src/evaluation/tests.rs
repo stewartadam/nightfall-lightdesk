@@ -165,6 +165,96 @@ fn console_applies_virtual_masters() {
     );
 }
 
+/// Verifies a master's DMX profile shapes the level its followers receive,
+/// and that the level follows the master's value continuously rather than in
+/// whole DMX steps.
+#[test]
+fn console_reads_masters_through_their_profile() {
+    let squared = |dimmer: &mut ParameterMetadata| {
+        dimmer.functions[0].profile = vec![ProfilePoint {
+            dmx_percent: 0.0,
+            cfc0: 0.0,
+            cfc1: 0.0,
+            cfc2: 0.01,
+            cfc3: 0.0,
+        }];
+    };
+    let curved = || pixel_bar_calibrated(DmxSlots::Virtual, RelationKind::Multiply, squared);
+    near(
+        console(curved(), &[127.5, 255.0], 1),
+        63.75,
+        "squared dimmer at half",
+    );
+    near(
+        console(curved(), &[255.0, 255.0], 1),
+        255.0,
+        "squared dimmer at full",
+    );
+    let linear = || pixel_bar(DmxSlots::Virtual, RelationKind::Multiply);
+    near(
+        console(linear(), &[100.25, 255.0], 1),
+        100.25,
+        "between DMX steps",
+    );
+}
+
+/// Verifies a master whose functions are all inactive applies level 0, as the
+/// fixture ignores a channel outside every function.
+#[test]
+fn console_masters_outside_their_functions_apply_zero() {
+    let partial = |dimmer: &mut ParameterMetadata| {
+        dimmer.functions = vec![function("Dimmer", 0, 127)];
+    };
+    near(
+        console(
+            pixel_bar_calibrated(DmxSlots::Virtual, RelationKind::Multiply, partial),
+            &[200.0, 255.0],
+            1,
+        ),
+        0.0,
+        "master outside its function",
+    );
+}
+
+/// Verifies masters whose active function has no profile, or covers a single
+/// DMX value, apply their position across the whole range: a closed master
+/// stays dark and a strobe range does not restart the level from zero.
+#[test]
+fn console_masters_without_profiles_use_their_whole_range() {
+    let closed_then_dimmer = |dimmer: &mut ParameterMetadata| {
+        dimmer.functions = vec![function("Closed", 0, 0), function("Dimmer", 1, 255)];
+    };
+    near(
+        console(
+            pixel_bar_calibrated(
+                DmxSlots::Virtual,
+                RelationKind::Multiply,
+                closed_then_dimmer,
+            ),
+            &[0.0, 255.0],
+            1,
+        ),
+        0.0,
+        "closed master",
+    );
+    let dimmer_then_strobe = |dimmer: &mut ParameterMetadata| {
+        dimmer.functions = vec![function("Dimmer", 0, 200), function("Strobe", 201, 255)];
+    };
+    near(
+        console(
+            pixel_bar_calibrated(
+                DmxSlots::Virtual,
+                RelationKind::Multiply,
+                dimmer_then_strobe,
+            ),
+            &[250.0, 255.0],
+            1,
+        ),
+        250.0,
+        "master in its strobe range",
+    );
+}
+
 /// Verifies the console leaves relations between real channels to the fixture.
 #[test]
 fn console_leaves_real_masters_to_the_fixture() {
@@ -526,13 +616,20 @@ fn dimmers_master_own_emitters_through_active_functions() {
     );
 }
 
+/// A virtual group master that a body dimmer follows.
+fn master() -> Attribute {
+    Attribute::Custom {
+        label: "Master".to_string(),
+    }
+}
+
 /// Verifies which dimmers master the whole fixture: real dimmers no relation
 /// names, including ones that only follow a virtual master.
 #[test]
 fn unlinked_real_dimmers_master_the_fixture() {
     let body = vec![
         parameter(
-            Attribute::VirtualIntensity,
+            master(),
             vec![function("Master", 0, 255)],
             DmxSlots::Virtual,
         ),
@@ -541,7 +638,7 @@ fn unlinked_real_dimmers_master_the_fixture() {
             vec![following(
                 function("Dimmer", 0, 255),
                 0,
-                Attribute::VirtualIntensity,
+                master(),
                 RelationKind::Multiply,
             )],
             real(),

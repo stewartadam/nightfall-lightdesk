@@ -20,4 +20,3 @@ mod restore_fixture_snapshot_system;
 mod route_resolution;
 mod transport_holds_system;
 mod transport_input;
-mod vdim_output_tests;

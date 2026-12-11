@@ -39,18 +39,15 @@ impl ParameterValues {
     /// Derives initial runtime values for a parameter spawned from profile metadata.
     ///
     /// Profile defaults and highlight values are used when declared. Otherwise
-    /// virtual intensity starts at full so it does not black out its element,
-    /// and other parameters start at zero with a full-scale highlight.
+    /// parameters start at zero with a full-scale highlight.
     pub fn from_metadata(metadata: &ParameterMetadata) -> Self {
         let fallback = Self::default();
         let default_value = match metadata.default_dmx {
             Some(dmx) => metadata.logical_value_from_dmx(dmx),
-            None if metadata.attribute == Attribute::VirtualIntensity => metadata.max,
             None => fallback.default_value,
         };
         let highlight_value = match metadata.highlight_dmx {
             Some(dmx) => metadata.logical_value_from_dmx(dmx),
-            None if metadata.attribute == Attribute::VirtualIntensity => metadata.max,
             None => fallback.highlight_value,
         };
         Self {
@@ -167,9 +164,7 @@ impl CompositorParameter for Parameter {
         let logical_range = self.metadata.logical_range();
         ParameterCompositingContext {
             default_value: self.values.default_value,
-            logical_min,
             uses_htp_merge: matches!(self.metadata.merge_type, MergeStrategy::HTP),
-            is_virtual_intensity: matches!(self.metadata.attribute, Attribute::VirtualIntensity),
             absolute_percent: AbsolutePercentScale {
                 min: logical_min,
                 range: logical_range,
@@ -332,14 +327,6 @@ mod tests {
         assert_eq!(values.current_value, values.default_value);
         assert_eq!(values.highlight_value, 125.0);
 
-        let virtual_intensity = ParameterMetadata {
-            attribute: Attribute::VirtualIntensity,
-            ..Default::default()
-        };
-        assert_eq!(
-            ParameterValues::from_metadata(&virtual_intensity).current_value,
-            255.0
-        );
         let plain = ParameterValues::from_metadata(&ParameterMetadata::default());
         assert_eq!((plain.default_value, plain.highlight_value), (0.0, 255.0));
     }

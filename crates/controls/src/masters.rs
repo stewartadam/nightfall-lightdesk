@@ -24,8 +24,7 @@ use smart_default::SmartDefault;
 use uuid::Uuid;
 
 /// Intensity attributes controlled by inhibitive masters.
-pub const MASTER_INTENSITY_ATTRIBUTES: &[Attribute] =
-    &[Attribute::Intensity, Attribute::VirtualIntensity];
+pub const MASTER_INTENSITY_ATTRIBUTES: &[Attribute] = &[Attribute::Intensity];
 
 /// Persisted master behavior class.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, SmartDefault)]

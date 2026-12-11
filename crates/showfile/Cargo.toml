@@ -12,6 +12,7 @@ nightfall = { path = "../common" }
 nightfall-cmd-parse = { path = "../cmd-parse" }
 nightfall-cues = { path = "../cues" }
 nightfall-controls = { path = "../controls" }
+nightfall-dmx = { path = "../dmx" }
 nightfall-engine = { path = "../engine" }
 nightfall-clips = { path = "../clips" }
 nightfall-fixtures = { path = "../fixtures" }
@@ -33,7 +34,6 @@ uuid.workspace = true
 
 [dev-dependencies]
 flate2 = "1.1"
-nightfall-dmx = { path = "../dmx" }
 
 [[example]]
 name = "validate"

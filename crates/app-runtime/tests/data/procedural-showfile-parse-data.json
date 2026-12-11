@@ -1,7 +1,7 @@
 {
   "metadata": {
-    "nightfallVersion": "0.1.0-alpha.5",
-    "showfileVersion": 29,
+    "nightfallVersion": "0.1.0-beta.2",
+    "showfileVersion": 30,
     "lastSavedUnixSec": 1800000000
   },
   "fixtures": [
@@ -20,11 +20,82 @@
           "parameters": [
             {
               "dmx_slots": {
-                "type": "Sequential"
+                "type": "Virtual"
               },
+              "functions": [
+                {
+                  "name": "Dimmer",
+                  "attribute": "Dimmer",
+                  "dmx_from": 0,
+                  "dmx_to": 255,
+                  "physical_from": 0.0,
+                  "physical_to": 1.0,
+                  "physical_unit": "None",
+                  "profile": [
+                    {
+                      "dmx_percent": 0.0,
+                      "cfc0": 0.0,
+                      "cfc1": 0.0,
+                      "cfc2": 0.032163553,
+                      "cfc3": -0.0007351669
+                    },
+                    {
+                      "dmx_percent": 12.5,
+                      "cfc0": 3.589682,
+                      "cfc1": 0.45947933,
+                      "cfc2": 0.010778303,
+                      "cfc3": -0.0000693258
+                    },
+                    {
+                      "dmx_percent": 25.0,
+                      "cfc0": 10.881882,
+                      "cfc1": 0.69644046,
+                      "cfc2": 0.008292562,
+                      "cfc3": -0.00003306087
+                    },
+                    {
+                      "dmx_percent": 37.5,
+                      "cfc0": 20.818527,
+                      "cfc1": 0.8882572,
+                      "cfc2": 0.0070783906,
+                      "cfc3": -0.000020502708
+                    },
+                    {
+                      "dmx_percent": 50.0,
+                      "cfc0": 32.987698,
+                      "cfc1": 1.0556064,
+                      "cfc2": 0.0063188197,
+                      "cfc3": -0.0000143819625
+                    },
+                    {
+                      "dmx_percent": 62.5,
+                      "cfc0": 47.142002,
+                      "cfc1": 1.2068353,
+                      "cfc2": 0.0057837702,
+                      "cfc3": -0.000010844457
+                    },
+                    {
+                      "dmx_percent": 75.0,
+                      "cfc0": 63.109978,
+                      "cfc1": 1.3463461,
+                      "cfc2": 0.005379382,
+                      "cfc3": -0.000008576154
+                    },
+                    {
+                      "dmx_percent": 87.5,
+                      "cfc0": 80.763084,
+                      "cfc1": 1.4768107,
+                      "cfc2": 0.0050591184,
+                      "cfc3": -0.0000070156802
+                    }
+                  ]
+                }
+              ],
+              "default_dmx": 255,
+              "highlight_dmx": 255,
               "resolution": "Coarse",
               "attribute": {
-                "type": "VirtualIntensity"
+                "type": "Intensity"
               },
               "native_unit": "Percent",
               "value_polarity": "Unsigned",
@@ -45,6 +116,28 @@
               "dmx_slots": {
                 "type": "Sequential"
               },
+              "functions": [
+                {
+                  "name": "Red",
+                  "attribute": "Red",
+                  "dmx_from": 0,
+                  "dmx_to": 255,
+                  "physical_from": 0.0,
+                  "physical_to": 1.0,
+                  "physical_unit": "None",
+                  "relations": [
+                    {
+                      "master": {
+                        "element": 0,
+                        "attribute": {
+                          "type": "Intensity"
+                        }
+                      },
+                      "kind": "Multiply"
+                    }
+                  ]
+                }
+              ],
               "resolution": "Coarse",
               "attribute": {
                 "type": "Red"
@@ -68,6 +161,28 @@
               "dmx_slots": {
                 "type": "Sequential"
               },
+              "functions": [
+                {
+                  "name": "Green",
+                  "attribute": "Green",
+                  "dmx_from": 0,
+                  "dmx_to": 255,
+                  "physical_from": 0.0,
+                  "physical_to": 1.0,
+                  "physical_unit": "None",
+                  "relations": [
+                    {
+                      "master": {
+                        "element": 0,
+                        "attribute": {
+                          "type": "Intensity"
+                        }
+                      },
+                      "kind": "Multiply"
+                    }
+                  ]
+                }
+              ],
               "resolution": "Coarse",
               "attribute": {
                 "type": "Green"
@@ -91,6 +206,28 @@
               "dmx_slots": {
                 "type": "Sequential"
               },
+              "functions": [
+                {
+                  "name": "Blue",
+                  "attribute": "Blue",
+                  "dmx_from": 0,
+                  "dmx_to": 255,
+                  "physical_from": 0.0,
+                  "physical_to": 1.0,
+                  "physical_unit": "None",
+                  "relations": [
+                    {
+                      "master": {
+                        "element": 0,
+                        "attribute": {
+                          "type": "Intensity"
+                        }
+                      },
+                      "kind": "Multiply"
+                    }
+                  ]
+                }
+              ],
               "resolution": "Coarse",
               "attribute": {
                 "type": "Blue"
@@ -781,7 +918,7 @@
         "clauses": []
       },
       "attributes": {
-        "VirtualIntensity": {
+        "Intensity": {
           "params": {
             "kind": "sin",
             "min": 0.03999999910593033,

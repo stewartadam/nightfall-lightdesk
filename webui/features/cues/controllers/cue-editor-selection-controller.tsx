@@ -25,7 +25,6 @@ import { getSelectedRowIndices } from "../../../lib/datagrid";
 import type { RichTimeDisplayUnit } from "../../../lib/datagrid-rich-cells";
 import { fixtureRefKey } from "../../../lib/selection-resolution";
 import { useShallowStore } from "../../../lib/use-shallow-store";
-import { normalizeAttributeName } from "../../../lib/utils";
 import { blueprints as blueprintStore } from "../../../state/appStores";
 import type * as types from "../../../types";
 import { appliedBlueprintValues } from "../../blueprints";
@@ -328,7 +327,7 @@ export function createCueEditorSelectionController(
   ): ReferencedBlueprintInstructionTarget[] => {
     const cue = ctx.cue();
     if (!cue || attrs.length === 0) return [];
-    const normalizedAttrs = new Set(attrs.map(normalizeAttributeName));
+    const normalizedAttrs = new Set(attrs);
     const partIndex = activePartIndex(cue);
     const candidateTargets = cell
       ? instructionTargetsForRows(contextRowIndicesForCell(cell, selection))
@@ -349,7 +348,7 @@ export function createCueEditorSelectionController(
       if (!application || !blueprint) continue;
       const referencedAttrs = Object.keys(
         appliedBlueprintValues(blueprint, application),
-      ).map(normalizeAttributeName);
+      );
       if (!referencedAttrs.some((attr) => normalizedAttrs.has(attr))) continue;
 
       const key = `${target.partIndex ?? "parent"}:${target.selectionIndex}`;
@@ -458,7 +457,7 @@ export function createCueEditorSelectionController(
   ): boolean => {
     instruction.values ??= {};
     const matchingKeys = Object.keys(instruction.values).filter(
-      (key) => key === attr || normalizeAttributeName(key) === attr,
+      (key) => key === attr,
     );
     const unchanged =
       matchingKeys.length === 1 &&

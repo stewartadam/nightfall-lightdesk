@@ -99,17 +99,6 @@ export const parseParameterValue = (
 };
 
 /**
- * Normalize attribute names for display purposes.
- * VirtualIntensity is an internal adapter that should appear as "Intensity" in the UI.
- */
-export function normalizeAttributeName(attributeName: string): string {
-  if (attributeName === "VirtualIntensity") {
-    return "Intensity";
-  }
-  return attributeName;
-}
-
-/**
  * Deep copy helper to remove proxies from nanostores/other libs.
  *
  * This is necessary to avoid corruption of references to solid proxy objects

@@ -19,7 +19,6 @@ import { commandClient } from "../../../lib/engine-commands";
 import { getFixtureAttributeNames } from "../../../lib/fixture-attributes";
 import { useStore } from "../../../lib/use-nanostore";
 import { useSharedStore } from "../../../lib/use-shared-store";
-import { normalizeAttributeName } from "../../../lib/utils";
 import { fixtures, programmerSelection } from "../../../state/appStores";
 import type * as types from "../../../types";
 import { ParameterValuePolarity } from "../../../types";
@@ -58,7 +57,7 @@ export default function ProgrammerProperties() {
       const fixture = fixtureMap[uid];
       if (!fixture) continue;
       for (const attr of getFixtureAttributeNames(fixture)) {
-        attributes.add(normalizeAttributeName(attr));
+        attributes.add(attr);
       }
     }
     return attributes;
@@ -101,7 +100,7 @@ export default function ProgrammerProperties() {
               ? parameterAttribute.data.label
               : parameterAttribute.type;
           if (
-            normalizeAttributeName(attributeName) === attr &&
+            attributeName === attr &&
             parameter.value_polarity === ParameterValuePolarity.Signed
           ) {
             return true;

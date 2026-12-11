@@ -1886,9 +1886,6 @@ test("cue timings fan grouped parent rows within fixtures with Shift+Enter", asy
         /** Returns a stable comparable UUID string for cue and fixture lookup. */
         const normalizeUid = (uid: unknown) =>
           typeof uid === "string" ? uid.replaceAll("-", "").toLowerCase() : "";
-        /** Returns the UI/storage-normalized cue attribute name. */
-        const normalizeAttributeName = (attribute: string) =>
-          attribute === "VirtualIntensity" ? "Intensity" : attribute;
         const cue = (window as any).appStores.cues.get()[cueUid];
         const instructions = [
           ...(cue?.instructions ?? []),
@@ -1907,8 +1904,7 @@ test("cue timings fan grouped parent rows within fixtures with Shift+Enter", asy
                 normalizeUid(fixtureUid) && transition.fixture?.index === index,
           );
           const duration =
-            entry?.transitions_by_attribute?.[normalizeAttributeName(attr)]
-              ?.fade_in?.data;
+            entry?.transitions_by_attribute?.[attr]?.fade_in?.data;
           return duration
             ? duration.secs + duration.nanos / 1_000_000_000
             : undefined;
@@ -2197,9 +2193,6 @@ test("cue timings badge varied whole-fixture parent rows within elements", async
               typeof uid === "string"
                 ? uid.replaceAll("-", "").toLowerCase()
                 : "";
-            /** Returns the UI/storage-normalized cue attribute name. */
-            const normalizeAttributeName = (attribute: string) =>
-              attribute === "VirtualIntensity" ? "Intensity" : attribute;
             /** Returns duration seconds for a stored transition mode. */
             const transitionSeconds = (transition: any) => {
               const duration = transition?.fade_in?.data;
@@ -2217,12 +2210,12 @@ test("cue timings badge varied whole-fixture parent rows within elements", async
                   normalizeUid(transition.fixture?.fixture_uid) ===
                     normalizeUid(fixtureUid) &&
                   transition.fixture?.index === index,
-              )?.transitions_by_attribute?.[normalizeAttributeName(attr)];
+              )?.transitions_by_attribute?.[attr];
             const fixtureWideTransition = transitions.find(
               (transition: any) =>
                 normalizeUid(transition.fixture?.fixture_uid) ===
                   normalizeUid(fixtureUid) && transition.fixture?.index == null,
-            )?.transitions_by_attribute?.[normalizeAttributeName(attr)];
+            )?.transitions_by_attribute?.[attr];
 
             return {
               fixtureWideSecs: transitionSeconds(fixtureWideTransition),
@@ -2264,9 +2257,6 @@ test("cue timings badge varied whole-fixture parent rows within elements", async
               typeof uid === "string"
                 ? uid.replaceAll("-", "").toLowerCase()
                 : "";
-            /** Returns the UI/storage-normalized cue attribute name. */
-            const normalizeAttributeName = (attribute: string) =>
-              attribute === "VirtualIntensity" ? "Intensity" : attribute;
             /** Returns duration seconds for a stored transition mode. */
             const transitionSeconds = (transition: any) => {
               const duration = transition?.fade_in?.data;
@@ -2284,12 +2274,12 @@ test("cue timings badge varied whole-fixture parent rows within elements", async
                   normalizeUid(transition.fixture?.fixture_uid) ===
                     normalizeUid(fixtureUid) &&
                   transition.fixture?.index === index,
-              )?.transitions_by_attribute?.[normalizeAttributeName(attr)];
+              )?.transitions_by_attribute?.[attr];
             const fixtureWideTransition = transitions.find(
               (transition: any) =>
                 normalizeUid(transition.fixture?.fixture_uid) ===
                   normalizeUid(fixtureUid) && transition.fixture?.index == null,
-            )?.transitions_by_attribute?.[normalizeAttributeName(attr)];
+            )?.transitions_by_attribute?.[attr];
 
             return {
               fixtureWideSecs: transitionSeconds(fixtureWideTransition),
@@ -2329,9 +2319,6 @@ test("cue timings badge varied whole-fixture parent rows within elements", async
               typeof uid === "string"
                 ? uid.replaceAll("-", "").toLowerCase()
                 : "";
-            /** Returns the UI/storage-normalized cue attribute name. */
-            const normalizeAttributeName = (attribute: string) =>
-              attribute === "VirtualIntensity" ? "Intensity" : attribute;
             /** Returns duration seconds for a stored transition mode. */
             const transitionSeconds = (transition: any) => {
               const duration = transition?.fade_in?.data;
@@ -2349,12 +2336,12 @@ test("cue timings badge varied whole-fixture parent rows within elements", async
                   normalizeUid(transition.fixture?.fixture_uid) ===
                     normalizeUid(fixtureUid) &&
                   transition.fixture?.index === index,
-              )?.transitions_by_attribute?.[normalizeAttributeName(attr)];
+              )?.transitions_by_attribute?.[attr];
             const fixtureWideTransition = transitions.find(
               (transition: any) =>
                 normalizeUid(transition.fixture?.fixture_uid) ===
                   normalizeUid(fixtureUid) && transition.fixture?.index == null,
-            )?.transitions_by_attribute?.[normalizeAttributeName(attr)];
+            )?.transitions_by_attribute?.[attr];
 
             return {
               fixtureWideSecs: transitionSeconds(fixtureWideTransition),

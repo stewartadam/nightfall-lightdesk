@@ -12,10 +12,7 @@ import {
   createAttributeValueCell,
 } from "../../../lib/datagrid";
 import { fixtureValueSourceForLayer } from "../../../lib/fixture-value-state";
-import {
-  normalizeAttributeName,
-  resolveParameterValue,
-} from "../../../lib/utils";
+import { resolveParameterValue } from "../../../lib/utils";
 import type { LayerState } from "../../../lib/ws/types";
 import type * as types from "../../../types";
 import type { LayerDisplayRow } from "./layer-display-data";
@@ -79,7 +76,7 @@ export function createLayerCellProjection(options: LayerCellProjectionOptions) {
   ): T | undefined => {
     if (!parameters) return undefined;
     for (const [rawAttribute, value] of Object.entries(parameters)) {
-      if (normalizeAttributeName(rawAttribute) === attribute) {
+      if (rawAttribute === attribute) {
         return value;
       }
     }
@@ -125,10 +122,7 @@ export function createLayerCellProjection(options: LayerCellProjectionOptions) {
   ): GridCell => {
     const parameter = options.fixtureList[fixtureUid]?.elements[
       elementIndex - 1
-    ]?.parameters.find(
-      (candidate) =>
-        normalizeAttributeName(candidate.attribute.type) === attribute,
-    );
+    ]?.parameters.find((candidate) => candidate.attribute.type === attribute);
     const min = parameter?.min;
     const max = parameter?.max;
     if (

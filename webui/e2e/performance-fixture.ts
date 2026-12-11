@@ -256,9 +256,8 @@ export async function seedPerformanceTimeline(page: Page): Promise<{
   // parameters, so the parameter floor below carries the workload bound.
   expect(load.fixtures).toBeGreaterThanOrEqual(56);
   expect(load.parameters).toBeGreaterThanOrEqual(10_000);
-  // Only the six moving-head spots and six rotating washes carry a physical
-  // Intensity element; the tapes, matrix strobes and strobe bars dim through
-  // VirtualIntensity, which the WASM pulse module does not target.
+  // Every fixture with an Intensity element, physical or virtual, is a module
+  // target; the twelve moving heads and rotating washes alone set the floor.
   expect(load.moduleTargets).toBeGreaterThanOrEqual(12);
   expect(load.clips).toBe(13);
   return load;

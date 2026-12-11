@@ -588,7 +588,7 @@ test("selectionTimingPositionForFixtureAttribute uses resolved element offsets",
       { label: "Dimmer", parameters: [parameter("White")] },
       {
         label: "Pixel",
-        parameters: [parameter("VirtualIntensity"), parameter("Green")],
+        parameters: [parameter("Intensity"), parameter("Green")],
       },
     ],
   } as unknown as types.Fixture;

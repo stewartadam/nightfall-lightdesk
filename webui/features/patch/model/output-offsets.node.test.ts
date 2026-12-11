@@ -58,7 +58,10 @@ test("offset rows list each DMX attribute once and skip virtual parameters", () 
             { type: "Red" },
             { type: "AbsolutePercent", data: { value: 0.1 } },
           ),
-          parameter({ type: "VirtualIntensity" }, zero),
+          {
+            ...parameter({ type: "Intensity" }, zero),
+            dmx_slots: { type: "Virtual" },
+          },
         ],
       },
       { parameters: [parameter({ type: "Red" }, zero)] },

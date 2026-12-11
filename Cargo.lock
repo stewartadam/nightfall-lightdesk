@@ -5502,6 +5502,7 @@ dependencies = [
  "nightfall-compositor",
  "nightfall-dmx",
  "nightfall-engine",
+ "nightfall-fixture-model",
  "nightfall-fixtures",
  "nightfall-programming",
  "nightfall-selection-runtime",

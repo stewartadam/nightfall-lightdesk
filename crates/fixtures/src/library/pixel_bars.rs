@@ -14,6 +14,7 @@ use nightfall_dmx::prelude::{Attribute, ParameterValue};
 use nightfall_fixture_model::prelude::*;
 use uuid::Uuid;
 
+use super::virtual_dimmer::virtual_dimmer_parameter;
 use crate::prelude::*;
 
 /// Creates an RGBW bar fixture that controls each of its 12 segments separately (48 channels).
@@ -28,26 +29,10 @@ pub(super) fn create_rgbw_bar_single(id: u32, make: &str, model: &str) -> Fixtur
 
 /// Creates an LED bar fixture with `segments` RGBW elements.
 ///
-/// Each element has VirtualIntensity, Red, Green, Blue, White parameters.
+/// Each element has a virtual dimmer and Red, Green, Blue and White parameters.
 fn create_rgbw_bar(id: u32, make: &str, model: &str, segments: usize) -> Fixture {
     let parameters = vec![
-        ParameterMetadata {
-            dmx_slots: Default::default(),
-            functions: Vec::new(),
-            default_dmx: None,
-            highlight_dmx: None,
-            attribute: Attribute::VirtualIntensity,
-            native_unit: Attribute::VirtualIntensity.native_unit(),
-            value_polarity: Attribute::VirtualIntensity.value_polarity(),
-            is_inverted: false,
-            is_snap: false,
-            max: 255.0,
-            offset: ParameterValue::Absolute { value: 0.0 },
-            merge_type: MergeStrategy::HTP,
-            min: 0.0,
-            resolution: DmxValueResolution::Coarse,
-            scaled_by_intensity_masters: true,
-        },
+        virtual_dimmer_parameter(),
         ParameterMetadata {
             dmx_slots: Default::default(),
             functions: Vec::new(),
@@ -143,26 +128,10 @@ fn create_rgbw_bar(id: u32, make: &str, model: &str, segments: usize) -> Fixture
 
 /// Creates an RGB bar fixture with 60 elements.
 ///
-/// Each element has VirtualIntensity, Red, Green, Blue parameters.
+/// Each element has a virtual dimmer and Red, Green and Blue parameters.
 pub(super) fn create_rgb_bar_60(id: u32, make: &str, model: &str) -> Fixture {
     let parameters = vec![
-        ParameterMetadata {
-            dmx_slots: Default::default(),
-            functions: Vec::new(),
-            default_dmx: None,
-            highlight_dmx: None,
-            attribute: Attribute::VirtualIntensity,
-            native_unit: Attribute::VirtualIntensity.native_unit(),
-            value_polarity: Attribute::VirtualIntensity.value_polarity(),
-            is_inverted: false,
-            is_snap: false,
-            max: 255.0,
-            offset: ParameterValue::Absolute { value: 0.0 },
-            merge_type: MergeStrategy::HTP,
-            min: 0.0,
-            resolution: DmxValueResolution::Coarse,
-            scaled_by_intensity_masters: true,
-        },
+        virtual_dimmer_parameter(),
         ParameterMetadata {
             dmx_slots: Default::default(),
             functions: Vec::new(),
@@ -241,27 +210,11 @@ pub(super) fn create_rgb_bar_60(id: u32, make: &str, model: &str) -> Fixture {
 
 /// Creates a GRB pixel tape fixture with 40 elements.
 ///
-/// Each element has VirtualIntensity, Green, Red, Blue parameters so its non-virtual
+/// Each element has a virtual dimmer and Green, Red and Blue parameters so its non-virtual
 /// DMX footprint follows the hardware GRB channel order.
 pub(super) fn create_grb_bar_40(id: u32, make: &str, model: &str) -> Fixture {
     let parameters = vec![
-        ParameterMetadata {
-            dmx_slots: Default::default(),
-            functions: Vec::new(),
-            default_dmx: None,
-            highlight_dmx: None,
-            attribute: Attribute::VirtualIntensity,
-            native_unit: Attribute::VirtualIntensity.native_unit(),
-            value_polarity: Attribute::VirtualIntensity.value_polarity(),
-            is_inverted: false,
-            is_snap: false,
-            max: 255.0,
-            offset: ParameterValue::Absolute { value: 0.0 },
-            merge_type: MergeStrategy::HTP,
-            min: 0.0,
-            resolution: DmxValueResolution::Coarse,
-            scaled_by_intensity_masters: true,
-        },
+        virtual_dimmer_parameter(),
         ParameterMetadata {
             dmx_slots: Default::default(),
             functions: Vec::new(),
@@ -340,27 +293,11 @@ pub(super) fn create_grb_bar_40(id: u32, make: &str, model: &str) -> Fixture {
 
 /// Creates a RGB pixel tape fixture with 40 elements.
 ///
-/// Each element has VirtualIntensity, Red, Green, Blue parameters so its non-virtual
+/// Each element has a virtual dimmer and Red, Green and Blue parameters so its non-virtual
 /// DMX footprint follows the hardware RGB channel order.
 pub(super) fn create_rgb_bar_40(id: u32, make: &str, model: &str) -> Fixture {
     let parameters = vec![
-        ParameterMetadata {
-            dmx_slots: Default::default(),
-            functions: Vec::new(),
-            default_dmx: None,
-            highlight_dmx: None,
-            attribute: Attribute::VirtualIntensity,
-            native_unit: Attribute::VirtualIntensity.native_unit(),
-            value_polarity: Attribute::VirtualIntensity.value_polarity(),
-            is_inverted: false,
-            is_snap: false,
-            max: 255.0,
-            offset: ParameterValue::Absolute { value: 0.0 },
-            merge_type: MergeStrategy::HTP,
-            min: 0.0,
-            resolution: DmxValueResolution::Coarse,
-            scaled_by_intensity_masters: true,
-        },
+        virtual_dimmer_parameter(),
         ParameterMetadata {
             dmx_slots: Default::default(),
             functions: Vec::new(),

@@ -19,11 +19,29 @@ mod midi_devices;
 mod retired_builtin_models;
 mod settings_sections;
 mod speed_names;
+mod virtual_dimmers;
 
 use nightfall_fixtures::routes::{DmxRange, OutputSource};
 use serde_json::Value;
 
 use crate::CURRENT_SHOWFILE_VERSION;
+
+/// Inflates the packaged browser demo show, stored gzip-compressed, into JSON.
+///
+/// The demo is a real show saved by an older build, so migration tests use it to check every
+/// step against data a person made rather than hand-written fragments.
+#[cfg(test)]
+pub(crate) fn demo_showfile() -> Value {
+    use std::io::Read;
+
+    let mut json = String::new();
+    flate2::read::GzDecoder::new(
+        &include_bytes!("../../../webui/public/nightfall-demo.nightfall-show/showfile.json.gz")[..],
+    )
+    .read_to_string(&mut json)
+    .expect("demo showfile should be valid gzip-compressed UTF-8");
+    serde_json::from_str(&json).expect("demo showfile should be valid JSON")
+}
 
 /// Oldest schema version that can still be upgraded to [`CURRENT_SHOWFILE_VERSION`].
 pub(crate) const OLDEST_MIGRATABLE_SHOWFILE_VERSION: u32 = 17;
@@ -48,6 +66,7 @@ pub(crate) fn migrate_showfile_json(showfile: &mut Value, version: u32) -> Resul
             26 => fx_waveform_fractions::migrate_v26_to_v27(showfile)?,
             27 => midi_devices::migrate_v27_to_v28(showfile)?,
             28 => intensity_master_flag::migrate_v28_to_v29(showfile)?,
+            29 => virtual_dimmers::migrate_v29_to_v30(showfile)?,
             _ => return Err(format!("no migration from showfile version {version}")),
         }
         version += 1;

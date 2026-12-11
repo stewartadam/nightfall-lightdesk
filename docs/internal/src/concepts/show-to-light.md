@@ -94,7 +94,7 @@ For the full set of priorities and the merge rules, see [priorities and merging]
 After the merge, Nightfall applies adjustments that act on the whole stage rather than on one playback:
 
 - **Intensity masters** scale down the intensity of the fixtures they target. A master at 50% halves those fixtures' merged intensity, whichever layer it came from. The fixture profile marks which attributes masters affect.
-- **Virtual dimmers** give fixtures without an intensity channel a usable intensity. For a color-only light, Nightfall scales the color attributes, such as red, green, blue, and white, by the virtual intensity, with a gamma curve so dimming looks even.
+- **Virtual dimmers** give fixtures without an intensity channel a usable intensity. For a color-only light, the fixture profile gives the element an intensity with no DMX channel, and relations scale its color attributes, such as red, green, blue, and white, by that level through a gamma curve so dimming looks even. Built-in profiles start virtual dimmers at full, so a color alone lights the fixture. When a cue releases, such a dimmer holds its level while the colors it dims fade out, at least as slowly as the dimmer fades, then fades to full with its own fade, so the look fades out without brightening first.
 - **Virtual relations** apply other profile rules that involve virtual attributes.
 
 Parked parameters are applied last. A parked parameter holds the value it had when it was parked, or a value given when parking it, whatever the layers, masters and virtual dimmers produce.

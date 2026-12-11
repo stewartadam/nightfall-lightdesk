@@ -10,7 +10,6 @@ import type { GridColumn } from "@stewartadam/nightfall-data-grid/types";
 import { createSignal } from "solid-js";
 import { getAttributeMetadata } from "./attribute-metadata";
 import { bestEffortPersistentAtom } from "./best-effort-persistent-atom";
-import { normalizeAttributeName } from "./utils";
 
 const STORAGE_PREFIX = "columns-config";
 
@@ -272,10 +271,9 @@ function sortGroups(
 function getAttributeVisibilityCategory(
   attribute: string,
 ): DataGridColumnVisibilityCategory {
-  const normalized = normalizeAttributeName(attribute);
   return (
     getAttributeMetadata(attribute)?.category ??
-    getAttributeMetadata(normalized)?.category ??
+    getAttributeMetadata(attribute)?.category ??
     "Other"
   );
 }
@@ -284,12 +282,11 @@ export function attributeColumnVisibilityMeta(
   attribute: string,
   label: string,
 ): DataGridColumnVisibilityMeta {
-  const normalizedAttribute = normalizeAttributeName(attribute);
   return {
     hideable: true,
-    visibilityCategory: getAttributeVisibilityCategory(normalizedAttribute),
-    visibilityGroup: normalizedAttribute,
-    visibilityGroupLabel: normalizedAttribute,
+    visibilityCategory: getAttributeVisibilityCategory(attribute),
+    visibilityGroup: attribute,
+    visibilityGroupLabel: attribute,
     visibilityLabel: label,
   };
 }

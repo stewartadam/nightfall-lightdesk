@@ -23,7 +23,6 @@ import {
   type FixtureValueSourceState,
   fixtureValueSourceState,
 } from "./fixture-value-state";
-import { normalizeAttributeName } from "./utils";
 import type { LayerState } from "./ws/types";
 
 export const FIXTURE_VALUE_TEXT_COLORS = {
@@ -576,7 +575,7 @@ export function createAttrValueColumns(
   const outputVisibilityLabel = options.outputVisibilityLabel ?? "DMX";
 
   for (const attr of sortedAttributes(attributes)) {
-    const displayName = normalizeAttributeName(attr);
+    const displayName = attr;
     const valueWidth =
       options.valueWidths?.[displayName] ??
       options.valueWidths?.[attr] ??

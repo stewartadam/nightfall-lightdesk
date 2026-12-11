@@ -6,7 +6,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { normalizeAttributeName } from "./utils";
 import type { LayerElementTransitionState, LayerState } from "./ws/types";
 
 export function layerHasTransitioningAttribute(
@@ -30,15 +29,13 @@ export function layerHasTransitioningAttribute(
       return false;
     }
     return Object.entries(elementParams).some(
-      ([key, value]) =>
-        value === true && normalizeAttributeName(key) === attribute,
+      ([key, value]) => value === true && key === attribute,
     );
   }
 
   return fixtureRow.parameters.some((elementParams) =>
     Object.entries(elementParams).some(
-      ([key, value]) =>
-        value === true && normalizeAttributeName(key) === attribute,
+      ([key, value]) => value === true && key === attribute,
     ),
   );
 }

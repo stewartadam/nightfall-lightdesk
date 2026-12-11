@@ -149,8 +149,8 @@ impl Plugin for ControlsPlugin {
         app.add_systems(
             Render,
             masters::apply_master_inhibition
-                .in_set(VdimProcessing)
-                .before(nightfall_fixtures::ParkedVirtualIntensity),
+                .in_set(OutputProcessing)
+                .before(nightfall_fixtures::ParkedVirtualParameters),
         );
 
         app.add_client_feed::<websocket::MastersFeed>()

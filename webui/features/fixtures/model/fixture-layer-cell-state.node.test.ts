@@ -137,33 +137,3 @@ test("buildFixtureLayerCellState indexes transition ownership by asserting layer
     true,
   );
 });
-
-/** Verifies internal adapter attribute names are normalized in lookup keys. */
-test("buildFixtureLayerCellState normalizes fixture attribute keys", () => {
-  const layers = [
-    layer({
-      absoluteRows: [row("fixture-a", [{ VirtualIntensity: absolute(1) }])],
-      transitionRows: [
-        transitionRow("fixture-a", [{ VirtualIntensity: true }]),
-      ],
-    }),
-  ];
-
-  const state = buildFixtureLayerCellState(layers);
-
-  assert.deepEqual(
-    state.sourceStates.get(fixtureLayerCellKey("fixture-a", 1, "Intensity")),
-    {
-      winningSource: "normal",
-      hasShadowedManual: false,
-    },
-  );
-  assert.equal(
-    state.transitioning.has(fixtureLayerCellKey("fixture-a", 1, "Intensity")),
-    true,
-  );
-  assert.equal(
-    fixtureLayerCellKey("fixture-a", 1, "VirtualIntensity"),
-    fixtureLayerCellKey("fixture-a", 1, "Intensity"),
-  );
-});

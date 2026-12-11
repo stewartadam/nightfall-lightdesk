@@ -13,7 +13,6 @@ import type {
 import type * as types from "../types";
 import { commandAttributeForName } from "./attribute-metadata";
 import { resolvedSpatialSelection } from "./resolved-selection";
-import { normalizeAttributeName } from "./utils";
 
 /**
  * Parked parameters indexed for fixture grid cells. Element rows look up the exact element, and
@@ -40,9 +39,7 @@ export const EMPTY_PARKED_PARAMETER_LOOKUP: ParkedParameterLookup = {
 
 /** Returns the attribute name a fixture grid column uses for a typed attribute. */
 export function parkedAttributeName(attribute: types.Attribute): string {
-  return normalizeAttributeName(
-    attribute.type === "Custom" ? attribute.data.label : attribute.type,
-  );
+  return attribute.type === "Custom" ? attribute.data.label : attribute.type;
 }
 
 /** Builds the key of one fixture element's attribute in a parked lookup. */
@@ -51,7 +48,7 @@ function elementKey(
   elementIndex: number,
   attribute: string,
 ): string {
-  return `${fixtureUid}|${elementIndex}|${normalizeAttributeName(attribute)}`;
+  return `${fixtureUid}|${elementIndex}|${attribute}`;
 }
 
 /** Builds the key of a fixture row, or of one of its element rows, in a parked lookup. */
@@ -63,7 +60,7 @@ function rowKey(fixtureUid: string, elementIndex: number | undefined): string {
 
 /** Builds the key of one fixture's attribute across its elements in a parked lookup. */
 function fixtureKey(fixtureUid: string, attribute: string): string {
-  return `${fixtureUid}|${normalizeAttributeName(attribute)}`;
+  return `${fixtureUid}|${attribute}`;
 }
 
 /**
@@ -118,7 +115,7 @@ export function isAttributeParked(
   lookup: ParkedParameterLookup,
   attribute: string,
 ): boolean {
-  return lookup.attributes.has(normalizeAttributeName(attribute));
+  return lookup.attributes.has(attribute);
 }
 
 /**
