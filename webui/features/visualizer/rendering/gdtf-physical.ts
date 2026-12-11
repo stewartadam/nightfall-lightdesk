@@ -145,17 +145,24 @@ function irisAperture(channel: EvaluatedChannel): number {
 /**
  * Returns the share of light a plain (non-strobe) shutter function passes.
  *
- * A constant physical value states it outright (1 open, 0 closed). A
- * function whose range varies, such as GDTF's 0-1 default, gives no reliable
- * transmission, so it is closed only when its name or active set says so.
+ * A constant physical value on the active set, or else on the function,
+ * states it outright (1 open, 0 closed). A function whose range varies, such
+ * as GDTF's 0-1 default, gives no reliable transmission, so it is closed only
+ * when the name of its active set says so, or the function's own name when
+ * no named set is active. A function named "Open/Closed" with an "Open" set is open.
  */
 function shutterTransmission(channel: EvaluatedChannel): number {
   const fn = channel.function;
   if (!fn) return 1;
-  if (fn.physical_from === fn.physical_to) {
-    return Math.min(1, Math.max(0, fn.physical_from));
-  }
-  return /closed/i.test(`${fn.name} ${channel.set?.name ?? ""}`) ? 0 : 1;
+  const set = channel.set;
+  const constant =
+    set?.physical_from !== undefined && set.physical_from === set.physical_to
+      ? set.physical_from
+      : fn.physical_from === fn.physical_to
+        ? fn.physical_from
+        : undefined;
+  if (constant !== undefined) return Math.min(1, Math.max(0, constant));
+  return /closed/i.test(set?.name || fn.name) ? 0 : 1;
 }
 
 /** Returns a physical value in Kelvin, or undefined when it is not one. */
