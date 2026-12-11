@@ -7,15 +7,22 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { resolve } from "node:path";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { gzipSync } from "node:zlib";
 
-/** wasm-pack crate and output directory (relative to the crate) per package. */
+/**
+ * wasm-pack crate and output directory (relative to the crate) per package. `gzipModule`
+ * names a module the page fetches gzipped and unpacks itself, which keeps the demo engine
+ * well under static hosts' per-file size limits.
+ */
 export const WASM_PACKAGES = {
   bridge: { crate: "crates/wasm-bridge", outDir: "../../webui/assets/wasm" },
   demo: {
     crate: "crates/browser-runtime",
     outDir: "../../webui/assets/browser-runtime",
+    gzipModule: "nightfall_browser_runtime_bg.wasm",
   },
 };
 
@@ -83,7 +90,23 @@ function main() {
     });
     if (result.error) throw result.error;
     if (result.status !== 0) process.exit(result.status ?? 1);
+    gzipPackageModule(name, parsed.dev);
   }
+}
+
+/**
+ * Replaces a package's module with a gzipped copy when the package asks for one. Dev
+ * builds favor speed over size.
+ * @param {string} name
+ * @param {boolean} dev
+ */
+function gzipPackageModule(name, dev) {
+  const { crate, outDir, gzipModule } = WASM_PACKAGES[name];
+  if (!gzipModule) return;
+  const module = join(crate, outDir, gzipModule);
+  const compressed = gzipSync(readFileSync(module), { level: dev ? 1 : 9 });
+  writeFileSync(`${module}.gz`, compressed);
+  rmSync(module);
 }
 
 if (
