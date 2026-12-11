@@ -8,7 +8,7 @@
 
 import type { EngineRuntimeConfig } from "./engine-runtime-protocol";
 import type { EmbeddedRuntimeFactory } from "./engine-runtime-worker-core";
-import { inflateGzipBounded } from "./gzip-bounded";
+import { fetchGzippedWasm, inflateGzipBounded } from "./gzip-bounded";
 
 interface EmbeddedBrowserEngine {
   /** Release the WASM-owned engine allocation. */
@@ -171,12 +171,15 @@ export const createEmbeddedRuntime: EmbeddedRuntimeFactory = ({
       const module = await import(
         "../assets/browser-runtime/nightfall_browser_runtime.js"
       );
+      // The build gzips the module to stay under static hosts' per-file size limits.
       const wasmUrl = new URL(
-        "../assets/browser-runtime/nightfall_browser_runtime_bg.wasm",
+        "../assets/browser-runtime/nightfall_browser_runtime_bg.wasm.gz",
         import.meta.url,
       );
       stage = "WASM initialization";
-      const initialized = await module.default({ module_or_path: wasmUrl });
+      const initialized = await module.default({
+        module_or_path: fetchGzippedWasm(wasmUrl),
+      });
       if (!isCurrent(generation)) return;
 
       stage = "engine construction";

@@ -51,3 +51,26 @@ export async function inflateGzipBounded(
   }
   return unpacked;
 }
+
+/**
+ * Fetch a gzipped WebAssembly module and return it as an `application/wasm` response, so
+ * `WebAssembly.instantiateStreaming` compiles it while it unpacks. Bytes a host already
+ * decoded through `Content-Encoding: gzip` lack the gzip header and pass through as they are.
+ */
+export async function fetchGzippedWasm(url: URL): Promise<Response> {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(
+      `module request failed with ${response.status} ${response.statusText}`,
+    );
+  }
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const body = isGzip(bytes)
+    ? new Blob([bytes as Uint8Array<ArrayBuffer>])
+        .stream()
+        .pipeThrough(new DecompressionStream("gzip"))
+    : bytes;
+  return new Response(body, {
+    headers: { "Content-Type": "application/wasm" },
+  });
+}
