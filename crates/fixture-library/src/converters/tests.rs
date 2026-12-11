@@ -80,6 +80,18 @@ mod gdtf_tests {
         );
     }
 
+    /// Imports GDTF subtractive CMY flags as Nightfall's cyan, magenta, and yellow.
+    #[test]
+    fn test_map_gdtf_attribute_cmy() {
+        for (gdtf, attribute) in [
+            ("ColorSub_C", Attribute::Cyan),
+            ("ColorSub_M", Attribute::Magenta),
+            ("ColorSub_Y", Attribute::Yellow),
+        ] {
+            assert_eq!(map_gdtf_attribute_to_nightfall(&gdtf), Some(attribute));
+        }
+    }
+
     #[test]
     fn test_map_gdtf_attribute_position() {
         assert_eq!(

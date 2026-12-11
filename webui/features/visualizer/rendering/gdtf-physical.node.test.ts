@@ -235,6 +235,50 @@ test("shutter functions set transmission", () => {
   near(strobe.strobeHz, 25, "strobe at its physical frequency");
 });
 
+/**
+ * Verifies a 0-1 shutter function named "Open/Closed" follows its active
+ * channel set, as in the Robe MegaPointe profile, instead of reading as closed
+ * from the function name.
+ */
+test("shutter channel sets decide an Open/Closed function", () => {
+  resetDmxPool();
+  const element = lamp(
+    parameter({ type: "StrobeShutter" }, [
+      fn("Shutter1", 0, 63, {
+        name: "Open/Closed",
+        sets: [
+          {
+            name: "Closed",
+            dmx_from: 0,
+            dmx_to: 31,
+            physical_from: 0,
+            physical_to: 0,
+          },
+          {
+            name: "Open",
+            dmx_from: 32,
+            dmx_to: 63,
+            physical_from: 1,
+            physical_to: 1,
+          },
+        ],
+      }),
+    ]),
+  );
+  near(
+    extractVisualizerDmx({ Intensity: 255, StrobeShutter: 10 }, element)
+      .intensity,
+    0,
+    "closed set",
+  );
+  near(
+    extractVisualizerDmx({ Intensity: 255, StrobeShutter: 32 }, element)
+      .intensity,
+    1,
+    "open set",
+  );
+});
+
 /** Verifies iris and zoom report their physical aperture and beam angle. */
 test("iris and zoom use physical values", () => {
   resetDmxPool();

@@ -312,7 +312,7 @@ pub(super) fn parse_attribute_type_from_tokens<'i>(
     }
     spec.allow_custom_word
         .then_some(surface)
-        .filter(|surface| surface.chars().all(|ch| ch.is_ascii_alphabetic()))
+        .filter(|surface| is_custom_attribute_word(surface))
         .filter(|surface| validate_attribute_surface(spec, surface).is_ok())
         .map(AttributeTypeAst::Other)
 }
