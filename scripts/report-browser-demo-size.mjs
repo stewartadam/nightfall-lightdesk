@@ -52,14 +52,13 @@ function showfileTimelineAudioFiles(path) {
 function main() {
   const groups = {
     engineWasm: measure(
-      matchingAssets(/^nightfall_browser_runtime_bg\.wasm-.*\.gz$/),
+      matchingAssets(/^nightfall_browser_runtime\.wasm-.*\.gz$/),
     ),
-    engineGlue: measure(matchingAssets(/^nightfall_browser_runtime-.*\.js$/)),
     worker: measure(matchingAssets(/^engine-runtime-worker-.*\.js$/)),
     sampleAudio: measure(showfileTimelineAudioFiles(showfilePath)),
     demoCode: measure(
       matchingAssets(
-        /\.(?:css|js|wasm)$|^nightfall_browser_runtime_bg\.wasm-.*\.gz$/,
+        /\.(?:css|js|wasm)$|^nightfall_browser_runtime\.wasm-.*\.gz$/,
       ),
     ),
   };

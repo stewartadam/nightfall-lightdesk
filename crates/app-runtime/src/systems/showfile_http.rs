@@ -13,16 +13,14 @@ use std::path::{Component, Path, PathBuf};
 use axum::{
     Json,
     body::Body,
-    extract::{Path as AxumPath, Query, Request},
+    extract::{DefaultBodyLimit, Multipart, Path as AxumPath, Query, Request},
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
 use nightfall::prelude::{BOARD_IMAGE_DIR, is_board_image_id};
-use nightfall_websocket::prelude::HttpRouteRegistry;
-use tower_http::services::ServeFile;
-
-use super::{
+use nightfall_showfile_storage::{
+    board_images::{BOARD_IMAGE_UPLOAD_LIMIT_BYTES, store_uploaded_board_image},
     listing::{
         AvailableShowfileDraftResponse, AvailableShowfilesResponse,
         available_showfile_draft_for_name_in_root, list_available_showfiles_in_root,
@@ -30,6 +28,64 @@ use super::{
     paths::{show_data_dir_path, showfile_library_root_path},
     trash::{list_deleted_showfiles_in_root, now_ms},
 };
+use nightfall_websocket::prelude::HttpRouteRegistry;
+use tower_http::services::ServeFile;
+
+/// Body returned after storing an uploaded board image.
+#[derive(serde::Serialize)]
+struct BoardImageUploadResponse {
+    /// ID to store on the board element.
+    image: String,
+}
+
+/// Limits board image upload bodies to the accepted file size plus multipart framing.
+fn board_image_upload_limit() -> DefaultBodyLimit {
+    DefaultBodyLimit::max(BOARD_IMAGE_UPLOAD_LIMIT_BYTES + 64 * 1024)
+}
+
+/// Stores one uploaded image in the active show's board images and returns its ID.
+///
+/// The image is stored off the async runtime because decoding and resizing a large photo
+/// takes tens of milliseconds.
+async fn upload_board_image(mut multipart: Multipart) -> Response {
+    let field = match multipart.next_field().await {
+        Ok(Some(field)) => field,
+        Ok(None) => return (StatusCode::BAD_REQUEST, "missing image upload").into_response(),
+        Err(error) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                format!("failed to read upload: {error}"),
+            )
+                .into_response();
+        }
+    };
+    let bytes = match field.bytes().await {
+        Ok(bytes) if bytes.len() > BOARD_IMAGE_UPLOAD_LIMIT_BYTES => {
+            return (StatusCode::PAYLOAD_TOO_LARGE, "images can be at most 5 MB").into_response();
+        }
+        Ok(bytes) => bytes,
+        Err(error) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                format!("failed to read upload: {error}"),
+            )
+                .into_response();
+        }
+    };
+
+    match tokio::task::spawn_blocking(move || store_uploaded_board_image(&bytes)).await {
+        Ok(Ok(image)) => Json(BoardImageUploadResponse { image }).into_response(),
+        Ok(Err(error)) => (StatusCode::BAD_REQUEST, error).into_response(),
+        Err(error) => {
+            tracing::warn!(%error, "Board image upload task failed");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "failed to store the image",
+            )
+                .into_response()
+        }
+    }
+}
 
 /// Register showfile-owned HTTP endpoints with the shared route registry.
 pub(crate) fn register_showfile_http_routes(registry: &mut HttpRouteRegistry) {
@@ -41,8 +97,7 @@ pub(crate) fn register_showfile_http_routes(registry: &mut HttpRouteRegistry) {
     );
     registry.register(
         "/api/showfiles/current/board-images",
-        post(super::board_images::upload_board_image)
-            .layer(super::board_images::board_image_upload_limit()),
+        post(upload_board_image).layer(board_image_upload_limit()),
     );
     registry.register(
         "/api/showfiles/current/{*resource_path}",
@@ -62,7 +117,7 @@ struct NewShowNameQuery {
 
 /// Report name conflicts before the dialog submits its independently validated creation command.
 async fn validate_new_name(Query(query): Query<NewShowNameQuery>) -> Response {
-    match super::paths::validate_new_showfile_name(Some(&query.name)) {
+    match nightfall_showfile_storage::paths::validate_new_showfile_name(Some(&query.name)) {
         Ok(()) => without_showfile_resource_cache(StatusCode::NO_CONTENT.into_response()),
         Err(error) => showfile_resource_error(StatusCode::CONFLICT, error),
     }
@@ -73,12 +128,13 @@ async fn validate_new_name(Query(query): Query<NewShowNameQuery>) -> Response {
 #[serde(rename_all = "camelCase")]
 struct ShowfileExportRequest {
     name: String,
-    policy: super::export::ShowfileExportPolicy,
+    policy: nightfall_showfile_storage::export::ShowfileExportPolicy,
 }
 
 /// Captures live engine state and streams a finalized ZIP with a separately loadable show directory.
 async fn export_current_showfile(Json(options): Json<ShowfileExportRequest>) -> Response {
-    if let Err(error) = super::paths::showfile_folder_name(Some(&options.name)) {
+    if let Err(error) = nightfall_showfile_storage::paths::showfile_folder_name(Some(&options.name))
+    {
         return showfile_resource_error(StatusCode::BAD_REQUEST, error);
     }
     let capture = match crate::diagnostic_showfile::capture_showfile().await {
@@ -97,7 +153,7 @@ async fn export_current_showfile(Json(options): Json<ShowfileExportRequest>) -> 
         nightfall_backup::EXPORT_SOURCE_STORED
     };
     let result = tokio::task::spawn_blocking(move || {
-        let mut prepared = super::export::prepare_showfile_export(
+        let mut prepared = nightfall_showfile_storage::export::prepare_showfile_export(
             capture.snapshot,
             &capture.asset_root,
             &app_data,
@@ -213,13 +269,16 @@ async fn serve_current_showfile_resource(
             );
         }
     };
-    let is_snapshot = resource_path == super::paths::SHOWFILE_SNAPSHOT_FILENAME;
+    let is_snapshot =
+        resource_path == nightfall_showfile_storage::paths::SHOWFILE_SNAPSHOT_FILENAME;
     let is_board_image = resource_path
         .strip_prefix(BOARD_IMAGE_DIR)
         .and_then(|rest| rest.strip_prefix('/'))
         .is_some_and(is_board_image_id);
     let resource_path = match resolve_showfile_resource_path_from(&show_data_dir, &resource_path) {
-        Ok(_) if is_snapshot => super::paths::showfile_snapshot_path_in_dir(&show_data_dir),
+        Ok(_) if is_snapshot => {
+            nightfall_showfile_storage::paths::showfile_snapshot_path_in_dir(&show_data_dir)
+        }
         Ok(path) => path,
         Err(error) => return showfile_resource_error(StatusCode::BAD_REQUEST, error),
     };
@@ -265,7 +324,7 @@ async fn serve_current_showfile_resource(
 
     if is_snapshot {
         return match tokio::task::spawn_blocking(move || {
-            super::storage::read_showfile_json_from_path(&canonical_resource_path)
+            nightfall_showfile_storage::read_showfile_json_from_path(&canonical_resource_path)
         })
         .await
         {

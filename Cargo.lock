@@ -216,11 +216,8 @@ dependencies = [
  "bevy_state",
  "bevy_tasks",
  "bevy_time",
- "clonetree",
  "criterion",
- "flate2",
  "gdt-cpus",
- "image",
  "jiff 1.1.0",
  "minicbor-serde",
  "moonshine-kind",
@@ -260,12 +257,12 @@ dependencies = [
  "nightfall-output-sacn",
  "nightfall-output-usb",
  "nightfall-park",
- "nightfall-programming",
  "nightfall-references",
  "nightfall-scene-objects",
  "nightfall-selection-runtime",
  "nightfall-service-host",
  "nightfall-showfile",
+ "nightfall-showfile-storage",
  "nightfall-tempo",
  "nightfall-timecode",
  "nightfall-timeline",
@@ -278,7 +275,6 @@ dependencies = [
  "sentry",
  "serde",
  "serde_json",
- "sha2 0.11.3",
  "sysinfo",
  "tempfile",
  "tikv-jemallocator",
@@ -662,14 +658,11 @@ dependencies = [
  "bevy_reflect",
  "bevy_tasks",
  "bevy_utils",
- "console_error_panic_hook",
  "ctrlc",
  "downcast-rs",
  "log",
  "thiserror 2.0.21",
  "variadics_please",
- "wasm-bindgen",
- "web-sys",
 ]
 
 [[package]]
@@ -784,7 +777,6 @@ dependencies = [
  "spin 0.12.3",
  "wasm-bindgen",
  "wasm-bindgen-futures",
- "web-time",
  "windows-sys 0.101.0",
 ]
 
@@ -1393,16 +1385,6 @@ checksum = "4ca0197aee26d1ae37445ee532fefce43251d24cc7c166799f4d46817f1d3973"
 dependencies = [
  "crossbeam-utils",
  "portable-atomic",
-]
-
-[[package]]
-name = "console_error_panic_hook"
-version = "0.1.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a06aeb73f470f66dcdbf7223caeebb85984942f22f1adb2a088cf9668146bbbc"
-dependencies = [
- "cfg-if",
- "wasm-bindgen",
 ]
 
 [[package]]
@@ -4675,26 +4657,24 @@ dependencies = [
  "bevy_app",
  "bevy_diagnostic",
  "bevy_ecs",
- "bevy_platform",
  "bevy_state",
  "bevy_time",
  "flate2",
- "js-sys",
  "minicbor-serde",
+ "nightfall",
  "nightfall-composition",
  "nightfall-engine",
  "nightfall-fixtures",
  "nightfall-framepace",
  "nightfall-showfile",
+ "nightfall-showfile-storage",
  "nightfall-timeline",
  "nightfall-workspace-hack",
  "serde",
- "serde-wasm-bindgen",
  "serde_json",
+ "tempfile",
  "tracing",
  "uuid",
- "wasm-bindgen",
- "web-sys",
 ]
 
 [[package]]
@@ -5669,6 +5649,54 @@ dependencies = [
  "tracing",
  "typeshare",
  "uuid",
+]
+
+[[package]]
+name = "nightfall-showfile-storage"
+version = "0.1.0-beta.2"
+dependencies = [
+ "bevy_app",
+ "bevy_ecs",
+ "bevy_state",
+ "clonetree",
+ "flate2",
+ "image",
+ "jiff 1.1.0",
+ "nightfall",
+ "nightfall-actions",
+ "nightfall-clips",
+ "nightfall-compositor",
+ "nightfall-controls",
+ "nightfall-cues",
+ "nightfall-dmx",
+ "nightfall-engine",
+ "nightfall-fixture-library",
+ "nightfall-fixture-model",
+ "nightfall-fixtures",
+ "nightfall-flow",
+ "nightfall-fx",
+ "nightfall-fx-module",
+ "nightfall-input-midi",
+ "nightfall-input-osc",
+ "nightfall-io",
+ "nightfall-macros",
+ "nightfall-object-library",
+ "nightfall-programming",
+ "nightfall-scene-objects",
+ "nightfall-showfile",
+ "nightfall-tempo",
+ "nightfall-timecode",
+ "nightfall-timeline",
+ "nightfall-undo",
+ "nightfall-workspace-hack",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "tracing",
+ "typeshare",
+ "uuid",
+ "zip",
 ]
 
 [[package]]

@@ -9,7 +9,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { parseBuildWasmArgs, wasmPackArgs } from "./build-wasm.mjs";
+import {
+  parseBuildWasmArgs,
+  wasiCargoArgs,
+  wasmPackArgs,
+} from "./build-wasm.mjs";
 
 /** Packages build in the order given, once each, with --dev accepted anywhere. */
 test("parses packages in order and the dev flag", () => {
@@ -32,8 +36,8 @@ test("rejects unknown arguments and an empty package list", () => {
   assert.throws(() => parseBuildWasmArgs(["--dev"]), /usage:/);
 });
 
-/** Release builds omit --dev; each package writes to its own web asset directory. */
-test("builds wasm-pack arguments per package and profile", () => {
+/** Release builds omit --dev; the bridge writes to its own web asset directory. */
+test("builds wasm-pack arguments per profile", () => {
   assert.deepEqual(wasmPackArgs("bridge", false), [
     "build",
     "--target",
@@ -42,13 +46,34 @@ test("builds wasm-pack arguments per package and profile", () => {
     "../../webui/assets/wasm",
     "crates/wasm-bridge",
   ]);
-  assert.deepEqual(wasmPackArgs("demo", true), [
+  assert.deepEqual(wasmPackArgs("bridge", true), [
     "build",
     "--dev",
     "--target",
     "web",
     "--out-dir",
-    "../../webui/assets/browser-runtime",
-    "crates/browser-runtime",
+    "../../webui/assets/wasm",
+    "crates/wasm-bridge",
+  ]);
+});
+
+/** The demo engine builds for WASI, stripping symbols only in release builds. */
+test("builds WASI cargo arguments per profile", () => {
+  assert.deepEqual(wasiCargoArgs("demo", true), [
+    "build",
+    "-p",
+    "nightfall-browser-runtime",
+    "--target",
+    "wasm32-wasip1",
+  ]);
+  assert.deepEqual(wasiCargoArgs("demo", false), [
+    "build",
+    "-p",
+    "nightfall-browser-runtime",
+    "--target",
+    "wasm32-wasip1",
+    "--release",
+    "--config",
+    "profile.release.strip=true",
   ]);
 });

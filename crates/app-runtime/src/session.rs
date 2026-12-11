@@ -117,7 +117,7 @@ pub(super) fn run_world_swap_session_loop(initial_app: App, factory: WorldFactor
         for request in pending_world_swap_requests {
             match orchestrator.stage_and_swap_with_before_commit(
                 &factory,
-                request.bootstrap(),
+                crate::swap_orchestrator::swap_bootstrap(&request),
                 0,
                 |active_app| {
                     complete_and_publish_world_swap_success(active_app, &request);

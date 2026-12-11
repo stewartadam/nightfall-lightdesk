@@ -46,6 +46,7 @@ pub(super) fn reset_showfile_state(state: &mut ShowfileLoadState<'_, '_>, comman
                 #[cfg(feature = "osc")]
                     osc_mappings: _,
             },
+        #[cfg(feature = "fx-module")]
         active_fx_module_ids,
         all_entities,
         resolved_input_routes,
@@ -101,6 +102,7 @@ pub(super) fn reset_showfile_state(state: &mut ShowfileLoadState<'_, '_>, comman
     timeline_data_provider.clear();
     board_data_provider.clear();
     macro_data_provider.clear();
+    #[cfg(feature = "fx-module")]
     if let Some(active_fx_module_ids) = active_fx_module_ids {
         active_fx_module_ids.0.clear();
     }

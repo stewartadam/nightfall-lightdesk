@@ -32,7 +32,7 @@ function browserDependencyGraph() {
       "-p",
       "nightfall-browser-runtime",
       "--target",
-      "wasm32-unknown-unknown",
+      "wasm32-wasip1",
       "--prefix",
       "none",
       "--format",

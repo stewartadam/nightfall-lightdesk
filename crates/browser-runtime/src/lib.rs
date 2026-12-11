@@ -10,19 +10,22 @@
 //!
 //! [`BrowserEngine`] builds the engine from a sample showfile with the shared [`ShowPlugins`]
 //! and a built-in fixture library, leaving out native-only crates such as the network
-//! transports. The worker calls [`BrowserEngine::tick`] at the engine's frame rate, queues client
+//! transports. The worker calls [`BrowserEngine::tick_core`] at the engine's frame rate, queues client
 //! commands and updates for the next tick, and drains the encoded messages that a websocket
 //! would otherwise carry.
 
 #![warn(missing_docs)]
 
+#[cfg(target_os = "wasi")]
+mod abi;
 pub mod fixture_library;
 
-#[cfg(target_arch = "wasm32")]
+use std::path::PathBuf;
+#[cfg(target_os = "wasi")]
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use async_channel::{Receiver, Sender};
-use bevy_app::{App, PluginGroup};
+use bevy_app::{App, PluginGroup, Update};
 use bevy_diagnostic::{EntityCountDiagnosticsPlugin, FrameCountPlugin, FrameTimeDiagnosticsPlugin};
 use bevy_ecs::prelude::*;
 use bevy_state::prelude::NextState;
@@ -30,15 +33,16 @@ use bevy_time::{TimePlugin, TimeUpdateStrategy};
 use nightfall_composition::ShowPlugins;
 use nightfall_engine::logging::LogConfig;
 use nightfall_engine::prelude::{
-    AppState, ClientBridgeHost, ClientId, CommandEnvelope, CommandError, CommandJsonEnvelope,
-    CommandResponder, CommandSender, EngineCommand, OutboundFrame, ReplyTarget,
-    RuntimeCapabilities, UpdateJsonEnvelope,
+    AppState, ClientBridgeHost, ClientFeedAppExt, ClientId, CommandApplication, CommandEnvelope,
+    CommandError, CommandJsonEnvelope, CommandResponder, CommandSender, EngineCommand,
+    ObjectChangePublication, OutboundFrame, ReplyTarget, RuntimeCapabilities, SettingsSync,
+    UpdateJsonEnvelope, disk_storage_available,
 };
 use nightfall_fixtures::prelude::FixturePlugin;
 use nightfall_framepace::prelude::{FramepaceSettings, Limiter};
+use nightfall_showfile_storage::{CurrentShowfile, DraftSaveStatus, ShowfileCleanSnapshotHash};
 use nightfall_timeline::prelude::TimelinePlugin;
 use serde::Serialize;
-use wasm_bindgen::prelude::*;
 
 use crate::fixture_library::BuiltinFixtureLibraryPlugin;
 
@@ -54,7 +58,7 @@ const TEST_SAMPLE_ID: &str = "nightfall-demo-v1";
 #[cfg(test)]
 const TEST_SHOWFILE_GZ: &[u8] =
     include_bytes!("../../../webui/public/nightfall-demo.nightfall-show/showfile.json.gz");
-#[cfg(target_arch = "wasm32")]
+#[cfg(target_os = "wasi")]
 static CONSTRUCTION_STAGE: AtomicU8 = AtomicU8::new(0);
 
 /// Static and accumulated runtime information exposed to the worker host.
@@ -74,7 +78,9 @@ pub struct RuntimeInfo {
 }
 
 /// Browser-owned engine instance that runs entirely inside a dedicated worker.
-#[wasm_bindgen]
+///
+/// The worker reaches it through the plain exports in the `abi` module, which hold the single
+/// instance a demo page runs.
 pub struct BrowserEngine {
     app: App,
     command_tx: CommandSender,
@@ -83,100 +89,16 @@ pub struct BrowserEngine {
     runtime_info: RuntimeInfo,
 }
 
-#[wasm_bindgen]
-impl BrowserEngine {
-    /// Create a reduced engine from release-selected canonical showfile JSON.
-    #[wasm_bindgen(constructor)]
-    pub fn create(sample_id: String, showfile_json: String) -> Result<BrowserEngine, JsValue> {
-        #[cfg(target_arch = "wasm32")]
-        install_worker_panic_hook();
-        Self::create_core(sample_id, &showfile_json).map_err(|error| JsValue::from_str(&error))
-    }
-
-    /// Submit a lifecycle-tracked JSON command envelope to the next engine tick.
-    pub fn enqueue_command(&self, envelope: JsValue) -> Result<(), JsValue> {
-        let envelope = serde_wasm_bindgen::from_value(envelope)
-            .map_err(|error| JsValue::from_str(&format!("Invalid command envelope: {error}")))?;
-        self.enqueue_command_core(envelope)
-            .map_err(|error| JsValue::from_str(&error))
-    }
-
-    /// Submit an untracked high-frequency JSON update to the next engine tick.
-    pub fn enqueue_update(&self, envelope: JsValue) -> Result<(), JsValue> {
-        let envelope = serde_wasm_bindgen::from_value(envelope)
-            .map_err(|error| JsValue::from_str(&format!("Invalid update envelope: {error}")))?;
-        self.enqueue_update_core(envelope)
-            .map_err(|error| JsValue::from_str(&error))
-    }
-
-    /// Advance the embedded engine by one frame with a clamped host delta.
-    pub fn tick(&mut self, delta_ms: f64) -> f64 {
-        self.tick_core(delta_ms)
-    }
-
-    /// Return the rate in hertz at which the worker should call [`Self::tick`].
-    pub fn tick_rate_hz(&self) -> f64 {
-        self.tick_rate_hz_core()
-    }
-
-    /// Drain all encoded CBOR publications currently waiting for the worker.
-    pub fn drain_output(&self) -> js_sys::Array {
-        let output = js_sys::Array::new();
-        for bytes in self.drain_output_core() {
-            let typed = js_sys::Uint8Array::from(bytes.as_slice());
-            output.push(&typed);
-        }
-        output
-    }
-
-    /// Return runtime identity and tick telemetry as a JavaScript object.
-    pub fn runtime_info(&self) -> Result<JsValue, JsValue> {
-        serde_wasm_bindgen::to_value(&self.runtime_info)
-            .map_err(|error| JsValue::from_str(&format!("Unable to encode runtime info: {error}")))
-    }
-}
-
-/// Forward Rust panic details through the worker's existing error message channel.
-#[cfg(target_arch = "wasm32")]
-fn install_worker_panic_hook() {
-    use wasm_bindgen::JsCast;
-
-    std::panic::set_hook(Box::new(|panic_info| {
-        let construction_stage =
-            construction_stage_name(CONSTRUCTION_STAGE.load(Ordering::Relaxed));
-        let error = js_sys::Error::new("Embedded engine Rust stack");
-        let stack = js_sys::Reflect::get(error.as_ref(), &JsValue::from_str("stack"))
-            .ok()
-            .and_then(|value| value.as_string())
-            .unwrap_or_else(|| "JavaScript stack unavailable".to_owned());
-        let message = js_sys::Object::new();
-        let _ = js_sys::Reflect::set(
-            &message,
-            &JsValue::from_str("type"),
-            &JsValue::from_str("error"),
-        );
-        let _ = js_sys::Reflect::set(
-            &message,
-            &JsValue::from_str("error"),
-            &JsValue::from_str(&format!(
-                "Embedded engine panic while {construction_stage}: {panic_info}\n{stack}"
-            )),
-        );
-        let scope = js_sys::global().unchecked_into::<web_sys::DedicatedWorkerGlobalScope>();
-        let _ = scope.post_message(&message);
-    }));
-}
-
 /// Record the current runtime construction stage for browser panic diagnostics.
 fn set_construction_stage(stage: u8) {
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(target_os = "wasi")]
     CONSTRUCTION_STAGE.store(stage, Ordering::Relaxed);
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(not(target_os = "wasi"))]
     let _ = stage;
 }
 
 /// Describe the runtime construction stage active when a browser panic occurred.
-#[cfg(target_arch = "wasm32")]
+#[cfg(target_os = "wasi")]
 fn construction_stage_name(stage: u8) -> &'static str {
     match stage {
         1 => "adding the show plugins",
@@ -190,15 +112,33 @@ fn construction_stage_name(stage: u8) -> &'static str {
     }
 }
 
+/// Where a new demo engine gets its show.
+pub enum DemoShowSource<'a> {
+    /// Canonical showfile JSON applied without storage, for browsers that cannot give the
+    /// engine persistent storage. Saving and opening shows fail fast.
+    Json(&'a str),
+    /// A named show folder in the data directory, which the engine loads, saves and backs up
+    /// through `std::fs` like the desktop app.
+    Stored {
+        /// Data directory holding show folders, drafts and backups.
+        data_dir: PathBuf,
+        /// Name of the show folder to open.
+        show_name: &'a str,
+    },
+}
+
 impl BrowserEngine {
     /// Build the engine core independently of JavaScript bindings for native verification.
-    fn create_core(sample_id: String, showfile_json: &str) -> Result<Self, String> {
+    pub fn create_core(sample_id: String, source: DemoShowSource<'_>) -> Result<Self, String> {
         if sample_id.trim().is_empty() {
             return Err("Browser demo sample ID must not be empty".to_owned());
         }
 
         let mut app = App::new();
-        app.insert_resource(RuntimeCapabilities::embedded_demo());
+        app.insert_resource(RuntimeCapabilities::embedded_demo(matches!(
+            source,
+            DemoShowSource::Stored { .. }
+        )));
         app.add_plugins(TimePlugin);
         app.insert_resource(TimeUpdateStrategy::ManualDuration(
             std::time::Duration::ZERO,
@@ -229,12 +169,21 @@ impl BrowserEngine {
             .build()
             .add_after::<FixturePlugin>(BuiltinFixtureLibraryPlugin),
         );
+        add_showfile_storage(&mut app);
         set_construction_stage(2);
-        let snapshot = nightfall_showfile::parse_showfile_snapshot_json(
-            showfile_json,
-            &format!("embedded browser sample {sample_id}"),
-        )?;
-        nightfall_showfile::apply_showfile_snapshot_to_world(app.world_mut(), snapshot)?;
+        match source {
+            DemoShowSource::Json(showfile_json) => {
+                let snapshot = nightfall_showfile::parse_showfile_snapshot_json(
+                    showfile_json,
+                    &format!("embedded browser sample {sample_id}"),
+                )?;
+                nightfall_showfile::apply_showfile_snapshot_to_world(app.world_mut(), snapshot)?;
+            }
+            DemoShowSource::Stored {
+                data_dir,
+                show_name,
+            } => load_stored_show(&mut app, data_dir, show_name)?,
+        }
 
         set_construction_stage(3);
         let (command_tx, update_tx, output_rx) = {
@@ -265,7 +214,7 @@ impl BrowserEngine {
     /// Queue one parsed command envelope without entering an async executor.
     ///
     /// Commands are attributed to the runtime's single embedded client session.
-    fn enqueue_command_core(&self, mut envelope: CommandJsonEnvelope) -> Result<(), String> {
+    pub fn enqueue_command_core(&self, mut envelope: CommandJsonEnvelope) -> Result<(), String> {
         envelope.reply_target = ReplyTarget::Client(ClientId::EMBEDDED);
         self.command_tx
             .try_send(envelope)
@@ -273,14 +222,14 @@ impl BrowserEngine {
     }
 
     /// Queue one parsed update envelope without entering an async executor.
-    fn enqueue_update_core(&self, envelope: UpdateJsonEnvelope) -> Result<(), String> {
+    pub fn enqueue_update_core(&self, envelope: UpdateJsonEnvelope) -> Result<(), String> {
         self.update_tx
             .try_send(envelope)
             .map_err(|error| format!("Unable to enqueue browser update: {error}"))
     }
 
     /// Advance one Bevy frame and retain the host delta used for feasibility telemetry.
-    fn tick_core(&mut self, delta_ms: f64) -> f64 {
+    pub fn tick_core(&mut self, delta_ms: f64) -> f64 {
         let requested_delta_ms = if delta_ms.is_finite() {
             delta_ms.max(0.0)
         } else {
@@ -302,7 +251,7 @@ impl BrowserEngine {
     ///
     /// A disabled limit runs at the fastest supported rate, and requested rates are clamped to
     /// what the worker timer and the frame delta clamp support.
-    fn tick_rate_hz_core(&self) -> f64 {
+    pub fn tick_rate_hz_core(&self) -> f64 {
         match self.app.world().resource::<FramepaceSettings>().limiter {
             Limiter::Manual(interval) if !interval.is_zero() => {
                 (1.0 / interval.as_secs_f64()).clamp(MIN_TICK_RATE_HZ, MAX_TICK_RATE_HZ)
@@ -315,13 +264,59 @@ impl BrowserEngine {
     ///
     /// The embedded page is the runtime's only client, so every frame is delivered
     /// whatever its audience.
-    fn drain_output_core(&self) -> Vec<Vec<u8>> {
+    pub fn drain_output_core(&self) -> Vec<Vec<u8>> {
         let mut output = Vec::new();
         while let Ok(frame) = self.output_rx.try_recv() {
             output.push(frame.bytes);
         }
         output
     }
+}
+
+/// Registers the desktop showfile lifecycle: the open show's identity, draft status, and the
+/// command handler that saves, opens, imports and exports shows when the engine has storage.
+///
+/// Showfile commands run after this frame's commands and settings changes, as on desktop, so a
+/// save sees what the same frame changed.
+fn add_showfile_storage(app: &mut App) {
+    // Save and load borrow every show store, including ones for input plugins the demo leaves
+    // out, such as MIDI and OSC mappings when another crate in the build enables them.
+    nightfall_showfile::initialize_showfile_resources(app.world_mut());
+    app.insert_resource(CurrentShowfile::default());
+    app.init_resource::<ShowfileCleanSnapshotHash>();
+    app.init_resource::<DraftSaveStatus>();
+    app.add_resource_feed::<DraftSaveStatus>();
+    app.add_systems(
+        Update,
+        (
+            nightfall_showfile_storage::handle_events.run_if(disk_storage_available),
+            ApplyDeferred,
+            nightfall_showfile_storage::mirror_draft_save_status
+                .run_if(resource_changed::<DraftSaveStatus>),
+        )
+            .chain()
+            .after(CommandApplication)
+            .after(SettingsSync)
+            .before(ObjectChangePublication),
+    );
+}
+
+/// Opens the named show folder in `data_dir` through the same loader the desktop app uses at
+/// startup, so the demo's show comes from storage rather than from the page.
+fn load_stored_show(app: &mut App, data_dir: PathBuf, show_name: &str) -> Result<(), String> {
+    nightfall::set_nightfall_data_dir(Some(data_dir));
+    nightfall_showfile_storage::select_library_show_storage();
+    let source = nightfall_showfile_storage::paths::library_showfile_dir_path(Some(show_name))?;
+    nightfall_showfile_storage::load_showfile_into_world(
+        app.world_mut(),
+        Some(show_name),
+        source.clone(),
+    )?;
+    nightfall_showfile_storage::refresh_clean_snapshot_hash_after_showfile_bootstrap(
+        app.world_mut(),
+        Some(show_name),
+        &source,
+    )
 }
 
 /// Run startup systems to completion and expose the loaded showfile as ready.
@@ -386,8 +381,11 @@ mod tests {
 
     /// Build the packaged demo show through the canonical JSON load boundary.
     pub(crate) fn sample_engine() -> BrowserEngine {
-        BrowserEngine::create_core(TEST_SAMPLE_ID.to_owned(), test_showfile_json())
-            .expect("runtime should initialize from the demo showfile")
+        BrowserEngine::create_core(
+            TEST_SAMPLE_ID.to_owned(),
+            DemoShowSource::Json(test_showfile_json()),
+        )
+        .expect("runtime should initialize from the demo showfile")
     }
 
     /// Decode one discriminator-prefixed engine publication into JSON.
@@ -702,10 +700,76 @@ mod tests {
         }
     }
 
+    /// Verify a demo started from a stored show folder reports disk storage and saves the show
+    /// back through the desktop showfile code, instead of failing the command fast.
+    #[test]
+    fn stored_show_saves_to_its_folder() {
+        let data_dir = tempfile::tempdir().expect("temp data dir");
+        let show_dir = data_dir.path().join("nightfall-demo.nightfall-show");
+        std::fs::create_dir_all(&show_dir).expect("show folder");
+        std::fs::write(show_dir.join("showfile.json.gz"), TEST_SHOWFILE_GZ).expect("seed show");
+        let mut engine = BrowserEngine::create_core(
+            TEST_SAMPLE_ID.to_owned(),
+            DemoShowSource::Stored {
+                data_dir: data_dir.path().to_path_buf(),
+                show_name: "nightfall-demo",
+            },
+        )
+        .expect("runtime should open the stored demo show");
+        engine.drain_output_core();
+        // The engine holds the show in memory now, so only the save can bring this back.
+        std::fs::remove_file(show_dir.join("showfile.json.gz")).expect("remove seeded show");
+
+        let command_id = Uuid::new_v4();
+        let envelope = serde_json::from_value(json!({
+            "command_id": command_id,
+            "module": "ShowfileCommand",
+            "command": { "type": "SaveShowfile" },
+        }))
+        .expect("command should deserialize");
+        engine
+            .enqueue_command_core(envelope)
+            .expect("command should enqueue");
+        let command_id_text = command_id.simple().to_string();
+        let mut result = None;
+        for _ in 0..4 {
+            engine.tick_core(16.0);
+            result = engine
+                .drain_output_core()
+                .iter()
+                .filter_map(|bytes| decode_publication(bytes))
+                .find(|message| {
+                    message["type"] == "CommandResult"
+                        && message.pointer("/data/command_id").and_then(Value::as_str)
+                            == Some(command_id_text.as_str())
+                });
+            if result.is_some() {
+                break;
+            }
+        }
+        let result = result.expect("save should complete");
+        assert_eq!(
+            result["data"]["outcome"]["type"], "Succeeded",
+            "{result:#?}"
+        );
+        let entries = std::fs::read_dir(&show_dir)
+            .expect("show folder should list")
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect::<Vec<_>>();
+        assert!(
+            entries.iter().any(|name| name == "showfile.json.gz"),
+            "{entries:?}"
+        );
+    }
+
     /// Reject malformed showfile bytes before the embedded runtime becomes ready.
     #[test]
     fn malformed_showfile_fails_construction() {
-        let error = match BrowserEngine::create_core(TEST_SAMPLE_ID.to_owned(), "not-json") {
+        let error = match BrowserEngine::create_core(
+            TEST_SAMPLE_ID.to_owned(),
+            DemoShowSource::Json("not-json"),
+        ) {
             Ok(_) => panic!("invalid showfile JSON should fail"),
             Err(error) => error,
         };
