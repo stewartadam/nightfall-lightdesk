@@ -8,6 +8,8 @@ Visit [nightfall.live](https://nightfall.live) for the project and [Downloads](h
 
 Start with [Your first show](getting-started.md), then keep the [panel guide](panels/index.md) nearby. Flows are experimental and are outside the first-release workflow covered here.
 
+To learn how Nightfall works inside, or to change it, read the [Developer Guide](../internal/index.html).
+
 ## The working model
 
 1. **Patch fixtures** so Nightfall knows their attributes, modes, and addresses.
