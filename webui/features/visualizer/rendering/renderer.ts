@@ -18,11 +18,12 @@
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Inspector } from "three/examples/jsm/inspector/Inspector.js";
 import {
-  ACESFilmicToneMapping,
   InspectorBase,
   Mesh,
+  NeutralToneMapping,
   PerspectiveCamera,
   Scene,
+  type ToneMapping,
   WebGPURenderer,
 } from "three/webgpu";
 import { isVisualizerInspectorEnabled } from "../../../lib/feature-flags";
@@ -106,6 +107,14 @@ interface FrameTiming {
 // ============================================================================
 
 /**
+ * Output transform shared by every visualizer renderer. Khronos PBR Neutral keeps the hue
+ * of saturated sources as they brighten and rolls them toward white. ACES Filmic mixes
+ * channels before its per-channel curve, which turns a bright pure green emitter
+ * yellow-green and a pure red one orange.
+ */
+export const VISUALIZER_TONE_MAPPING: ToneMapping = NeutralToneMapping;
+
+/**
  * Configuration for creating a WebGPU renderer.
  */
 export interface RendererConfig {
@@ -127,7 +136,7 @@ export function createRenderer(config: RendererConfig): WebGPURenderer {
   });
   renderer.setPixelRatio(Math.min(config.devicePixelRatio ?? 2, 2));
   renderer.setClearColor(config.clearColor ?? 0x1a1a2e, 1);
-  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.toneMapping = VISUALIZER_TONE_MAPPING;
   return renderer;
 }
 

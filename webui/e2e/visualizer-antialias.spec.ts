@@ -64,7 +64,7 @@ for (const { forceWebGL, pixelRatio, quality } of motionVariants) {
           height: 400,
           pixelRatio,
         });
-        renderer.toneMapping = T.ACESFilmicToneMapping;
+        renderer.toneMapping = T.NeutralToneMapping;
         const scene = new T.Scene();
         scene.background = new T.Color(0);
         const camera = new T.PerspectiveCamera(45, 1.5, 0.1, 100);
@@ -215,7 +215,7 @@ for (const { forceWebGL, pixelRatio, quality } of motionVariants) {
           ).toBeLessThan(0.05);
           if (measurement.alternating) {
             for (const [red, green, blue] of measurement.frames) {
-              // ACES mixes channels; the averaged red/blue pattern must remain visibly magenta.
+              // Tone mapping rolls bright sources toward white; the averaged red/blue pattern must remain visibly magenta.
               expect(green).toBeLessThan(Math.min(red, blue));
             }
             // Tone mapping need not preserve equal red/blue values, but camera motion must preserve their balance.
@@ -259,7 +259,7 @@ for (const forceWebGL of [false, true]) {
             height: 400,
             pixelRatio,
           });
-          renderer.toneMapping = T.ACESFilmicToneMapping;
+          renderer.toneMapping = T.NeutralToneMapping;
           const scene = new T.Scene();
           scene.background = new T.Color(0);
           const camera = new T.PerspectiveCamera(45, 1.5, 0.1, 100);
@@ -338,7 +338,7 @@ for (const forceWebGL of [false, true]) {
                 renderer.toneMapping =
                   stage === "no-tone-mapping" || stage === "develop-style"
                     ? T.NoToneMapping
-                    : T.ACESFilmicToneMapping;
+                    : T.NeutralToneMapping;
                 pipeline.postProcessing.outputNode =
                   stage === "scene" ||
                   stage.startsWith("develop-") ||

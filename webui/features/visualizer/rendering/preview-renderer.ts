@@ -20,7 +20,6 @@
 
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import {
-  ACESFilmicToneMapping,
   AmbientLight,
   Box3,
   DirectionalLight,
@@ -54,6 +53,7 @@ import {
   updateEmitterColors,
 } from "./geometry-builder";
 import { resolveQualityProfile } from "./quality-profile";
+import { VISUALIZER_TONE_MAPPING } from "./renderer";
 
 const log = getLogger(import.meta.url);
 
@@ -196,7 +196,7 @@ export function initPreviewRenderer(
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setClearColor(0x1a1a2e, 1);
   // Match the main visualizer's output transform so lit faces and beams roll off the same way.
-  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.toneMapping = VISUALIZER_TONE_MAPPING;
 
   // Create scene
   const scene = new Scene();
