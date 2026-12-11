@@ -108,7 +108,7 @@ impl MaterializedSequence {
             start_position: release_position,
             ..Default::default()
         };
-        release_cue.delay_ltp_release_until_htp_release_complete(data_provider, parameter_query);
+        release_cue.apply_release_holds(data_provider, parameter_query);
         [
             &mut release_cue.values.absolute,
             &mut release_cue.values.relative,

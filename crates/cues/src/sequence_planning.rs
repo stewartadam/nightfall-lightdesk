@@ -661,7 +661,7 @@ fn release_cue_htp_gated_duration(
     fixture_data_provider: &FixtureDataProviderExt,
     selection_resolver: &SpatialSelectionResolver<'_>,
 ) -> Duration {
-    let mut htp_release_by_fixture_uid: HashMap<Uuid, Duration> = HashMap::new();
+    let mut htp_release_by_fixture_uid: HashMap<Uuid, IntensityRelease> = HashMap::new();
     let mut ltp_release_timings = Vec::new();
 
     record_global_release_timings(
@@ -696,26 +696,53 @@ fn release_cue_htp_gated_duration(
         );
     }
 
-    ltp_release_timings
+    let mut ltp_release_by_fixture_uid: HashMap<Uuid, Duration> = HashMap::new();
+    let held_ltp_release = ltp_release_timings
         .iter()
         .map(|timing| {
-            let htp_duration = htp_release_by_fixture_uid
+            let ltp_release = timing.delay.saturating_add(timing.fade);
+            let longest = ltp_release_by_fixture_uid
+                .entry(timing.fixture_uid)
+                .or_default();
+            *longest = (*longest).max(ltp_release);
+            htp_release_by_fixture_uid
                 .get(&timing.fixture_uid)
-                .copied()
-                .unwrap_or_default();
-            htp_duration
-                .saturating_add(timing.delay)
-                .saturating_add(timing.fade)
+                .map(|release| release.dark)
+                .unwrap_or_default()
+                .saturating_add(ltp_release)
         })
         .max()
-        .unwrap_or_default()
+        .unwrap_or_default();
+    let held_lit_dimmer_release = htp_release_by_fixture_uid
+        .iter()
+        .filter(|(_, release)| !release.lit.is_zero())
+        .map(|(fixture_uid, release)| {
+            let followers = ltp_release_by_fixture_uid
+                .get(fixture_uid)
+                .copied()
+                .unwrap_or_default();
+            followers.max(release.lit).saturating_add(release.lit)
+        })
+        .max()
+        .unwrap_or_default();
+    held_ltp_release.max(held_lit_dimmer_release)
+}
+
+/// Release spans of one fixture's dimmers in a release cue.
+#[derive(Clone, Copy, Debug, Default)]
+struct IntensityRelease {
+    /// Longest release of a dimmer that fades to dark, which LTP values wait for.
+    dark: Duration,
+    /// Longest release of a dimmer that rests lit. It holds until its colors finish releasing,
+    /// which take at least this long, then fades, so it can take up to twice this span.
+    lit: Duration,
 }
 
 /// Records unscoped global release timing for fixture parameters it can affect.
 fn record_global_release_timings(
     release_cue: &Cue,
     fixture_data_provider: &FixtureDataProviderExt,
-    htp_release_by_fixture_uid: &mut HashMap<Uuid, Duration>,
+    htp_release_by_fixture_uid: &mut HashMap<Uuid, IntensityRelease>,
     ltp_release_timings: &mut Vec<LtpReleaseTiming>,
 ) {
     if cue_has_scoped_release_instructions(release_cue) {
@@ -766,7 +793,7 @@ fn record_release_instruction_timings(
     transitions_by_attribute: &AttributeTransitions,
     fixture_data_provider: &FixtureDataProviderExt,
     selection_resolver: &SpatialSelectionResolver<'_>,
-    htp_release_by_fixture_uid: &mut HashMap<Uuid, Duration>,
+    htp_release_by_fixture_uid: &mut HashMap<Uuid, IntensityRelease>,
     ltp_release_timings: &mut Vec<LtpReleaseTiming>,
 ) {
     for bound_instructions in instructions {
@@ -861,7 +888,7 @@ fn record_selected_release_timing(
     fixture_ref: &FixtureRef,
     metadata: &ParameterMetadata,
     timing: &MaterializedTransition,
-    htp_release_by_fixture_uid: &mut HashMap<Uuid, Duration>,
+    htp_release_by_fixture_uid: &mut HashMap<Uuid, IntensityRelease>,
     ltp_release_timings: &mut Vec<LtpReleaseTiming>,
 ) {
     if matches!(metadata.merge_type, MergeStrategy::HTP)
@@ -869,13 +896,17 @@ fn record_selected_release_timing(
             metadata.attribute,
             Attribute::Intensity | Attribute::VirtualIntensity
         )
-        && metadata.default_is_dark()
     {
         let release_duration = timing.delay_out().saturating_add(timing.fade_out());
         let entry = htp_release_by_fixture_uid
             .entry(fixture_ref.fixture_uid)
             .or_default();
-        *entry = (*entry).max(release_duration);
+        let span = if metadata.default_is_dark() {
+            &mut entry.dark
+        } else {
+            &mut entry.lit
+        };
+        *span = (*span).max(release_duration);
     } else if matches!(metadata.merge_type, MergeStrategy::LTP) {
         ltp_release_timings.push(LtpReleaseTiming {
             fixture_uid: fixture_ref.fixture_uid,

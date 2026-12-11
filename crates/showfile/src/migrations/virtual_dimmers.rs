@@ -481,4 +481,100 @@ mod tests {
             json!([to_value(virtual_dimmer_function(255)).unwrap()])
         );
     }
+
+    /// Returns every element of every fixture in a showfile, with its index in its fixture.
+    fn elements(showfile: &Value) -> Vec<(u32, &Value)> {
+        showfile["fixtures"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|fixture| {
+                fixture["elements"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .zip(0u32..)
+                    .map(|(element, index)| (index, element))
+            })
+            .collect()
+    }
+
+    /// Returns the parameters of a saved element.
+    fn parameters(element: &Value) -> impl Iterator<Item = &Value> {
+        element["parameters"].as_array().into_iter().flatten()
+    }
+
+    /// Migrates the packaged demo show, saved by an older build with thousands of built-in
+    /// virtual dimmers, through every schema step. Each old dimmer must become one slotless
+    /// dimmer that every color on its element follows, no reference to the old attribute may
+    /// survive anywhere in the show, and a save of the result must reload to the same show.
+    #[test]
+    fn demo_show_migrates_every_virtual_dimmer() {
+        let original = crate::migrations::demo_showfile();
+        let old_dimmers = elements(&original)
+            .into_iter()
+            .filter(|(_, element)| {
+                parameters(element)
+                    .any(|parameter| parameter["attribute"]["type"] == json!(OLD_NAME))
+            })
+            .count();
+        assert!(old_dimmers > 0, "the demo show has no virtual dimmers");
+
+        let migrated = crate::parse_showfile_snapshot_json(&original.to_string(), "demo").unwrap();
+        let saved = crate::serialize_showfile_snapshot_json(&migrated).unwrap();
+        assert!(
+            !saved.contains(OLD_NAME),
+            "the migrated show still names {OLD_NAME}"
+        );
+
+        let saved: Value = serde_json::from_str(&saved).unwrap();
+        let color_types: Vec<Value> = VIRTUAL_DIMMER_TARGETS
+            .iter()
+            .map(|attribute| to_value(attribute).unwrap())
+            .collect();
+        let mut new_dimmers = 0;
+        let mut linked_colors = 0;
+        for (index, element) in elements(&saved) {
+            let virtual_dimmers: Vec<&Value> = parameters(element)
+                .filter(|parameter| parameter["dmx_slots"]["type"] == json!("Virtual"))
+                .collect();
+            let [dimmer] = virtual_dimmers[..] else {
+                assert!(
+                    virtual_dimmers.is_empty(),
+                    "an element has {} virtual dimmers",
+                    virtual_dimmers.len()
+                );
+                continue;
+            };
+            new_dimmers += 1;
+            assert_eq!(dimmer["default_dmx"], json!(255));
+            let master = json!({ "element": index, "attribute": dimmer["attribute"] });
+            for color in parameters(element)
+                .filter(|parameter| color_types.contains(&parameter["attribute"]))
+            {
+                linked_colors += 1;
+                for function in color["functions"].as_array().unwrap() {
+                    assert!(
+                        function["relations"]
+                            .as_array()
+                            .is_some_and(|relations| relations
+                                .iter()
+                                .any(|relation| relation["master"] == master)),
+                        "a color does not follow its element's virtual dimmer: {color}"
+                    );
+                }
+            }
+        }
+        assert_eq!(new_dimmers, old_dimmers);
+        assert!(
+            linked_colors >= new_dimmers,
+            "the demo dimmers have no colors to follow them"
+        );
+
+        let reloaded = crate::parse_showfile_snapshot_json(&saved.to_string(), "saved").unwrap();
+        let resaved: Value =
+            serde_json::from_str(&crate::serialize_showfile_snapshot_json(&reloaded).unwrap())
+                .unwrap();
+        assert_eq!(resaved, saved);
+    }
 }

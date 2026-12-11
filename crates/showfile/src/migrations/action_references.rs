@@ -591,21 +591,6 @@ mod tests {
         assert_eq!(twice, once);
     }
 
-    /// Inflates the packaged browser demo show, stored gzip-compressed, into JSON.
-    fn demo_showfile() -> Value {
-        use std::io::Read;
-
-        let mut json = String::new();
-        flate2::read::GzDecoder::new(
-            &include_bytes!(
-                "../../../../webui/public/nightfall-demo.nightfall-show/showfile.json.gz"
-            )[..],
-        )
-        .read_to_string(&mut json)
-        .expect("demo showfile should be valid gzip-compressed UTF-8");
-        serde_json::from_str(&json).unwrap()
-    }
-
     /// A migrated v18 showfile survives save and reload through the real parse and serialize path.
     ///
     /// Starts from the browser test show with its timeline actions and controller mappings
@@ -613,7 +598,7 @@ mod tests {
     /// reloads the saved JSON as the current version.
     #[test]
     fn migrated_showfile_survives_save_and_reload() {
-        let mut showfile: Value = demo_showfile();
+        let mut showfile: Value = crate::migrations::demo_showfile();
         showfile["metadata"]["showfileVersion"] = json!(18);
         let legacy = v18_showfile();
         showfile["midiMappings"] = legacy["midiMappings"].clone();
@@ -652,9 +637,12 @@ mod tests {
         assert_eq!(resaved, saved);
         // The demo show saved by the current build, so fields the schema has since dropped
         // don't count as a difference.
-        let original = crate::parse_showfile_snapshot_json(&demo_showfile().to_string(), "demo")
-            .and_then(|snapshot| crate::serialize_showfile_snapshot_json(&snapshot))
-            .unwrap();
+        let original = crate::parse_showfile_snapshot_json(
+            &crate::migrations::demo_showfile().to_string(),
+            "demo",
+        )
+        .and_then(|snapshot| crate::serialize_showfile_snapshot_json(&snapshot))
+        .unwrap();
         let original: Value = serde_json::from_str(&original).unwrap();
         assert_eq!(saved["timelines"], original["timelines"]);
     }

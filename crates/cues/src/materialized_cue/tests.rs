@@ -2010,6 +2010,370 @@ fn release_does_not_hold_ltp_color_for_dimmers_that_rest_lit() {
     assert_eq!(red_delay_out, Duration::ZERO);
 }
 
+/// Releases a 20% red look on a built-in RGB element, whose virtual dimmer rests at full, and
+/// returns the red light the element gives off every 100 ms from the release to 2.1 s after it.
+///
+/// The dimmer releases with a two-second fade; red releases with `red_transition`.
+fn release_builtin_rgb_look(red_transition: PartialTransition) -> Vec<f32> {
+    use nightfall_fixtures::library::virtual_dimmer::{
+        full_range_color_function, virtual_dimmer_parameter, virtual_dimmer_relation,
+    };
+
+    let mut app = App::new();
+    app.init_resource::<DataProvider<Group>>();
+    app.init_resource::<FixtureDataProviderExt>();
+
+    let (fixture_ref, parameters) = add_single_element_fixture(
+        app.world_mut(),
+        5,
+        &[
+            (Attribute::Intensity, 0.0, 255.0),
+            (Attribute::Red, 0.0, 255.0),
+        ],
+    );
+    let dimmer_parameter = parameters[&Attribute::Intensity];
+    let red_parameter = parameters[&Attribute::Red];
+    let dimmer_metadata = virtual_dimmer_parameter();
+    let mut red_function = full_range_color_function(&Attribute::Red, DmxValueResolution::Coarse);
+    red_function.relations.push(virtual_dimmer_relation(0));
+    let red_metadata = ParameterMetadata {
+        functions: vec![red_function],
+        merge_type: MergeStrategy::LTP,
+        max: 255.0,
+        ..app
+            .world()
+            .get::<Parameter>(red_parameter.entity())
+            .unwrap()
+            .metadata
+            .clone()
+    };
+    {
+        let mut dimmer = app
+            .world_mut()
+            .get_mut::<Parameter>(dimmer_parameter.entity())
+            .unwrap();
+        dimmer.metadata = dimmer_metadata.clone();
+        dimmer.values.default_value = 255.0;
+    }
+    app.world_mut()
+        .get_mut::<Parameter>(red_parameter.entity())
+        .unwrap()
+        .metadata = red_metadata.clone();
+
+    let fade_out = PartialTransition {
+        fade_out: Some(TransitionMode::Fixed(Duration::from_secs(2))),
+        ..Default::default()
+    };
+    let cue = Cue {
+        instructions: vec![BoundAssertionSet {
+            selection: SpatialSelection {
+                source: SelectionExpr::Resolved(vec![fixture_ref]),
+                clauses: vec![],
+                union: Vec::new(),
+            },
+            assertions: AssertionSet {
+                blueprint_application: None,
+                values: HashMap::from([
+                    (
+                        Attribute::Intensity,
+                        ValueSource::Inline(ParameterValue::Absolute { value: 51.0 }),
+                    ),
+                    (
+                        Attribute::Red,
+                        ValueSource::Inline(ParameterValue::Absolute { value: 255.0 }),
+                    ),
+                ]),
+                transitions_by_attribute: HashMap::from([
+                    (Attribute::Intensity, fade_out),
+                    (Attribute::Red, red_transition),
+                ]),
+                ..Default::default()
+            },
+        }],
+        ..Default::default()
+    };
+
+    let (mut materialized, _) = make_materialized_cue(app.world_mut(), &cue);
+    let released_at = Duration::from_secs(5);
+    let mut system_state = SystemState::<(
+        Res<FixtureDataProviderExt>,
+        Query<InstanceRef<Parameter>>,
+    )>::new(app.world_mut());
+    let (fixture_data_provider, parameter_query) = system_state
+        .get(app.world_mut())
+        .expect("test system parameters should be available");
+    materialized.release_with_ltp_hold_at_playback_position(
+        &fixture_data_provider,
+        &parameter_query,
+        Some(released_at),
+    );
+    drop(system_state);
+
+    let mut evaluator = FixtureEvaluator::new(FixtureModel::new(
+        [[dimmer_metadata.clone(), red_metadata.clone()]],
+        true,
+    ));
+    let mut param_query_state = app.world_mut().query::<InstanceMut<Parameter>>();
+    let mut light_at = |position: Duration| -> f32 {
+        let param_query = param_query_state.query_mut(app.world_mut());
+        let mut release_layer = materialized.to_layer(None);
+        let computed = nightfall_compositor::stages::apply_transitions_with_compositing_context(
+            &mut release_layer,
+            &ComputedLayer::default(),
+            &param_query,
+            true,
+            nightfall_compositor::types::LayerCompositingContext {
+                position: released_at + position,
+                released_at: Some(released_at),
+            },
+        );
+        let dimmer = computed
+            .absolute
+            .get(dimmer_parameter)
+            .copied()
+            .unwrap_or(255.0);
+        let red = computed.absolute.get(red_parameter).copied().unwrap_or(0.0);
+        evaluator.resolve(RelationScope::Console, &[Some(dimmer), Some(red)])[1]
+            .expect("red should have a value")
+    };
+
+    (0..=21)
+        .map(|step| light_at(Duration::from_millis(step * 100)))
+        .collect()
+}
+
+/// Verifies releasing a built-in RGB look whose dimmer and color share a fade dims smoothly to
+/// dark: the light never rises above the look it started from, though the dimmer rests at full.
+#[test]
+fn releasing_a_builtin_rgb_look_fades_out_without_brightening() {
+    let light = release_builtin_rgb_look(PartialTransition {
+        fade_out: Some(TransitionMode::Fixed(Duration::from_secs(2))),
+        ..Default::default()
+    });
+    assert!(light[0] > 0.0, "the look should be lit before it releases");
+    for (step, pair) in light.windows(2).enumerate() {
+        assert!(
+            pair[1] <= pair[0] + 0.01,
+            "red brightens from {} to {} at {} ms",
+            pair[0],
+            pair[1],
+            (step + 1) * 100
+        );
+    }
+    assert_eq!(light[21], 0.0);
+}
+
+/// Verifies a color with no fade of its own fades out with its built-in dimmer's release
+/// instead of cutting to dark, as it would on a fixture with a real dimmer.
+#[test]
+fn color_without_a_fade_releases_with_its_builtin_dimmer() {
+    let light = release_builtin_rgb_look(PartialTransition::default());
+    let halfway = light[10] / light[0];
+    assert!(
+        (0.4..0.6).contains(&halfway),
+        "red should be about half as bright 1 s into a 2 s release, got {halfway}"
+    );
+    assert_eq!(light[21], 0.0);
+}
+
+/// Spawns a built-in RGB fixture with `elements` elements, each a virtual dimmer resting at
+/// full and a red that follows that element's dimmer, and returns each element's
+/// `(dimmer, red)` parameters.
+fn spawn_builtin_rgb_fixture(
+    world: &mut World,
+    elements: u32,
+) -> Vec<(Instance<Parameter>, Instance<Parameter>)> {
+    use nightfall_fixtures::library::virtual_dimmer::{
+        full_range_color_function, virtual_dimmer_parameter, virtual_dimmer_relation,
+    };
+
+    let fixture_uid = Uuid::new_v4();
+    world
+        .resource_mut::<FixtureDataProviderExt>()
+        .inner
+        .add(Fixture {
+            identifiers: Identifiers {
+                id: 9,
+                uid: fixture_uid,
+                label: "Pixel bar".to_owned(),
+            },
+            elements: (0..elements)
+                .map(|element| FixtureElement {
+                    label: format!("Pixel {}", element + 1),
+                    parameters: Vec::new(),
+                })
+                .collect(),
+            ..Default::default()
+        })
+        .expect("fixture should be insertable");
+
+    (0..elements)
+        .map(|element| {
+            let element_ref = FixtureRef {
+                fixture_uid,
+                index: Some(element + 1),
+            };
+            let dimmer = spawn_parameter(world, Attribute::Intensity, 0.0, 255.0);
+            {
+                let mut parameter = world.get_mut::<Parameter>(dimmer.entity()).unwrap();
+                parameter.metadata = virtual_dimmer_parameter();
+                parameter.values.default_value = 255.0;
+            }
+            let red = spawn_parameter(world, Attribute::Red, 0.0, 255.0);
+            {
+                let mut function =
+                    full_range_color_function(&Attribute::Red, DmxValueResolution::Coarse);
+                function.relations.push(virtual_dimmer_relation(element));
+                let mut parameter = world.get_mut::<Parameter>(red.entity()).unwrap();
+                parameter.metadata.functions = vec![function];
+                parameter.metadata.merge_type = MergeStrategy::LTP;
+            }
+            let provider = world.resource::<FixtureDataProviderExt>();
+            provider.add_parameter(element_ref.clone(), Attribute::Intensity, dimmer);
+            provider.add_parameter(element_ref, Attribute::Red, red);
+            (dimmer, red)
+        })
+        .collect()
+}
+
+/// Returns a release-only transition with the given out timing.
+fn out_timing(delay: u64, fade: u64, curve: FadeCurve) -> MaterializedTransition {
+    MaterializedTransition::from(MaterializedTransitionDescriptor {
+        delay_in: Duration::ZERO,
+        fade_in: Duration::ZERO,
+        curve_in: FadeCurve::Linear,
+        delay_out: Duration::from_millis(delay),
+        fade_out: Duration::from_millis(fade),
+        curve_out: curve,
+        start_position: Duration::ZERO,
+        release_position: None,
+    })
+}
+
+/// Applies the release holds to a cue holding `values` and returns each parameter's out timing
+/// as `(delay, fade, curve)` in milliseconds, or `None` when it has no transition.
+fn release_holds(
+    app: &mut App,
+    values: Vec<(Instance<Parameter>, Option<MaterializedTransition>)>,
+) -> Vec<Option<(u128, u128, FadeCurve)>> {
+    let mut cue = MaterializedCue::default();
+    for (parameter, transition) in &values {
+        cue.values.absolute.insert(
+            *parameter,
+            (
+                ParameterValue::Absolute { value: 128.0 },
+                transition.clone(),
+            ),
+        );
+    }
+    let mut system_state = SystemState::<(
+        Res<FixtureDataProviderExt>,
+        Query<InstanceRef<Parameter>>,
+    )>::new(app.world_mut());
+    let (data_provider, parameter_query) = system_state
+        .get(app.world_mut())
+        .expect("test system parameters should be available");
+    cue.apply_release_holds(&data_provider, &parameter_query);
+    values
+        .iter()
+        .map(|(parameter, _)| {
+            cue.values
+                .absolute
+                .get(*parameter)
+                .unwrap()
+                .1
+                .as_ref()
+                .map(|transition| {
+                    (
+                        transition.delay_out().as_millis(),
+                        transition.fade_out().as_millis(),
+                        transition.curve_out(),
+                    )
+                })
+        })
+        .collect()
+}
+
+/// Verifies each color follows only its own element's built-in dimmer on release: a slow
+/// dimmer on another element neither slows the color nor holds this element's dimmer.
+#[test]
+fn release_hold_follows_each_elements_own_dimmer() {
+    let mut app = App::new();
+    app.init_resource::<FixtureDataProviderExt>();
+    let elements = spawn_builtin_rgb_fixture(app.world_mut(), 2);
+    let [(first_dimmer, first_red), (second_dimmer, _)] = elements[..] else {
+        unreachable!()
+    };
+
+    let timings = release_holds(
+        &mut app,
+        vec![
+            (first_dimmer, Some(out_timing(0, 0, FadeCurve::Linear))),
+            (first_red, Some(out_timing(0, 0, FadeCurve::Linear))),
+            (second_dimmer, Some(out_timing(0, 5000, FadeCurve::Linear))),
+        ],
+    );
+    assert_eq!(
+        timings,
+        vec![
+            Some((0, 0, FadeCurve::Linear)),
+            Some((0, 0, FadeCurve::Linear)),
+            Some((0, 5000, FadeCurve::Linear)),
+        ]
+    );
+}
+
+/// Verifies a color slower to start than its built-in dimmer keeps its own delay and curve,
+/// only stretching its fade to cover the dimmer's release, and that the dimmer holds until the
+/// color is out, then fades with its own fade so a lit look underneath is not snapped to.
+#[test]
+fn release_hold_keeps_a_colors_own_delay_and_curve() {
+    let mut app = App::new();
+    app.init_resource::<FixtureDataProviderExt>();
+    let elements = spawn_builtin_rgb_fixture(app.world_mut(), 1);
+    let (dimmer, red) = elements[0];
+
+    let timings = release_holds(
+        &mut app,
+        vec![
+            (dimmer, Some(out_timing(0, 2000, FadeCurve::Linear))),
+            (red, Some(out_timing(1000, 500, FadeCurve::EaseInOut))),
+        ],
+    );
+    assert_eq!(
+        timings,
+        vec![
+            Some((2000, 2000, FadeCurve::Linear)),
+            Some((1000, 1000, FadeCurve::EaseInOut)),
+        ]
+    );
+}
+
+/// Verifies a built-in dimmer with no release timing of its own still holds its level while its
+/// colors fade, instead of jumping to full under them.
+#[test]
+fn lit_dimmer_without_release_timing_still_holds() {
+    let mut app = App::new();
+    app.init_resource::<FixtureDataProviderExt>();
+    let elements = spawn_builtin_rgb_fixture(app.world_mut(), 1);
+    let (dimmer, red) = elements[0];
+
+    let timings = release_holds(
+        &mut app,
+        vec![
+            (dimmer, None),
+            (red, Some(out_timing(0, 2000, FadeCurve::Linear))),
+        ],
+    );
+    assert_eq!(
+        timings,
+        vec![
+            Some((2000, 0, FadeCurve::Linear)),
+            Some((0, 2000, FadeCurve::Linear)),
+        ]
+    );
+}
+
 /// Verifies release-cue Intensity timing resolves against virtual dimmer parameters.
 #[test]
 fn release_cue_intensity_timing_resolves_virtual_intensity() {

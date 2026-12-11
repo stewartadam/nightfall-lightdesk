@@ -26,6 +26,23 @@ use serde_json::Value;
 
 use crate::CURRENT_SHOWFILE_VERSION;
 
+/// Inflates the packaged browser demo show, stored gzip-compressed, into JSON.
+///
+/// The demo is a real show saved by an older build, so migration tests use it to check every
+/// step against data a person made rather than hand-written fragments.
+#[cfg(test)]
+pub(crate) fn demo_showfile() -> Value {
+    use std::io::Read;
+
+    let mut json = String::new();
+    flate2::read::GzDecoder::new(
+        &include_bytes!("../../../webui/public/nightfall-demo.nightfall-show/showfile.json.gz")[..],
+    )
+    .read_to_string(&mut json)
+    .expect("demo showfile should be valid gzip-compressed UTF-8");
+    serde_json::from_str(&json).expect("demo showfile should be valid JSON")
+}
+
 /// Oldest schema version that can still be upgraded to [`CURRENT_SHOWFILE_VERSION`].
 pub(crate) const OLDEST_MIGRATABLE_SHOWFILE_VERSION: u32 = 17;
 
