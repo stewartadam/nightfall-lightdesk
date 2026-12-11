@@ -1878,6 +1878,63 @@ fn sample_fixtures_are_generic_and_self_contained() {
     }
 }
 
+/// The world a fresh process starts with, before any show is opened, never writes over the
+/// draft of the show named "default", which shares its unset showfile name. Opening that draft
+/// from the welcome screen saves the outgoing world first, and quitting saves the open show's
+/// draft; neither touches the draft while no show is open.
+#[test]
+fn startup_world_leaves_the_default_show_draft_alone() {
+    use bevy_ecs::system::RunSystemOnce;
+    let _guard = crate::process_config_lock()
+        .lock()
+        .expect("process config lock");
+    let root = tempfile::tempdir().expect("empty data root");
+    nightfall::set_nightfall_data_dir(Some(root.path().to_path_buf()));
+    nightfall::clear_active_show_data_dir();
+
+    let factory = WorldFactory::new(test_log_config(), false, false, false);
+    let mut app = factory
+        .build(WorldBootstrap::SampleData {
+            showfile_name: None,
+        })
+        .expect("create default sample show");
+    crate::world_factory::persist_pending_sample_draft(&mut app).expect("persist sample draft");
+    drop(app);
+    let draft = root.path().join("drafts/default.nightfall-show");
+    let fixture_count = crate::systems::showfile_events::read_showfile_snapshot_from_path(&draft)
+        .expect("decode default draft")
+        .fixtures
+        .len();
+    assert!(fixture_count > 0);
+
+    nightfall::clear_active_show_data_dir();
+    let mut startup = factory
+        .build(initial_world_bootstrap(false))
+        .expect("startup world");
+    assert_eq!(save_outgoing_show_draft(&mut startup), None);
+    let outcome = startup
+        .world_mut()
+        .run_system_once(
+            |mut draft: crate::systems::showfile_events::OpenShowDraft| draft.save_if_dirty(),
+        )
+        .expect("run draft save");
+    assert_eq!(
+        outcome,
+        Ok(crate::systems::showfile_events::DraftSaveOutcome::NoShowOpen)
+    );
+    let after = crate::systems::showfile_events::read_showfile_snapshot_from_path(&draft)
+        .expect("decode default draft after startup save");
+    assert_eq!(
+        after.fixtures.len(),
+        fixture_count,
+        "fixtures in default draft"
+    );
+
+    drop(startup);
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
 /// Creates and reloads a complete sample draft with no installed fixture or media assets.
 #[test]
 fn named_sample_show_is_standalone_and_recoverable() {

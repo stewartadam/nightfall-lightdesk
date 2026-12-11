@@ -9,7 +9,7 @@
 use std::sync::Once;
 
 use bevy_app::AppExit;
-use bevy_ecs::prelude::{Local, MessageWriter, Res, ResMut};
+use bevy_ecs::prelude::{Local, MessageWriter};
 use nightfall_config::ShutdownConfig;
 use nightfall_engine::prelude::{
     DebugPanicTarget, init_process_shutdown, is_graceful_exit_requested,
@@ -102,9 +102,7 @@ pub(super) async fn handle_bevy_task_result(result: Result<(), tokio::task::Join
 /// Covers both a fatal process shutdown and a graceful exit requested by the desktop shell
 /// or a termination signal, so unsaved work reaches the draft however the backend closes.
 pub(super) fn handle_process_shutdown_request(
-    mut showfile_save_state: systems::showfile_events::ShowfileSaveState,
-    current_showfile: Res<systems::showfile_events::CurrentShowfile>,
-    mut clean_snapshot_hash: ResMut<systems::showfile_events::ShowfileCleanSnapshotHash>,
+    mut draft: systems::showfile_events::OpenShowDraft,
     mut quit_event: MessageWriter<AppExit>,
     mut sent: Local<bool>,
 ) {
@@ -123,11 +121,7 @@ pub(super) fn handle_process_shutdown_request(
     } else {
         return;
     }
-    if let Err(error) = systems::showfile_events::save_draft_showfile_if_dirty(
-        &mut showfile_save_state,
-        current_showfile.name(),
-        &mut clean_snapshot_hash,
-    ) {
+    if let Err(error) = draft.save_if_dirty() {
         tracing::warn!(
             "Failed to preserve showfile draft before process shutdown: {}",
             error

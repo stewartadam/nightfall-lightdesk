@@ -80,7 +80,7 @@ use commands::effective_save_showfile_name;
 pub use commands::handle_events;
 #[cfg(test)]
 use draft::normalize_clean_snapshot_hash_metadata;
-pub(crate) use draft::{DraftSaveOutcome, save_draft_showfile_if_dirty};
+pub(crate) use draft::{DraftSaveOutcome, OpenShowDraft, save_draft_showfile_if_dirty};
 use draft::{
     prepare_showfile_session, prepare_working_draft_for_save, remove_draft_showfile,
     replace_working_draft_with_saved_snapshot, save_initial_draft_showfile_snapshot,

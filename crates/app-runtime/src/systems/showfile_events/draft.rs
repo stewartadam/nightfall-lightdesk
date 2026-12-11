@@ -11,8 +11,13 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use bevy_ecs::{prelude::*, system::SystemParam};
+use bevy_state::state::State;
+use nightfall_engine::prelude::AppState;
+
 use super::{
-    InitialShowfileAsset, ShowfileCleanSnapshotHash, ShowfileSaveState, ShowfileSnapshot,
+    CurrentShowfile, InitialShowfileAsset, ShowfileCleanSnapshotHash, ShowfileSaveState,
+    ShowfileSnapshot,
     assets::{
         normalize_scene_object_model_paths_for_showfile, paths_refer_to_same_file,
         remove_orphaned_showfile_object_snapshots, remove_orphaned_timeline_audio_assets,
@@ -43,6 +48,32 @@ pub(crate) enum DraftSaveOutcome {
     NormalizedCleanDraft,
     /// Runtime state differs from the clean snapshot and was preserved as a dirty draft.
     SavedDirtyDraft,
+    /// No show is open, so there is no draft to save. The world a fresh process starts with, or
+    /// the one left after closing a show, holds nothing but defaults.
+    NoShowOpen,
+}
+
+/// The open show's working draft, with everything a system needs to save it without a client
+/// asking: on a timer, when the last client leaves, and when the backend stops.
+#[derive(SystemParam)]
+pub(crate) struct OpenShowDraft<'w, 's> {
+    save_state: ShowfileSaveState<'w, 's>,
+    current_showfile: Res<'w, CurrentShowfile>,
+    clean_snapshot_hash: ResMut<'w, ShowfileCleanSnapshotHash>,
+    app_state: Res<'w, State<AppState>>,
+}
+
+impl OpenShowDraft<'_, '_> {
+    /// Saves the open show's draft when it differs from its clean snapshot, and saves nothing
+    /// while no show is open. See [`save_draft_showfile_if_dirty`].
+    pub(crate) fn save_if_dirty(&mut self) -> Result<DraftSaveOutcome, String> {
+        save_draft_showfile_if_dirty(
+            &mut self.save_state,
+            self.app_state.get(),
+            self.current_showfile.name(),
+            &mut self.clean_snapshot_hash,
+        )
+    }
 }
 
 /// Controls how draft saves seed files before writing the canonical snapshot.
@@ -208,11 +239,19 @@ fn replace_working_draft_from_source(
 }
 
 /// Save a draft for the target showfile if current state differs from the clean baseline.
+///
+/// Saves nothing unless a show is open. With no show open the world's showfile name is unset,
+/// which is also how the show named "default" is stored, so a save would replace that show's
+/// draft with an empty project.
 pub(crate) fn save_draft_showfile_if_dirty(
     showfile_save_state: &mut ShowfileSaveState,
+    app_state: &AppState,
     showfile_name: Option<&str>,
     clean_snapshot_hash: &mut ShowfileCleanSnapshotHash,
 ) -> Result<DraftSaveOutcome, String> {
+    if *app_state != AppState::Ready {
+        return Ok(DraftSaveOutcome::NoShowOpen);
+    }
     let mut showfile_snapshot = snapshot_from_save_state(showfile_save_state);
     let current_hash =
         hash_showfile_snapshot_with_metadata(&showfile_snapshot, &clean_snapshot_hash.metadata)?;

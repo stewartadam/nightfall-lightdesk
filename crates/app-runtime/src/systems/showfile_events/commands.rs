@@ -30,6 +30,7 @@ pub fn handle_events(
     mut clean_snapshot_hash: ResMut<ShowfileCleanSnapshotHash>,
     mut draft_save_status: ResMut<DraftSaveStatus>,
     settings_registry: Option<Res<SettingsRegistry>>,
+    app_state: Res<bevy_state::state::State<AppState>>,
     mut commands: Commands,
     mut events: MessageReader<CommandEnvelope<ShowfileCommand>>,
     mut responder: CommandResponder,
@@ -125,11 +126,19 @@ pub fn handle_events(
                 let mut showfile_save_state = showfile_state.p0();
                 let result = save_draft_showfile_if_dirty(
                     &mut showfile_save_state,
+                    app_state.get(),
                     showfile_name.as_deref(),
                     &mut clean_snapshot_hash,
                 );
                 record_draft_save_result(&mut draft_save_status, &result);
                 match result {
+                    Ok(DraftSaveOutcome::NoShowOpen) => {
+                        fail_showfile_command(
+                            &mut responder,
+                            event.command_id,
+                            "Open a show before saving its draft.".to_string(),
+                        );
+                    }
                     Ok(_) => {
                         succeed_showfile_command(&mut responder, event.command_id);
                     }

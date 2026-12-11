@@ -396,9 +396,7 @@ fn native_runtime_capabilities(
 /// The result is recorded in [`systems::showfile_events::DraftSaveStatus`], which clients
 /// follow to warn the operator while saves fail.
 pub(super) fn handle_periodic_draft_autosave(
-    mut showfile_save_state: systems::showfile_events::ShowfileSaveState,
-    current_showfile: Res<systems::showfile_events::CurrentShowfile>,
-    mut clean_snapshot_hash: ResMut<systems::showfile_events::ShowfileCleanSnapshotHash>,
+    mut draft: systems::showfile_events::OpenShowDraft,
     mut draft_save_status: ResMut<systems::showfile_events::DraftSaveStatus>,
     time: Res<Time>,
     mut autosave_timer: ResMut<PeriodicDraftAutosaveTimer>,
@@ -407,13 +405,10 @@ pub(super) fn handle_periodic_draft_autosave(
         return;
     }
 
-    let result = systems::showfile_events::save_draft_showfile_if_dirty(
-        &mut showfile_save_state,
-        current_showfile.name(),
-        &mut clean_snapshot_hash,
-    );
+    let result = draft.save_if_dirty();
     systems::showfile_events::record_draft_save_result(&mut draft_save_status, &result);
     match result {
+        Ok(systems::showfile_events::DraftSaveOutcome::NoShowOpen) => {}
         Ok(systems::showfile_events::DraftSaveOutcome::SavedDirtyDraft) => {
             tracing::debug!("Periodic showfile draft autosave wrote a dirty draft");
         }
@@ -437,9 +432,7 @@ pub(super) fn handle_periodic_draft_autosave(
 /// result is recorded in [`systems::showfile_events::DraftSaveStatus`], which the next client to
 /// connect receives.
 pub(super) fn save_draft_when_last_client_disconnects(
-    mut showfile_save_state: systems::showfile_events::ShowfileSaveState,
-    current_showfile: Res<systems::showfile_events::CurrentShowfile>,
-    mut clean_snapshot_hash: ResMut<systems::showfile_events::ShowfileCleanSnapshotHash>,
+    mut draft: systems::showfile_events::OpenShowDraft,
     mut draft_save_status: ResMut<systems::showfile_events::DraftSaveStatus>,
     mut disconnects: MessageReader<LastClientDisconnected>,
 ) {
@@ -447,13 +440,10 @@ pub(super) fn save_draft_when_last_client_disconnects(
         return;
     }
 
-    let result = systems::showfile_events::save_draft_showfile_if_dirty(
-        &mut showfile_save_state,
-        current_showfile.name(),
-        &mut clean_snapshot_hash,
-    );
+    let result = draft.save_if_dirty();
     systems::showfile_events::record_draft_save_result(&mut draft_save_status, &result);
     match result {
+        Ok(systems::showfile_events::DraftSaveOutcome::NoShowOpen) => {}
         Ok(outcome) => {
             tracing::info!(
                 ?outcome,
