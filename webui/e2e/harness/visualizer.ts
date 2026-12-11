@@ -32,6 +32,7 @@ export * as gpuFrameTimer from "../../features/visualizer/rendering/gpu-frame-ti
 export * as opticalReadouts from "../../features/visualizer/rendering/optical-readouts";
 export * as qualityProfile from "../../features/visualizer/rendering/quality-profile";
 export * as renderer from "../../features/visualizer/rendering/renderer";
+export * as toneMapping from "../../features/visualizer/rendering/tone-mapping";
 export * as framePacing from "../../features/visualizer/services/frame-pacing";
 export * as featureFlags from "../../lib/feature-flags";
 export * as types from "../../types";

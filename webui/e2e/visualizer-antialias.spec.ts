@@ -64,7 +64,10 @@ for (const { forceWebGL, pixelRatio, quality } of motionVariants) {
           height: 400,
           pixelRatio,
         });
-        renderer.toneMapping = T.NeutralToneMapping;
+        const { applyVisualizerToneMapping } = (
+          await window.__nightfallHarness.load("visualizer")
+        ).toneMapping;
+        applyVisualizerToneMapping(renderer);
         const scene = new T.Scene();
         scene.background = new T.Color(0);
         const camera = new T.PerspectiveCamera(45, 1.5, 0.1, 100);
@@ -259,7 +262,10 @@ for (const forceWebGL of [false, true]) {
             height: 400,
             pixelRatio,
           });
-          renderer.toneMapping = T.NeutralToneMapping;
+          const { applyVisualizerToneMapping, VISUALIZER_TONE_MAPPING } = (
+            await window.__nightfallHarness.load("visualizer")
+          ).toneMapping;
+          applyVisualizerToneMapping(renderer);
           const scene = new T.Scene();
           scene.background = new T.Color(0);
           const camera = new T.PerspectiveCamera(45, 1.5, 0.1, 100);
@@ -338,7 +344,7 @@ for (const forceWebGL of [false, true]) {
                 renderer.toneMapping =
                   stage === "no-tone-mapping" || stage === "develop-style"
                     ? T.NoToneMapping
-                    : T.NeutralToneMapping;
+                    : VISUALIZER_TONE_MAPPING;
                 pipeline.postProcessing.outputNode =
                   stage === "scene" ||
                   stage.startsWith("develop-") ||

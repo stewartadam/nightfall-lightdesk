@@ -133,3 +133,79 @@ for (const { name, lit, off } of PRIMARIES) {
     );
   });
 }
+
+/** Linear grey levels from a dim stage surface up to a brightly lit one. */
+const GREY_LEVELS = [0.005, 0.02, 0.05, 0.1, 0.18, 0.3, 0.5, 1];
+
+/** Largest 8-bit difference allowed between the visualizer's transform and ACES Filmic on grey. */
+const GREY_TOLERANCE = 2;
+
+/**
+ * Renders flat grey patches with the visualizer's tone mapping and with stock ACES Filmic,
+ * and checks that they match, so unlit and dimly lit parts of the stage keep the brightness
+ * they had while saturated light changes only in hue.
+ */
+test("visualizer tone mapping matches ACES Filmic on greys", async ({
+  page,
+}, testInfo) => {
+  const errors = await openOpticsFixture(page);
+  const result = await page.evaluate(async (levels) => {
+    const T = await window.__nightfallHarness.load("three");
+    const { readPixels, renderFrames, verifyBackend } =
+      await window.__nightfallHarness.load("optics");
+    const visualizer = await window.__nightfallHarness.load("visualizer");
+    const { createRenderer } = visualizer.renderer;
+    const { VISUALIZER_TONE_MAPPING } = visualizer.toneMapping;
+    const renderer = createRenderer({
+      canvas: document.querySelector("canvas")!,
+      devicePixelRatio: 1,
+    });
+    try {
+      renderer.setSize(levels.length * 20, 20);
+      await renderer.init();
+      const backend = await verifyBackend(renderer, undefined);
+      const scene = new T.Scene();
+      const camera = new T.OrthographicCamera(0, levels.length, 1, 0, -1, 1);
+      levels.forEach((level, i) => {
+        const patch = new T.Mesh(
+          new T.PlaneGeometry(1, 1),
+          new T.MeshBasicMaterial({ color: new T.Color(level, level, level) }),
+        );
+        patch.position.set(i + 0.5, 0.5, 0);
+        scene.add(patch);
+      });
+      /** Renders the patches with one tone mapping and reads each patch's center pixel. */
+      const capture = async (toneMapping: number) => {
+        renderer.toneMapping = toneMapping as typeof renderer.toneMapping;
+        await renderFrames(renderer, 3, () => renderer.render(scene, camera));
+        const pixels = readPixels(renderer.domElement);
+        return levels.map((_, i) => {
+          const offset = (10 * levels.length * 20 + i * 20 + 10) * 4;
+          return [pixels[offset], pixels[offset + 1], pixels[offset + 2]];
+        });
+      };
+      const visualizerGreys = await capture(VISUALIZER_TONE_MAPPING);
+      const acesGreys = await capture(T.ACESFilmicToneMapping);
+      return { backend, visualizerGreys, acesGreys };
+    } finally {
+      renderer.dispose();
+    }
+  }, GREY_LEVELS);
+  annotateBackend(testInfo, result.backend);
+  await expectWithArtifacts(
+    testInfo,
+    { page, artifacts: { "greys.json": result } },
+    () => {
+      expect(errors).toEqual([]);
+      for (const [i, grey] of result.visualizerGreys.entries()) {
+        for (const [channel, value] of grey.entries()) {
+          expect(
+            Math.abs(value - result.acesGreys[i][channel]),
+            `level ${GREY_LEVELS[i]} channel ${channel}`,
+          ).toBeLessThanOrEqual(GREY_TOLERANCE);
+        }
+      }
+      expect(result.acesGreys[4][0]).toBeGreaterThan(100);
+    },
+  );
+});

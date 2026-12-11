@@ -53,7 +53,7 @@ import {
   updateEmitterColors,
 } from "./geometry-builder";
 import { resolveQualityProfile } from "./quality-profile";
-import { VISUALIZER_TONE_MAPPING } from "./renderer";
+import { applyVisualizerToneMapping } from "./tone-mapping";
 
 const log = getLogger(import.meta.url);
 
@@ -196,7 +196,7 @@ export function initPreviewRenderer(
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setClearColor(0x1a1a2e, 1);
   // Match the main visualizer's output transform so lit faces and beams roll off the same way.
-  renderer.toneMapping = VISUALIZER_TONE_MAPPING;
+  applyVisualizerToneMapping(renderer);
 
   // Create scene
   const scene = new Scene();
