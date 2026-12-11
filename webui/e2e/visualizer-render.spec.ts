@@ -6,6 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+import { fixedUp } from "../features/visualizer/rendering/fixed-up-profiles.test-support";
 import {
   type Attribute,
   DmxValueResolution,
@@ -139,7 +140,8 @@ const SYNTHETIC_RGB_STROBE_BAR = {
   model: "RGB Strobe Bar 168ch",
   layout: FixtureLayout.RgbStrobeBar,
   mode: "Strobe",
-  elements: [
+  // Built by hand, so it gets the color functions patching would give it.
+  elements: fixedUp([
     ...Array.from({ length: 24 }, (_, index) => ({
       label: `White Segment ${index + 1}`,
       parameters: [syntheticRgbParameter({ type: "White" }, MergeStrategy.HTP)],
@@ -152,7 +154,7 @@ const SYNTHETIC_RGB_STROBE_BAR = {
       label: `Bottom RGB Segment ${index + 1}`,
       parameters: SYNTHETIC_RGB_PARAMETERS,
     })),
-  ],
+  ]),
   placement: {
     position: { x: 0, y: 2, z: 0 },
     rotation: { x: 0, y: 0, z: 0 },

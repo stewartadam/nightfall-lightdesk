@@ -44,6 +44,7 @@ import { BeamManager } from "./effects/beam-manager";
 import { BeamUpdater } from "./effects/beam-updater";
 import { EmitterOpticalState } from "./effects/emitter-optical-state";
 import { createOpticalRenderContext } from "./effects/optical-render-context";
+import { fixedUp, fixedUpElement } from "./fixed-up-profiles.test-support";
 import { FixtureManager } from "./fixture-manager";
 import { buildSimpleLedBar } from "./fixture-renderers/led-bar-renderer";
 import {
@@ -68,13 +69,34 @@ import { createGdtfJoints, updateGdtfJoints } from "./gdtf-joints";
 import { SCENE_RENDER_PROFILE } from "./render-profile";
 import {
   applyStrobeShutterIntensity,
-  extractElementDmxData,
-  extractFixtureDmxData,
-  extractVisualizerDmx,
+  extractElementDmxData as extractRawElementDmxData,
+  extractFixtureDmxData as extractRawFixtureDmxData,
+  extractVisualizerDmx as extractRawVisualizerDmx,
   fixtureIntensityValueFromOutputs,
   strobeShutterFrequencyHz,
   strobeShutterOutputScale,
 } from "./visualizer-dmx";
+
+/** Extracts one element's visualizer record after fixing up its colors as the engine does on patch. */
+const extractElementDmxData: typeof extractRawElementDmxData = (
+  output,
+  element,
+  fixtureIntensity,
+) =>
+  extractRawElementDmxData(output, fixedUpElement(element), fixtureIntensity);
+
+/** Extracts a fixture's visualizer records after fixing up its colors as the engine does on patch. */
+const extractFixtureDmxData: typeof extractRawFixtureDmxData = (
+  elements,
+  outputs,
+) => extractRawFixtureDmxData(fixedUp(elements), outputs);
+
+/** Extracts one element's visualizer values after fixing up its colors as the engine does on patch. */
+const extractVisualizerDmx: typeof extractRawVisualizerDmx = (
+  output,
+  element,
+  fixtureIntensity,
+) => extractRawVisualizerDmx(output, fixedUpElement(element), fixtureIntensity);
 
 /** Photometry of a 15°/30° built-in moving spot, as the backend sends it. */
 const SPOT_PHYSICAL: FixturePhysical = {
@@ -1447,15 +1469,16 @@ test("strobe tilt refreshes every emitter world matrix", () => {
   }
 });
 
+/** Verifies a white-only element lights in GDTF's near-D65 white at its white level. */
 test("white-only visualizer DMX contributes visible intensity", () => {
   const whiteElement = element("Strobe Dimmer 1", ["White"]);
   const dmx = extractElementDmxData({ White: 255 }, whiteElement);
 
   assert.equal(dmx.white, 1);
-  assert.equal(dmx.intensity, 1);
-  assert.equal(dmx.red, 1);
-  assert.equal(dmx.green, 1);
-  assert.equal(dmx.blue, 1);
+  approx(dmx.intensity, 1);
+  approx(dmx.red, 1, 0.05);
+  approx(dmx.green, 1, 0.05);
+  approx(dmx.blue, 1, 0.05);
 });
 
 /** Verifies logical Intensity output controls virtual white segment brightness. */
@@ -1466,9 +1489,9 @@ test("virtual white visualizer DMX honors logical zero intensity", () => {
   assert.equal(dmx.Intensity, 0);
   assert.equal(dmx.white, 1);
   assert.equal(dmx.intensity, 0);
-  assert.equal(dmx.red, 1);
-  assert.equal(dmx.green, 1);
-  assert.equal(dmx.blue, 1);
+  approx(dmx.red, 1, 0.05);
+  approx(dmx.green, 1, 0.05);
+  approx(dmx.blue, 1, 0.05);
 });
 
 /** Verifies virtual-dimmer white segments do not infer intensity from white alone. */
@@ -1479,9 +1502,9 @@ test("virtual white visualizer DMX stays dark without intensity output", () => {
   assert.equal(dmx.Intensity, undefined);
   assert.equal(dmx.white, 1);
   assert.equal(dmx.intensity, 0);
-  assert.equal(dmx.red, 1);
-  assert.equal(dmx.green, 1);
-  assert.equal(dmx.blue, 1);
+  approx(dmx.red, 1, 0.05);
+  approx(dmx.green, 1, 0.05);
+  approx(dmx.blue, 1, 0.05);
 });
 
 /** Verifies a spot fixture with no additive RGB output still renders an open beam. */
