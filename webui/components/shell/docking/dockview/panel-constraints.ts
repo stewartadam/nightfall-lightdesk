@@ -91,8 +91,10 @@ export function bindPanelConstraints(api: DockviewApi, gap: number) {
           horizontal ? minWidth : minHeight,
         );
       } else if (changed) {
-        const width = Math.max(group.api.width, minimumWidth);
-        const height = Math.max(group.api.height, minimumHeight);
+        // `setSize` takes the rendered size and adds the gutter share itself,
+        // so grow to the declared minimum rather than the gutter-padded one.
+        const width = Math.max(group.api.width, minWidth);
+        const height = Math.max(group.api.height, minHeight);
         if (width !== group.api.width || height !== group.api.height)
           group.api.setSize({ width, height });
       }

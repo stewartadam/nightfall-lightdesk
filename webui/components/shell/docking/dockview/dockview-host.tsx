@@ -21,6 +21,7 @@ import {
   onMount,
 } from "solid-js";
 import { Dynamic, Portal } from "solid-js/web";
+import { DOCK_GROUP_GAP } from "../../../../lib/dockview-layout";
 import { createEffect } from "../../../../lib/solid-compat";
 import { bindPanelAppearance } from "./panel-appearance";
 
@@ -28,7 +29,7 @@ export const visualLanguageDockTheme: DockviewTheme = {
   name: "nightfall-graphite",
   className: "dockview-theme-nightfall-graphite",
   colorScheme: "dark",
-  gap: 16,
+  gap: DOCK_GROUP_GAP,
   // Dockview 8.3.1 smooth reordering uses horizontal coordinates for vertical tabs.
   // Standard drop targets honor the header orientation on both edge rails.
   tabAnimation: "default",

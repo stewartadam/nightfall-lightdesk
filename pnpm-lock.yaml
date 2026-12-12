@@ -182,7 +182,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  dockview-core@8.8.3: 1d7322c2c34744ef90f7dcd35dd0d8688fca0600bfe93e705f99b33800c9aaff
+  dockview-core@8.11.1: 37a6cc0b31fbb23bca8d3f09fa198e438d483a9f7768ddea2cd9bb531bd78dde
 
 importers:
 
@@ -246,11 +246,11 @@ importers:
         specifier: ^4.4.2
         version: 4.4.2
       dockview:
-        specifier: 8.8.3
-        version: 8.8.3
+        specifier: 8.11.1
+        version: 8.11.1
       dockview-core:
-        specifier: 8.8.3
-        version: 8.8.3(patch_hash=1d7322c2c34744ef90f7dcd35dd0d8688fca0600bfe93e705f99b33800c9aaff)
+        specifier: 8.11.1
+        version: 8.11.1(patch_hash=37a6cc0b31fbb23bca8d3f09fa198e438d483a9f7768ddea2cd9bb531bd78dde)
       dotenv-expand:
         specifier: ^1000.0.0
         version: 1000.0.0
@@ -1642,11 +1642,11 @@ packages:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
 
-  dockview-core@8.8.3:
-    resolution: {integrity: sha512-B9v+ibiXnZ5qgFJ7VEqMcNxpG0S5Y7Yx7uuGqqSyEFSC3bRZktUoXWo3HCrFp+QTdFmA1dJD1ye/gI4yL3hU2g==}
+  dockview-core@8.11.1:
+    resolution: {integrity: sha512-i/SeMMke/i08MdFO9DvQNR06dZNGBIzP/V3oKw8lhxaZDltjUkv97ch6RKSmMbIb54X4Dr3Edotcc+p+nUwfZw==}
 
-  dockview@8.8.3:
-    resolution: {integrity: sha512-hTb5X4Z74k0+5wtOlx1gNsx/q5ve1p0JQ6s7Ovl24YhdkaR9AhfWFlq1dQYwXjXIoWm8RFW6aTZMhCTiEv94EA==}
+  dockview@8.11.1:
+    resolution: {integrity: sha512-a5taS1AWXiyuqMzrzwouwW3nn6GIxUjnfNGKm2YLhQ+t+3k6Zb0S1lnEngwfWYX2wwctI5z0FT77/YxyuCArGA==}
 
   dotenv-expand@1000.0.0:
     resolution: {integrity: sha512-3T4TtUjXm5iGKFEirqKjcDJ0EheFJbv9peb5xytC+HNu3l5Ygnu4dYE8yeqkppHMsh1If9C/A//EJu7IPtNu+A==}
@@ -3250,11 +3250,11 @@ snapshots:
 
   detect-libc@2.1.2: {}
 
-  dockview-core@8.8.3(patch_hash=1d7322c2c34744ef90f7dcd35dd0d8688fca0600bfe93e705f99b33800c9aaff): {}
+  dockview-core@8.11.1(patch_hash=37a6cc0b31fbb23bca8d3f09fa198e438d483a9f7768ddea2cd9bb531bd78dde): {}
 
-  dockview@8.8.3:
+  dockview@8.11.1:
     dependencies:
-      dockview-core: 8.8.3(patch_hash=1d7322c2c34744ef90f7dcd35dd0d8688fca0600bfe93e705f99b33800c9aaff)
+      dockview-core: 8.11.1(patch_hash=37a6cc0b31fbb23bca8d3f09fa198e438d483a9f7768ddea2cd9bb531bd78dde)
 
   dotenv-expand@1000.0.0: {}
 

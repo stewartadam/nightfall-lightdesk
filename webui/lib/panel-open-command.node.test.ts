@@ -461,9 +461,10 @@ test("openOrFocusPanel splits the current group horizontally", () => {
     direction: "below",
     referenceGroup: "group-active",
   });
-  assert.equal(addedPanels[0]?.initialHeight, 100);
+  // Each half gets the 200px group less the 16px gutter between them.
+  assert.equal(addedPanels[0]?.initialHeight, 92);
   assert.equal(addedPanels[0]?.initialWidth, undefined);
-  assert.deepEqual(resizeCalls, [{ height: 100 }, { height: 100 }]);
+  assert.deepEqual(resizeCalls, [{ height: 92 }, { height: 92 }]);
 });
 
 test("openOrFocusPanel splits the current group vertically", () => {
@@ -522,14 +523,15 @@ test("openOrFocusPanel splits the current group vertically", () => {
     referenceGroup: "group-active",
   });
   assert.equal(addedPanels[0]?.initialHeight, undefined);
-  assert.equal(addedPanels[0]?.initialWidth, 150);
+  // Each half gets the 300px group less the 16px gutter between them.
+  assert.equal(addedPanels[0]?.initialWidth, 142);
   assert.equal(addedPanels[1]?.initialHeight, undefined);
-  assert.equal(addedPanels[1]?.initialWidth, 150);
+  assert.equal(addedPanels[1]?.initialWidth, 142);
   assert.deepEqual(resizeCalls, [
-    { width: 150 },
-    { width: 150 },
-    { width: 150 },
-    { width: 150 },
+    { width: 142 },
+    { width: 142 },
+    { width: 142 },
+    { width: 142 },
   ]);
 });
 

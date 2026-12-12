@@ -12,6 +12,7 @@ import type {
   EdgeGroupPosition,
 } from "dockview";
 import { activeBoardWorkspace } from "../state/layout-switcher";
+import { DOCK_GROUP_GAP } from "./dockview-layout";
 import {
   findPanelDefinitionByName,
   newPanelInstanceId,
@@ -297,6 +298,17 @@ function panelPositionForPlacement(
   return undefined;
 }
 
+/**
+ * Returns the rendered size each half of a split group gets: the group's
+ * current size less the new gutter between the halves, shared evenly.
+ * Dockview's `setSize` takes the rendered group size and adds the gutter share
+ * itself, so taking the gutter out here keeps the split inside the original
+ * group instead of shrinking its neighbours.
+ */
+function splitHalfSize(size: number): number {
+  return Math.max(1, Math.floor((size - DOCK_GROUP_GAP) / 2));
+}
+
 /** Returns the initial size for a current-group split. */
 function panelSizeForPlacement(
   api: PanelOpenDockApi,
@@ -313,12 +325,12 @@ function panelSizeForPlacement(
 
   if (placement === "split-left" || placement === "split-right") {
     return activeGroup.width
-      ? { initialWidth: Math.max(1, Math.floor(activeGroup.width / 2)) }
+      ? { initialWidth: splitHalfSize(activeGroup.width) }
       : {};
   }
 
   return activeGroup.height
-    ? { initialHeight: Math.max(1, Math.floor(activeGroup.height / 2)) }
+    ? { initialHeight: splitHalfSize(activeGroup.height) }
     : {};
 }
 
