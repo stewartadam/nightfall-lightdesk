@@ -16,6 +16,9 @@ import type {
 
 export const SERIALIZED_LAYOUT_VERSION = 2;
 
+/** Gutter in pixels between neighbouring Dockview groups, set as the dock theme's gap. */
+export const DOCK_GROUP_GAP = 16;
+
 export interface SerializedLayout {
   version: number;
   layout: unknown;

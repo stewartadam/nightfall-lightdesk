@@ -12,4 +12,4 @@ minimumReleaseAge: 4320
 # right-edge scroll position. Drop this patch and the exact dockview pins in
 # package.json once Dockview ships the border-aware sizing fix.
 patchedDependencies:
-  dockview-core@8.8.3: patches/dockview-core@8.8.3.patch
+  dockview-core@8.11.1: patches/dockview-core@8.11.1.patch
