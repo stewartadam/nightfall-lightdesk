@@ -4742,6 +4742,7 @@ dependencies = [
  "minicbor-serde",
  "nightfall-cmd-parse",
  "nightfall-config",
+ "nightfall-mcp-stdio",
  "nightfall-workspace-hack",
  "reedline",
  "serde_json",
@@ -5403,6 +5404,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "nightfall-mcp-stdio"
+version = "0.1.0-beta.2"
+dependencies = [
+ "axum",
+ "nightfall-workspace-hack",
+ "reqwest",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "nightfall-mvr"
 version = "0.1.0-beta.2"
 dependencies = [
@@ -5910,6 +5922,7 @@ dependencies = [
  "futures-executor",
  "futures-lite",
  "futures-sink",
+ "futures-task",
  "futures-util",
  "getrandom 0.4.4",
  "hashbrown 0.17.2",

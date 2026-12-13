@@ -11,6 +11,7 @@
   - [Command-line tool](user-guide/command-line.md)
 - [Controllers and keybindings](user-guide/controller-mapping.md)
   - [Supported controllers](user-guide/controller-profiles.md)
+- [Working with AI agents](user-guide/ai-agents.md)
 - [Panel guide](user-guide/panels/index.md)
   - [Patch](user-guide/panels/patch.md)
   - [Fixture Library](user-guide/panels/fixture-library.md)

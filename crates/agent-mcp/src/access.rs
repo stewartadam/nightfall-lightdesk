@@ -268,7 +268,7 @@ impl AgentGrant {
             return Ok(());
         }
         Err(format!(
-            "The token \"{}\" needs the {} scope. Ask the user to add it in Settings > External control > AI agents.",
+            "The token \"{}\" needs the {} scope. Ask the user to create a token with it under AI agents in the I/O Transports panel.",
             self.name,
             missing.join(" and ")
         ))
@@ -330,10 +330,10 @@ impl AccessRefusal {
     pub fn message(self) -> &'static str {
         match self {
             Self::Disabled => {
-                "AI agent access is off. Turn it on in Nightfall under Settings > External control > AI agents."
+                "AI agent access is off. Turn on AI agents in Nightfall's I/O Transports panel."
             }
             Self::MissingToken => {
-                "Send an agent token as `Authorization: Bearer <token>`. Create one in Nightfall under Settings > External control > AI agents."
+                "Send an agent token as `Authorization: Bearer <token>`. Create one under AI agents in Nightfall's I/O Transports panel."
             }
             Self::UnknownToken => "This agent token is not valid. It may have been revoked.",
         }
