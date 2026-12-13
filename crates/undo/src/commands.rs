@@ -25,6 +25,17 @@ pub enum UndoCommand {
     Redo {},
     /// Clear undo history
     ClearHistory {},
+    /// Undo `step` only if it is the latest change, so a caller that owns one step never
+    /// undoes someone else's change made in the meantime.
+    UndoStep {
+        /// Undo step the caller expects at the top of the history.
+        step: UndoId,
+    },
+    /// Redo `step` only if it is the next change to redo.
+    RedoStep {
+        /// Undo step the caller expects at the top of the redo history.
+        step: UndoId,
+    },
 }
 
 impl IngressCommand for UndoCommand {}

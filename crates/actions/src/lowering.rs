@@ -16,11 +16,14 @@
 use bevy_app::{App, Update};
 use bevy_ecs::prelude::{Message, World};
 use bevy_ecs::schedule::{IntoScheduleConfigs, SystemCondition};
+use nightfall::prelude::HasIdentifiers;
 use nightfall_engine::prelude::{
-    CommandId, CommandOrigin, CommandTracker, IngressCommand, PayloadEnvelope,
+    CommandId, CommandOrigin, CommandTracker, DataProvider, IngressCommand, PayloadEnvelope,
     PendingCommandBuffer, ReplyTarget, UndoId,
 };
+use serde::Serialize;
 use serde::de::DeserializeOwned;
+use uuid::Uuid;
 
 use crate::descriptor::{ActionDescriptor, ActionInputKind, ActionObjectKind};
 use crate::feedback::ActionFeedback;
@@ -230,6 +233,27 @@ pub trait ActionAppExt {
         T: DeserializeOwned + 'static,
         F: Fn(&World, T) -> Result<(), InvocationError> + Send + Sync + 'static;
 
+    /// Registers how one object kind translates between operator-facing IDs and stored UIDs.
+    ///
+    /// See [`ActionRegistry::register_identifier_translation`].
+    fn register_identifier_translation<I>(
+        &mut self,
+        kind: ActionObjectKind,
+        resolve_uid: impl Fn(&World, I) -> Option<Uuid> + Send + Sync + 'static,
+        resolve_id: impl Fn(&World, Uuid) -> Option<I> + Send + Sync + 'static,
+    ) -> &mut Self
+    where
+        I: Serialize + DeserializeOwned + 'static;
+
+    /// Registers the identifier translation of an object kind whose objects live in a
+    /// [`DataProvider`], which already looks objects up by ID and by UID.
+    fn register_dataprovider_identifier_translation<T>(
+        &mut self,
+        kind: ActionObjectKind,
+    ) -> &mut Self
+    where
+        T: HasIdentifiers + Send + Sync + 'static;
+
     /// Marks [`ActionTargets`] changed on frames where `condition` holds.
     ///
     /// Domains pass a cheap change-detection condition over the state their target
@@ -256,6 +280,45 @@ impl ActionAppExt for App {
             .resource_mut::<ActionRegistry>()
             .register_target_validator::<T, F>(kind, validator);
         self
+    }
+
+    fn register_identifier_translation<I>(
+        &mut self,
+        kind: ActionObjectKind,
+        resolve_uid: impl Fn(&World, I) -> Option<Uuid> + Send + Sync + 'static,
+        resolve_id: impl Fn(&World, Uuid) -> Option<I> + Send + Sync + 'static,
+    ) -> &mut Self
+    where
+        I: Serialize + DeserializeOwned + 'static,
+    {
+        self.init_resource::<ActionRegistry>();
+        self.world_mut()
+            .resource_mut::<ActionRegistry>()
+            .register_identifier_translation(kind, resolve_uid, resolve_id);
+        self
+    }
+
+    fn register_dataprovider_identifier_translation<T>(
+        &mut self,
+        kind: ActionObjectKind,
+    ) -> &mut Self
+    where
+        T: HasIdentifiers + Send + Sync + 'static,
+    {
+        self.register_identifier_translation(
+            kind,
+            |world, id: u32| {
+                let objects = world.get_resource::<DataProvider<T>>()?;
+                objects
+                    .from_id(id)
+                    .ok()
+                    .map(|object| object.identifiers().uid)
+            },
+            |world, uid| {
+                let objects = world.get_resource::<DataProvider<T>>()?;
+                objects.get(uid).ok().map(|object| object.identifiers().id)
+            },
+        )
     }
 
     fn invalidate_action_targets_when<M>(

@@ -209,6 +209,7 @@ fn register_timeline_target_validator(app: &mut App) {
         )
         .with_details(serde_json::json!({ "timeline": uid })))
     })
+    .register_dataprovider_identifier_translation::<Timeline>(TIMELINE_OBJECT_KIND)
     .invalidate_action_targets_when(resource_exists_and_changed::<DataProvider<Timeline>>);
 }
 

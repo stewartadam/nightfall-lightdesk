@@ -1,0 +1,37 @@
+[package]
+name = "nightfall-agent-mcp"
+description = "MCP server that lets AI agents drive the desk"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+
+[dependencies]
+async-channel.workspace = true
+axum.workspace = true
+bevy_app.workspace = true
+bevy_ecs.workspace = true
+nightfall = { path = "../common" }
+nightfall-actions = { path = "../actions" }
+nightfall-clips = { path = "../clips" }
+nightfall-controls = { path = "../controls" }
+nightfall-cues = { path = "../cues" }
+nightfall-engine = { path = "../engine" }
+nightfall-fixtures = { path = "../fixtures" }
+nightfall-timeline = { path = "../timeline" }
+nightfall-undo = { path = "../undo" }
+nightfall-websocket = { path = "../websocket" }
+rmcp.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11"
+tokio = { workspace = true, features = ["time"] }
+tracing.workspace = true
+typeshare.workspace = true
+uuid.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+nightfall-workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[lints]
+workspace = true

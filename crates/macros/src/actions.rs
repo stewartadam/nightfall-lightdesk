@@ -113,6 +113,7 @@ pub fn register_macro_actions(app: &mut App) {
     app.register_action_target_validator::<Uuid, _>(MACRO_OBJECT_KIND, |world, uid| {
         resolve_macro_id(world, uid).map(drop)
     })
+    .register_dataprovider_identifier_translation::<Macro>(MACRO_OBJECT_KIND)
     .invalidate_action_targets_when(resource_exists_and_changed::<DataProvider<Macro>>);
 
     app.register_command_action::<MacroActionArguments, MacroCommand, _>(

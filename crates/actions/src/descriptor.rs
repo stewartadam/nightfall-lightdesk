@@ -51,11 +51,13 @@ pub enum ActionSurface {
     Websocket,
     /// A board button invoked the action.
     Board,
+    /// An AI agent connected through the agent server invoked the action.
+    Agent,
 }
 
 impl ActionSurface {
     /// Every surface, in declaration order; the default set an action may be invoked from.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Timeline,
         Self::Midi,
         Self::Osc,
@@ -63,6 +65,7 @@ impl ActionSurface {
         Self::Keyboard,
         Self::Websocket,
         Self::Board,
+        Self::Agent,
     ];
 
     /// Returns the user-facing name of the surface.
@@ -75,6 +78,7 @@ impl ActionSurface {
             Self::Keyboard => "Keyboard",
             Self::Websocket => "Websocket",
             Self::Board => "Board",
+            Self::Agent => "Agent",
         }
     }
 }

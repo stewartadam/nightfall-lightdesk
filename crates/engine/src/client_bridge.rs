@@ -619,7 +619,7 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use crate::prelude::{CommandId, UndoId};
+use crate::prelude::{CommandId, CommandOrigin, UndoId};
 
 /// Type alias for command deserializer functions.
 ///
@@ -715,6 +715,17 @@ pub struct CommandJsonEnvelope {
     /// reply set [`ReplyTarget::Detached`]. Defaults to a broadcast.
     #[serde(skip)]
     pub reply_target: ReplyTarget,
+    /// Surface that accepted the command, assigned by the host transport after parsing.
+    ///
+    /// Never read from the wire. Defaults to the Web UI, which most hosts serve; other
+    /// adapters, such as the agent server, name themselves so the tracker records them.
+    #[serde(skip, default = "web_ui_origin")]
+    pub origin: CommandOrigin,
+}
+
+/// Returns the origin of commands submitted through the Web UI transport.
+fn web_ui_origin() -> CommandOrigin {
+    CommandOrigin::WebUi
 }
 
 impl CommandJsonEnvelope {
@@ -1040,6 +1051,7 @@ mod client_bridge_tests {
                 module: "MissingCommand".to_string(),
                 command: serde_json::json!({}),
                 reply_target: ReplyTarget::ClientBroadcast,
+                origin: CommandOrigin::WebUi,
             })
             .unwrap();
 
@@ -1082,6 +1094,7 @@ mod client_bridge_tests {
                     module: "MissingCommand".to_string(),
                     command: serde_json::json!({}),
                     reply_target,
+                    origin: CommandOrigin::WebUi,
                 })
                 .unwrap();
         }

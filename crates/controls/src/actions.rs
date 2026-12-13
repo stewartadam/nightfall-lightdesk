@@ -270,6 +270,7 @@ fn register_control_target_validators(app: &mut App) {
     app.register_action_target_validator::<Uuid, _>(MASTER_OBJECT_KIND, |world, uid| {
         resolve_master(world, uid).map(drop)
     })
+    .register_dataprovider_identifier_translation::<Master>(MASTER_OBJECT_KIND)
     .register_action_target_validator::<u32, _>(FADER_OBJECT_KIND, validate_fader)
     .invalidate_action_targets_when(master_set_changed)
     .invalidate_action_targets_when(fader_count_changed);

@@ -42,9 +42,15 @@ notify = "9.0"
 orx-parallel = "4.1.1"
 percent-encoding = "2.3.2"
 partially = { version = "0.2.1", features = ["derive"] }
+rmcp = { version = "3.12", default-features = false, features = [
+  "macros",
+  "server",
+  "transport-streamable-http-server",
+] }
 rosc = "0.11.4"
 rustc-hash = "2.1.5"
 sacn = "0.12.0"
+schemars = "1.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 serde_with = { version = "3.25.0", features = ["json"] }

@@ -69,6 +69,7 @@ pub mod prelude {
     pub use crate::CueStoreSuccess;
     pub use crate::CueStoreTarget;
     pub use crate::SequencePlaybackOperation;
+    pub use crate::actions::SequenceCueId;
     pub use crate::cue::cue_flags::TrackingFlags;
     pub use crate::cue::{Cue, CuePart, Sequence, TrackingMode};
     pub use crate::data_provider_ext::CueDataProviderExt;
