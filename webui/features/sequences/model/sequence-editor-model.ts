@@ -697,6 +697,8 @@ export function cuePartToGridRow(
   const cueFlags = meta.isSetupCue
     ? DEFAULT_SEQUENCE_TRACKING_FLAGS
     : cueTrackingFlags(cue, meta.sequenceTrackingFlags);
+  // An unset part lookahead follows its cue's lookahead.
+  const partLookahead = (part.lookahead ?? cue.lookahead) === true;
 
   return {
     rowKind: "part",
@@ -727,8 +729,8 @@ export function cuePartToGridRow(
     ),
     inheritedTimings,
     hasPartConflict: meta.hasPartConflict,
-    lookaheadEnabled: part.lookahead === true,
-    lookaheadOwnEnabled: part.lookahead === true,
+    lookaheadEnabled: partLookahead,
+    lookaheadOwnEnabled: partLookahead,
     lookaheadSourceCueIds: [],
     isMissing: false,
     isSetupCue: meta.isSetupCue,

@@ -24,7 +24,7 @@ The Sequence Editor's tracking preview helps distinguish values stored in the cu
 
 ## Cue parts
 
-A cue may have multiple parts so different subsets of fixtures or attributes can use different timing. Expand the cue's parts in Sequence Editor, select a part, and open its part editor. Part-specific settings override inherited timing for that part. Review conflict indicators when more than one part addresses the same fixture attribute.
+A cue may have multiple parts so different subsets of fixtures or attributes can use different timing. Expand the cue's parts in Sequence Editor, select a part, and open its part editor. A part uses its cue's timing, tracking and lookahead unless you override them for that part. A part's tracking decides whether the values that part sets carry into later cues. Review conflict indicators when more than one part addresses the same fixture attribute.
 
 ## Setup and release
 

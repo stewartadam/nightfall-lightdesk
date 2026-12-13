@@ -19,6 +19,9 @@ use crate::materialized_cue::{MaterializedColorPathGroup, MaterializedColorPathS
 pub(super) struct CueLayerMetadata {
     /// Policy used when the cue contributes values that track into later cues.
     pub(super) tracking_policy: LayerTrackingPolicy,
+    /// One policy per materialized cue part layer, present only when some part tracks
+    /// under different flags than its cue. Values then track part by part.
+    pub(super) part_tracking_policies: Option<Vec<LayerTrackingPolicy>>,
     /// Absolute parameters asserted by the cue.
     pub(super) absolute_parameters: Vec<ParameterRef>,
     /// Relative parameters asserted by the cue.

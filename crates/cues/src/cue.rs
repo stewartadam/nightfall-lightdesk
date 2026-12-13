@@ -186,6 +186,12 @@ impl CuePart {
         self.transition_inheriting(cue).authored_duration()
     }
 
+    /// Returns whether this part pre-positions dark fixtures, using the parent cue's
+    /// lookahead setting when the part leaves its own unset.
+    pub fn lookahead_inheriting(&self, cue: &Cue) -> bool {
+        self.lookahead.or(cue.lookahead).unwrap_or_default()
+    }
+
     /// Flattens part instructions so each instruction contains only one fixture.
     pub fn flatten_instructions(mut self) -> Self {
         self.instructions = flatten_bound_instructions(self.instructions);

@@ -33,7 +33,7 @@ A `Sequence` carries the following fields:
 - `wrap`, which makes Go on the last cue return to the first.
 - `timebase`, a `Timebase` of `Seconds` or `Beats`, shown as **Timing** in the **Properties** panel for the **Sequence Editor**. A beat-timed sequence reads every trigger delay, fade, and follow time as beats, one authored second per beat.
 
-A `Cue` holds its `trigger`, its timing (`transitions` and `transitions_by_attribute`), its body `instructions`, optional `parts`, and its tracking settings. A `CuePart` is a subset of a cue's instructions with its own timing and lookahead flag. Parts fire at the same moment as their cue and render after the cue body, in part order. When the programmer stores into part 0, it writes the cue body.
+A `Cue` holds its `trigger`, its timing (`transitions` and `transitions_by_attribute`), its body `instructions`, optional `parts`, and its tracking settings. A `CuePart` is a subset of a cue's instructions with its own timing, lookahead flag, and tracking mode. Anything a part leaves unset inherits from its cue. Parts fire at the same moment as their cue and render after the cue body, in part order. When the programmer stores into part 0, it writes the cue body.
 
 An `AssertionSet` maps attributes to value sources. It can instead hold a `blueprint_application`, a live reference to a blueprint that the engine resolves each time it materializes the cue, so a blueprint edit reaches every cue that uses it. The assertion set also carries timing overrides and an optional color path.
 
@@ -74,13 +74,15 @@ A cue's effective flags resolve in this order:
 
 1. The sequence's `tracking_mode` resolves first. `Flags` uses its flags, and `Inherit` falls back to the default flags.
 1. The cue's `tracking_mode` resolves against the sequence's flags, so `Inherit`, the default for a cue, takes the sequence's flags.
+1. Each part's `tracking_mode` resolves against its cue's flags. The cue body always uses the cue's flags.
 
 The flags apply per parameter, by the parameter's merge rule. An HTP parameter tracks when the flags include `HTP`, and an LTP parameter tracks when they include `LTP`. New sequences from the web UI use `Flags` with both flags, and their step cues and release cue use `Inherit`.
 
 In the running example, suppose `Blue` only stores red at 0% and blue at 100%. With the default flags, `Red`'s intensity at 100% tracks into `Blue`, so `Par 1` stays at full. If `Red`'s flags exclude `HTP`, its intensity doesn't track, because `Par 1` intensity merges HTP. Its green at 0% still tracks, so `Blue` contributes red, green, and blue, and intensity falls to whatever the lower layers or the fixture default give it.
 
-> [!WARNING]
-> Rendering reads the cue-level flags for the whole cue, including its parts. A part's own `tracking_mode` is stored but not yet read during playback.
+Each part tracks its own values under its own flags. Within one cue, a later part's value replaces an earlier one's only when the later part's flags let it track. A part that doesn't track a parameter leaves the earlier tracked value in place: if the body sets pan to 30% and tracks, and part 2 sets pan to 90% without tracking, the cue shows 90%, and the next cue shows 30%.
+
+A part's `lookahead` works the same way: when a part leaves it unset, the part uses its cue's lookahead setting.
 
 ## From authored data to runtime state
 
@@ -187,7 +189,7 @@ flowchart TB
 
 The setup cue renders first, onto an empty base, so its values sit at the bottom of the sequence layer.
 
-The visible pass renders the output you see. For each retained cue, it renders the cue body and then each part, in order, against a running base built from the setup cue and the cues before it. The current cue's values always enter the layer. An older retained cue's values enter only where its tracking flags allow. Every rendered cue still updates the running base, so the next cue fades from what the earlier cues showed even when their values don't track.
+The visible pass renders the output you see. For each retained cue, it renders the cue body and then each part, in order, against a running base built from the setup cue and the cues before it. The current cue's values always enter the layer. An older retained cue's values enter only where the flags of the body or part that set them allow. Every rendered cue still updates the running base, so the next cue fades from what the earlier cues showed even when their values don't track.
 
 Fades in a sequence run inside the sequence. Each value fades from the sequence's running base, or from the parameter's default value when nothing earlier in the sequence set it. The sequence then hands the compositor a value whose fade-in is already applied.
 

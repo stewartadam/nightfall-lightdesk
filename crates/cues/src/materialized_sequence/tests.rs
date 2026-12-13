@@ -62,10 +62,12 @@ fn non_wrapping_back_at_first_cue_keeps_lazy_prefix() {
     assert!(!materialized.previous_step_is_materialized());
 }
 
-/// Verifies cue-level lookahead does not opt unflagged cue parts into materialization.
+/// Verifies a part that turns lookahead off stays out of lookahead materialization, while an
+/// unset part inherits its cue's lookahead.
 #[test]
-fn cue_lookahead_does_not_enable_unflagged_part_position_values() {
+fn part_lookahead_overrides_or_inherits_cue_lookahead() {
     let mut position_part = test_part(1, "Position part");
+    position_part.lookahead = Some(false);
     position_part.instructions.push(BoundAssertionSet {
         selection: SelectionExpr::Resolved(Vec::new()).into(),
         assertions: AssertionSet {
@@ -89,7 +91,7 @@ fn cue_lookahead_does_not_enable_unflagged_part_position_values() {
     assert!(
         !materialized.requires_full_materialization_for_lookahead(InstanceOptions::default(), None)
     );
-    materialized.steps[1].parts[0].lookahead = Some(true);
+    materialized.steps[1].parts[0].lookahead = None;
     assert!(
         materialized.requires_full_materialization_for_lookahead(InstanceOptions::default(), None)
     );

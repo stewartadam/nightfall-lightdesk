@@ -90,6 +90,9 @@ pub struct MaterializedCuePartLayer {
     pub color_path_groups: Vec<MaterializedColorPathGroup>,
     /// Scalar color path groups derived from this layer's instructions.
     pub color_path_scalar_groups: Vec<MaterializedColorPathScalarGroup>,
+    /// Tracking mode for this layer's values, resolved against the cue's tracking flags.
+    /// Part 0 always inherits the cue's flags.
+    pub tracking_mode: TrackingMode,
 }
 
 /// Fixture color-vector family controlled by one assigned color path.

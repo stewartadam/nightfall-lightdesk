@@ -19,22 +19,26 @@ use super::stages::{CueLayerMetadata, layer_has_values};
 
 impl MaterializedSequence {
     /// Renders one cue for completed sequence tracking with authored cue-part order.
+    ///
+    /// Returns the completed base after the cue, plus the completed values that track into
+    /// later cues when the cue's parts track under different flags (`None` otherwise).
     fn render_completed_cue_part_layer(
         &mut self,
         index: usize,
         metadata: &CueLayerMetadata,
         completed_base_layer: &ComputedLayer,
         param_query: &mut Query<InstanceMut<Parameter>>,
-    ) -> (Layer, ComputedLayer) {
+    ) -> (ComputedLayer, Option<ComputedLayer>) {
         let completed_compositing_context = Some(completed_sequence_compositing_context());
         if self.mcues[index].part_layers.is_empty() {
-            return self.render_flattened_cue_layer(
+            let (_cue_layer, rendered_base_layer) = self.render_flattened_cue_layer(
                 index,
                 metadata,
                 completed_base_layer,
                 param_query,
                 completed_compositing_context,
             );
+            return (rendered_base_layer, None);
         }
 
         self.render_completed_cue_part_layers(
@@ -47,6 +51,10 @@ impl MaterializedSequence {
     }
 
     /// Renders ordered cue part layers at completed transition positions.
+    ///
+    /// When parts track under their own flags, also collects each part's completed values that
+    /// its flags let track, so a part that does not track a parameter leaves an earlier part's
+    /// tracked value in place.
     fn render_completed_cue_part_layers(
         &mut self,
         index: usize,
@@ -54,18 +62,16 @@ impl MaterializedSequence {
         completed_base_layer: &ComputedLayer,
         param_query: &mut Query<InstanceMut<Parameter>>,
         compositing_context: Option<nightfall_compositor::types::LayerCompositingContext>,
-    ) -> (Layer, ComputedLayer) {
+    ) -> (ComputedLayer, Option<ComputedLayer>) {
         let mcue = &self.mcues[index];
         let (absolute_capacity, relative_capacity) = cue_part_capacity_hint(mcue);
-        let mut cue_layer = Layer::with_capacity(
-            mcue.identifiers().label.clone(),
-            mcue.priority,
-            absolute_capacity,
-            relative_capacity,
-        );
+        let mut part_tracked_layer = metadata
+            .part_tracking_policies
+            .as_ref()
+            .map(|_| ComputedLayer::with_capacity(absolute_capacity, relative_capacity));
         let mut part_base_layer = completed_base_layer.clone();
 
-        for part_layer in &mcue.part_layers {
+        for (part_index, part_layer) in mcue.part_layers.iter().enumerate() {
             let mut rendered_part_layer = part_layer.values.clone();
             let part_relative_parameters = rendered_part_layer.relative.keys().collect::<Vec<_>>();
             retarget_sequence_relative_overrides(
@@ -100,10 +106,27 @@ impl MaterializedSequence {
                 part_base_layer.clone()
             };
 
-            cue_layer.squash(rendered_part_layer);
+            if let (Some(tracked), Some(policies)) = (
+                part_tracked_layer.as_mut(),
+                metadata.part_tracking_policies.as_ref(),
+            ) {
+                record_part_tracked_values(
+                    tracked,
+                    &rendered_part_base,
+                    policies[part_index],
+                    rendered_part_layer.absolute.keys().collect::<Vec<_>>(),
+                    rendered_part_layer.relative.keys().collect::<Vec<_>>(),
+                    param_query,
+                );
+            }
             let active_release_markers =
                 active_part_release_marker_parameters(part_layer, compositing_context);
-            clear_release_marker_parameters_from_layer(&mut cue_layer, &active_release_markers);
+            if let Some(tracked) = part_tracked_layer.as_mut() {
+                clear_release_marker_parameters_from_computed_layer(
+                    tracked,
+                    &active_release_markers,
+                );
+            }
             clear_release_marker_parameters_from_computed_layer(
                 &mut rendered_part_base,
                 &active_release_markers,
@@ -111,7 +134,7 @@ impl MaterializedSequence {
             part_base_layer = rendered_part_base;
         }
 
-        (cue_layer, part_base_layer)
+        (part_base_layer, part_tracked_layer)
     }
 
     /// Computes completed cue targets separately from the visible in-flight rendering pass.
@@ -166,7 +189,7 @@ impl MaterializedSequence {
                 &mut completed_base_layer,
                 compositing_context,
             );
-            let (_tracking_cue_layer, tracking_rendered_layer) = self
+            let (tracking_rendered_layer, part_tracked_layer) = self
                 .render_completed_cue_part_layer(
                     index,
                     &metadata,
@@ -176,6 +199,17 @@ impl MaterializedSequence {
 
             if index == self.position_index {
                 completed_base_layer = tracking_rendered_layer;
+            } else if let Some(part_tracked_layer) = part_tracked_layer {
+                let absolute_parameters = part_tracked_layer.absolute.keys().collect::<Vec<_>>();
+                let relative_parameters = part_tracked_layer.relative.keys().collect::<Vec<_>>();
+                squash_trackable_layer_values(
+                    &mut completed_base_layer,
+                    &part_tracked_layer,
+                    LayerTrackingPolicy::Always,
+                    absolute_parameters,
+                    relative_parameters,
+                    param_query,
+                );
             } else {
                 squash_trackable_layer_values(
                     &mut completed_base_layer,

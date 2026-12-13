@@ -248,7 +248,7 @@ pub fn sequence_lookahead_state_messages(
                 rows.extend(cue.parts.iter().map(|part| SequenceLookaheadRowState {
                     cue_uid: cue.identifiers.uid,
                     part_id: Some(part.identifiers.id),
-                    lookahead_enabled: part.lookahead == Some(true),
+                    lookahead_enabled: part.lookahead_inheriting(cue),
                     source_cue_ids: Vec::new(),
                 }));
             }
