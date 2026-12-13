@@ -395,8 +395,8 @@ pub fn programmer(world: &mut World) -> Result<ProgrammerView, String> {
             .flat_map(|(uid, elements)| {
                 elements
                     .into_iter()
-                    .filter_map(move |(element, (parameters, sources))| {
-                        Some((uid, element, parameters, sources))
+                    .map(move |(element, (parameters, sources))| {
+                        (uid, element, parameters, sources)
                     })
             })
             .filter_map(|(uid, element, parameters, sources)| {
