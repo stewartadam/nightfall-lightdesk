@@ -12,6 +12,7 @@
 //! Tools that change the show submit commands through client ingress, attributed to the
 //! token's name, so they get the same validation, undo capture and results as the Web UI.
 
+use std::collections::BTreeMap;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
@@ -20,7 +21,8 @@ use axum::http::{StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::MethodRouter;
-use nightfall_actions::{ActionInput, ActionParameterKind, ActionReference};
+use nightfall_actions::{ActionInput, ActionParameterKind, ActionReference, desk_eval_action};
+use nightfall_cmd_parse::split_command_statements;
 use nightfall_engine::prelude::*;
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::tool::Extension;
@@ -36,12 +38,15 @@ use uuid::Uuid;
 
 use crate::access::{AgentGrant, AgentScope, SharedAgentAccess};
 use crate::bridge::{AgentBridge, CommandReport};
+use crate::programming::{self, StoreMode};
 use crate::reads::{self, Invoked};
 
 /// Instructions sent to agents when they connect.
 const INSTRUCTIONS: &str = "Drives a Nightfall lighting desk. Changes are live: the desk outputs them to the rig at once. \
 Find what to address with list_actions, list_action_targets and get_patch before changing anything. \
 Actions are identified by ID and take arguments by parameter name; object arguments take the `value` list_action_targets returns. \
+Program with the command line: check_command first, then run_command. set_attribute and record_cue build common commands for you. \
+Read the programmer with get_programmer. \
 Use undo to revert your own last change.";
 
 /// Builds the route that serves the MCP endpoint, checking each request's token first.
@@ -173,6 +178,54 @@ struct InvokeActionArgs {
     input: Option<InputArg>,
 }
 
+/// Arguments of tools that take a command line.
+#[derive(Debug, Deserialize, JsonSchema)]
+struct CommandArgs {
+    /// Command line text, such as "fixture 1>4 @ 100". Separate statements with `;`; they run
+    /// in order and stop at the first that fails.
+    command: String,
+}
+
+/// Arguments of `command_help`.
+#[derive(Debug, Deserialize, JsonSchema)]
+struct CommandHelpArgs {
+    /// Command typed so far, such as "fixture 1 ". Empty lists the commands.
+    #[serde(default)]
+    command: String,
+}
+
+/// Arguments of `set_attribute`.
+#[derive(Debug, Deserialize, JsonSchema)]
+struct SetAttributeArgs {
+    /// Fixtures in command line syntax, such as "1", "1>4" or "1.2" for an element.
+    fixtures: String,
+    /// Values in percent by attribute name, such as {"intensity": 100, "red": 50}.
+    values: BTreeMap<String, f64>,
+}
+
+/// Arguments of `record_cue`.
+#[derive(Debug, Deserialize, JsonSchema)]
+struct RecordCueArgs {
+    /// Cue as sequence.cue, such as "1.2".
+    cue: String,
+    /// How to treat programming already in the cue. Defaults to replace.
+    #[serde(default)]
+    mode: Option<StoreMode>,
+}
+
+/// Arguments of `get_output`.
+#[derive(Debug, Deserialize, JsonSchema)]
+struct GetOutputArgs {
+    /// Console universe to read.
+    universe: u16,
+    /// First DMX address to read. Defaults to 1.
+    #[serde(default)]
+    start: Option<u16>,
+    /// How many channels to read. Defaults to 512.
+    #[serde(default)]
+    count: Option<u16>,
+}
+
 /// Arguments of `get_patch`.
 #[derive(Debug, Deserialize, JsonSchema)]
 struct GetPatchArgs {
@@ -262,24 +315,161 @@ impl DeskTools {
         let invoker = grant.clone();
         let invoked = self
             .bridge
-            .read(move |world| reads::invoke(world, &invoker, action, input))
+            .read(move |world| reads::invoke(world, &invoker, action, input, None))
             .await??;
-        match invoked {
-            Invoked::Submitted { pending, undo_id } => {
-                if let Some(undo_id) = undo_id {
-                    self.undo_steps.record(grant.token_id, undo_id);
+        self.finish(&grant, invoked, &format!("Invoked {}", args.id))
+            .await
+            .map(|payload| json_result(&payload))
+    }
+
+    /// Checks a command line without running it.
+    #[tool(
+        description = "Check a command line without running it. Reports where it stops parsing and what was expected there, or the scopes running it needs. Needs the read scope."
+    )]
+    async fn check_command(
+        &self,
+        Extension(parts): Extension<axum::http::request::Parts>,
+        Parameters(args): Parameters<CommandArgs>,
+    ) -> Result<CallToolResult, String> {
+        let grant = grant(&parts)?;
+        grant.require(AgentScope::Read)?;
+        let text = args.command;
+        let checked = self
+            .bridge
+            .read(move |world| programming::command_scopes(&text, &programming::show_macros(world)))
+            .await?;
+        let payload = match checked {
+            Ok(scopes) => {
+                let mut payload = json!({
+                    "valid": true,
+                    "scopes": scopes.iter().map(|scope| scope.label()).collect::<Vec<_>>(),
+                });
+                if let Err(missing) = grant.require_all(&scopes) {
+                    payload["refused"] = json!(missing);
                 }
-                let report = self.bridge.wait(pending).await?;
-                report_result(&report, &format!("Invoked {}", args.id))
+                payload
             }
-            Invoked::Finished { summary, output } => {
-                let mut payload = json!({ "result": format!("Invoked {}: {summary}", args.id) });
-                if let Some(output) = output {
-                    payload["output"] = output;
-                }
-                Ok(json_result(&payload))
-            }
-        }
+            Err(error) => json!({ "valid": false, "error": error }),
+        };
+        Ok(json_result(&payload))
+    }
+
+    /// Lists what the command line accepts next.
+    #[tool(
+        description = "List what the command line accepts after the text typed so far, as the desk's command input suggests it. Use it to learn command syntax. Needs the read scope."
+    )]
+    async fn command_help(
+        &self,
+        Extension(parts): Extension<axum::http::request::Parts>,
+        Parameters(args): Parameters<CommandHelpArgs>,
+    ) -> Result<CallToolResult, String> {
+        grant(&parts)?.require(AgentScope::Read)?;
+        let suggestions = programming::completions(&args.command);
+        Ok(json_result(&json!({ "suggestions": suggestions })))
+    }
+
+    /// Runs a command line on the desk.
+    #[tool(
+        description = "Run a command line, as if typed into the desk's command input, and report its result and output. Examples: \"fixture 1>4 @ 100\", \"group 2 red @ 100\", \"store cue 1.2 /merge\", \"clear\". Values are percentages. Needs the program scope, plus control for playback and patch for patching commands."
+    )]
+    async fn run_command(
+        &self,
+        Extension(parts): Extension<axum::http::request::Parts>,
+        Parameters(args): Parameters<CommandArgs>,
+    ) -> Result<CallToolResult, String> {
+        let grant = grant(&parts)?;
+        self.run(&grant, args.command).await
+    }
+
+    /// Sets attribute values on fixtures in the programmer.
+    #[tool(
+        description = "Select fixtures and set attribute values in the programmer, in percent. Example: fixtures \"1>4\", values {\"intensity\": 100, \"red\": 50}. Attribute names are the fixture's, as get_programmer and command_help show them. Needs the program scope."
+    )]
+    async fn set_attribute(
+        &self,
+        Extension(parts): Extension<axum::http::request::Parts>,
+        Parameters(args): Parameters<SetAttributeArgs>,
+    ) -> Result<CallToolResult, String> {
+        let grant = grant(&parts)?;
+        let command = programming::set_attribute_command(&args.fixtures, &args.values)?;
+        self.run(&grant, command).await
+    }
+
+    /// Stores the programmer into a cue.
+    #[tool(
+        description = "Store the programmer into a cue, such as \"1.2\" for cue 2 of sequence 1. Mode replace (default), merge, update or remove decides what happens to programming already in the cue. Needs the program scope."
+    )]
+    async fn record_cue(
+        &self,
+        Extension(parts): Extension<axum::http::request::Parts>,
+        Parameters(args): Parameters<RecordCueArgs>,
+    ) -> Result<CallToolResult, String> {
+        let grant = grant(&parts)?;
+        let command = programming::record_cue_command(&args.cue, args.mode)?;
+        self.run(&grant, command).await
+    }
+
+    /// Reads the programmer's selection and values.
+    #[tool(
+        description = "Read the programmer: the selected fixtures in order, and the values it holds per fixture as the command line writes them. Needs the read scope."
+    )]
+    async fn get_programmer(
+        &self,
+        Extension(parts): Extension<axum::http::request::Parts>,
+    ) -> Result<CallToolResult, String> {
+        grant(&parts)?.require(AgentScope::Read)?;
+        let view = self.bridge.read(programming::programmer).await??;
+        Ok(json_result(
+            &serde_json::to_value(view).map_err(|error| error.to_string())?,
+        ))
+    }
+
+    /// Lists stored groups.
+    #[tool(
+        description = "List groups by number, with names and how many fixtures each selects. Select one with the command \"group <number>\". Needs the read scope."
+    )]
+    async fn list_groups(
+        &self,
+        Extension(parts): Extension<axum::http::request::Parts>,
+    ) -> Result<CallToolResult, String> {
+        grant(&parts)?.require(AgentScope::Read)?;
+        let groups = self.bridge.read(programming::groups).await?;
+        Ok(json_result(&json!({ "groups": groups })))
+    }
+
+    /// Lists Blueprints.
+    #[tool(
+        description = "List Blueprints (stored reusable values, like palettes or presets on other desks) by number, with names and the attributes each holds. Needs the read scope."
+    )]
+    async fn list_blueprints(
+        &self,
+        Extension(parts): Extension<axum::http::request::Parts>,
+    ) -> Result<CallToolResult, String> {
+        grant(&parts)?.require(AgentScope::Read)?;
+        let blueprints = self
+            .bridge
+            .read(|world| programming::blueprints(world))
+            .await?;
+        Ok(json_result(&json!({ "blueprints": blueprints })))
+    }
+
+    /// Reads DMX output values on one universe.
+    #[tool(
+        description = "Read the desk's console DMX values (0 to 255) on one universe, listing only channels above zero. Use get_patch to see which fixtures sit at which addresses. Needs the read scope."
+    )]
+    async fn get_output(
+        &self,
+        Extension(parts): Extension<axum::http::request::Parts>,
+        Parameters(args): Parameters<GetOutputArgs>,
+    ) -> Result<CallToolResult, String> {
+        grant(&parts)?.require(AgentScope::Read)?;
+        let start = args.start.unwrap_or(1);
+        let count = args.count.unwrap_or(512);
+        let output = self
+            .bridge
+            .read(move |world| programming::output(world, args.universe, start, count))
+            .await??;
+        Ok(json_result(&output))
     }
 
     /// Lists patched fixtures with their addresses.
@@ -367,6 +557,85 @@ impl ServerHandler for DeskTools {
 }
 
 impl DeskTools {
+    /// Checks and runs a command line as the agent, one statement at a time through the
+    /// `desk.eval` action, stopping at the first statement that fails.
+    async fn run(&self, grant: &AgentGrant, command: String) -> Result<CallToolResult, String> {
+        let text = command.clone();
+        let scopes = self
+            .bridge
+            .read(move |world| programming::command_scopes(&text, &programming::show_macros(world)))
+            .await??;
+        grant.require_all(&scopes)?;
+        let statements: Vec<String> = split_command_statements(&command)
+            .into_iter()
+            .map(|statement| statement.trim().to_string())
+            .collect();
+        let mut results = Vec::new();
+        for statement in &statements {
+            let invoker = grant.clone();
+            let needed = scopes.clone();
+            let action = desk_eval_action(statement.clone());
+            let ran = match self
+                .bridge
+                .read(move |world| {
+                    reads::invoke(world, &invoker, action, ActionInput::Trigger, Some(&needed))
+                })
+                .await?
+            {
+                Ok(invoked) => {
+                    self.finish(grant, invoked, &format!("Ran `{statement}`"))
+                        .await
+                }
+                Err(error) => Err(error),
+            };
+            match ran {
+                Ok(payload) => results.push(payload),
+                Err(error) if results.is_empty() => return Err(error),
+                Err(error) => {
+                    let ran = match results.len() {
+                        1 => "The statement before it ran.".to_string(),
+                        count => format!("The {count} statements before it ran."),
+                    };
+                    return Err(format!("`{statement}` failed: {error}. {ran}"));
+                }
+            }
+        }
+        let payload = match <[Value; 1]>::try_from(results) {
+            Ok([single]) => single,
+            Err(results) => json!({ "results": results }),
+        };
+        Ok(json_result(&payload))
+    }
+
+    /// Waits for an invoked action's command, recording its undo step as the agent's, and
+    /// describes the outcome.
+    async fn finish(
+        &self,
+        grant: &AgentGrant,
+        invoked: Invoked,
+        summary: &str,
+    ) -> Result<Value, String> {
+        match invoked {
+            Invoked::Submitted { pending, undo_id } => {
+                if let Some(undo_id) = undo_id {
+                    self.undo_steps.record(grant.token_id, undo_id);
+                }
+                let report = self.bridge.wait(pending).await?;
+                report_payload(&report, summary)
+            }
+            Invoked::Finished {
+                summary: what,
+                output,
+            } => {
+                let mut payload = json!({ "result": format!("{summary}: {what}") });
+                if let Some(output) = output {
+                    payload["output"] = output;
+                }
+                Ok(payload)
+            }
+        }
+    }
+
     /// Submits a command as the agent and returns its report.
     async fn submit(
         &self,
@@ -415,6 +684,12 @@ fn json_result(payload: &Value) -> CallToolResult {
 /// Turns a command report into a tool result: a summary and any notices on success, the
 /// desk's error code and message on failure.
 fn report_result(report: &CommandReport, summary: &str) -> Result<CallToolResult, String> {
+    report_payload(report, summary).map(|payload| json_result(&payload))
+}
+
+/// Describes a command report: a summary and any notices on success, the desk's error code
+/// and message on failure.
+fn report_payload(report: &CommandReport, summary: &str) -> Result<Value, String> {
     match &report.outcome {
         CommandOutcome::Succeeded { output } => {
             let mut payload = json!({ "result": summary });
@@ -424,7 +699,7 @@ fn report_result(report: &CommandReport, summary: &str) -> Result<CallToolResult
             if let Some(output) = output {
                 payload["output"] = serde_json::to_value(output).unwrap_or(Value::Null);
             }
-            Ok(json_result(&payload))
+            Ok(payload)
         }
         CommandOutcome::Failed(error) => {
             let mut message = format!("{} ({})", error.message, error.code);

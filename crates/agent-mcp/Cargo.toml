@@ -12,8 +12,11 @@ bevy_app.workspace = true
 bevy_ecs.workspace = true
 nightfall = { path = "../common" }
 nightfall-actions = { path = "../actions" }
+nightfall-cmd-parse = { path = "../cmd-parse" }
 nightfall-engine = { path = "../engine" }
 nightfall-fixtures = { path = "../fixtures" }
+nightfall-programming = { path = "../programming" }
+nightfall-selection-runtime = { path = "../selection-runtime" }
 nightfall-undo = { path = "../undo" }
 nightfall-websocket = { path = "../websocket" }
 rmcp.workspace = true
