@@ -923,6 +923,7 @@ function releaseInventory(directory) {
     "aarch64-apple-darwin.app.tar.gz",
     "x86_64-pc-windows-msvc.exe",
     "x86_64-unknown-linux-gnu.deb",
+    "x86_64-unknown-linux-gnu.rpm",
     "x86_64-unknown-linux-gnu.AppImage",
   ]) {
     writeFileSync(
@@ -1021,6 +1022,7 @@ test("update manifest signs each package for the release version", (t) => {
     "darwin-aarch64-app": "aarch64-apple-darwin.app.tar.gz",
     "windows-x86_64-nsis": "x86_64-pc-windows-msvc.exe",
     "linux-x86_64-deb": "x86_64-unknown-linux-gnu.deb",
+    "linux-x86_64-rpm": "x86_64-unknown-linux-gnu.rpm",
     "linux-x86_64-appimage": "x86_64-unknown-linux-gnu.AppImage",
   };
   for (const suffix of Object.values(suffixes)) {
@@ -1094,6 +1096,7 @@ test("update signing fails when a signature cannot be encoded", (t) => {
     "aarch64-apple-darwin.app.tar.gz",
     "x86_64-pc-windows-msvc.exe",
     "x86_64-unknown-linux-gnu.deb",
+    "x86_64-unknown-linux-gnu.rpm",
     "x86_64-unknown-linux-gnu.AppImage",
   ]) {
     writeFileSync(
@@ -1237,13 +1240,14 @@ function downloadPackages(directory, assets) {
   };
 }
 
-/** Only the four update packages the release workflow uploaded are fetched for signing. */
+/** Only the five update packages the release workflow uploaded are fetched for signing. */
 test("update signing only fetches packages the release workflow uploaded", (t) => {
   const directory = fixtureDirectory(t);
   const names = [
     "aarch64-apple-darwin.app.tar.gz",
     "x86_64-pc-windows-msvc.exe",
     "x86_64-unknown-linux-gnu.deb",
+    "x86_64-unknown-linux-gnu.rpm",
     "x86_64-unknown-linux-gnu.AppImage",
   ].map((suffix) => `nightfall-v0.1.0-alpha.2-${suffix}`);
   const asset = (name, login = "github-actions[bot]") => ({

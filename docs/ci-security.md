@@ -74,8 +74,8 @@ Publication (fresh runner; contents: write; no Apple credentials)
   maintainer can also run by hand for a published release's tag. A read-only job
   first reads the tag and commit from the release itself, since a just-published
   draft's event can still name its `untagged-…` placeholder. A fresh
-  Linux runner downloads the four update packages (the signed macOS app archive,
-  Windows installer, Debian package, and AppImage) from that release as data and
+  Linux runner downloads the five update packages (the signed macOS app archive,
+  Windows installer, Debian and RPM packages, and AppImage) from that release as data and
   signs each one with the updater key. This key is release authority: every
   installed app accepts what it signs. The job holds only
   `TAURI_SIGNING_PRIVATE_KEY` and its password, and a read-only token. It runs
@@ -93,7 +93,7 @@ Publication (fresh runner; contents: write; no Apple credentials)
   formats, and sends them as a `lightdesk-release` dispatch. It checks out nothing and
   runs no repository code.
 - **Publish:** another fresh runner downloads the installers, notices, and release
-  notes as data. It requires exactly the four installers, the macOS update archive, and one combined notices file,
+  notes as data. It requires exactly the five installers, the macOS update archive, and one combined notices file,
   rejects empty files and links, computes checksums, and uploads them to a draft
   release, which a maintainer reviews and publishes. It runs no downloaded code or project scripts. In the tag workflow, only this
   job uses a write-capable GitHub token; the reusable-workflow caller supplies

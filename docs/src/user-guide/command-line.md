@@ -12,8 +12,8 @@ Where the installer puts the tool depends on the platform:
 | --- | --- | --- |
 | macOS | `/Applications/Nightfall.app/Contents/MacOS/nightfall-cli` | No. Add a link as described below. |
 | Windows | `nightfall-cli.exe` in the Nightfall install folder, `%LOCALAPPDATA%\Nightfall` by default | Yes. The installer adds the install folder to your user `PATH`, and uninstalling removes it. Open a new terminal after installing. If your organization blocks PowerShell, add the folder to `PATH` yourself. |
-| Linux (`.deb`) | `/usr/bin/nightfall-cli` | Yes |
-| Linux (AppImage) | Inside the AppImage | No. Install the `.deb` package to use the tool. |
+| Linux (`.deb` or `.rpm`) | `/usr/bin/nightfall-cli` | Yes |
+| Linux (AppImage) | Inside the AppImage | No. Install the `.deb` or `.rpm` package to use the tool. |
 
 On macOS, link the tool into `/usr/local/bin`, which is on the default `PATH`. The first command creates the folder on Macs that don't have it yet:
 

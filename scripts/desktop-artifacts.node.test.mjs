@@ -77,7 +77,7 @@ test("rejects mismatched or unsafe release versions", () => {
   );
 });
 
-/** All platform installers get distinct filenames while Linux retains both distribution formats. */
+/** All platform installers get distinct filenames while Linux retains every distribution format. */
 test("stages the complete matrix without filename collisions", () => {
   const names = [];
   for (const platform of desktopTargets) {
@@ -89,8 +89,8 @@ test("stages the complete matrix without filename collisions", () => {
     assert.equal(plan.length, platform.extensions.length);
     names.push(...plan.map((artifact) => artifact.filename));
   }
-  assert.equal(names.length, 4);
-  assert.equal(new Set(names).size, 4);
+  assert.equal(names.length, 5);
+  assert.equal(new Set(names).size, 5);
 });
 
 /** Every release target names the debug symbols its build leaves beside the executable. */
@@ -170,8 +170,9 @@ test("rejects incomplete and ambiguous installer sets", () => {
     () =>
       desktopArtifactPlan("x86_64-unknown-linux-gnu", "0.1.0", [
         "/build/Nightfall.deb",
+        "/build/Nightfall.AppImage",
       ]),
-    /AppImage/,
+    /rpm/,
   );
   assert.throws(
     () =>

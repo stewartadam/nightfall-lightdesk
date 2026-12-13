@@ -39,8 +39,8 @@ export const desktopTargets = [
   {
     runner: "ubuntu-22.04",
     target: "x86_64-unknown-linux-gnu",
-    bundles: "deb,appimage",
-    extensions: [".deb", ".AppImage"],
+    bundles: "deb,rpm,appimage",
+    extensions: [".deb", ".rpm", ".AppImage"],
     debugSymbols: "nightfall-app.debug",
   },
 ];
