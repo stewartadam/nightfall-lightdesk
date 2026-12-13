@@ -141,6 +141,34 @@ pub fn validate_action(
     grant.require_all(scopes.unwrap_or_else(|| AgentScope::needed_for_action(category)))
 }
 
+/// Checks that an agent may map a controller to `action`: that its target exists, and that
+/// the agent has the scopes firing the action needs, since the mapping fires it later. The
+/// desk checks the action itself when it stores the mapping. Actions that run in the Web UI
+/// need no more, as they change no show state.
+pub fn check_mapping_scopes(
+    world: &World,
+    grant: &AgentGrant,
+    action: &ActionReference,
+) -> Result<(), String> {
+    if is_client_action(&action.id) {
+        return Ok(());
+    }
+    if let Some(registry) = world.get_resource::<ActionRegistry>() {
+        registry
+            .validate_target(world, action)
+            .map_err(|error| format!("{} ({})", error.message, error.code))?;
+    }
+    if let Some(macro_scopes) = started_macro_scopes(world, action)? {
+        return grant.require_all(&macro_scopes);
+    }
+    let category = world
+        .get_resource::<ActionRegistry>()
+        .and_then(|registry| registry.get(&action.id))
+        .map(|descriptor| descriptor.category.as_str())
+        .unwrap_or_default();
+    grant.require_all(AgentScope::needed_for_action(category))
+}
+
 /// Checks the macro an action starts, releases or stops, so a macro cannot run what an agent
 /// may not, and returns the scopes the action needs. Releasing and stopping run the macro's
 /// release commands. Returns `None` for actions that run no macro commands.

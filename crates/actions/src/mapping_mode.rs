@@ -20,14 +20,17 @@
 //! cannot be told by session. Instead the published state carries a show generation that
 //! changes on every load, and a client that entered under another generation leaves.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::Duration;
 
 use bevy_ecs::prelude::*;
 use nightfall_engine::prelude::{ClientDisconnected, ClientId};
 use serde::Serialize;
+use serde_json::Value;
 use uuid::Uuid;
 use web_time::Instant;
+
+use crate::descriptor::ActionSurface;
 
 /// How long a session keeps mapping mode after entering or last renewing it.
 ///
@@ -203,6 +206,60 @@ pub struct ControllerMappingModeState {
     pub show_generation: String,
 }
 
+/// Most touches [`MappingTouchLog`] keeps.
+const TOUCH_LOG_CAPACITY: usize = 64;
+
+/// One control touched while mapping mode was active.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoggedTouch {
+    /// Position in the log; later touches have higher numbers.
+    pub sequence: u64,
+    /// Kind of controller that sent it, MIDI or OSC.
+    pub surface: ActionSurface,
+    /// The message, as the controller's crate publishes it to mapping clients.
+    pub event: Value,
+}
+
+/// Recent controls touched while mapping mode was active.
+///
+/// Mapping clients in the Web UI receive touches over the websocket feed, which drains them
+/// every frame. This log keeps the last few instead, for callers that wait for a touch, such
+/// as an agent learning which control to map.
+#[derive(Resource, Debug, Default)]
+pub struct MappingTouchLog {
+    /// Sequence number the next touch gets.
+    next: u64,
+    /// The most recent touches, oldest first.
+    touches: VecDeque<LoggedTouch>,
+}
+
+impl MappingTouchLog {
+    /// Records a touch, dropping the oldest once the log is full.
+    pub fn record(&mut self, surface: ActionSurface, event: Value) {
+        if self.touches.len() == TOUCH_LOG_CAPACITY {
+            self.touches.pop_front();
+        }
+        self.touches.push_back(LoggedTouch {
+            sequence: self.next,
+            surface,
+            event,
+        });
+        self.next += 1;
+    }
+
+    /// Returns the sequence number the next touch gets, to wait for touches after now.
+    pub fn next_sequence(&self) -> u64 {
+        self.next
+    }
+
+    /// Returns touches recorded at or after `sequence`, oldest first.
+    pub fn since(&self, sequence: u64) -> impl Iterator<Item = &LoggedTouch> {
+        self.touches
+            .iter()
+            .filter(move |touch| touch.sequence >= sequence)
+    }
+}
+
 /// Releases mapping mode held by sessions that disconnected.
 ///
 /// Runs after client commands are applied, so a session that entered mapping mode and
@@ -289,6 +346,23 @@ mod tests {
             .resource::<ControllerMappingMode>()
             .state()
             .mapping_clients
+    }
+
+    /// Verifies the touch log returns touches after a sequence number and drops the oldest
+    /// once full.
+    #[test]
+    fn touch_log_keeps_recent_touches() {
+        let mut log = MappingTouchLog::default();
+        log.record(ActionSurface::Midi, serde_json::json!(1));
+        let start = log.next_sequence();
+        log.record(ActionSurface::Osc, serde_json::json!(2));
+        let after: Vec<_> = log.since(start).map(|touch| touch.event.clone()).collect();
+        assert_eq!(after, [serde_json::json!(2)]);
+        for value in 0..TOUCH_LOG_CAPACITY {
+            log.record(ActionSurface::Midi, serde_json::json!(value));
+        }
+        assert_eq!(log.since(0).count(), TOUCH_LOG_CAPACITY);
+        assert_eq!(log.since(0).next().map(|touch| touch.sequence), Some(2));
     }
 
     /// Verifies mapping mode stays active until every session that entered it has left.

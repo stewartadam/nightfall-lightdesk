@@ -177,7 +177,7 @@ pub fn send_midi_announcements(
 
 /// Lists the saved devices, each with whether it is connected, followed by the connected
 /// units the show does not save yet.
-pub(crate) fn device_list(devices: &MidiDevices, mappings: &MidiMappings) -> Vec<MidiDevice> {
+pub fn device_list(devices: &MidiDevices, mappings: &MidiMappings) -> Vec<MidiDevice> {
     let saved = mappings.devices().settings().iter().map(|setting| {
         let connected = devices.by_device(setting.id);
         MidiDevice {
