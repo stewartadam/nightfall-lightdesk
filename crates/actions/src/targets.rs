@@ -13,12 +13,76 @@
 //! validators read changes. Binding surfaces recompute their diagnostics only when their
 //! bindings, the registry, or [`ActionTargets`] changed, never on every invocation.
 
-use bevy_ecs::prelude::{DetectChanges, DetectChangesMut, Res, ResMut, Resource, SystemSet};
+use bevy_ecs::prelude::{DetectChanges, DetectChangesMut, Res, ResMut, Resource, SystemSet, World};
+use nightfall::prelude::{HasIdentifiers, Identifiers};
+use nightfall_engine::prelude::DataProvider;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::invocation::InvocationError;
 use crate::registry::ActionRegistry;
+
+/// One object that an action argument of some parameter kind can address.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ActionTargetOption {
+    /// Argument value that addresses the object, stored as its parameter kind dictates, such
+    /// as a UID string or a one-based fader index.
+    pub value: serde_json::Value,
+    /// Number the operator knows the object by, such as `3` for clip 3 or `1.5` for a cue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<String>,
+    /// Name the operator gave the object.
+    pub label: String,
+    /// Name of the object that holds this one, such as a cue's sequence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+}
+
+impl ActionTargetOption {
+    /// Creates an option addressed by `value` with the object's number and name.
+    pub fn new(value: serde_json::Value, number: impl ToString, label: impl Into<String>) -> Self {
+        Self {
+            value,
+            number: Some(number.to_string()),
+            label: label.into(),
+            parent: None,
+        }
+    }
+
+    /// Names the object that holds this one.
+    pub fn with_parent(mut self, parent: impl Into<String>) -> Self {
+        self.parent = Some(parent.into());
+        self
+    }
+}
+
+/// Lists the objects stored in a [`DataProvider`] by number, addressed by their UIDs.
+///
+/// Domains whose objects live in a data provider, such as masters or macros, register this
+/// as their target lister. A world without the provider lists nothing.
+pub fn list_stored_targets<T>(world: &World) -> Vec<ActionTargetOption>
+where
+    T: HasIdentifiers + Send + Sync + 'static,
+{
+    let Some(provider) = world.get_resource::<DataProvider<T>>() else {
+        return Vec::new();
+    };
+    let mut identifiers: Vec<Identifiers> = provider
+        .iter()
+        .map(|entry| entry.value().identifiers().clone())
+        .collect();
+    identifiers.sort_by_key(|identifiers| identifiers.id);
+    identifiers
+        .into_iter()
+        .map(|identifiers| {
+            ActionTargetOption::new(
+                serde_json::json!(identifiers.uid),
+                identifiers.id,
+                identifiers.label,
+            )
+        })
+        .collect()
+}
 
 /// Change marker for domain state that action target validators resolve against.
 ///

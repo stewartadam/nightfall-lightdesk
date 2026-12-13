@@ -34,6 +34,7 @@ nightfall-config = { path = "../config" }
 nightfall-actions = { path = "../actions" }
 nightfall-macros = { path = "../macros" }
 nightfall-audio = { path = "../audio", optional = true }
+nightfall-agent-mcp = { path = "../agent-mcp" }
 nightfall-backup = { path = "../backup" }
 nightfall-beat-detection = { path = "../beat-detection", optional = true }
 nightfall-composition = { path = "../composition" }

@@ -20,7 +20,7 @@ flowchart TB
   accTitle: Crate layers, their crates, and allowed dependencies
   accDescr: Five layers from hosts down to base, each listing its crates. Each layer may depend on any layer below it. Plugin crates may not depend on other plugin crates.
   hosts["<b>Hosts</b><br/>app-runtime · app-tauri · browser-runtime · cli · composition"]
-  crossPlugin["<b>Cross-plugin</b><br/>boards · macros · mvr-import · park · references · showfile · wasm-bridge"]
+  crossPlugin["<b>Cross-plugin</b><br/>agent-mcp · boards · macros · mvr-import · park · references · showfile · wasm-bridge"]
   plugins["<b>Plugins</b><br/>audio · backup · controls · cues · fixture-library · flow · fx · fx-module · gdtf-share · object-library <br/> programming · scene-objects · timeline · input-artnet · input-ltc · input-midi · input-osc <br /> input-sacn · output-artnet · output-sacn · output-usb"]
   engineCore["<b>Engine core</b><br/>actions · clips · compositor · engine · fixtures · framepace · io · lookahead <br /> selection-runtime · service-host · tempo · timecode · undo · websocket"]
   base["<b>Base</b><br/>nightfall · open-fixture-library · beat-detection · cmd-parse · config <br /> coremidi-hotplug · dmx · engine-derive · fixture-model · instances <br /> lookahead-projection · mvr · playback-planner · selection · waveform · workspace-hack"]
@@ -133,6 +133,7 @@ Cross-plugin crates combine several plugins, which plugin crates can't do themse
 
 | Crate | WASM | Description |
 |-------|------|-------------|
+| `agent-mcp` | No | The desk's MCP endpoint for AI agents: token access with scopes, and tools that read the show, invoke actions and undo the agent's own changes. |
 | `boards` | Demo | Boards: grids of buttons, button presses, and button status. |
 | `macros` | Demo | Macros: numbered command-line scripts, the backend runner that executes them line by line, and the `macro.start`, `macro.release`, and `macro.stop` actions. |
 | `mvr-import` | No | Imports a rig from an MVR file: the upload route, a preview of fixture types, IDs, patch and placement, and the commit that adds the fixtures as one undo step. |

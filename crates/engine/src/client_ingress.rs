@@ -191,7 +191,7 @@ pub fn process_json_envelopes(world: &mut World) {
         let registration = world.resource_mut::<CommandTracker>().register_context(
             command_id,
             undo_id,
-            CommandOrigin::WebUi,
+            envelope.origin,
             envelope.reply_target,
         );
         if let Err(error) = registration {
@@ -357,6 +357,7 @@ mod tests {
             module: module.to_string(),
             command,
             reply_target: ReplyTarget::ClientBroadcast,
+            origin: CommandOrigin::WebUi,
         }
     }
 

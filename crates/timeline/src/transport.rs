@@ -12,9 +12,9 @@ use bevy_app::App;
 use bevy_ecs::prelude::*;
 use nightfall_actions::{
     ActionAppExt, ActionDescriptor, ActionParameter, ActionParameterKind, ActionReference,
-    ActionSurface, InvocationError,
+    ActionSurface, ActionTargetOption, InvocationError, list_stored_targets,
 };
-use nightfall_cues::prelude::Cue;
+use nightfall_cues::prelude::{Cue, Sequence};
 use nightfall_engine::prelude::*;
 use nightfall_playback_planner::{TimelinePlaybackActionKind, TimelinePlaybackActionPlan};
 use nightfall_timecode::TimecodeCommand;
@@ -216,8 +216,73 @@ fn register_timeline_target_validators(app: &mut App) {
         )
         .with_details(serde_json::json!({ "cue": uid })))
     })
+    .register_action_target_lister(
+        ActionParameterKind::Timeline,
+        list_stored_targets::<Timeline>,
+    )
+    .register_action_target_lister(ActionParameterKind::Cue, list_cue_targets)
     .invalidate_action_targets_when(resource_exists_and_changed::<DataProvider<Timeline>>)
     .invalidate_action_targets_when(resource_exists_and_changed::<DataProvider<Cue>>);
+}
+
+/// Lists every cue as `sequence.cue`, the way operators number them, with its sequence.
+///
+/// Cue numbers are scoped to their sequence, so cues are listed sequence by sequence in
+/// step order. Cues that no sequence holds follow, numbered by their own ID.
+fn list_cue_targets(world: &World) -> Vec<ActionTargetOption> {
+    let Some(cues) = world.get_resource::<DataProvider<Cue>>() else {
+        return Vec::new();
+    };
+    let mut sequences: Vec<(u32, String, Vec<Uuid>)> = world
+        .get_resource::<DataProvider<Sequence>>()
+        .map(|sequences| {
+            sequences
+                .iter()
+                .map(|entry| {
+                    let sequence = entry.value();
+                    (
+                        sequence.identifiers.id,
+                        sequence.identifiers.label.clone(),
+                        sequence.steps.iter().map(|step| step.0).collect(),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    sequences.sort_by_key(|(id, _, _)| *id);
+
+    let mut listed = std::collections::HashSet::new();
+    let mut options = Vec::new();
+    for (sequence_id, sequence_label, steps) in &sequences {
+        for uid in steps {
+            let Ok(cue) = cues.get(*uid) else {
+                continue;
+            };
+            listed.insert(*uid);
+            options.push(
+                ActionTargetOption::new(
+                    serde_json::json!(uid),
+                    format!("{sequence_id}.{}", cue.identifiers.id),
+                    cue.identifiers.label.clone(),
+                )
+                .with_parent(sequence_label.clone()),
+            );
+        }
+    }
+    let mut loose: Vec<_> = cues
+        .iter()
+        .filter(|entry| !listed.contains(entry.key()))
+        .map(|entry| entry.value().identifiers.clone())
+        .collect();
+    loose.sort_by_key(|identifiers| identifiers.id);
+    options.extend(loose.into_iter().map(|identifiers| {
+        ActionTargetOption::new(
+            serde_json::json!(identifiers.uid),
+            identifiers.id,
+            identifiers.label,
+        )
+    }));
+    options
 }
 
 /// Registers the bindable timeline transport actions.

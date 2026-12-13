@@ -26,7 +26,9 @@ use crate::descriptor::{ActionDescriptor, ActionInputKind, ActionParameterKind};
 use crate::feedback::ActionFeedback;
 use crate::invocation::{ActionInput, ActionInvocation, InvocationDispatch, InvocationError};
 use crate::registry::ActionRegistry;
-use crate::targets::{ActionTargetTracking, ActionTargets, mark_action_targets_changed};
+use crate::targets::{
+    ActionTargetOption, ActionTargetTracking, ActionTargets, mark_action_targets_changed,
+};
 
 /// Submits one ingress command on behalf of an action invocation.
 ///
@@ -230,6 +232,17 @@ pub trait ActionAppExt {
         T: DeserializeOwned + 'static,
         F: Fn(&World, T) -> Result<(), InvocationError> + Send + Sync + 'static;
 
+    /// Registers how to list the objects arguments of one parameter kind can address.
+    ///
+    /// See [`ActionRegistry::register_target_lister`].
+    fn register_action_target_lister<F>(
+        &mut self,
+        kind: ActionParameterKind,
+        lister: F,
+    ) -> &mut Self
+    where
+        F: Fn(&World) -> Vec<ActionTargetOption> + Send + Sync + 'static;
+
     /// Marks [`ActionTargets`] changed on frames where `condition` holds.
     ///
     /// Domains pass a cheap change-detection condition over the state their target
@@ -255,6 +268,21 @@ impl ActionAppExt for App {
         self.world_mut()
             .resource_mut::<ActionRegistry>()
             .register_target_validator::<T, F>(kind, validator);
+        self
+    }
+
+    fn register_action_target_lister<F>(
+        &mut self,
+        kind: ActionParameterKind,
+        lister: F,
+    ) -> &mut Self
+    where
+        F: Fn(&World) -> Vec<ActionTargetOption> + Send + Sync + 'static,
+    {
+        self.init_resource::<ActionRegistry>();
+        self.world_mut()
+            .resource_mut::<ActionRegistry>()
+            .register_target_lister(kind, lister);
         self
     }
 

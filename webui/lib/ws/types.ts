@@ -93,6 +93,7 @@ export type LayerStackWsMessage = {
 
 /** Commands that can share the websocket message queue type at call sites. */
 export type AnyCommand =
+  | types.AgentAccessCommand
   | types.AudioSettingsCommand
   | types.BlueprintCommand
   | types.BoardCommand
@@ -129,6 +130,7 @@ export type AnyCommand =
 
 /** Union of websocket payloads handled on the main thread. */
 export type AnyWsMessage =
+  | types.AgentAccessWsMessage
   | types.AudioWsMessage
   | types.BackupWsMessage
   | types.BoardWsMessage

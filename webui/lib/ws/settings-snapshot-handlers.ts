@@ -9,6 +9,7 @@
 import {
   applyActionCatalogSnapshot,
   applyActionInvocationFailure,
+  applyAgentAccessStateSnapshot,
   applyAudioInputDevicesSnapshot,
   applyAvailableAudioDevicesSnapshot,
   applyAvailableNetworkInterfacesSnapshot,
@@ -48,6 +49,10 @@ export function registerSettingsSnapshotHandlers(
 
   registry.register("ExternalControlState", (message) => {
     applyExternalControlStateSnapshot(message.data);
+  });
+
+  registry.register("AgentAccessState", (message) => {
+    applyAgentAccessStateSnapshot(message.data);
   });
 
   registry.register("TelemetryState", (message) => {

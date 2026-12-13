@@ -44,6 +44,7 @@ import {
   $usbDmxTargetStates,
 } from "../../../state/settings";
 import * as types from "../../../types";
+import { AgentAccessSettings } from "../components/agent-access-settings";
 import { BackupServerSettings } from "../components/backup-server";
 import { ExternalControlSettings } from "../components/external-control-settings";
 import { NetworkInterfaceSummary } from "../components/network-interface-summary";
@@ -644,6 +645,7 @@ export function IoTransportsController() {
           defaultInterfaceName={defaultInterfaceName()}
         >
           <ExternalControlSettings />
+          <AgentAccessSettings />
           <BackupServerSettings />
         </NetworkInterfaceSummary>
 

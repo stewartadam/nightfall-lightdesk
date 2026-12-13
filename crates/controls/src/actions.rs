@@ -14,13 +14,14 @@ use bevy_app::App;
 use bevy_ecs::prelude::{DetectChanges, Local, Res, World};
 use nightfall_actions::{
     ActionAppExt, ActionDescriptor, ActionFeedback, ActionInputKind, ActionParameter,
-    ActionParameterKind, ActionReference, ActionSurface, InvocationError,
+    ActionParameterKind, ActionReference, ActionSurface, ActionTargetOption, InvocationError,
+    list_stored_targets,
 };
 use nightfall_engine::prelude::*;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::faders::{FaderCommand, FaderUpdate, Faders, master_contributes};
+use crate::faders::{FaderAssignment, FaderCommand, FaderUpdate, Faders, master_contributes};
 use crate::masters::{
     Master, MasterCommand, MasterKind, MasterMode, MasterUpdate, clamp_master_level,
 };
@@ -265,6 +266,8 @@ fn register_control_target_validators(app: &mut App) {
         resolve_master(world, uid).map(drop)
     })
     .register_action_target_validator::<u32, _>(ActionParameterKind::Fader, validate_fader)
+    .register_action_target_lister(ActionParameterKind::Master, list_stored_targets::<Master>)
+    .register_action_target_lister(ActionParameterKind::Fader, list_fader_targets)
     .invalidate_action_targets_when(master_set_changed)
     .invalidate_action_targets_when(fader_count_changed);
 }
@@ -298,6 +301,26 @@ fn fader_count_changed(faders: Option<Res<Faders>>, mut last_count: Local<Option
     let changed = *last_count != count;
     *last_count = count;
     changed
+}
+
+/// Lists every fader by its one-based index, named after the clip or master assigned to it.
+fn list_fader_targets(world: &World) -> Vec<ActionTargetOption> {
+    let Some(faders) = world.get_resource::<Faders>() else {
+        return Vec::new();
+    };
+    faders
+        .fader_configs()
+        .into_iter()
+        .zip(1u32..)
+        .map(|(config, index)| {
+            let label = match config.assignment {
+                Some(FaderAssignment::Clip(clip)) => format!("Clip {clip}"),
+                Some(FaderAssignment::Master(master)) => format!("Master {master}"),
+                None => "Unassigned".to_string(),
+            };
+            ActionTargetOption::new(serde_json::json!(index), index, label)
+        })
+        .collect()
 }
 
 /// Checks that a 1-based fader index addresses a fader in the bank.
