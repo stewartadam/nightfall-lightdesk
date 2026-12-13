@@ -66,7 +66,7 @@ async function seedAndOpenPanels(page: Page): Promise<void> {
       transitions_by_attribute: {},
       instructions: [],
       parts: [],
-      tracking_flags: "HTP",
+      tracking_mode: { type: "Flags", data: "HTP" },
     });
 
     const values = Object.fromEntries(
@@ -153,7 +153,7 @@ async function seedAndOpenPanels(page: Page): Promise<void> {
           },
         ],
         parts: [],
-        tracking_flags: "HTP",
+        tracking_mode: { type: "Flags", data: "HTP" },
       },
     });
     stores.sequences.set({
@@ -165,7 +165,6 @@ async function seedAndOpenPanels(page: Page): Promise<void> {
         },
         steps: [cueUid],
         wrap: false,
-        release_on_start: false,
         setup_cue: metaCue("fffffffffffffffffffffffffffffff6", "Setup"),
         release_cue: metaCue("99999999999999999999999999999997", "Release"),
         default_timing: {

@@ -218,7 +218,7 @@ test("cue parts inherit sequence default timings in table and sequence playback"
       transitions: PartialTransition;
       transitions_by_attribute: Record<string, PartialTransition>;
       instructions: BoundAssertionSet[];
-      tracking_flags: "HTP";
+      tracking_mode: { type: "Flags"; data: "HTP" };
     };
     type Cue = {
       identifiers: { id: number; uid: string; label: string };
@@ -227,13 +227,12 @@ test("cue parts inherit sequence default timings in table and sequence playback"
       transitions_by_attribute: Record<string, PartialTransition>;
       instructions: BoundAssertionSet[];
       parts: CuePart[];
-      tracking_flags: "HTP";
+      tracking_mode: { type: "Flags"; data: "HTP" };
     };
     type Sequence = {
       identifiers: { id: number; uid: string; label: string };
       steps: string[];
       wrap: boolean;
-      release_on_start: boolean;
       setup_cue: Cue;
       release_cue: Cue;
       default_timing: {
@@ -360,7 +359,7 @@ test("cue parts inherit sequence default timings in table and sequence playback"
       transitions: {},
       transitions_by_attribute: {},
       instructions: [instruction("Green", 1.0)],
-      tracking_flags: "HTP",
+      tracking_mode: { type: "Flags", data: "HTP" },
     };
     const overriddenPart: CuePart = {
       identifiers: {
@@ -371,7 +370,7 @@ test("cue parts inherit sequence default timings in table and sequence playback"
       transitions: { fade_in: fixed(3) },
       transitions_by_attribute: {},
       instructions: [instruction("Blue", 1.0)],
-      tracking_flags: "HTP",
+      tracking_mode: { type: "Flags", data: "HTP" },
     };
     const cue: Cue = {
       identifiers: { uid: cueUid, id: 1, label: "Inherited Parts" },
@@ -380,7 +379,7 @@ test("cue parts inherit sequence default timings in table and sequence playback"
       transitions_by_attribute: {},
       instructions: [instruction("Red", 1.0)],
       parts: [inheritedPart, overriddenPart],
-      tracking_flags: "HTP",
+      tracking_mode: { type: "Flags", data: "HTP" },
     };
     const sequence: Sequence = {
       identifiers: {
@@ -390,7 +389,6 @@ test("cue parts inherit sequence default timings in table and sequence playback"
       },
       steps: [cueUid],
       wrap: false,
-      release_on_start: false,
       setup_cue: {
         identifiers: {
           uid: "b100000100040001000100000000001f",
@@ -402,7 +400,7 @@ test("cue parts inherit sequence default timings in table and sequence playback"
         transitions_by_attribute: {},
         instructions: [],
         parts: [],
-        tracking_flags: "HTP",
+        tracking_mode: { type: "Flags", data: "HTP" },
       },
       release_cue: {
         identifiers: {
@@ -415,7 +413,7 @@ test("cue parts inherit sequence default timings in table and sequence playback"
         transitions_by_attribute: {},
         instructions: [],
         parts: [],
-        tracking_flags: "HTP",
+        tracking_mode: { type: "Flags", data: "HTP" },
       },
       default_timing: {
         delay_in: fixed(1),

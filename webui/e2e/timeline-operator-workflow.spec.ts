@@ -613,7 +613,7 @@ function ownedOperatorCue(): object {
     instructions: [],
     parts: [],
     references: {},
-    tracking_flags: "HTP",
+    tracking_mode: { type: "Flags", data: "HTP" },
   };
 }
 

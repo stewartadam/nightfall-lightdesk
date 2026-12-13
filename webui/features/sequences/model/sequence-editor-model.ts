@@ -50,8 +50,10 @@ export type SequenceGridRow = {
   cueId: string;
   label: string;
   trigger: string;
-  trackingFlags: types.Cue["tracking_flags"];
+  trackingFlags: types.TrackingFlags;
   trackingMode?: types.TrackingMode;
+  /** Flags an `Inherit` tracking mode resolves to: the sequence's for cues, the cue's for parts. */
+  inheritedTrackingFlags?: types.TrackingFlags;
   afterDelay: number;
   fadeIn: number;
   delayIn: number;
@@ -103,7 +105,7 @@ export const INHERITED_TIMING_TEXT_COLOR = "#8f8f8f";
 export const PART_ROW_BACKGROUND = "#18181b";
 export const SUMMARY_ROW_BACKGROUND = "#27272a";
 export const SEQUENCE_DURATION_SUMMARY_ROW_KEY = "sequence-duration-summary";
-export const DEFAULT_SEQUENCE_TRACKING_FLAGS = trackingFlagsFromMask(7);
+export const DEFAULT_SEQUENCE_TRACKING_FLAGS = trackingFlagsFromMask(3);
 
 /**
  * Returns the stable grid row identity for a sequence editor row, which the
@@ -442,29 +444,32 @@ export function defaultTimingForGridRow(
   return isMetaCueRow(row) ? undefined : defaultTiming;
 }
 
-/** Returns the flags to display/edit for a cue tracking cell. */
-export function cueTrackingFlags(cue: types.Cue): types.Cue["tracking_flags"] {
-  return trackingFlagsForMode(cue.tracking_mode, cue.tracking_flags);
+/**
+ * Returns the flags a cue tracks with: its own explicit flags, or the
+ * sequence's flags when the cue inherits.
+ */
+export function cueTrackingFlags(
+  cue: types.Cue,
+  sequenceTrackingFlags: types.TrackingFlags = DEFAULT_SEQUENCE_TRACKING_FLAGS,
+): types.TrackingFlags {
+  return trackingFlagsForMode(cue.tracking_mode, sequenceTrackingFlags);
 }
 
-/** Applies a tracking-cell edit to a cue while preserving inherited cue flags. */
+/** Converts an edited tracking cell into the tracking mode it selects. */
+export function trackingModeFromCell(
+  cell: TrackingFlagsGridCell,
+): types.TrackingMode {
+  return cell.data.trackingMode === "Inherit"
+    ? { type: "Inherit" }
+    : trackingModeFromFlags(trackingFlagsFromIds(cell.data.selectedIds));
+}
+
+/** Applies a tracking-cell edit to a cue's tracking mode. */
 export function cueWithTrackingCellEdit(
   cue: types.Cue,
   cell: TrackingFlagsGridCell,
 ): types.Cue {
-  if (cell.data.trackingMode === "Inherit") {
-    return {
-      ...cue,
-      tracking_mode: { type: "Inherit" },
-    };
-  }
-
-  const trackingFlags = trackingFlagsFromIds(cell.data.selectedIds);
-  return {
-    ...cue,
-    tracking_flags: trackingFlags,
-    tracking_mode: trackingModeFromFlags(trackingFlags),
-  };
+  return { ...cue, tracking_mode: trackingModeFromCell(cell) };
 }
 
 export function cueToGridRow(
@@ -481,6 +486,7 @@ export function cueToGridRow(
     hasPartConflict?: boolean;
     releaseTrigger?: string;
     sequenceWrap?: boolean;
+    sequenceTrackingFlags?: types.TrackingFlags;
   } = {},
 ): SequenceGridRow {
   const cue = row.cue;
@@ -529,10 +535,10 @@ export function cueToGridRow(
 
   const trackingFlags = row.isSetupCue
     ? DEFAULT_SEQUENCE_TRACKING_FLAGS
-    : cueTrackingFlags(cue);
+    : cueTrackingFlags(cue, meta.sequenceTrackingFlags);
   const trackingMode = row.isSetupCue
     ? trackingModeFromFlags(DEFAULT_SEQUENCE_TRACKING_FLAGS)
-    : cue.tracking_mode;
+    : (cue.tracking_mode ?? { type: "Inherit" });
 
   return {
     rowKind: "cue",
@@ -554,6 +560,7 @@ export function cueToGridRow(
           : triggerToText(cue.trigger),
     trackingFlags,
     trackingMode,
+    inheritedTrackingFlags: meta.sequenceTrackingFlags,
     afterDelay: isFirstSequenceCue
       ? isWrapDelayCue
         ? durationToSeconds(triggerDurationOrZero(cue.trigger))
@@ -596,6 +603,7 @@ export function cueBasePartToGridRow(
     isSetupCue?: boolean;
     isReleaseCue?: boolean;
     hasPartConflict?: boolean;
+    sequenceTrackingFlags?: types.TrackingFlags;
   } = {},
 ): SequenceGridRow {
   const inheritedTimings = {
@@ -608,10 +616,10 @@ export function cueBasePartToGridRow(
 
   const trackingFlags = meta.isSetupCue
     ? DEFAULT_SEQUENCE_TRACKING_FLAGS
-    : cueTrackingFlags(cue);
+    : cueTrackingFlags(cue, meta.sequenceTrackingFlags);
   const trackingMode = meta.isSetupCue
     ? trackingModeFromFlags(DEFAULT_SEQUENCE_TRACKING_FLAGS)
-    : cue.tracking_mode;
+    : (cue.tracking_mode ?? { type: "Inherit" });
 
   return {
     rowKind: "part",
@@ -624,6 +632,7 @@ export function cueBasePartToGridRow(
     trigger: "Part",
     trackingFlags,
     trackingMode,
+    inheritedTrackingFlags: meta.sequenceTrackingFlags,
     afterDelay: 0,
     fadeIn: transitionModeToSeconds(
       cue.transitions.fade_in ?? rowDefaultTiming?.fade_in,
@@ -675,6 +684,7 @@ export function cuePartToGridRow(
     isSetupCue?: boolean;
     isReleaseCue?: boolean;
     hasPartConflict?: boolean;
+    sequenceTrackingFlags?: types.TrackingFlags;
   } = {},
 ): SequenceGridRow {
   const inheritedTimings = {
@@ -684,6 +694,9 @@ export function cuePartToGridRow(
     delay_out: part.transitions.delay_out == null,
   };
   const rowDefaultTiming = defaultTimingForGridRow(defaultTiming, meta);
+  const cueFlags = meta.isSetupCue
+    ? DEFAULT_SEQUENCE_TRACKING_FLAGS
+    : cueTrackingFlags(cue, meta.sequenceTrackingFlags);
 
   return {
     rowKind: "part",
@@ -696,7 +709,9 @@ export function cuePartToGridRow(
     cueId: `Part ${part.identifiers.id}`,
     label: part.identifiers.label,
     trigger: "Part",
-    trackingFlags: part.tracking_flags,
+    trackingFlags: trackingFlagsForMode(part.tracking_mode, cueFlags),
+    trackingMode: part.tracking_mode ?? { type: "Inherit" },
+    inheritedTrackingFlags: cueFlags,
     afterDelay: 0,
     fadeIn: transitionModeToSeconds(
       inheritedPartTiming(part, cue, "fade_in", rowDefaultTiming),

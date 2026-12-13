@@ -66,7 +66,7 @@ function metaCue(cueUid: string, label: string): Record<string, unknown> {
     instructions: [],
     parts: [],
     references: {},
-    tracking_flags: "HTP",
+    tracking_mode: { type: "Flags", data: "HTP" },
   };
 }
 
@@ -108,7 +108,7 @@ function playbackCue(fixture: OwnedRgbFixture): object {
     ],
     parts: [],
     references: {},
-    tracking_flags: "HTP",
+    tracking_mode: { type: "Flags", data: "HTP" },
   };
 }
 
@@ -123,7 +123,6 @@ function playbackSequence(): object {
     steps: [CUE_UID],
     references: {},
     wrap: false,
-    release_on_start: false,
     setup_cue: metaCue(
       sequenceMetaCueUid(SEQUENCE_UID, "000000000000"),
       "Setup",

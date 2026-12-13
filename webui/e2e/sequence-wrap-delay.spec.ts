@@ -45,7 +45,7 @@ async function seedWrapDelaySequence(page: Page): Promise<{
       transitions_by_attribute: {},
       instructions: [],
       parts: [],
-      tracking_flags: "HTP",
+      tracking_mode: { type: "Flags", data: "HTP" },
     });
     const metaCue = (uid: string, label: string) => ({
       identifiers: { id: 0, uid, label },
@@ -54,7 +54,7 @@ async function seedWrapDelaySequence(page: Page): Promise<{
       transitions_by_attribute: {},
       instructions: [],
       parts: [],
-      tracking_flags: "HTP",
+      tracking_mode: { type: "Flags", data: "HTP" },
     });
 
     stores.cues.set({
@@ -72,7 +72,6 @@ async function seedWrapDelaySequence(page: Page): Promise<{
         },
         steps: [cueOneUid, cueTwoUid],
         wrap: true,
-        release_on_start: false,
         setup_cue: metaCue("dddddddddddddddddddddddddddddd01", "Setup"),
         release_cue: metaCue("eeeeeeeeeeeeeeeeeeeeeeeeeeeeee01", "Release"),
         default_timing: {
@@ -138,7 +137,7 @@ async function seedNonWrappingEntrySequence(page: Page): Promise<{
       transitions_by_attribute: {},
       instructions: [],
       parts: [],
-      tracking_flags: "HTP",
+      tracking_mode: { type: "Flags", data: "HTP" },
     });
     const metaCue = (uid: string, label: string) =>
       cue(0, uid, label, { type: "Manual" });
@@ -163,7 +162,6 @@ async function seedNonWrappingEntrySequence(page: Page): Promise<{
         },
         steps: [cueOneUid, cueTwoUid],
         wrap: false,
-        release_on_start: false,
         setup_cue: metaCue(setupCueUid, "Setup"),
         release_cue: metaCue(releaseCueUid, "Release"),
         default_timing: {

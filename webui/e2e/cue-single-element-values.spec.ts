@@ -117,8 +117,7 @@ async function seedSingleElementCue(page: Page): Promise<string[]> {
             ],
             lookahead: null,
             parts: [],
-            tracking_flags: { __Composed__: 7 },
-            tracking_mode: null,
+            tracking_mode: { type: "Inherit" },
           },
         },
       });

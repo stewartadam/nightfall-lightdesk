@@ -479,7 +479,7 @@ fn apply_cue_actions(app: &mut App, actions: &[CueOperation]) {
                     cue.transitions = part.transitions;
                     cue.transitions_by_attribute = part.transitions_by_attribute;
                     cue.instructions = part.instructions;
-                    cue.tracking_flags = part.tracking_flags;
+                    cue.tracking_mode = part.tracking_mode;
                 } else {
                     if part.identifiers.label.trim().is_empty() {
                         part.identifiers.label = format!("Part {}", resolved_part_id);
@@ -609,7 +609,7 @@ fn stored_cue(actions: &[CueOperation]) -> Cue {
                     cue.instructions = part.instructions;
                     cue.transitions = part.transitions;
                     cue.transitions_by_attribute = part.transitions_by_attribute;
-                    cue.tracking_flags = part.tracking_flags;
+                    cue.tracking_mode = part.tracking_mode;
                 } else {
                     cue.upsert_part(*part);
                 }

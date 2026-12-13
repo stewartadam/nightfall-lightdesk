@@ -141,7 +141,7 @@ test("cue part conflict value cells show explanatory hover tooltip", async ({
           transitions: {},
           transitions_by_attribute: {},
           instructions: [instruction(1)],
-          tracking_flags: "HTP",
+          tracking_mode: { type: "Flags", data: "HTP" },
         },
         {
           identifiers: {
@@ -152,10 +152,9 @@ test("cue part conflict value cells show explanatory hover tooltip", async ({
           transitions: {},
           transitions_by_attribute: {},
           instructions: [instruction(0)],
-          tracking_flags: "HTP",
+          tracking_mode: { type: "Flags", data: "HTP" },
         },
       ],
-      tracking_flags: "HTP",
       tracking_mode: { type: "Flags", data: { __Composed__: 1 } },
     };
 

@@ -21,14 +21,13 @@ type Cue = {
   instructions: unknown[];
   lookahead?: boolean;
   parts?: unknown[];
-  tracking_flags: "HTP";
+  tracking_mode: { type: "Flags"; data: "HTP" };
 };
 
 type Sequence = {
   identifiers: { id: number; uid: string; label: string };
   steps: string[];
   wrap: boolean;
-  release_on_start: boolean;
   setup_cue: Cue;
   release_cue: Cue;
   default_timing: {
@@ -84,7 +83,7 @@ async function seedLookaheadSequence(
         instructions: [],
         lookahead,
         parts: [],
-        tracking_flags: "HTP",
+        tracking_mode: { type: "Flags", data: "HTP" },
       });
 
       const cueOne: Cue = {
@@ -103,7 +102,6 @@ async function seedLookaheadSequence(
         },
         steps: [cueOneUid, cueTwoUid],
         wrap: false,
-        release_on_start: false,
         setup_cue: cue(0, "94949494949494949494949494949494", "Setup"),
         release_cue: cue(0, "95959595959595959595959595959595", "Release"),
         default_timing: {

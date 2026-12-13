@@ -105,7 +105,7 @@ async function storeOwnedStatusInstance(
       instructions: [],
       parts: [],
       references: {},
-      tracking_flags: "HTP",
+      tracking_mode: { type: "Flags", data: "HTP" },
     });
 
     /** Sends one store command and rejects failed backend outcomes. */
@@ -133,7 +133,7 @@ async function storeOwnedStatusInstance(
           transitions_by_attribute: {},
           instructions: [],
           parts: [],
-          tracking_flags: "HTP",
+          tracking_mode: { type: "Flags", data: "HTP" },
         },
       },
     });
@@ -149,7 +149,6 @@ async function storeOwnedStatusInstance(
           },
           steps: [cueUid],
           wrap: false,
-          release_on_start: false,
           setup_cue: metaCue(setupCueUid, "Setup"),
           release_cue: metaCue(releaseCueUid, "Release"),
           default_timing: {

@@ -54,7 +54,7 @@ function metaCue(uid: string, label: string): object {
     instructions: [],
     parts: [],
     references: {},
-    tracking_flags: "HTP",
+    tracking_mode: { type: "Flags", data: "HTP" },
   };
 }
 
@@ -69,7 +69,7 @@ function ownedCue(id: number, uid: string, label: string): object {
     lookahead: false,
     parts: [],
     references: {},
-    tracking_flags: "HTP",
+    tracking_mode: { type: "Flags", data: "HTP" },
   };
 }
 
@@ -80,7 +80,6 @@ function ownedSequence(id: number, uid: string, cueUid: string): object {
     identifiers: { id, uid, label: `Command Focus Sequence ${id}` },
     steps: [cueUid],
     wrap: false,
-    release_on_start: false,
     setup_cue: metaCue(`c1000001000100010005${metaPrefix}0000000001`, "Setup"),
     release_cue: metaCue(
       `c1000001000100010005${metaPrefix}0000000002`,

@@ -41,6 +41,7 @@ import { $settings } from "../../../state/settings";
 import { Timebase } from "../../../types";
 import {
   selectedTimeDisplayColumnIds,
+  sequenceTrackingFlags,
   TransitionScrubber,
   timeUnitContextMenuEntries,
 } from "../../cue-sequences";
@@ -233,6 +234,7 @@ export function SequenceEditorController(props: {
   const rows = createMemo(() => {
     const sequence = ctx.sequence();
     const defaultTiming = sequence?.default_timing;
+    const inheritedTrackingFlags = sequenceTrackingFlags(sequence);
     const expanded = expandedCueUids();
     const conflictIdsByCueUid = cuePartConflictIdsByCueUid.value();
     const currentDurationSummary = durationSummary.value();
@@ -251,6 +253,7 @@ export function SequenceEditorController(props: {
           ? releaseTriggerDisplay(sequence)
           : undefined,
         sequenceWrap: sequence?.wrap,
+        sequenceTrackingFlags: inheritedTrackingFlags,
       });
       cueRows.push(cueRow);
       if (!row.cue || !expanded.has(row.cueUid)) continue;
@@ -260,6 +263,7 @@ export function SequenceEditorController(props: {
           isSetupCue: row.isSetupCue,
           isReleaseCue: row.isReleaseCue,
           hasPartConflict: conflictingPartIds.has(0),
+          sequenceTrackingFlags: inheritedTrackingFlags,
         }),
       );
       for (const [partIndex, part] of (row.cue.parts ?? []).entries()) {
@@ -275,6 +279,7 @@ export function SequenceEditorController(props: {
               isSetupCue: row.isSetupCue,
               isReleaseCue: row.isReleaseCue,
               hasPartConflict: conflictingPartIds.has(part.identifiers.id),
+              sequenceTrackingFlags: inheritedTrackingFlags,
             },
           ),
         );

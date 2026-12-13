@@ -39,9 +39,9 @@ function cue(
       transitions: {},
       transitions_by_attribute: {},
       instructions: [],
-      tracking_flags: types.TrackingFlags.HTP,
+      tracking_mode: { type: "Flags", data: types.TrackingFlags.HTP },
     })),
-    tracking_flags: types.TrackingFlags.HTP,
+    tracking_mode: { type: "Flags", data: types.TrackingFlags.HTP },
   };
 }
 

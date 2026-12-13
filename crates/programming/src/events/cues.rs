@@ -344,7 +344,7 @@ pub fn handle_cue_events(
                         part.transitions = cue.transitions.clone();
                         part.transitions_by_attribute = cue.transitions_by_attribute.clone();
                         part.instructions = cue.instructions.clone();
-                        part.tracking_flags = cue.tracking_flags;
+                        part.tracking_mode = cue.tracking_mode;
                         Some(part)
                     }
                     (Some(cue), CuePartStoreTarget::Exact(part_id)) => {

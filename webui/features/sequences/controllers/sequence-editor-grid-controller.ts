@@ -322,11 +322,7 @@ export function createSequenceEditorGridController(
 
         if (columnId === "tracking") {
           const trackingMode =
-            item.rowKind === "cue" || item.partId === 0
-              ? item.trackingMode?.type === "Inherit"
-                ? "Inherit"
-                : "Flags"
-              : undefined;
+            item.trackingMode?.type === "Inherit" ? "Inherit" : "Flags";
           const cell: TrackingFlagsGridCell = {
             kind: GridCellKind.Custom,
             data: {
@@ -335,7 +331,9 @@ export function createSequenceEditorGridController(
               trackingMode,
               inheritedSummary:
                 trackingMode === "Inherit"
-                  ? inheritedTrackingSummary
+                  ? item.inheritedTrackingFlags
+                    ? trackingFlagsSummary(item.inheritedTrackingFlags)
+                    : inheritedTrackingSummary
                   : undefined,
             },
             copyData:

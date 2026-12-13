@@ -155,7 +155,6 @@ async function openCueTrackingProperties(page: Page): Promise<void> {
           },
         ],
         parts: [],
-        tracking_flags: trackingFlags,
         tracking_mode: { type: "Flags", data: trackingFlags },
       },
     });

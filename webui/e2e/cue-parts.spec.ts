@@ -219,7 +219,7 @@ test("owned cue parts render as expandable rows, edit, and report status", async
       transitions: PartialTransition;
       transitions_by_attribute: Record<string, PartialTransition>;
       instructions: BoundAssertionSet[];
-      tracking_flags: "HTP";
+      tracking_mode: { type: "Flags"; data: "HTP" };
     };
     type Cue = {
       identifiers: { id: number; uid: string; label: string };
@@ -229,13 +229,12 @@ test("owned cue parts render as expandable rows, edit, and report status", async
       instructions: BoundAssertionSet[];
       parts?: CuePart[];
       references: Record<string, unknown>;
-      tracking_flags: "HTP";
+      tracking_mode: { type: "Flags"; data: "HTP" };
     };
     type Sequence = {
       identifiers: { id: number; uid: string; label: string };
       steps: string[];
       wrap: boolean;
-      release_on_start: boolean;
       setup_cue: Cue;
       release_cue: Cue;
       default_timing: {
@@ -277,7 +276,7 @@ test("owned cue parts render as expandable rows, edit, and report status", async
       instructions: [],
       parts: [],
       references: {},
-      tracking_flags: "HTP",
+      tracking_mode: { type: "Flags", data: "HTP" },
     });
 
     /** Finds the exact cue, sequence, and clip records owned by this test. */
@@ -437,7 +436,7 @@ test("owned cue parts render as expandable rows, edit, and report status", async
             transitions: {},
             transitions_by_attribute: {},
             instructions: [instruction("Green", 1.0)],
-            tracking_flags: "HTP",
+            tracking_mode: { type: "Flags", data: "HTP" },
           },
           {
             identifiers: {
@@ -455,11 +454,11 @@ test("owned cue parts render as expandable rows, edit, and report status", async
             },
             transitions_by_attribute: {},
             instructions: [instruction("Blue", 1.0)],
-            tracking_flags: "HTP",
+            tracking_mode: { type: "Flags", data: "HTP" },
           },
         ],
         references: {},
-        tracking_flags: "HTP",
+        tracking_mode: { type: "Flags", data: "HTP" },
       };
       const cue2: Cue = {
         identifiers: { uid: cue2Uid, id: 2, label: "RGB Parts Blackout" },
@@ -481,7 +480,7 @@ test("owned cue parts render as expandable rows, edit, and report status", async
           },
         ],
         references: {},
-        tracking_flags: "HTP",
+        tracking_mode: { type: "Flags", data: "HTP" },
       };
       const sequence: Sequence = {
         identifiers: {
@@ -491,7 +490,6 @@ test("owned cue parts render as expandable rows, edit, and report status", async
         },
         steps: [cue1Uid, cue2Uid],
         wrap: false,
-        release_on_start: false,
         setup_cue: metaCue(setupCueUid, "Owned Cue Parts Setup"),
         release_cue: metaCue(releaseCueUid, "Owned Cue Parts Release"),
         default_timing: {

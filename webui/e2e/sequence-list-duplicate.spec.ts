@@ -94,7 +94,7 @@ async function storeOwnedDuplicateSequence(
       instructions: [],
       parts: [],
       references: {},
-      tracking_flags: "HTP",
+      tracking_mode: { type: "Flags", data: "HTP" },
     });
 
     /** Sends one store command and rejects failed backend outcomes. */
@@ -131,11 +131,11 @@ async function storeOwnedDuplicateSequence(
               transitions: {},
               transitions_by_attribute: {},
               instructions: [],
-              tracking_flags: "HTP",
+              tracking_mode: { type: "Flags", data: "HTP" },
             },
           ],
           references: {},
-          tracking_flags: "HTP",
+          tracking_mode: { type: "Flags", data: "HTP" },
         },
       },
     });
@@ -151,7 +151,6 @@ async function storeOwnedDuplicateSequence(
           },
           steps: [sourceCueUid],
           wrap: false,
-          release_on_start: false,
           setup_cue: metaCue(sourceSetupUid, "Owned Duplicate Setup"),
           release_cue: metaCue(sourceReleaseUid, "Owned Duplicate Release"),
           default_timing: {
@@ -253,13 +252,11 @@ async function readDuplicateState(
 
     const sourceContent = {
       defaultTiming: sourceSequence.default_timing,
-      releaseOnStart: sourceSequence.release_on_start,
       trackingMode: sourceSequence.tracking_mode,
       wrap: sourceSequence.wrap,
     };
     const duplicateContent = {
       defaultTiming: duplicate.default_timing,
-      releaseOnStart: duplicate.release_on_start,
       trackingMode: duplicate.tracking_mode,
       wrap: duplicate.wrap,
     };
@@ -275,9 +272,10 @@ async function readDuplicateState(
       contentMatches:
         copiedCue.identifiers.label === seedContext.sourceCueLabel &&
         copiedCue.parts?.[0]?.identifiers.label === "Owned Duplicate Part" &&
-        copiedCue.tracking_flags === sourceCue.tracking_flags &&
-        copiedCue.parts?.[0]?.tracking_flags ===
-          sourceCue.parts?.[0]?.tracking_flags &&
+        JSON.stringify(copiedCue.tracking_mode) ===
+          JSON.stringify(sourceCue.tracking_mode) &&
+        JSON.stringify(copiedCue.parts?.[0]?.tracking_mode) ===
+          JSON.stringify(sourceCue.parts?.[0]?.tracking_mode) &&
         JSON.stringify(duplicateContent) === JSON.stringify(sourceContent),
     };
   }, seed);

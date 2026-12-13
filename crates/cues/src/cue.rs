@@ -40,19 +40,11 @@ pub mod cue_flags {
         HTP = 1,
         /// Enables tracking for LTP channels
         LTP = 2,
-        /// Enables tracking for FX
-        // FIXME: does this make sense? FX are not attributes, if we wanted this
-        // functionality there should probably be layer types here
-        FX = 4,
-        // These are not tracking flags
-        //PixelMap = 8,
-        //SOLO = 16,
-        //BLOCK = 32,
     }
 
     impl Default for TrackingFlags {
         fn default() -> TrackingFlags {
-            TrackingFlags::HTP | TrackingFlags::LTP | TrackingFlags::FX
+            TrackingFlags::HTP | TrackingFlags::LTP
         }
     }
 }
@@ -146,8 +138,9 @@ pub struct CuePart {
     pub transitions_by_attribute: AttributeTransitions,
     /// Instructions for the part. Transitions on an instruction override part-wide transitions.
     pub instructions: Vec<BoundAssertionSet>,
-    /// Bit flags that determine which types attributes are tracked.
-    pub tracking_flags: cue_flags::TrackingFlags,
+    /// Tracking mode for values this part contributes, resolved against the parent cue's mode.
+    #[serde(default)]
+    pub tracking_mode: TrackingMode,
     /// Whether this cue part may pre-position dark fixtures for its position assertions.
     #[serde(default)]
     pub lookahead: Option<bool>,
@@ -220,11 +213,9 @@ pub struct Cue {
     /// Nested cue parts that fire at the same activation time as this cue.
     #[serde(default)]
     pub parts: Vec<CuePart>,
-    /// Bit flags that determine which types attributes are tracked. Multiple values
-    pub tracking_flags: cue_flags::TrackingFlags,
     /// Tracking mode used when this cue contributes values to sequence tracking.
     #[serde(default)]
-    pub tracking_mode: Option<TrackingMode>,
+    pub tracking_mode: TrackingMode,
 }
 
 impl HasIdentifiers for Cue {
@@ -290,16 +281,6 @@ impl Cue {
             &self.transitions,
             self.parts.iter().map(|part| &part.transitions),
         )
-    }
-
-    /// Resolves sequence-tracking flags, preserving legacy cue flags when no mode is stored.
-    pub fn sequence_tracking_flags(
-        &self,
-        inherited: cue_flags::TrackingFlags,
-    ) -> cue_flags::TrackingFlags {
-        self.tracking_mode
-            .map(|tracking_mode| tracking_mode.resolve(inherited))
-            .unwrap_or(self.tracking_flags)
     }
 
     /// Flattens cue instructions so each instruction contains only one fixture.
@@ -426,8 +407,6 @@ pub struct Sequence {
     pub steps: Vec<SimpleUuid>,
     /// Whether the sequence should transition to cue 1 when advancing on the last cue
     pub wrap: bool,
-    /// Whether the sequence should release the selection on start
-    pub release_on_start: bool,
     /// Built-in cue whose values are asserted when this sequence initializes.
     pub setup_cue: Cue,
     /// Built-in cue whose transition timing is used when this sequence releases.
@@ -446,11 +425,11 @@ impl Default for Sequence {
     /// Create an empty sequence with explicit tracking and initialized built-in cues.
     fn default() -> Self {
         let setup_cue = Cue {
-            tracking_mode: Some(TrackingMode::explicit_default()),
+            tracking_mode: TrackingMode::explicit_default(),
             ..Default::default()
         };
         let release_cue = Cue {
-            tracking_mode: Some(TrackingMode::Inherit),
+            tracking_mode: TrackingMode::Inherit,
             ..Default::default()
         };
 
@@ -458,7 +437,6 @@ impl Default for Sequence {
             identifiers: Identifiers::default(),
             steps: Vec::new(),
             wrap: false,
-            release_on_start: false,
             setup_cue,
             release_cue,
             default_timing: Transition::default(),

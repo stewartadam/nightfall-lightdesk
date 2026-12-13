@@ -31,7 +31,7 @@ function cue(trigger: types.CueTriggerType): types.Cue {
     transitions_by_attribute: {},
     instructions: [],
     parts: [],
-    tracking_flags: types.TrackingFlags.HTP,
+    tracking_mode: { type: "Flags", data: types.TrackingFlags.HTP },
   };
 }
 
@@ -45,7 +45,6 @@ function sequence(cueUid: string): types.Sequence {
     },
     steps: [cueUid],
     wrap: true,
-    release_on_start: false,
     setup_cue: cue({ type: "Manual" }),
     release_cue: cue({ type: "Manual" }),
     default_timing: {

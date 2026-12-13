@@ -95,7 +95,7 @@ impl MaterializedSequence {
         }
         CueLayerMetadata {
             tracking_policy: LayerTrackingPolicy::CueFlags(
-                mcue.cue.sequence_tracking_flags(sequence_tracking_flags),
+                mcue.cue.tracking_mode.resolve(sequence_tracking_flags),
             ),
             trackable_absolute_parameters: absolute_parameters.clone(),
             trackable_relative_parameters: mcue.values.relative.keys().collect(),

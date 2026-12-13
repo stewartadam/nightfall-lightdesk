@@ -172,7 +172,6 @@ async function storeOwnedTrackingFlagsData(
       instructions: [],
       parts: [],
       references: {},
-      tracking_flags: "HTP",
       tracking_mode: trackingMode,
     });
 
@@ -255,7 +254,7 @@ async function storeOwnedTrackingFlagsData(
           ],
           parts: [],
           references: {},
-          tracking_flags: "HTP",
+          tracking_mode: { type: "Flags", data: "HTP" },
         },
       },
     });
@@ -271,7 +270,6 @@ async function storeOwnedTrackingFlagsData(
           },
           steps: [cueUid],
           wrap: false,
-          release_on_start: false,
           setup_cue: metaCue(setupCueUid, "Setup", {
             type: "Flags",
             data: { __Composed__: 7 },
@@ -412,7 +410,7 @@ test("cue tracking flags render in properties and sequence editor", async ({
           ...cue.identifiers,
           label: "Tracking Flags E2E Cue",
         },
-        tracking_flags: { __Composed__: 1 },
+        tracking_mode: { type: "Flags", data: { __Composed__: 1 } },
       },
     });
     stores.sequences.set({
@@ -421,11 +419,11 @@ test("cue tracking flags render in properties and sequence editor", async ({
         ...sequence,
         setup_cue: {
           ...sequence.setup_cue,
-          tracking_flags: { __Composed__: 7 },
+          tracking_mode: { type: "Flags", data: { __Composed__: 7 } },
         },
         release_cue: {
           ...sequence.release_cue,
-          tracking_flags: { __Composed__: 1 },
+          tracking_mode: { type: "Flags", data: { __Composed__: 1 } },
         },
         steps: [cueUid],
       },
@@ -521,7 +519,6 @@ test("cue tracking flags render in properties and sequence editor", async ({
           ...cue.identifiers,
           label: "Tracking Flags E2E Cue",
         },
-        tracking_flags: trackingFlags,
         tracking_mode: {
           type: "Flags",
           data: trackingFlags,
@@ -534,11 +531,11 @@ test("cue tracking flags render in properties and sequence editor", async ({
         ...sequence,
         setup_cue: {
           ...sequence.setup_cue,
-          tracking_flags: { __Composed__: 7 },
+          tracking_mode: { type: "Flags", data: { __Composed__: 7 } },
         },
         release_cue: {
           ...sequence.release_cue,
-          tracking_flags: { __Composed__: 1 },
+          tracking_mode: { type: "Inherit" },
         },
         steps: [cueUid],
       },
@@ -614,7 +611,32 @@ test("cue tracking flags render in properties and sequence editor", async ({
   if (!openDropdownBox) throw new Error("expected tracking dropdown bounds");
   await page.mouse.click(openDropdownBox.x + 16, openDropdownBox.y - 12);
   await expect(openedDropdown).toBeHidden();
-  await expect(propertiesTrackingToggle).toHaveText("Intensity and Attributes");
+  await expect(propertiesTrackingToggle).toHaveText("All");
+
+  const trackingModeControl = propertiesInspector.getByTestId(
+    "cue-properties-tracking-mode",
+  );
+  await expect(
+    trackingModeControl.getByRole("radio", { name: "Override" }),
+  ).toHaveAttribute("aria-checked", "true");
+  await trackingModeControl.getByRole("radio", { name: "Inherit" }).click();
+  await expect(
+    propertiesInspector.locator('select[id^="cue-properties-tracking-flags-"]'),
+  ).toHaveCount(0);
+  await expect(propertiesInspector).toContainText("All (from the sequence)");
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const cues = (window as any).appStores.cues.get();
+        return cues[(window as any).__trackingFlagsCueUid]?.tracking_mode?.type;
+      }),
+    )
+    .toBe("Inherit");
+  await propertiesInspector.screenshot({
+    path: "test-results/playwright/cue-properties-tracking-inherit.png",
+  });
+  await trackingModeControl.getByRole("radio", { name: "Override" }).click();
+  await expect(propertiesTrackingSelect).toHaveCount(1);
 
   await focusDockPanel(page, "panel-CueEditor-setup-tracking-flags-e2e");
   await expandPropertiesPanel(page, "panel-CueEditor-setup-tracking-flags-e2e");
@@ -644,7 +666,7 @@ test("cue tracking flags render in properties and sequence editor", async ({
       ...cues,
       [cueUid]: {
         ...cue,
-        tracking_flags: { __Composed__: 3 },
+        tracking_mode: { type: "Flags", data: { __Composed__: 3 } },
       },
     });
   });
@@ -720,8 +742,7 @@ test("cue tracking flags render in properties and sequence editor", async ({
   const trackingCell = table.locator(
     `[data-grid-column-key="tracking"][data-grid-row-index="${cueRowIndex}"]`,
   );
-  await expect(trackingCell).toContainText("Intensity");
-  await expect(trackingCell).toContainText("Attributes");
+  await expect(trackingCell).toContainText("All");
   await expect(
     trackingCell.locator('select[aria-label="Choose tracking flags"]'),
   ).toHaveCount(0);
@@ -753,9 +774,7 @@ test("cue tracking flags render in properties and sequence editor", async ({
     .getByRole("button", { name: "Choose tracking flags" })
     .first();
   await expect(sequenceTrackingToggle).toBeVisible();
-  await expect(sequenceTrackingToggle).toContainText("Intensity");
-  await expect(trackingCell).toContainText("Intensity");
-  await expect(trackingCell).toContainText("Attributes");
+  await expect(sequenceTrackingToggle).toContainText("All");
   await expect
     .poll(async () => {
       const toggleBox = await sequenceTrackingToggle.boundingBox();
@@ -767,7 +786,7 @@ test("cue tracking flags render in properties and sequence editor", async ({
       );
     })
     .toBe(true);
-  await sequenceDropdown.getByText("Effects", { exact: true }).click();
+  await sequenceDropdown.getByText("Intensity", { exact: true }).click();
   await page.mouse.click(20, 20);
   await expect(sequenceDropdown).toBeHidden();
   await expect
@@ -775,14 +794,17 @@ test("cue tracking flags render in properties and sequence editor", async ({
       page.evaluate(() => {
         const cues = (window as any).appStores.cues.get();
         const cue = cues[(window as any).__trackingFlagsCueUid];
-        return cue?.tracking_flags?.__Composed__;
+        const data = cue?.tracking_mode?.data;
+        if (data === "HTP") return 1;
+        if (data === "LTP") return 2;
+        return data?.__Composed__;
       }),
     )
-    .toBe(7);
+    .toBe(2);
   await expect(
     trackingCell.locator('[data-grid-dropdown-affordance="true"]'),
   ).toHaveCount(1);
-  await expect(trackingCell).toContainText("All");
+  await expect(trackingCell).toContainText("Attributes");
 
   await trackingCell.dblclick();
   const reopenedSequenceDropdown = page.locator(
@@ -796,7 +818,7 @@ test("cue tracking flags render in properties and sequence editor", async ({
   await trackingSelect.evaluate((element) => {
     const select = element as HTMLSelectElement;
     for (const option of Array.from(select.options)) {
-      option.selected = option.value === "FX";
+      option.selected = true;
     }
     select.dispatchEvent(new Event("change", { bubbles: true }));
   });
@@ -808,9 +830,12 @@ test("cue tracking flags render in properties and sequence editor", async ({
       page.evaluate(() => {
         const cues = (window as any).appStores.cues.get();
         const cue = cues[(window as any).__trackingFlagsCueUid];
-        return cue?.tracking_flags?.__Composed__;
+        const data = cue?.tracking_mode?.data;
+        if (data === "HTP") return 1;
+        if (data === "LTP") return 2;
+        return data?.__Composed__;
       }),
     )
-    .toBe(4);
-  await expect(trackingCell).toContainText("Effects");
+    .toBe(3);
+  await expect(trackingCell).toContainText("All");
 });

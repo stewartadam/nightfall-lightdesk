@@ -177,7 +177,7 @@ function ownedBackendCue(): object {
     instructions: [ownedRedInstruction(PRIMARY_FIXTURE_UID, 255)],
     parts: [],
     references: {},
-    tracking_flags: "HTP",
+    tracking_mode: { type: "Flags", data: "HTP" },
   };
 }
 
@@ -196,7 +196,7 @@ function ownedMetaCue(
     instructions,
     parts: [],
     references: {},
-    tracking_flags: "HTP",
+    tracking_mode: { type: "Flags", data: "HTP" },
   };
 }
 
@@ -210,7 +210,6 @@ function ownedBackendSequence(): object {
     },
     steps: [BACKEND_CUE_UID],
     wrap: false,
-    release_on_start: false,
     setup_cue: ownedMetaCue(BACKEND_SETUP_CUE_UID, "Owned Setup", [], "Manual"),
     release_cue: ownedMetaCue(
       BACKEND_RELEASE_CUE_UID,
@@ -498,7 +497,7 @@ async function seedReleaseCueEditor(page: Page) {
           },
         ],
         parts: [],
-        tracking_flags: "HTP",
+        tracking_mode: { type: "Flags", data: "HTP" },
       };
 
       // The backend keeps release rows in sync with the steps: one row per
@@ -535,7 +534,7 @@ async function seedReleaseCueEditor(page: Page) {
           },
         ],
         parts: [],
-        tracking_flags: "HTP",
+        tracking_mode: { type: "Flags", data: "HTP" },
       };
 
       stores.cues.set({
@@ -573,7 +572,7 @@ async function seedReleaseCueEditor(page: Page) {
             },
           ],
           parts: [],
-          tracking_flags: "HTP",
+          tracking_mode: { type: "Flags", data: "HTP" },
         },
       });
       stores.sequences.set({
@@ -585,7 +584,6 @@ async function seedReleaseCueEditor(page: Page) {
           },
           steps: [cueUid],
           wrap: false,
-          release_on_start: false,
           setup_cue: setupCue,
           release_cue: releaseCue,
           default_timing: {

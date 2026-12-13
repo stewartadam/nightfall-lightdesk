@@ -62,7 +62,7 @@ async function seedStickyEditorData(page: Page): Promise<void> {
         transitions_by_attribute: {},
         instructions: [],
         parts: [],
-        tracking_flags: "HTP",
+        tracking_mode: { type: "Flags", data: "HTP" },
       });
 
       const values = Object.fromEntries(
@@ -157,7 +157,7 @@ async function seedStickyEditorData(page: Page): Promise<void> {
             },
           ],
           parts: [],
-          tracking_flags: "HTP",
+          tracking_mode: { type: "Flags", data: "HTP" },
         },
       });
       stores.sequences.set({
@@ -169,7 +169,6 @@ async function seedStickyEditorData(page: Page): Promise<void> {
           },
           steps: [cueUid],
           wrap: false,
-          release_on_start: false,
           setup_cue: metaCue("444444444444444444444444444444a4", "Setup"),
           release_cue: metaCue("555555555555555555555555555555a5", "Release"),
           default_timing: {

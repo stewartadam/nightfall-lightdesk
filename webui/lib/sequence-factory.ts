@@ -11,7 +11,7 @@ import {
   type Cue,
   FadeCurve,
   type Sequence,
-  TrackingFlags,
+  type TrackingFlags,
   type TrackingMode,
   type Transition,
   type TransitionMode,
@@ -48,7 +48,7 @@ export function createFixedZeroMode(): TransitionMode {
 
 /** Creates the default concrete tracking flags for setup and sequence defaults. */
 export function createDefaultTrackingFlags(): TrackingFlags {
-  return { __Composed__: 7 } as unknown as TrackingFlags;
+  return { __Composed__: 3 } as unknown as TrackingFlags;
 }
 
 /** Creates the default concrete tracking mode for new sequences. */
@@ -89,7 +89,6 @@ export function createDefaultSetupCue(): Cue {
     transitions_by_attribute: {},
     instructions: [],
     parts: [],
-    tracking_flags: createDefaultTrackingFlags(),
     tracking_mode: createDefaultTrackingMode(),
   };
 }
@@ -107,7 +106,6 @@ export function createDefaultReleaseCue(): Cue {
     transitions_by_attribute: {},
     instructions: [],
     parts: [],
-    tracking_flags: TrackingFlags.HTP,
     tracking_mode: createInheritedTrackingMode(),
   };
 }
@@ -126,7 +124,6 @@ export function createDefaultSequence(options: {
     },
     steps: [],
     wrap: false,
-    release_on_start: false,
     setup_cue: createDefaultSetupCue(),
     release_cue: createDefaultReleaseCue(),
     default_timing: createDefaultSequenceTiming(),
@@ -152,7 +149,6 @@ export function createDefaultSequenceStepCue(options: {
     transitions_by_attribute: {},
     instructions: [],
     parts: [],
-    tracking_flags: TrackingFlags.HTP,
     tracking_mode: createInheritedTrackingMode(),
   };
 }

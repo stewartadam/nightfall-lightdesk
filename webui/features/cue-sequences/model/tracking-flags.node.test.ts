@@ -24,15 +24,21 @@ import {
 test("trackingFlagsMask decodes single tracking flag enum values", () => {
   assert.equal(trackingFlagsMask(TrackingFlags.HTP), 1);
   assert.equal(trackingFlagsMask(TrackingFlags.LTP), 2);
-  assert.equal(trackingFlagsMask(TrackingFlags.FX), 4);
 });
 
 /**
  * Verifies composed Rust enum flag payloads preserve multiple enabled flags.
  */
 test("trackingFlagsMask decodes composed tracking flag payloads", () => {
-  assert.equal(trackingFlagsMask({ __Composed__: 7 }), 7);
   assert.equal(trackingFlagsMask({ __Composed__: 3 }), 3);
+});
+
+/**
+ * Verifies bits the engine no longer defines are dropped when decoding, so a
+ * stale composed value never reads as an unknown tracking category.
+ */
+test("trackingFlagsMask ignores unknown tracking flag bits", () => {
+  assert.equal(trackingFlagsMask({ __Composed__: 7 }), 3);
 });
 
 /**
@@ -42,8 +48,8 @@ test("setTrackingFlagEnabled updates one tracking flag bit", () => {
   assert.deepEqual(setTrackingFlagEnabled({ __Composed__: 1 }, "LTP", true), {
     __Composed__: 3,
   });
-  assert.deepEqual(setTrackingFlagEnabled({ __Composed__: 7 }, "FX", false), {
-    __Composed__: 3,
+  assert.deepEqual(setTrackingFlagEnabled({ __Composed__: 3 }, "LTP", false), {
+    __Composed__: 1,
   });
 });
 
@@ -51,11 +57,10 @@ test("setTrackingFlagEnabled updates one tracking flag bit", () => {
  * Verifies helper predicates and summaries use operator-facing labels.
  */
 test("tracking flag helpers expose operator-facing state", () => {
-  const flags = trackingFlagsFromMask(5);
+  const flags = trackingFlagsFromMask(1);
   assert.equal(isTrackingFlagEnabled(flags, "HTP"), true);
   assert.equal(isTrackingFlagEnabled(flags, "LTP"), false);
-  assert.equal(isTrackingFlagEnabled(flags, "FX"), true);
-  assert.equal(trackingFlagsSummary(flags), "Intensity and Effects");
+  assert.equal(trackingFlagsSummary(flags), "Intensity");
   assert.equal(trackingFlagsSummary(trackingFlagsFromMask(0)), "None");
-  assert.equal(trackingFlagsSummary(trackingFlagsFromMask(7)), "All");
+  assert.equal(trackingFlagsSummary(trackingFlagsFromMask(3)), "All");
 });

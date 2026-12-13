@@ -192,7 +192,7 @@ function metaCue(cueUid: string, label: string): object {
     instructions: [],
     parts: [],
     references: {},
-    tracking_flags: "HTP",
+    tracking_mode: { type: "Flags", data: "HTP" },
   };
 }
 
@@ -244,7 +244,7 @@ function legacyElementExpandedCue(
     instructions: fixtureUids.map(legacyAllElementInstruction),
     parts: [],
     references: {},
-    tracking_flags: "HTP",
+    tracking_mode: { type: "Flags", data: "HTP" },
   };
 }
 
@@ -283,7 +283,7 @@ function cueWithFixtureValues(
     ],
     parts: [],
     references: {},
-    tracking_flags: "HTP",
+    tracking_mode: { type: "Flags", data: "HTP" },
   };
 }
 
@@ -304,7 +304,6 @@ function sequence(
     steps: [cueUid],
     references: {},
     wrap: false,
-    release_on_start: false,
     setup_cue: metaCue(
       sequenceMetaCueUid(sequenceUid, "000000000000"),
       "Setup",

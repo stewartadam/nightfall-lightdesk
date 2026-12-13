@@ -22,16 +22,16 @@ import { createEffect } from "../../../lib/solid-compat";
 import type * as types from "../../../types";
 import { Timebase } from "../../../types";
 import {
+  sequenceTrackingFlags,
   type TrackingFlagId,
   TrackingFlagsAdvancedSelect,
   trackingFlagIds,
-  trackingFlagsForMode,
   trackingFlagsFromIds,
-  trackingFlagsFromMask,
   trackingFlagsSummary,
   trackingModeFromFlags,
 } from "../../cue-sequences";
 import { useSequenceEditorContext } from "../context/sequence-editor-context";
+
 import {
   normalizeFirstCueWrapDelay,
   triggerDurationOrZero,
@@ -40,8 +40,6 @@ import {
 } from "../model/sequence-wrap-delay";
 
 type TimingField = "fade_in" | "delay_in" | "fade_out" | "delay_out";
-
-const DEFAULT_SEQUENCE_TRACKING_FLAGS = trackingFlagsFromMask(7);
 
 function selectedCueTimingSeconds(
   cue: types.Cue,
@@ -63,16 +61,6 @@ function isDurationTrigger(
 /** Returns the duration payload for the selected trigger in seconds. */
 function selectedTriggerDurationSeconds(trigger: types.CueTriggerType): number {
   return isDurationTrigger(trigger) ? durationToSeconds(trigger.data) : 0;
-}
-
-/** Returns the explicit tracking flags configured on a sequence. */
-function sequenceTrackingFlags(
-  sequence: types.Sequence,
-): types.Cue["tracking_flags"] {
-  return trackingFlagsForMode(
-    sequence.tracking_mode,
-    DEFAULT_SEQUENCE_TRACKING_FLAGS,
-  );
 }
 
 export default function SequenceProperties() {
@@ -330,18 +318,6 @@ export default function SequenceProperties() {
                   />
                 </label>
               </Show>
-              <label class="flex items-center justify-between text-sm">
-                <span>Release On Start</span>
-                <Checkbox
-                  checked={sequence().release_on_start}
-                  onChange={(e) =>
-                    ctx.updateSequence({
-                      ...sequence(),
-                      release_on_start: e.currentTarget.checked,
-                    })
-                  }
-                />
-              </label>
               <div class="space-y-1">
                 <div class="flex items-center justify-between text-sm">
                   <span>Tracking</span>

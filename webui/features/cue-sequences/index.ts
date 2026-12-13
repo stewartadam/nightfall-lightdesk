@@ -38,6 +38,7 @@ export {
 } from "./model/preview-instance";
 export {
   isTrackingFlagEnabled,
+  sequenceTrackingFlags,
   setTrackingFlagEnabled,
   TRACKING_FLAG_OPTIONS,
   type TrackingFlagId,

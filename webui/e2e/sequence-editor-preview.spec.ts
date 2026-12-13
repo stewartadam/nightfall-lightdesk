@@ -136,7 +136,7 @@ async function openOwnedSequencePreviewApp(
       instructions: [],
       parts: [],
       references: {},
-      tracking_flags: "HTP",
+      tracking_mode: { type: "Flags", data: "HTP" },
     });
 
     /** Sends one store command and rejects failed backend outcomes. */
@@ -165,7 +165,7 @@ async function openOwnedSequencePreviewApp(
           instructions: [],
           parts: [],
           references: {},
-          tracking_flags: "HTP",
+          tracking_mode: { type: "Flags", data: "HTP" },
         },
       },
     });
@@ -181,7 +181,6 @@ async function openOwnedSequencePreviewApp(
           },
           steps: [cueUid],
           wrap: false,
-          release_on_start: false,
           setup_cue: metaCue(setupCueUid, "Owned Preview Setup"),
           release_cue: metaCue(releaseCueUid, "Owned Preview Release"),
           default_timing: {
@@ -522,7 +521,7 @@ test("sequence editor preview mode keeps grid interactions usable", async ({
       };
       transitions_by_attribute: Record<string, never>;
       instructions: unknown[];
-      tracking_flags: "HTP";
+      tracking_mode: { type: "Flags"; data: "HTP" };
     };
     type Cue = {
       identifiers: { id: number; uid: string; label: string };
@@ -539,13 +538,12 @@ test("sequence editor preview mode keeps grid interactions usable", async ({
       transitions_by_attribute: Record<string, never>;
       instructions: unknown[];
       parts?: CuePart[];
-      tracking_flags: "HTP";
+      tracking_mode: { type: "Flags"; data: "HTP" };
     };
     type Sequence = {
       identifiers: { id: number; uid: string; label: string };
       steps: string[];
       wrap: boolean;
-      release_on_start: boolean;
       default_timing: {
         delay_in: TransitionMode;
         fade_in: TransitionMode;
@@ -630,7 +628,7 @@ test("sequence editor preview mode keeps grid interactions usable", async ({
             transitions: {},
             transitions_by_attribute: {},
             instructions: [],
-            tracking_flags: "HTP",
+            tracking_mode: { type: "Flags", data: "HTP" },
           },
         ],
       },

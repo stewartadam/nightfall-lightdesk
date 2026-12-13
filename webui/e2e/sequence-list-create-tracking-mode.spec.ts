@@ -269,15 +269,12 @@ test("sequence properties tracking dropdown selects all default flags", async ({
     await expect(sequenceTrackingDropdown).toBeVisible();
     await expect(
       sequenceTrackingDropdown.locator("[data-value].selected"),
-    ).toHaveCount(3);
+    ).toHaveCount(2);
     await expect(
       sequenceTrackingDropdown.locator('[data-value="HTP"].selected'),
     ).toHaveCount(1);
     await expect(
       sequenceTrackingDropdown.locator('[data-value="LTP"].selected'),
-    ).toHaveCount(1);
-    await expect(
-      sequenceTrackingDropdown.locator('[data-value="FX"].selected'),
     ).toHaveCount(1);
   } finally {
     await cleanupCreatedSequence(page, sequenceTarget);
@@ -295,11 +292,11 @@ test("sequence list creates sequences with tracking mode defaults", async ({
   try {
     expect(created.tracking_mode).toEqual({
       type: "Flags",
-      data: { __Composed__: 7 },
+      data: { __Composed__: 3 },
     });
     expect(created.setup_cue.tracking_mode).toEqual({
       type: "Flags",
-      data: { __Composed__: 7 },
+      data: { __Composed__: 3 },
     });
     expect(created.release_cue.tracking_mode).toEqual({ type: "Inherit" });
 

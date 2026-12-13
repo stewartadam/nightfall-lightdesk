@@ -31,7 +31,6 @@ A `Sequence` carries the following fields:
 - `default_timing`, a complete `Transition` that fills any timing a step cue leaves unset. [Timing and the override chain](timing.md) explains how timing resolves.
 - `tracking_mode`, the tracking behavior that cues inherit.
 - `wrap`, which makes Go on the last cue return to the first.
-- `release_on_start`, which the engine stores but doesn't read during playback.
 - `timebase`, a `Timebase` of `Seconds` or `Beats`, shown as **Timing** in the **Properties** panel for the **Sequence Editor**. A beat-timed sequence reads every trigger delay, fade, and follow time as beats, one authored second per beat.
 
 A `Cue` holds its `trigger`, its timing (`transitions` and `transitions_by_attribute`), its body `instructions`, optional `parts`, and its tracking settings. A `CuePart` is a subset of a cue's instructions with its own timing and lookahead flag. Parts fire at the same moment as their cue and render after the cue body, in part order. When the programmer stores into part 0, it writes the cue body.
@@ -68,21 +67,20 @@ Each attribute in an instruction has a `ValueSource`:
 
 Tracking decides whether a cue's values carry into later cues that don't set those attributes. Two types control it:
 
-- `TrackingFlags` is a bit set with `HTP` (1), `LTP` (2), and `FX` (4). The default enables all three.
-- `TrackingMode` is either `Inherit` or `Flags(flags)`.
+- `TrackingFlags` is a bit set with `HTP` (1) and `LTP` (2). The default enables both.
+- `TrackingMode` is either `Inherit` or `Flags(flags)`. Sequences, cues, and cue parts each carry one.
 
 A cue's effective flags resolve in this order:
 
 1. The sequence's `tracking_mode` resolves first. `Flags` uses its flags, and `Inherit` falls back to the default flags.
-1. If the cue has a `tracking_mode`, it resolves against the sequence's flags, so `Inherit` takes the sequence's flags.
-1. If the cue has no `tracking_mode`, its older `tracking_flags` field applies unchanged.
+1. The cue's `tracking_mode` resolves against the sequence's flags, so `Inherit`, the default for a cue, takes the sequence's flags.
 
-The flags apply per parameter, by the parameter's merge rule. An HTP parameter tracks when the flags include `HTP`, and an LTP parameter tracks when they include `LTP`. Sequence tracking doesn't read the `FX` flag. New sequences from the web UI use `Flags` with all three flags, and their step cues and release cue use `Inherit`.
+The flags apply per parameter, by the parameter's merge rule. An HTP parameter tracks when the flags include `HTP`, and an LTP parameter tracks when they include `LTP`. New sequences from the web UI use `Flags` with both flags, and their step cues and release cue use `Inherit`.
 
 In the running example, suppose `Blue` only stores red at 0% and blue at 100%. With the default flags, `Red`'s intensity at 100% tracks into `Blue`, so `Par 1` stays at full. If `Red`'s flags exclude `HTP`, its intensity doesn't track, because `Par 1` intensity merges HTP. Its green at 0% still tracks, so `Blue` contributes red, green, and blue, and intensity falls to whatever the lower layers or the fixture default give it.
 
 > [!WARNING]
-> Rendering reads the cue-level flags for the whole cue, including its parts. A part's own `tracking_flags` field is stored but never read during playback.
+> Rendering reads the cue-level flags for the whole cue, including its parts. A part's own `tracking_mode` is stored but not yet read during playback.
 
 ## From authored data to runtime state
 
