@@ -39,6 +39,7 @@
 # Working on Nightfall
 
 - [Writing style](contributing/writing-style.md)
+- [UI design principles](contributing/ui-design-principles.md)
 - [Working in worktrees](contributing/worktrees.md)
 - [Rust conventions](contributing/rust-conventions.md)
 - [Testing strategy](contributing/testing.md)

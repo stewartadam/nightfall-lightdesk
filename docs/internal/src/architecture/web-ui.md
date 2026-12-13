@@ -380,6 +380,7 @@ The following steps add a panel to a feature. For a small working example, compa
 - [How the pieces fit together](system-overview.md)
 - [How the engine and the web UI talk](client-protocol.md)
 - [Control layers](../engine/control-layers.md)
+- [UI design principles](../contributing/ui-design-principles.md)
 - [Shared UI components README](https://github.com/stewartadam/nightfall-lightdesk/blob/develop/webui/components/ui/README.md)
 - [Design lab README](https://github.com/stewartadam/nightfall-lightdesk/blob/develop/webui/design-lab/README.md)
 - [Quality checks and browser tests in CONTRIBUTING.md](https://github.com/stewartadam/nightfall-lightdesk/blob/develop/CONTRIBUTING.md#quality-checks-and-browser-tests)
