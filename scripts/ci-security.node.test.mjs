@@ -99,7 +99,10 @@ with tarfile.open("incoming/unsigned-macos.tar", "w") as archive:
     for name, data in [
         ("Nightfall.app/Contents/Info.plist", plistlib.dumps(info)),
         ("Nightfall.app/Contents/MacOS/nightfall-app", b"#!/bin/sh\\ntouch EXECUTED\\n"),
+        ("Nightfall.app/Contents/MacOS/nightfall-cli", b"#!/bin/sh\\ntouch EXECUTED\\n"),
     ]:
+        if name in options.get("omit", []):
+            continue
         entry = tarfile.TarInfo(name)
         entry.size = len(data)
         entry.mode = 0o4755
@@ -895,7 +898,19 @@ test("signing validates the event and app version independently of build outputs
   }
   const directory = fixtureDirectory(t);
   appArchive(directory, { version: "0.2.0" });
-  assert.match(validateApp(directory).stderr, /differs from the release/);
+  assert.match(validateApp(directory).stderr, /differ from the release/);
+});
+
+/** An app built without the bundled command-line tool never reaches signing or the release. */
+test("signing rejects an app without the command-line tool", (t) => {
+  const directory = fixtureDirectory(t);
+  appArchive(directory, {
+    omit: ["Nightfall.app/Contents/MacOS/nightfall-cli"],
+  });
+  const result = validateApp(directory);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /differ from the release/);
+  assert.equal(existsSync(join(directory, "outputs")), false);
 });
 
 /** Creates the installers, macOS update archive, and combined notices accepted by the publishing boundary. */

@@ -18,7 +18,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { noticesJson, renderNotices } from "./distribution-notices.mjs";
 
 export const desktopTargets = [
@@ -47,6 +47,18 @@ export const desktopTargets = [
 
 /** Name of the desktop executable Cargo builds for every target. */
 const desktopExecutable = "nightfall-app";
+
+/** Cargo package and executable name of the command-line tool shipped beside the app. */
+const cliExecutable = "nightfall-cli";
+
+/**
+ * Directory that Tauri reads `bundle.externalBin` sidecars from. `tauri.ci.conf.json` names
+ * `binaries/nightfall-cli`, and Tauri appends the target triple (and `.exe` on Windows) when it
+ * looks for the file.
+ */
+const sidecarDirectory = fileURLToPath(
+  new URL("../desktop/app-tauri/binaries/", import.meta.url),
+);
 
 /** Requires matching app versions and permits publication only for an exact version-tag push. */
 export function desktopReleasePolicy(version, crateVersion, eventName, ref) {
@@ -148,6 +160,58 @@ function splitDebugSymbols() {
     `--add-gnu-debuglink=${symbols}`,
     executable,
   ]);
+}
+
+/**
+ * Locates the command-line tool Cargo builds for a target and the sidecar path Tauri copies
+ * into the installers. Debug app builds bundle a debug tool so both come from one profile.
+ */
+export function cliSidecar(target, targetDirectory, debug = false) {
+  const extension = target.includes("-windows-") ? ".exe" : "";
+  return {
+    executable: join(
+      targetDirectory,
+      target,
+      debug ? "debug" : "release",
+      `${cliExecutable}${extension}`,
+    ),
+    sidecar: join(sidecarDirectory, `${cliExecutable}-${target}${extension}`),
+    stripDebugInfo: !debug && target.endsWith("-linux-gnu"),
+  };
+}
+
+/**
+ * Builds the command-line tool for the target Tauri is packaging and places it where
+ * `bundle.externalBin` expects it, so every installer carries a tool from the same commit as
+ * the app and the updater replaces both together. Linux keeps line tables inside executables,
+ * so the copy is stripped to keep the installers small; nothing reports crashes from the tool.
+ */
+function buildCliSidecar() {
+  const target = process.env.TAURI_ENV_TARGET_TRIPLE;
+  if (!target)
+    throw new Error("TAURI_ENV_TARGET_TRIPLE is not set; run through Tauri");
+  const debug = process.env.TAURI_ENV_DEBUG === "true";
+  execFileSync(
+    "cargo",
+    [
+      "build",
+      "--package",
+      cliExecutable,
+      "--locked",
+      "--target",
+      target,
+      ...(debug ? [] : ["--release"]),
+    ],
+    { stdio: "inherit" },
+  );
+  const { executable, sidecar, stripDebugInfo } = cliSidecar(
+    target,
+    cargoTargetDirectory(),
+    debug,
+  );
+  mkdirSync(sidecarDirectory, { recursive: true });
+  copyFileSync(executable, sidecar);
+  if (stripDebugInfo) execFileSync("objcopy", ["--strip-debug", sidecar]);
 }
 
 /** Copies the target's debug symbols into the workflow-artifact directory for upload. */
@@ -295,8 +359,9 @@ if (
   else if (process.argv[2] === "combine-notices") stageCombinedNotices();
   else if (process.argv[2] === "split-debug-symbols") splitDebugSymbols();
   else if (process.argv[2] === "stage-debug-symbols") stageDebugSymbols();
+  else if (process.argv[2] === "build-cli-sidecar") buildCliSidecar();
   else
     throw new Error(
-      "Usage: node scripts/desktop-artifacts.mjs prepare|stage|combine-notices|split-debug-symbols|stage-debug-symbols",
+      "Usage: node scripts/desktop-artifacts.mjs prepare|stage|combine-notices|split-debug-symbols|stage-debug-symbols|build-cli-sidecar",
     );
 }

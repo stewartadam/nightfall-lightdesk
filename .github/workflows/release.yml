@@ -76,8 +76,9 @@ jobs:
           if (info.get("CFBundleIdentifier") != "com.stewartadam.nightfall"
                   or info.get("CFBundleShortVersionString") != tag[1:]
                   or info.get("CFBundleExecutable") != "nightfall-app"
-                  or not (app / "Contents/MacOS/nightfall-app").is_file()):
-              raise ValueError("App identity, executable or version differs from the release")
+                  or not (app / "Contents/MacOS/nightfall-app").is_file()
+                  or not (app / "Contents/MacOS/nightfall-cli").is_file()):
+              raise ValueError("App identity, executables or version differ from the release")
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               output.write(f"filename=nightfall-{tag}-aarch64-apple-darwin.dmg\n")
       - name: Sign, notarize, and assemble the installer using system tools

@@ -433,6 +433,8 @@ export function packageNotices(outDir, target, embeddedDemo = false) {
         config.build.features,
       ),
     );
+    // Installers carry nightfall-cli beside the app (bundle.externalBin in tauri.ci.conf.json).
+    entries.push(...collectRust("crates/cli/Cargo.toml", target));
     entries.push({
       name: "bevy_framepace (Nightfall fork)",
       version: "local",
