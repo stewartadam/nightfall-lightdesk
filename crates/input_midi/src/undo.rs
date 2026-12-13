@@ -36,6 +36,19 @@ impl Undoable for MidiCommand {
                     )
                 })
             }
+            Self::UpsertMappings(batch) => {
+                let registry = ctx.world.get_resource::<ActionRegistry>()?;
+                capture_binding_edit::<MidiMappings>(ctx.world, self.description(), |mappings| {
+                    let mut affected = Vec::new();
+                    for mapping in batch {
+                        let displaced = mappings
+                            .upsert(mapping.clone(), |action| registry.input_kind(&action.id));
+                        affected.extend(displaced.iter().map(|displaced| displaced.id));
+                        affected.push(mapping.id);
+                    }
+                    Some(affected)
+                })
+            }
             Self::DeleteMapping(id) => {
                 capture_binding_edit::<MidiMappings>(ctx.world, self.description(), |mappings| {
                     mappings.delete(*id).then(|| vec![*id])
@@ -70,6 +83,7 @@ impl Undoable for MidiCommand {
     fn description(&self) -> String {
         match self {
             Self::UpsertMapping(_) => "Map MIDI control".to_string(),
+            Self::UpsertMappings(_) => "Map MIDI controls".to_string(),
             Self::DeleteMapping(_) => "Delete MIDI mapping".to_string(),
             Self::SetDeviceFeedback { enabled: true, .. } => {
                 "Turn on MIDI LED feedback".to_string()
@@ -228,6 +242,49 @@ mod tests {
             CommandOutcome::Succeeded { .. }
         ));
         assert_eq!(stored_ids(&app), vec![1, 3, 4]);
+    }
+
+    /// Verifies a multi-mapping upsert saves every mapping, displacing as single upserts do,
+    /// and that one undo restores the store exactly.
+    #[test]
+    fn batch_upsert_undoes_in_one_step() {
+        let mut app = seeded_app();
+
+        let outcome = run(
+            &mut app,
+            MidiCommand::UpsertMappings(vec![pad(4, 61), pad(5, 70), pad(6, 62)]),
+        );
+        assert!(matches!(outcome, CommandOutcome::Succeeded { .. }));
+        assert_eq!(stored_ids(&app), vec![1, 4, 5, 6]);
+
+        assert!(matches!(
+            run(&mut app, UndoCommand::Undo {}),
+            CommandOutcome::Succeeded { .. }
+        ));
+        assert_eq!(stored_ids(&app), vec![1, 2, 3]);
+
+        assert!(matches!(
+            run(&mut app, UndoCommand::Redo {}),
+            CommandOutcome::Succeeded { .. }
+        ));
+        assert_eq!(stored_ids(&app), vec![1, 4, 5, 6]);
+    }
+
+    /// Verifies a multi-mapping upsert with one invalid mapping changes nothing.
+    #[test]
+    fn batch_upsert_is_all_or_nothing() {
+        let mut app = seeded_app();
+        let unknown_device = MidiMapping {
+            device: Uuid::from_u128(0xdead),
+            ..pad(5, 70)
+        };
+
+        let outcome = run(
+            &mut app,
+            MidiCommand::UpsertMappings(vec![pad(4, 61), unknown_device]),
+        );
+        assert!(matches!(outcome, CommandOutcome::Failed(_)));
+        assert_eq!(stored_ids(&app), vec![1, 2, 3]);
     }
 
     /// Verifies undoing an in-place edit restores the edited and displaced mappings in order.

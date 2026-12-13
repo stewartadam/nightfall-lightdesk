@@ -33,6 +33,19 @@ impl Undoable for OscCommand {
                     )
                 })
             }
+            Self::UpsertMappings(batch) => {
+                let registry = ctx.world.get_resource::<ActionRegistry>()?;
+                capture_binding_edit::<OscMappings>(ctx.world, self.description(), |mappings| {
+                    let mut affected = Vec::new();
+                    for mapping in batch {
+                        let displaced = mappings
+                            .upsert(mapping.clone(), |action| registry.input_kind(&action.id));
+                        affected.extend(displaced.iter().map(|displaced| displaced.id));
+                        affected.push(mapping.id);
+                    }
+                    Some(affected)
+                })
+            }
             Self::DeleteMapping(id) => {
                 capture_binding_edit::<OscMappings>(ctx.world, self.description(), |mappings| {
                     mappings.delete(*id).then(|| vec![*id])
@@ -45,6 +58,7 @@ impl Undoable for OscCommand {
     fn description(&self) -> String {
         match self {
             Self::UpsertMapping(_) => "Map OSC control".to_string(),
+            Self::UpsertMappings(_) => "Map OSC controls".to_string(),
             Self::DeleteMapping(_) => "Delete OSC mapping".to_string(),
         }
     }
@@ -157,6 +171,36 @@ mod tests {
             .resource_mut::<OscMappings>()
             .set_mappings(vec![control(1, "/a"), control(2, "/b"), control(3, "/c")]);
         app
+    }
+
+    /// Verifies a multi-mapping upsert reports every mapping it replaced, and that one undo
+    /// restores the store exactly.
+    #[test]
+    fn batch_upsert_undoes_in_one_step() {
+        let mut app = seeded_app();
+
+        let CommandOutcome::Succeeded { output } = run(
+            &mut app,
+            OscCommand::UpsertMappings(vec![control(4, "/b"), control(5, "/d")]),
+        ) else {
+            panic!("upsert should succeed");
+        };
+        assert_eq!(
+            output.map(|output| output.value),
+            Some(
+                serde_json::to_value(OscMappingUpserted {
+                    replaced: vec![control(2, "/b")]
+                })
+                .expect("output should serialize")
+            )
+        );
+        assert_eq!(stored_ids(&app), vec![1, 3, 4, 5]);
+
+        assert!(matches!(
+            run(&mut app, UndoCommand::Undo {}),
+            CommandOutcome::Succeeded { .. }
+        ));
+        assert_eq!(stored_ids(&app), vec![1, 2, 3]);
     }
 
     /// Verifies a displacing upsert reports the replaced mapping and undoes and redoes in order.

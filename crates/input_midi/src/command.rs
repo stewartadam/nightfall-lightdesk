@@ -193,6 +193,9 @@ pub struct MidiMappingUpserted {
 pub enum MidiCommand {
     /// Create or replace a mapping; other mappings on the same control are removed.
     UpsertMapping(MidiMapping),
+    /// Create or replace several mappings in list order, all or none: when any is invalid,
+    /// nothing changes. Replies like `UpsertMapping`, listing every mapping removed.
+    UpsertMappings(Vec<MidiMapping>),
     /// Delete a mapping by its stable ID.
     DeleteMapping(#[typeshare(serialized_as = "String")] Uuid),
     /// Turn LED and fader feedback to a device on or off; a connected new unit is saved.
