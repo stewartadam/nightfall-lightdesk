@@ -63,7 +63,10 @@ export function uploadRigFile(
   });
 }
 
-/** Asks the engine what importing a read rig with `options` would do. */
+/**
+ * Asks the engine what importing a read rig with `options` would do. The engine stages
+ * that plan under the preview's `plan` ID, which replaces any earlier plan of the session.
+ */
 export async function previewRig(
   session: string,
   options: types.RigImportOptions,
@@ -78,14 +81,14 @@ export async function previewRig(
   return commandOutputValue(result) as types.RigImportPreview;
 }
 
-/** Imports a read rig's new fixtures as one undoable change. */
-export async function commitRig(
-  session: string,
-  options: types.RigImportOptions,
-): Promise<void> {
+/**
+ * Imports a staged plan exactly as its preview showed it, as one undoable change. The
+ * engine refuses a plan a later preview replaced, or one the show has changed under since.
+ */
+export async function commitRig(plan: string): Promise<void> {
   const result = await commandClient.invoke(RIG_IMPORT_MODULE, {
     type: "Commit",
-    data: { session, options },
+    data: { plan },
   } satisfies types.RigImportCommand);
   if (!commandSucceeded(result)) {
     throw new Error(commandFailureMessage(result, "The import failed"));

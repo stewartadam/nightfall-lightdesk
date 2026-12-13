@@ -304,6 +304,11 @@ pub struct RigImportPreview {
     #[serde(with = "nightfall::serde_uuid_simple")]
     #[typeshare(serialized_as = "String")]
     pub session: Uuid,
+    /// ID of this exact plan, which `Commit` takes. Each preview stages a new plan and
+    /// replaces the session's earlier one.
+    #[serde(with = "nightfall::serde_uuid_simple")]
+    #[typeshare(serialized_as = "String")]
+    pub plan: Uuid,
     /// Name of the file.
     pub file_name: String,
     /// Application that wrote the file, if it says.

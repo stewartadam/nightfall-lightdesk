@@ -15,9 +15,12 @@
 //!    session ID.
 //! 2. [`RigImportCommand::Preview`] works out what importing would do with the chosen
 //!    options: which fixture types come from the library or the file, each fixture's ID,
-//!    label, patch and placement, and what cannot be imported. The show is not touched.
-//! 3. [`RigImportCommand::Commit`] applies the same plan as a single
-//!    `FixtureCommand::PatchRig` plus group stores, so one undo reverts the whole import.
+//!    label, patch and placement, and what cannot be imported. The show is not touched; the
+//!    plan is staged under a plan ID that replaces the session's earlier plan.
+//! 3. [`RigImportCommand::Commit`] takes that plan ID and applies the staged plan as a
+//!    single `FixtureCommand::PatchRig` plus group stores, so one undo reverts the whole
+//!    import. It is refused when the show changed since the preview, so what is imported
+//!    is always what the preview showed.
 
 pub mod commands;
 mod export;

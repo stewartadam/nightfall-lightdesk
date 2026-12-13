@@ -105,6 +105,7 @@ export function RigImportDialog() {
   const [error, setError] = createSignal<string>();
   const [session, setSession] = createSignal<string>();
   const [preview, setPreview] = createSignal<types.RigImportPreview>();
+  const [previewStale, setPreviewStale] = createSignal(false);
   const [numbering, setNumbering] = createSignal<NumberingChoice>("FromFile");
   const [numberingValue, setNumberingValue] = createSignal(1);
   const [addToUserLibrary, setAddToUserLibrary] = createSignal(false);
@@ -163,6 +164,7 @@ export function RigImportDialog() {
     previewRequest += 1;
     setSession(undefined);
     setPreview(undefined);
+    setPreviewStale(false);
     setError(undefined);
     setProgress(0);
     setNumbering("FromFile");
@@ -205,14 +207,22 @@ export function RigImportDialog() {
     }
   };
 
-  /** Asks the engine for a preview with the current options, ignoring replies that a later request replaced. */
+  /**
+   * Asks the engine for a preview with the current options, ignoring replies that a later
+   * request replaced. Import stays off until the latest request succeeds, so the plan it
+   * commits is always the one made with the options on screen.
+   */
   const refreshPreview = async () => {
     const id = session();
     if (!id) return;
     const request = ++previewRequest;
+    setPreviewStale(true);
     try {
       const next = await previewRig(id, options());
-      if (request === previewRequest) setPreview(next);
+      if (request === previewRequest) {
+        setPreview(next);
+        setPreviewStale(false);
+      }
     } catch (failure) {
       if (request === previewRequest) {
         setError(failure instanceof Error ? failure.message : String(failure));
@@ -239,15 +249,18 @@ export function RigImportDialog() {
     { defer: true },
   );
 
-  /** Imports the rig, then reveals the new fixtures in the patch and closes. */
+  /**
+   * Imports the plan on screen, then reveals the new fixtures in the patch and closes. When
+   * the engine refuses it because the show changed, a fresh preview replaces it so the
+   * operator can review the new plan.
+   */
   const runImport = async () => {
-    const id = session();
     const current = preview();
-    if (!id || !current || !previewHasChanges(current)) return;
+    if (!current || previewStale() || !previewHasChanges(current)) return;
     setStage("import");
     setError(undefined);
     try {
-      await commitRig(id, options());
+      await commitRig(current.plan);
       const ids = current.fixtures
         .filter(
           (fixture) =>
@@ -263,6 +276,7 @@ export function RigImportDialog() {
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
       setStage("preview");
+      await refreshPreview();
     }
   };
 
@@ -1022,7 +1036,7 @@ export function RigImportDialog() {
         <Button
           variant="primary"
           type="button"
-          disabled={stage() !== "preview" || !canImport()}
+          disabled={stage() !== "preview" || previewStale() || !canImport()}
           onClick={() => void runImport()}
         >
           {stage() === "import" ? "Importing…" : preview() ? "Import" : "Next"}

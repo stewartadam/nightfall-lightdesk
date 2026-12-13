@@ -14,6 +14,7 @@ use std::path::Path;
 
 use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
+use bevy_ecs::system::RunSystemOnce;
 use nightfall::prelude::{Group, Identifiers};
 use nightfall_engine::prelude::*;
 use nightfall_fixture_library::FixtureLibraryManager;
@@ -25,7 +26,8 @@ use nightfall_fixtures::{FixtureCommand, RouteEndpoint};
 use nightfall_gdtf_import::testing::{ChannelSpec, GdtfBuilder, GeometrySpec, ModeSpec};
 use nightfall_io::prelude::*;
 use nightfall_mvr_import::commands::{
-    DeferredGroupStores, expand_rig_import_commits, release_deferred_group_stores,
+    DeferredGroupStores, ShowState, expand_rig_import_commits, release_deferred_group_stores,
+    stage_plan,
 };
 use nightfall_mvr_import::geometry::{Mesh, read_gltf};
 use nightfall_mvr_import::plan::{ShowFixture, ShowFixtures, ShowGroup, plan_import};
@@ -633,10 +635,32 @@ fn submit_commit(app: &mut App, session: Uuid) -> CommandId {
     submit_commit_with(app, session, RigImportOptions::default())
 }
 
-/// Queues a commit of `session` with `options` and returns its command ID.
+/// Previews `session` with `options` against the app's show, as the `Preview` command does,
+/// and returns the staged preview.
+fn stage(app: &mut App, session: Uuid, options: RigImportOptions) -> RigImportPreview {
+    app.world_mut()
+        .run_system_once(
+            move |sessions: Res<RigImportSessions>,
+                  library: Res<FixtureLibraryManager>,
+                  show: ShowState| {
+                stage_plan(session, &options, &sessions, &library, &show)
+            },
+        )
+        .unwrap()
+        .expect("the session is kept")
+}
+
+/// Previews `session` with `options`, then queues a commit of that plan and returns its
+/// command ID.
 fn submit_commit_with(app: &mut App, session: Uuid, options: RigImportOptions) -> CommandId {
+    let plan = stage(app, session, options).plan;
+    submit_plan(app, plan)
+}
+
+/// Queues a commit of the staged plan `plan` and returns its command ID.
+fn submit_plan(app: &mut App, plan: Uuid) -> CommandId {
     let envelope = CommandEnvelope::new(
-        RigImportCommand::Commit { session, options },
+        RigImportCommand::Commit { plan },
         CommandOrigin::Cli,
         ReplyTarget::Detached,
     );
@@ -772,6 +796,105 @@ fn failed_fixture_import_stores_no_groups() {
     };
     assert_eq!(error.code, "fixture.route_invalid");
     assert!(app.world().resource::<DeferredGroupStores>().is_empty());
+}
+
+/// Returns the error a finished command failed with, failing the test if it succeeded.
+fn failure(app: &mut App, command_id: CommandId) -> CommandError {
+    let result = app
+        .world_mut()
+        .resource_mut::<Messages<CommandResult>>()
+        .drain()
+        .find(|result| result.command_id == command_id)
+        .expect("the command reports a result");
+    match result.outcome {
+        CommandOutcome::Failed(error) => error,
+        outcome => panic!("expected a failure, got {outcome:?}"),
+    }
+}
+
+/// Committing imports what the preview showed, with the preview's options: numbering set
+/// on the preview applies even though the commit names only the plan.
+#[test]
+fn commit_imports_the_staged_options() {
+    let root = tempfile::tempdir().unwrap();
+    let sessions = RigImportSessions::default();
+    let session = sessions.insert(read_rig(Cursor::new(rig_bytes()), "test.mvr").unwrap());
+    let mut app = import_app(empty_library(root.path()), sessions);
+
+    let options = RigImportOptions {
+        numbering: FixtureNumbering::Sequential { start: 1001 },
+        groups: RigGroupSource::None,
+        ..RigImportOptions::default()
+    };
+    let command_id = submit_commit_with(&mut app, session, options);
+    run_until_finished(&mut app, command_id);
+
+    let dispatched = app.world().resource::<Dispatched>();
+    let [FixtureCommand::PatchRig { add, .. }] = dispatched.fixtures.as_slice() else {
+        panic!("expected one PatchRig, got {:?}", dispatched.fixtures);
+    };
+    let ids: Vec<u32> = add.iter().map(|fixture| fixture.identifiers.id).collect();
+    assert_eq!(ids, [1001, 1002]);
+    assert!(dispatched.groups.is_empty(), "the preview made no groups");
+}
+
+/// A plan a later preview replaced can't be committed, so an import never applies options
+/// other than the ones last shown.
+#[test]
+fn replaced_plan_is_refused() {
+    let root = tempfile::tempdir().unwrap();
+    let sessions = RigImportSessions::default();
+    let session = sessions.insert(read_rig(Cursor::new(rig_bytes()), "test.mvr").unwrap());
+    let mut app = import_app(empty_library(root.path()), sessions);
+
+    let first = stage(&mut app, session, RigImportOptions::default()).plan;
+    let second = stage(
+        &mut app,
+        session,
+        RigImportOptions {
+            scenery: false,
+            ..RigImportOptions::default()
+        },
+    )
+    .plan;
+    assert_ne!(first, second);
+
+    let command_id = submit_plan(&mut app, first);
+    run_until_finished(&mut app, command_id);
+    assert_eq!(failure(&mut app, command_id).code, "rig_import.stale_plan");
+    assert!(app.world().resource::<Dispatched>().fixtures.is_empty());
+}
+
+/// When the show changes between the preview and the commit so the import would differ,
+/// the commit changes nothing and asks for a new preview.
+#[test]
+fn commit_is_refused_when_the_show_changed() {
+    let root = tempfile::tempdir().unwrap();
+    let sessions = RigImportSessions::default();
+    let session = sessions.insert(read_rig(Cursor::new(rig_bytes()), "test.mvr").unwrap());
+    let mut app = import_app(empty_library(root.path()), sessions);
+
+    let plan = stage(&mut app, session, RigImportOptions::default()).plan;
+    app.world_mut()
+        .resource_mut::<FixtureDataProviderExt>()
+        .inner
+        .add(Fixture {
+            identifiers: Identifiers {
+                id: 101,
+                uid: Uuid::new_v4(),
+                label: "Already here".into(),
+            },
+            ..Default::default()
+        })
+        .unwrap();
+
+    let command_id = submit_plan(&mut app, plan);
+    run_until_finished(&mut app, command_id);
+    assert_eq!(
+        failure(&mut app, command_id).code,
+        "rig_import.show_changed"
+    );
+    assert!(app.world().resource::<Dispatched>().fixtures.is_empty());
 }
 
 /// Re-importing with dropped objects picked removes them: the fixture through the same

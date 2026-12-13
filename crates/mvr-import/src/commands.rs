@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::plan::{ImportPlan, ShowFixture, ShowFixtures, ShowGroup, plan_import};
-use crate::preview::RigImportOptions;
+use crate::preview::{RigImportOptions, RigImportPreview};
 use crate::rig::{RigFile, RigPatch, RigScenery};
 use crate::scenery::{PlannedScenery, ShowSceneObject};
 use crate::sessions::RigImportSessions;
@@ -36,8 +36,9 @@ use crate::sessions::RigImportSessions;
 #[serde(tag = "type", content = "data")]
 #[serde(deny_unknown_fields)]
 pub enum RigImportCommand {
-    /// Work out what importing the rig with `options` would do, without changing the show.
-    /// Replies with a `RigImportPreview`.
+    /// Work out what importing the rig with `options` would do, without changing the show,
+    /// and stage that plan for `Commit`. Replies with a `RigImportPreview` carrying the plan
+    /// ID; any earlier plan of the session can no longer be committed.
     Preview {
         /// Session the upload returned.
         #[serde(with = "nightfall::serde_uuid_simple")]
@@ -46,18 +47,19 @@ pub enum RigImportCommand {
         /// Choices shaping the import.
         options: RigImportOptions,
     },
-    /// Import the rig as one undoable step: add its new fixtures with their patch and
-    /// placement, update fixtures already in the show, and make or refresh its groups.
+    /// Import a staged plan exactly as its preview showed it, as one undoable step: add the
+    /// rig's new fixtures with their patch and placement, update fixtures already in the
+    /// show, and make or refresh its groups.
     ///
-    /// Fixture types taken from the file are added to the show first (and to the user's
-    /// library when asked), which undo does not remove.
+    /// Fails without changing anything when a later preview replaced the plan, or when the
+    /// show changed since the preview so the import would no longer match it. Fixture types
+    /// taken from the file are added to the show first (and to the user's library when
+    /// asked), which undo does not remove.
     Commit {
-        /// Session the upload returned.
+        /// Plan ID the preview returned.
         #[serde(with = "nightfall::serde_uuid_simple")]
         #[typeshare(serialized_as = "String")]
-        session: Uuid,
-        /// Choices shaping the import; the same as the preview's.
-        options: RigImportOptions,
+        plan: Uuid,
     },
     /// Forget a read rig and delete its extracted files.
     Discard {
@@ -223,6 +225,30 @@ fn log_lifecycle(result: Result<(), CommandLifecycleError>) {
     }
 }
 
+/// Plans importing a read rig with `options` against the current show and stages the plan
+/// as the session's only committable one, returning its preview with the new plan ID.
+/// Returns `None` when the session is unknown or was dropped.
+pub fn stage_plan(
+    session: Uuid,
+    options: &RigImportOptions,
+    sessions: &RigImportSessions,
+    library: &FixtureLibraryManager,
+    show: &ShowState,
+) -> Option<RigImportPreview> {
+    let rig = sessions.get(session)?;
+    let plan = plan_import(session, &rig, library, &show.snapshot(), options);
+    sessions.stage(session, options.clone(), plan.preview)
+}
+
+/// Returns whether two previews show the same import, comparing them as the client sees
+/// them so a placement that isn't a number (NaN from a broken file) still matches itself.
+fn same_preview(a: &RigImportPreview, b: &RigImportPreview) -> bool {
+    match (serde_json::to_value(a), serde_json::to_value(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
+
 /// Answers preview and discard commands.
 ///
 /// Commits are turned into fixture commands before this runs, so one reaching it means the
@@ -236,13 +262,12 @@ pub fn handle_rig_import_commands(
 ) {
     for event in events.read() {
         let result = match &event.command {
-            RigImportCommand::Preview { session, options } => match sessions.get(*session) {
-                Some(rig) => {
-                    let plan = plan_import(*session, &rig, &*library, &show.snapshot(), options);
-                    responder.succeed_with_output(event.command_id, &plan.preview)
+            RigImportCommand::Preview { session, options } => {
+                match stage_plan(*session, options, &sessions, &library, &show) {
+                    Some(preview) => responder.succeed_with_output(event.command_id, &preview),
+                    None => responder.fail(event.command_id, unknown_session(*session)),
                 }
-                None => responder.fail(event.command_id, unknown_session(*session)),
-            },
+            }
             RigImportCommand::Discard { session } => {
                 sessions.remove(*session);
                 responder.succeed(event.command_id)
@@ -305,7 +330,7 @@ pub fn expand_rig_import_commits(
     // Commits in one frame are planned against what earlier commits will change.
     let mut show = show_state.snapshot();
     for envelope in pending.drain() {
-        let Some(RigImportCommand::Commit { session, options }) = envelope
+        let Some(RigImportCommand::Commit { plan: plan_id }) = envelope
             .payload
             .as_any()
             .downcast_ref::<RigImportCommand>()
@@ -314,11 +339,29 @@ pub fn expand_rig_import_commits(
             pending.push(envelope);
             continue;
         };
-        let Some(rig) = sessions.get(session) else {
-            log_lifecycle(responder.fail(envelope.command_id, unknown_session(session)));
+        let Some((staged, rig)) = sessions.staged(plan_id) else {
+            log_lifecycle(responder.fail(
+                envelope.command_id,
+                CommandError::new(
+                    "rig_import.stale_plan",
+                    "This preview is out of date or expired; preview the import again",
+                ),
+            ));
             continue;
         };
-        let plan = plan_import(session, &rig, &*library, &show, &options);
+        let options = staged.options;
+        let mut plan = plan_import(staged.session, &rig, &*library, &show, &options);
+        plan.preview.plan = plan_id;
+        if !same_preview(&plan.preview, &staged.preview) {
+            log_lifecycle(responder.fail(
+                envelope.command_id,
+                CommandError::new(
+                    "rig_import.show_changed",
+                    "The show changed since this preview; review the import again",
+                ),
+            ));
+            continue;
+        }
         let commands = match build_import(&rig, &plan, &mut library, &show_state, &options) {
             Ok(commands) => commands,
             Err(error) => {

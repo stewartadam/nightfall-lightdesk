@@ -17,7 +17,9 @@ nightfall-cmd-parse = { path = "../cmd-parse" }
 nightfall-controls = { path = "../controls" }
 nightfall-cues = { path = "../cues" }
 nightfall-engine = { path = "../engine" }
+nightfall-fixture-library = { path = "../fixture-library" }
 nightfall-fixtures = { path = "../fixtures" }
+nightfall-mvr-import = { path = "../mvr-import" }
 nightfall-programming = { path = "../programming" }
 nightfall-selection-runtime = { path = "../selection-runtime" }
 nightfall-timeline = { path = "../timeline" }

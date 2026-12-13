@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use bevy_ecs::prelude::*;
 use uuid::Uuid;
 
+use crate::preview::{RigImportOptions, RigImportPreview};
 use crate::rig::RigFile;
 
 /// Most rigs kept at once; reading another drops the oldest.
@@ -34,6 +35,19 @@ struct Sessions {
     order: VecDeque<Uuid>,
     /// Rigs by session ID.
     rigs: HashMap<Uuid, Arc<RigFile>>,
+    /// The latest plan previewed for each session, by session ID.
+    staged: HashMap<Uuid, StagedImport>,
+}
+
+/// An import plan a preview showed, waiting to be committed exactly as shown.
+#[derive(Debug, Clone)]
+pub struct StagedImport {
+    /// Session whose rig the plan imports.
+    pub session: Uuid,
+    /// Options the plan was made with.
+    pub options: RigImportOptions,
+    /// What the preview showed, carrying the plan ID.
+    pub preview: RigImportPreview,
 }
 
 impl RigImportSessions {
@@ -46,6 +60,7 @@ impl RigImportSessions {
         while sessions.order.len() > MAX_SESSIONS {
             if let Some(oldest) = sessions.order.pop_front() {
                 sessions.rigs.remove(&oldest);
+                sessions.staged.remove(&oldest);
             }
         }
         session
@@ -61,6 +76,44 @@ impl RigImportSessions {
     pub fn remove(&self, session: Uuid) -> bool {
         let mut sessions = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         sessions.order.retain(|candidate| *candidate != session);
+        sessions.staged.remove(&session);
         sessions.rigs.remove(&session).is_some()
+    }
+
+    /// Keeps `preview` as the session's plan under a new plan ID, replacing any earlier plan,
+    /// and returns the preview carrying that ID. Returns `None` when the session is gone.
+    pub fn stage(
+        &self,
+        session: Uuid,
+        options: RigImportOptions,
+        mut preview: RigImportPreview,
+    ) -> Option<RigImportPreview> {
+        let mut sessions = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if !sessions.rigs.contains_key(&session) {
+            return None;
+        }
+        preview.plan = Uuid::new_v4();
+        sessions.staged.insert(
+            session,
+            StagedImport {
+                session,
+                options,
+                preview: preview.clone(),
+            },
+        );
+        Some(preview)
+    }
+
+    /// Returns the plan staged under `plan` with its rig, or `None` when the plan is unknown
+    /// or a later preview of its session replaced it.
+    pub fn staged(&self, plan: Uuid) -> Option<(StagedImport, Arc<RigFile>)> {
+        let sessions = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let staged = sessions
+            .staged
+            .values()
+            .find(|staged| staged.preview.plan == plan)?
+            .clone();
+        let rig = sessions.rigs.get(&staged.session)?.clone();
+        Some((staged, rig))
     }
 }
