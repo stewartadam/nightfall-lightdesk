@@ -20,6 +20,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  cliSidecar,
   combinedDesktopNotices,
   desktopArtifactPlan,
   desktopDebugSymbols,
@@ -76,7 +77,7 @@ test("rejects mismatched or unsafe release versions", () => {
   );
 });
 
-/** All platform installers get distinct filenames while Linux retains both distribution formats. */
+/** All platform installers get distinct filenames while Linux retains every distribution format. */
 test("stages the complete matrix without filename collisions", () => {
   const names = [];
   for (const platform of desktopTargets) {
@@ -88,8 +89,8 @@ test("stages the complete matrix without filename collisions", () => {
     assert.equal(plan.length, platform.extensions.length);
     names.push(...plan.map((artifact) => artifact.filename));
   }
-  assert.equal(names.length, 4);
-  assert.equal(new Set(names).size, 4);
+  assert.equal(names.length, 5);
+  assert.equal(new Set(names).size, 5);
 });
 
 /** Every release target names the debug symbols its build leaves beside the executable. */
@@ -112,14 +113,66 @@ test("locates each target's debug symbols in its release build", () => {
   assert.throws(() => desktopDebugSymbols("wasm32-unknown-unknown", "/target"));
 });
 
+/**
+ * Every packaged target bundles the command-line tool under the name Tauri's externalBin
+ * lookup expects, from the same build profile as the app, and only Linux strips its copy.
+ */
+test("places each target's command-line tool where Tauri bundles sidecars", () => {
+  const sidecars = desktopTargets.map(({ target }) =>
+    cliSidecar(target, "/target"),
+  );
+  assert.deepEqual(
+    sidecars.map(({ executable }) => executable),
+    [
+      "/target/aarch64-apple-darwin/release/nightfall-cli",
+      "/target/x86_64-pc-windows-msvc/release/nightfall-cli.exe",
+      "/target/x86_64-unknown-linux-gnu/release/nightfall-cli",
+    ],
+  );
+  const binaries = fileURLToPath(
+    new URL("../desktop/app-tauri/binaries/", import.meta.url),
+  );
+  assert.deepEqual(
+    sidecars.map(({ sidecar }) => sidecar),
+    [
+      join(binaries, "nightfall-cli-aarch64-apple-darwin"),
+      join(binaries, "nightfall-cli-x86_64-pc-windows-msvc.exe"),
+      join(binaries, "nightfall-cli-x86_64-unknown-linux-gnu"),
+    ],
+  );
+  assert.deepEqual(
+    sidecars.map(({ stripDebugInfo }) => stripDebugInfo),
+    [false, false, true],
+  );
+  const debug = cliSidecar("x86_64-unknown-linux-gnu", "/target", true);
+  assert.equal(
+    debug.executable,
+    "/target/x86_64-unknown-linux-gnu/debug/nightfall-cli",
+  );
+  assert.equal(debug.stripDebugInfo, false);
+});
+
+/** The packaging config bundles the tool that the sidecar build step writes. */
+test("packaging config bundles the command-line tool sidecar", () => {
+  const config = JSON.parse(
+    readFileSync(
+      new URL("../desktop/app-tauri/tauri.ci.conf.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  assert.deepEqual(config.bundle.externalBin, ["binaries/nightfall-cli"]);
+  assert.match(config.build.beforeBuildCommand.script, /build-cli-sidecar/);
+});
+
 /** Missing or ambiguous build outputs prevent partial installers from reaching a release. */
 test("rejects incomplete and ambiguous installer sets", () => {
   assert.throws(
     () =>
       desktopArtifactPlan("x86_64-unknown-linux-gnu", "0.1.0", [
         "/build/Nightfall.deb",
+        "/build/Nightfall.AppImage",
       ]),
-    /AppImage/,
+    /rpm/,
   );
   assert.throws(
     () =>

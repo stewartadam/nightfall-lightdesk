@@ -96,7 +96,7 @@ jobs:
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9_.-]+)?(\+[a-zA-Z0-9_.-]+)?$ ]]
           gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" > "$RUNNER_TEMP/release.json"
           for suffix in aarch64-apple-darwin.app.tar.gz x86_64-pc-windows-msvc.exe \
-            x86_64-unknown-linux-gnu.deb x86_64-unknown-linux-gnu.AppImage; do
+            x86_64-unknown-linux-gnu.deb x86_64-unknown-linux-gnu.rpm x86_64-unknown-linux-gnu.AppImage; do
             name="nightfall-$RELEASE_TAG-$suffix"
             # Only packages the release workflow uploaded are signed, never a file attached by hand.
             uploader=$(jq -r --arg name "$name" '[.assets[] | select(.name == $name) | .uploader.login] | if length == 1 then .[0] else "" end' "$RUNNER_TEMP/release.json")
@@ -143,6 +143,7 @@ jobs:
             "darwin-aarch64-app aarch64-apple-darwin.app.tar.gz"
             "windows-x86_64-nsis x86_64-pc-windows-msvc.exe"
             "linux-x86_64-deb x86_64-unknown-linux-gnu.deb"
+            "linux-x86_64-rpm x86_64-unknown-linux-gnu.rpm"
             "linux-x86_64-appimage x86_64-unknown-linux-gnu.AppImage"
           )
           : > "$RUNNER_TEMP/signatures.tsv"
@@ -178,7 +179,7 @@ jobs:
                   target, name, signature = line.rstrip("\n").split("\t")
                   platforms[target] = {"url": f"{base}/{name}", "signature": signature}
           # Apps that cannot tell how they were installed look up {os}-{arch}. macOS and Windows ship
-          # one package each. Linux has two, so an unknown Linux install reports that no package
+          # one package each. Linux has several, so an unknown Linux install reports that no package
           # matches it instead of installing one that may not fit.
           platforms["darwin-aarch64"] = platforms["darwin-aarch64-app"]
           platforms["windows-x86_64"] = platforms["windows-x86_64-nsis"]

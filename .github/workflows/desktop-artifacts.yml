@@ -272,6 +272,14 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 7
+      - name: Upload third installer
+        if: matrix.extensions[2] != ''
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          path: desktop-artifacts/*${{ matrix.extensions[2] }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload target notice inventory
         uses: actions/upload-artifact@v7.0.1
         with:

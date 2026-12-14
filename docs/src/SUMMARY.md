@@ -8,6 +8,7 @@
 - [Show tempo and tap tempo](user-guide/tempo.md)
 - [Color Paths](user-guide/color-paths.md)
 - [Basic command syntax](user-guide/commands.md)
+  - [Command-line tool](user-guide/command-line.md)
 - [Controllers and keybindings](user-guide/controller-mapping.md)
   - [Supported controllers](user-guide/controller-profiles.md)
 - [Panel guide](user-guide/panels/index.md)

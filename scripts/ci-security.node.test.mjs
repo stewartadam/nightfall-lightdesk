@@ -99,7 +99,10 @@ with tarfile.open("incoming/unsigned-macos.tar", "w") as archive:
     for name, data in [
         ("Nightfall.app/Contents/Info.plist", plistlib.dumps(info)),
         ("Nightfall.app/Contents/MacOS/nightfall-app", b"#!/bin/sh\\ntouch EXECUTED\\n"),
+        ("Nightfall.app/Contents/MacOS/nightfall-cli", b"#!/bin/sh\\ntouch EXECUTED\\n"),
     ]:
+        if name in options.get("omit", []):
+            continue
         entry = tarfile.TarInfo(name)
         entry.size = len(data)
         entry.mode = 0o4755
@@ -895,7 +898,19 @@ test("signing validates the event and app version independently of build outputs
   }
   const directory = fixtureDirectory(t);
   appArchive(directory, { version: "0.2.0" });
-  assert.match(validateApp(directory).stderr, /differs from the release/);
+  assert.match(validateApp(directory).stderr, /differ from the release/);
+});
+
+/** An app built without the bundled command-line tool never reaches signing or the release. */
+test("signing rejects an app without the command-line tool", (t) => {
+  const directory = fixtureDirectory(t);
+  appArchive(directory, {
+    omit: ["Nightfall.app/Contents/MacOS/nightfall-cli"],
+  });
+  const result = validateApp(directory);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /differ from the release/);
+  assert.equal(existsSync(join(directory, "outputs")), false);
 });
 
 /** Creates the installers, macOS update archive, and combined notices accepted by the publishing boundary. */
@@ -908,6 +923,7 @@ function releaseInventory(directory) {
     "aarch64-apple-darwin.app.tar.gz",
     "x86_64-pc-windows-msvc.exe",
     "x86_64-unknown-linux-gnu.deb",
+    "x86_64-unknown-linux-gnu.rpm",
     "x86_64-unknown-linux-gnu.AppImage",
   ]) {
     writeFileSync(
@@ -1006,6 +1022,7 @@ test("update manifest signs each package for the release version", (t) => {
     "darwin-aarch64-app": "aarch64-apple-darwin.app.tar.gz",
     "windows-x86_64-nsis": "x86_64-pc-windows-msvc.exe",
     "linux-x86_64-deb": "x86_64-unknown-linux-gnu.deb",
+    "linux-x86_64-rpm": "x86_64-unknown-linux-gnu.rpm",
     "linux-x86_64-appimage": "x86_64-unknown-linux-gnu.AppImage",
   };
   for (const suffix of Object.values(suffixes)) {
@@ -1079,6 +1096,7 @@ test("update signing fails when a signature cannot be encoded", (t) => {
     "aarch64-apple-darwin.app.tar.gz",
     "x86_64-pc-windows-msvc.exe",
     "x86_64-unknown-linux-gnu.deb",
+    "x86_64-unknown-linux-gnu.rpm",
     "x86_64-unknown-linux-gnu.AppImage",
   ]) {
     writeFileSync(
@@ -1222,13 +1240,14 @@ function downloadPackages(directory, assets) {
   };
 }
 
-/** Only the four update packages the release workflow uploaded are fetched for signing. */
+/** Only the five update packages the release workflow uploaded are fetched for signing. */
 test("update signing only fetches packages the release workflow uploaded", (t) => {
   const directory = fixtureDirectory(t);
   const names = [
     "aarch64-apple-darwin.app.tar.gz",
     "x86_64-pc-windows-msvc.exe",
     "x86_64-unknown-linux-gnu.deb",
+    "x86_64-unknown-linux-gnu.rpm",
     "x86_64-unknown-linux-gnu.AppImage",
   ].map((suffix) => `nightfall-v0.1.0-alpha.2-${suffix}`);
   const asset = (name, login = "github-actions[bot]") => ({

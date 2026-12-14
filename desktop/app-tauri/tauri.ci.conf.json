@@ -1,9 +1,20 @@
 {
   "build": {
-    "beforeBuildCommand": "",
+    "beforeBuildCommand": {
+      "script": "node ../scripts/desktop-artifacts.mjs build-cli-sidecar",
+      "cwd": "../../webui"
+    },
     "beforeBundleCommand": {
       "script": "node ../scripts/package-sample-audio.mjs --check && node ../scripts/desktop-artifacts.mjs split-debug-symbols",
       "cwd": "../../webui"
+    }
+  },
+  "bundle": {
+    "externalBin": ["binaries/nightfall-cli"],
+    "windows": {
+      "nsis": {
+        "installerHooks": "windows/installer-hooks.nsh"
+      }
     }
   }
 }
