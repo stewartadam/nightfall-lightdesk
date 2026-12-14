@@ -16,6 +16,8 @@ nightfall-cmd-parse = { path = "../cmd-parse" }
 nightfall-engine = { path = "../engine" }
 nightfall-fixture-library = { path = "../fixture-library" }
 nightfall-fixtures = { path = "../fixtures" }
+nightfall-input-midi = { path = "../input_midi" }
+nightfall-input-osc = { path = "../input_osc" }
 nightfall-mvr-import = { path = "../mvr-import" }
 nightfall-programming = { path = "../programming" }
 nightfall-selection-runtime = { path = "../selection-runtime" }
@@ -26,10 +28,11 @@ schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
-tokio = { workspace = true, features = ["time"] }
+tokio = { workspace = true, features = ["sync", "time"] }
 tracing.workspace = true
 typeshare.workspace = true
 uuid.workspace = true
+web-time.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 nightfall-workspace-hack = { version = "0.1", path = "../workspace-hack" }

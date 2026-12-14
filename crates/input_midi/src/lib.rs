@@ -23,7 +23,7 @@ use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
 use nightfall_actions::{
     ActionInvocation, ActionRegistry, ActionSurface, ActionsPlugin, BindingDiagnostic,
-    ControllerMappingMode, InvocationError, SourceEdgeStates, SourceSignal,
+    ControllerMappingMode, InvocationError, MappingTouchLog, SourceEdgeStates, SourceSignal,
     bindings_need_diagnosis, collect_binding_diagnostics, register_binding_undo,
 };
 use nightfall_engine::prelude::*;
@@ -61,8 +61,8 @@ pub mod prelude {
     pub use crate::devices::{MidiDeviceRegistry, MidiDeviceSetting};
     pub use crate::mapping::MidiMappings;
     pub use crate::profile::{MidiDeviceProfile, MidiLedColor};
-    pub use crate::websocket::MidiDevice;
-    pub use crate::{InputMidiPlugin, MidiMappingDiagnostics};
+    pub use crate::websocket::{MidiDevice, device_list};
+    pub use crate::{InputMidiPlugin, MidiMappingDiagnostics, validate_midi_binding};
 }
 
 /// Plugin for handling MIDI input
@@ -236,6 +236,7 @@ fn midi_event_system(
     mut last_event: ResMut<LastMidiEvent>,
     mapping_mode: Res<ControllerMappingMode>,
     mut touches: ResMut<MidiControlTouches>,
+    mut touch_log: ResMut<MappingTouchLog>,
     mut event_writer: MessageWriter<MidiInput>,
 ) {
     while let Ok(raw_event) = midi_rx.0.try_recv() {
@@ -266,6 +267,9 @@ fn midi_event_system(
             && mapping_mode.records_touch(raw_event.received_at)
         {
             touches.record(&midi_last_event);
+            if let Ok(event) = serde_json::to_value(&midi_last_event) {
+                touch_log.record(ActionSurface::Midi, event);
+            }
         }
 
         // Update the last event resource for UI display
@@ -407,18 +411,28 @@ fn handle_midi_events(
 #[derive(Resource, Default, Debug, PartialEq)]
 pub struct MidiMappingDiagnostics(pub Vec<BindingDiagnostic>);
 
-/// Validates one stored MIDI mapping against the registry and the current world.
-///
-/// Checks the action, its arguments, the mapping's behavior, and that its targets exist.
-/// MIDI controls drive every input kind and report releases.
-fn diagnose_midi_mapping(
+/// Checks that a MIDI mapping can invoke its action with its behavior: the action exists,
+/// its arguments fit, and the behavior suits it. MIDI controls drive every input kind
+/// through signal adaptation and report releases, so the control itself never rules an
+/// action out.
+pub fn validate_midi_binding(
     registry: &ActionRegistry,
-    world: &World,
     mapping: &MidiMapping,
 ) -> Result<(), InvocationError> {
     registry
         .validate_binding(&mapping.action, ActionSurface::Midi, |_| true)
         .and_then(|()| registry.validate_behavior(&mapping.action, mapping.behavior, true))
+}
+
+/// Validates one stored MIDI mapping against the registry and the current world.
+///
+/// Applies [`validate_midi_binding`] and checks that the action's targets exist.
+fn diagnose_midi_mapping(
+    registry: &ActionRegistry,
+    world: &World,
+    mapping: &MidiMapping,
+) -> Result<(), InvocationError> {
+    validate_midi_binding(registry, mapping)
         .and_then(|()| registry.validate_target(world, &mapping.action))
 }
 
@@ -516,13 +530,7 @@ fn handle_midi_crud(
     for event in events.read() {
         let result = match &event.command {
             MidiCommand::UpsertMapping(mapping) => {
-                // Every MIDI control can drive every input kind through signal adaptation and
-                // reports releases.
-                match registry
-                    .validate_binding(&mapping.action, ActionSurface::Midi, |_| true)
-                    .and_then(|()| {
-                        registry.validate_behavior(&mapping.action, mapping.behavior, true)
-                    })
+                match validate_midi_binding(&registry, mapping)
                     .map_err(CommandError::from)
                     .and_then(|()| save_device(mapping.device, &mut mappings, &devices))
                 {
@@ -639,6 +647,7 @@ mod tests {
         app.insert_resource(mappings);
         app.init_resource::<SourceEdgeStates>();
         app.init_resource::<ControllerMappingMode>();
+        app.init_resource::<MappingTouchLog>();
         app.init_resource::<MidiControlTouches>();
         app.insert_resource(MidiDevices::new(vec![connected(
             PAD, "port-pad", "Pad", None,
