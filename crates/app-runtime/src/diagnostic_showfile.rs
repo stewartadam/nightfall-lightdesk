@@ -123,6 +123,31 @@ mod tests {
         assert_eq!(std::fs::read_to_string(path).unwrap(), bytes);
     }
 
+    /// The startup fallback reads a stored snapshot that was saved gzip-compressed.
+    #[test]
+    fn stored_snapshot_reads_compressed_showfiles() {
+        use std::io::Write;
+        let directory = tempfile::tempdir().unwrap();
+        let mut stored = nightfall_showfile::ShowfileSnapshot {
+            metadata: nightfall_showfile::current_showfile_metadata(),
+            ..Default::default()
+        };
+        stored.metadata.nightfall_version = "compressed".to_string();
+        let json = nightfall_showfile::serialize_showfile_snapshot_json(&stored).unwrap();
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(json.as_bytes()).unwrap();
+        std::fs::write(
+            directory.path().join("showfile.json.gz"),
+            encoder.finish().unwrap(),
+        )
+        .unwrap();
+        let snapshot = read_stored_showfile(directory.path().to_owned()).unwrap();
+        assert_eq!(
+            nightfall_showfile::serialize_showfile_snapshot_json(&snapshot.snapshot).unwrap(),
+            json
+        );
+    }
+
     /// Requests capture unsaved state from whichever world is active without modifying desk settings.
     #[test]
     fn queued_requests_follow_the_active_world_after_a_swap() {

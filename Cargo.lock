@@ -217,6 +217,7 @@ dependencies = [
  "bevy_tasks",
  "bevy_time",
  "criterion",
+ "flate2",
  "gdt-cpus",
  "jiff 1.1.1",
  "minicbor-serde",
