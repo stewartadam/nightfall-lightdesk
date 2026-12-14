@@ -38,6 +38,7 @@ import {
   pushToast,
 } from "./notifications";
 import {
+  $agentAccessState,
   $availableNetworkInterfaces,
   $availableUsbDmxDevices,
   $backupState,
@@ -1108,6 +1109,7 @@ if (typeof window !== "undefined" && testHooksEnabled()) {
     settings: $settings,
     availableNetworkInterfaces: $availableNetworkInterfaces,
     externalControlState: $externalControlState,
+    agentAccessState: $agentAccessState,
     backupState: $backupState,
     telemetryState: $telemetryState,
     availableUsbDmxDevices: $availableUsbDmxDevices,

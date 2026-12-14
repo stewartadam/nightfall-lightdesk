@@ -16,7 +16,7 @@ use bevy_ecs::prelude::{Changed, Query, RemovedComponents, World};
 use nightfall::prelude::IdExpr;
 use nightfall_actions::{
     ActionAppExt, ActionDescriptor, ActionFeedback, ActionId, ActionParameter, ActionParameterKind,
-    ActionReference, ActionRegistry, InvocationError,
+    ActionReference, ActionRegistry, ActionTargetOption, InvocationError,
 };
 use nightfall_instances::InstanceControls;
 use nightfall_playback_planner::{
@@ -143,6 +143,7 @@ pub fn register_clip_actions(app: &mut App) {
     app.register_action_target_validator::<Uuid, _>(ActionParameterKind::Clip, |world, uid| {
         resolve_clip_id(world, uid).map(drop)
     })
+    .register_action_target_lister(ActionParameterKind::Clip, list_clip_targets)
     .invalidate_action_targets_when(clips_changed);
     register_clip_action(
         app,
@@ -286,6 +287,29 @@ fn register_clip_action(
 fn clip_feedback(world: &World, clip: Uuid) -> Result<ActionFeedback, InvocationError> {
     let clip_id = resolve_clip_id(world, clip)?;
     Ok(ActionFeedback::active_if(clip_live_state(world, clip_id).1))
+}
+
+/// Lists every clip by number, addressed by its UID, for agents and pickers choosing a clip.
+fn list_clip_targets(world: &World) -> Vec<ActionTargetOption> {
+    let Some(mut clips) = world.try_query::<&Clip>() else {
+        return Vec::new();
+    };
+    let mut options: Vec<_> = clips
+        .iter(world)
+        .map(|clip| {
+            let identifiers = &clip.identifiers;
+            (
+                identifiers.id,
+                ActionTargetOption::new(
+                    serde_json::json!(identifiers.uid),
+                    identifiers.id,
+                    identifiers.label.clone(),
+                ),
+            )
+        })
+        .collect();
+    options.sort_by_key(|(id, _)| *id);
+    options.into_iter().map(|(_, option)| option).collect()
 }
 
 /// Resolves a persisted clip UID to the numeric ID used by runtime commands.

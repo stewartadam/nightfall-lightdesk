@@ -26,6 +26,7 @@ use crate::invocation::{
     InvocationError,
 };
 use crate::source::ControlBehavior;
+use crate::targets::ActionTargetOption;
 
 /// ID prefix reserved for actions hosted by connected Web UI clients.
 pub const CLIENT_ACTION_PREFIX: &str = "ui.";
@@ -55,6 +56,9 @@ type ArgumentsCheck = Box<dyn Fn(&ActionReference) -> Result<(), InvocationError
 type TargetValidator =
     Box<dyn Fn(&World, &serde_json::Value) -> Result<(), InvocationError> + Send + Sync>;
 
+/// Lists the objects arguments of one parameter kind can address.
+type TargetLister = Box<dyn Fn(&World) -> Vec<ActionTargetOption> + Send + Sync>;
+
 /// One deterministic interpretation of an action, keyed by its output type.
 struct RegisteredCapability {
     name: &'static str,
@@ -76,6 +80,7 @@ struct RegisteredAction {
 pub struct ActionRegistry {
     actions: BTreeMap<ActionId, RegisteredAction>,
     target_validators: HashMap<Discriminant<ActionParameterKind>, TargetValidator>,
+    target_listers: HashMap<Discriminant<ActionParameterKind>, TargetLister>,
 }
 
 /// Returns whether an action ID is reserved for actions hosted by connected clients.
@@ -633,6 +638,37 @@ impl ActionRegistry {
                 validator(world, target)
             }),
         );
+    }
+
+    /// Registers how to list the objects that arguments of one parameter kind can address.
+    ///
+    /// Pickers and agents use the list to find the value to store for an object they know
+    /// by number or name. Kinds without objects, such as numbers and text, have no lister.
+    ///
+    /// # Panics
+    ///
+    /// Panics when a lister is already registered for the kind.
+    pub fn register_target_lister<F>(&mut self, kind: ActionParameterKind, lister: F)
+    where
+        F: Fn(&World) -> Vec<ActionTargetOption> + Send + Sync + 'static,
+    {
+        let key = discriminant(&kind);
+        assert!(
+            !self.target_listers.contains_key(&key),
+            "a target lister for {kind:?} is already registered"
+        );
+        self.target_listers.insert(key, Box::new(lister));
+    }
+
+    /// Lists the objects arguments of `kind` can address, or `None` when no domain lists them.
+    pub fn list_targets(
+        &self,
+        world: &World,
+        kind: &ActionParameterKind,
+    ) -> Option<Vec<ActionTargetOption>> {
+        self.target_listers
+            .get(&discriminant(kind))
+            .map(|lister| lister(world))
     }
 
     /// Checks, without side effects, that every object a reference addresses exists.

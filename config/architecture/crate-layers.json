@@ -59,6 +59,7 @@
       "nightfall-timeline"
     ],
     "cross-plugin": [
+      "nightfall-agent-mcp",
       "nightfall-boards",
       "nightfall-macros",
       "nightfall-park",

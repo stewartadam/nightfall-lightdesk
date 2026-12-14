@@ -69,8 +69,9 @@ pub use source::{
     dispatch_forgotten_releases,
 };
 pub use targets::{
-    ActionTargetTracking, ActionTargets, BindingDiagnostic, bindings_need_diagnosis,
-    collect_binding_diagnostics, mark_action_targets_changed,
+    ActionTargetOption, ActionTargetTracking, ActionTargets, BindingDiagnostic,
+    bindings_need_diagnosis, collect_binding_diagnostics, list_stored_targets,
+    mark_action_targets_changed,
 };
 
 /// Plugin that installs the generic registered-action invocation stage.
@@ -169,36 +170,46 @@ pub fn dispatch_action_invocations(
     if invocations.is_empty() {
         return;
     }
-    let now = web_time::Instant::now();
     for invocation in invocations {
-        let outcome: InvocationOutcome = match read_only_refusal(world, &invocation) {
-            Some(refusal) => Err(refusal),
-            None => world.resource_scope(
-                |world, registry: bevy_ecs::change_detection::Mut<ActionRegistry>| {
-                    registry.invoke(world, &invocation)
-                },
-            ),
-        }
-        .into();
-        let publish =
-            world
-                .resource_mut::<InvocationFailureThrottle>()
-                .admit(&invocation, &outcome, now);
-        if let InvocationOutcome::Failed(error) = &outcome {
-            report_failure(world, &invocation, error, publish);
-        }
-        if let Some(command_id) = invocation.completes_command {
-            command::complete_invoke_command(world, command_id, &outcome);
-        }
-        world
-            .resource_mut::<Messages<InvocationResult>>()
-            .write(InvocationResult {
-                invocation_id: invocation.invocation_id,
-                action_id: invocation.action.id,
-                surface: invocation.surface,
-                outcome,
-            });
+        dispatch_invocation(world, invocation);
     }
+}
+
+/// Dispatches one invocation now and returns its immediate outcome.
+///
+/// Applies the same read-only refusal, failure throttling and reporting, command completion
+/// and [`InvocationResult`] publication as queued invocations get, for callers on the engine
+/// thread that need the outcome directly, such as agents correlating a submitted command.
+pub fn dispatch_invocation(world: &mut World, invocation: ActionInvocation) -> InvocationOutcome {
+    let outcome: InvocationOutcome = match read_only_refusal(world, &invocation) {
+        Some(refusal) => Err(refusal),
+        None => world.resource_scope(
+            |world, registry: bevy_ecs::change_detection::Mut<ActionRegistry>| {
+                registry.invoke(world, &invocation)
+            },
+        ),
+    }
+    .into();
+    let publish = world.resource_mut::<InvocationFailureThrottle>().admit(
+        &invocation,
+        &outcome,
+        web_time::Instant::now(),
+    );
+    if let InvocationOutcome::Failed(error) = &outcome {
+        report_failure(world, &invocation, error, publish);
+    }
+    if let Some(command_id) = invocation.completes_command {
+        command::complete_invoke_command(world, command_id, &outcome);
+    }
+    world
+        .resource_mut::<Messages<InvocationResult>>()
+        .write(InvocationResult {
+            invocation_id: invocation.invocation_id,
+            action_id: invocation.action.id,
+            surface: invocation.surface,
+            outcome: outcome.clone(),
+        });
+    outcome
 }
 
 /// Refuses an invocation from an operator surface (MIDI, OSC, keyboard, boards, clients) while

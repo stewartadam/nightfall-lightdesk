@@ -13,7 +13,7 @@ use bevy_ecs::prelude::*;
 use nightfall::prelude::*;
 use nightfall_actions::{
     ActionAppExt, ActionDescriptor, ActionFeedback, ActionParameter, ActionParameterKind,
-    ActionReference, InvocationError,
+    ActionReference, InvocationError, list_stored_targets,
 };
 use nightfall_engine::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -106,6 +106,7 @@ pub fn register_macro_actions(app: &mut App) {
     app.register_action_target_validator::<Uuid, _>(ActionParameterKind::Macro, |world, uid| {
         resolve_macro_id(world, uid).map(drop)
     })
+    .register_action_target_lister(ActionParameterKind::Macro, list_stored_targets::<Macro>)
     .invalidate_action_targets_when(resource_exists_and_changed::<DataProvider<Macro>>);
 
     app.register_command_action::<MacroActionArguments, MacroCommand, _>(

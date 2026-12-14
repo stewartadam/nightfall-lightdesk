@@ -39,6 +39,18 @@ A phone, tablet or other computer must enter the **Pairing PIN** shown under Ext
 
 The PIN keeps casual visitors on your network out; it does not protect against an attacker on it. Nightfall serves other devices over plain HTTP, so anyone who can watch network traffic can capture the PIN or a paired device's session and take control. Use External control only on networks you trust.
 
+## AI agents
+
+**AI agents** lets AI agents such as Claude drive the desk through the Model Context Protocol (MCP). It starts off. Each agent connects with its own token, which you create here:
+
+1. Turn on **AI agents**. The section shows the address agents connect to, such as `http://localhost:3030/mcp`.
+1. Select **New token**, name it after the agent or computer that uses it, and choose what it may do: read the show, control playback, program, or patch.
+1. Select **Create token** and copy the token. Nightfall shows it only once.
+
+**Copy Claude Code command** copies a ready-made command that connects Claude Code on this computer. **Revoke** cuts off one token's agent at once. Turning **AI agents** off stops every agent but keeps the tokens.
+
+An agent's changes are live on the rig, and each one is a step in the [Undo Stack](undo-stack.md) named after its token. Tokens are settings for this computer, separate from the showfile. An agent on another computer also needs **External control** turned on. Its token travels over plain HTTP like the pairing PIN, so use it only on networks you trust.
+
 ## Failover
 
 A backup server is a second computer running Nightfall that keeps a copy of the show on the primary computer, ready to take over if the primary fails.
