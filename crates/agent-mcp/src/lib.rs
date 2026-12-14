@@ -18,6 +18,7 @@ use nightfall_websocket::prelude::HttpRouteRegistry;
 
 mod access;
 mod bridge;
+mod programming;
 mod reads;
 mod server;
 

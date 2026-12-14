@@ -12,10 +12,12 @@
 //! off the desk, so agents spend few tokens to find what they need.
 
 use bevy_ecs::prelude::World;
+use nightfall::prelude::Macro;
 use nightfall_actions::{
     ActionInput, ActionInvocation, ActionParameterKind, ActionReference, ActionRegistry,
     ActionSurface, ActionTargetOption, InvocationOutcome, dispatch_invocation, is_client_action,
 };
+use nightfall_engine::prelude::DataProvider;
 use nightfall_engine::prelude::{CommandTracker, UndoId};
 use nightfall_fixtures::prelude::{ConsoleDmxAddresses, FixtureDataProviderExt};
 use nightfall_undo::prelude::UndoManager;
@@ -24,6 +26,7 @@ use serde_json::{Value, json};
 
 use crate::access::{AgentGrant, AgentScope};
 use crate::bridge::{PendingReport, expect_report};
+use crate::programming;
 
 /// Lists the actions agents may invoke, optionally only those in one category.
 pub fn actions(world: &World, category: Option<&str>) -> Vec<Value> {
@@ -106,10 +109,14 @@ pub fn action_targets(
 /// Live invocation resolves its targets but does not check numeric ranges, so agents are held
 /// to the same checks a stored binding gets before anything reaches the desk. Actions hosted
 /// by connected clients are refused: they run in operators' browsers, not on the desk.
+///
+/// `scopes` overrides the scopes the action's category needs, for tools that check what the
+/// action will do themselves, such as the command line.
 pub fn validate_action(
     world: &World,
     grant: &AgentGrant,
     action: &ActionReference,
+    scopes: Option<&[AgentScope]>,
 ) -> Result<(), String> {
     if is_client_action(&action.id) {
         return Err(format!(
@@ -124,11 +131,40 @@ pub fn validate_action(
         .validate_reference(action, ActionSurface::Agent)
         .and_then(|()| registry.validate_target(world, action))
         .map_err(|error| format!("{} ({})", error.message, error.code))?;
+    if let Some(macro_scopes) = started_macro_scopes(world, action)? {
+        return grant.require_all(&macro_scopes);
+    }
     let category = registry
         .get(&action.id)
         .map(|descriptor| descriptor.category.as_str())
         .unwrap_or_default();
-    grant.require_all(AgentScope::needed_for_action(category))
+    grant.require_all(scopes.unwrap_or_else(|| AgentScope::needed_for_action(category)))
+}
+
+/// Checks the macro an action starts, releases or stops, so a macro cannot run what an agent
+/// may not, and returns the scopes the action needs. Releasing and stopping run the macro's
+/// release commands. Returns `None` for actions that run no macro commands.
+fn started_macro_scopes(
+    world: &World,
+    action: &ActionReference,
+) -> Result<Option<Vec<AgentScope>>, String> {
+    if !matches!(
+        action.id.as_str(),
+        "macro.start" | "macro.release" | "macro.stop"
+    ) {
+        return Ok(None);
+    }
+    let uid = action
+        .arguments
+        .get("macro_uid")
+        .and_then(Value::as_str)
+        .and_then(|uid| uuid::Uuid::parse_str(uid).ok())
+        .ok_or("Name the macro with the value list_action_targets gives")?;
+    let number = world
+        .get_resource::<DataProvider<Macro>>()
+        .and_then(|macros| macros.get(uid).ok().map(|found| found.identifiers.id))
+        .ok_or("That macro does not exist")?;
+    programming::macro_scopes(number, &programming::show_macros(world)).map(Some)
 }
 
 /// What an agent's action did once dispatched.
@@ -158,8 +194,9 @@ pub fn invoke(
     grant: &AgentGrant,
     action: ActionReference,
     input: ActionInput,
+    scopes: Option<&[AgentScope]>,
 ) -> Result<Invoked, String> {
-    validate_action(world, grant, &action)?;
+    validate_action(world, grant, &action, scopes)?;
     let invocation =
         ActionInvocation::new(action, ActionSurface::Agent, input).with_source(&grant.name);
     match dispatch_invocation(world, invocation) {
@@ -345,7 +382,7 @@ mod tests {
         let control = grant(&[AgentScope::Control]);
         let action = |id: &str, arguments: Value| ActionReference::new(id, arguments);
         let check = |grant: &AgentGrant, id: &str, arguments: Value| {
-            validate_action(&world, grant, &action(id, arguments))
+            validate_action(&world, grant, &action(id, arguments), None)
         };
         assert!(check(&control, "tempo.set", json!({ "bpm": 128 })).is_ok());
         let out_of_range = check(&control, "tempo.set", json!({ "bpm": 5 }));
