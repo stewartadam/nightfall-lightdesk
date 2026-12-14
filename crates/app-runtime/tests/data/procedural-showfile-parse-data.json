@@ -1,7 +1,7 @@
 {
   "metadata": {
     "nightfallVersion": "0.1.0-beta.2",
-    "showfileVersion": 30,
+    "showfileVersion": 32,
     "lastSavedUnixSec": 1800000000
   },
   "fixtures": [
@@ -624,10 +624,9 @@
       ],
       "lookahead": null,
       "parts": [],
-      "tracking_flags": {
-        "__Composed__": 7
-      },
-      "tracking_mode": null
+      "tracking_mode": {
+        "type": "Inherit"
+      }
     }
   ],
   "sequences": [
@@ -641,7 +640,6 @@
         "10000000000000000000000000000002"
       ],
       "wrap": true,
-      "release_on_start": false,
       "setup_cue": {
         "identifiers": {
           "id": 0,
@@ -663,10 +661,9 @@
         "instructions": [],
         "lookahead": null,
         "parts": [],
-        "tracking_flags": {
-          "__Composed__": 7
-        },
-        "tracking_mode": null
+        "tracking_mode": {
+          "type": "Inherit"
+        }
       },
       "release_cue": {
         "identifiers": {
@@ -689,10 +686,9 @@
         "instructions": [],
         "lookahead": null,
         "parts": [],
-        "tracking_flags": {
-          "__Composed__": 7
-        },
-        "tracking_mode": null
+        "tracking_mode": {
+          "type": "Inherit"
+        }
       },
       "default_timing": {
         "delay_in": {
@@ -729,7 +725,7 @@
       "tracking_mode": {
         "type": "Flags",
         "data": {
-          "__Composed__": 7
+          "__Composed__": 3
         }
       },
       "timebase": "Seconds"

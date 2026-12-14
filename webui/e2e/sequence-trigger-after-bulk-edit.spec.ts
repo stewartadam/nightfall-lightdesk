@@ -82,7 +82,7 @@ async function storeOwnedBulkTriggerSequence(
       instructions: [],
       parts: [],
       references: {},
-      tracking_flags: "HTP",
+      tracking_mode: { type: "Flags", data: "HTP" },
     });
 
     /** Builds an empty sequence metadata cue. */
@@ -123,7 +123,6 @@ async function storeOwnedBulkTriggerSequence(
           },
           steps: cueUids,
           wrap: false,
-          release_on_start: false,
           setup_cue: metaCue(setupCueUid, "Owned Bulk Trigger Setup"),
           release_cue: metaCue(releaseCueUid, "Owned Bulk Trigger Release"),
           default_timing: {
@@ -605,7 +604,7 @@ test("sequence editor bulk-edits Trigger After values", async ({
             transitions: {},
             transitions_by_attribute: {},
             instructions: [],
-            tracking_flags: "HTP",
+            tracking_mode: { type: "Flags", data: "HTP" },
           },
           {
             identifiers: {
@@ -616,7 +615,7 @@ test("sequence editor bulk-edits Trigger After values", async ({
             transitions: {},
             transitions_by_attribute: {},
             instructions: [],
-            tracking_flags: "HTP",
+            tracking_mode: { type: "Flags", data: "HTP" },
           },
         ],
       },

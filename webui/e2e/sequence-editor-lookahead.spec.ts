@@ -21,14 +21,13 @@ type Cue = {
   instructions: unknown[];
   lookahead?: boolean;
   parts?: unknown[];
-  tracking_flags: "HTP";
+  tracking_mode: { type: "Flags"; data: "HTP" };
 };
 
 type Sequence = {
   identifiers: { id: number; uid: string; label: string };
   steps: string[];
   wrap: boolean;
-  release_on_start: boolean;
   setup_cue: Cue;
   release_cue: Cue;
   default_timing: {
@@ -53,6 +52,8 @@ type SequenceEditorMibContext = {
 
 type SeedLookaheadSequenceOptions = {
   authoredSourceLookahead?: boolean;
+  /** Adds an inheriting part and a lookahead-off part to the source cue. */
+  sourceParts?: boolean;
   panelSuffix?: string;
   seedProjection?: boolean;
 };
@@ -84,16 +85,30 @@ async function seedLookaheadSequence(
         instructions: [],
         lookahead,
         parts: [],
-        tracking_flags: "HTP",
+        tracking_mode: { type: "Flags", data: "HTP" },
       });
 
       const cueOne: Cue = {
         ...cue(901, cueOneUid, "Lookahead Current"),
         lookahead: false,
       };
+      /** Builds an empty cue part with an optional lookahead override. */
+      const part = (id: number, lookahead?: boolean) => ({
+        identifiers: {
+          id,
+          uid: `9696969696969696969696969696969${id}`,
+          label: `Part ${id}`,
+        },
+        transitions: {},
+        transitions_by_attribute: {},
+        instructions: [],
+        tracking_mode: { type: "Inherit" },
+        lookahead,
+      });
       const cueTwo: Cue = {
         ...cue(902, cueTwoUid, "Lookahead Target"),
         lookahead: seedOptions.authoredSourceLookahead,
+        parts: seedOptions.sourceParts ? [part(1), part(2, false)] : [],
       };
       const sequence: Sequence = {
         identifiers: {
@@ -103,7 +118,6 @@ async function seedLookaheadSequence(
         },
         steps: [cueOneUid, cueTwoUid],
         wrap: false,
-        release_on_start: false,
         setup_cue: cue(0, "94949494949494949494949494949494", "Setup"),
         release_cue: cue(0, "95959595959595959595959595959595", "Release"),
         default_timing: {
@@ -188,6 +202,7 @@ async function seedLookaheadSequence(
     },
     {
       authoredSourceLookahead: options.authoredSourceLookahead ?? false,
+      sourceParts: options.sourceParts ?? false,
       panelSuffix: options.panelSuffix ?? "projection",
       seedProjection: options.seedProjection ?? true,
     },
@@ -281,4 +296,46 @@ test("sequence editor shows authored lookahead badge without projection", async 
   await expect(
     sourceCueLookaheadCell.locator('input[type="checkbox"]'),
   ).toBeChecked();
+});
+
+/** Verifies a part without its own lookahead setting shows its cue's lookahead, while a part that turns it off stays off. */
+test("unset part lookahead follows the cue", async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.clear());
+  await page.goto("/?e2e=1");
+  await prepareStoreSeededTestApp(page);
+  const context = await seedLookaheadSequence(page, {
+    authoredSourceLookahead: true,
+    panelSuffix: "parts",
+    seedProjection: false,
+    sourceParts: true,
+  });
+
+  const gridOwner = page.locator(
+    `.${context.panelId}:visible [data-grid-owner="sequence-editor"]`,
+  );
+  const grid = gridOwner.locator('[data-grid-kind="tanstack"]');
+  await expect(grid).toBeVisible();
+  await grid
+    .locator('[role="gridcell"]')
+    .filter({ hasText: /▶\s*902/ })
+    .first()
+    .click();
+
+  const inheritingPartCell = gridCellByKey(grid, {
+    columnKey: "lookahead",
+    rowKey: `${context.cueTwoUid}:part:1`,
+  });
+  await expect(
+    inheritingPartCell.locator('input[type="checkbox"]'),
+  ).toBeChecked();
+  const disabledPartCell = gridCellByKey(grid, {
+    columnKey: "lookahead",
+    rowKey: `${context.cueTwoUid}:part:2`,
+  });
+  await expect(
+    disabledPartCell.locator('input[type="checkbox"]'),
+  ).not.toBeChecked();
+  await gridOwner.screenshot({
+    path: "test-results/playwright/sequence-part-lookahead-inherit.png",
+  });
 });

@@ -40,7 +40,7 @@ function cue(id: number, uid: string, label: string, trigger: object): object {
     instructions: [],
     parts: [],
     references: {},
-    tracking_flags: "HTP",
+    tracking_mode: { type: "Flags", data: "HTP" },
   };
 }
 
@@ -51,7 +51,6 @@ function sequence(): object {
     identifiers: { id: SEQUENCE_ID, uid: SEQUENCE_UID, label: "Beat Chase" },
     steps: [CUE_ONE_UID, CUE_TWO_UID],
     wrap: false,
-    release_on_start: false,
     setup_cue: cue(0, SETUP_CUE_UID, "Setup", { type: "Manual" }),
     release_cue: cue(0, RELEASE_CUE_UID, "Release", { type: "Manual" }),
     default_timing: {

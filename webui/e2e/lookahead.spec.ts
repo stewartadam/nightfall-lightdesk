@@ -282,7 +282,7 @@ function metaCue(uid: string, label: string): object {
     transitions_by_attribute: {},
     instructions: [],
     parts: [],
-    tracking_flags: "HTP",
+    tracking_mode: { type: "Flags", data: "HTP" },
   };
 }
 
@@ -348,7 +348,7 @@ function cue(
     instructions,
     lookahead: lookahead,
     parts: [],
-    tracking_flags: "HTP",
+    tracking_mode: { type: "Flags", data: "HTP" },
   };
 }
 
@@ -362,7 +362,6 @@ function sequence(steps: string[] = [CUE_1_UID, CUE_2_UID]): object {
     },
     steps,
     wrap: false,
-    release_on_start: false,
     setup_cue: metaCue("b1000001000600010005000000009901", "Setup"),
     release_cue: metaCue("b1000001000600010005000000009902", "Release"),
     default_timing: zeroTransition(),

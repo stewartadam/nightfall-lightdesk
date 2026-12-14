@@ -99,7 +99,6 @@ pub(super) fn execute_cue_store_operation(
     let mut cue = existing_cue.unwrap_or_else(|| {
         let mut new_cue = Cue::default();
         new_cue.identifiers.id = resolved_cue_id;
-        new_cue.tracking_mode = Some(TrackingMode::Inherit);
         new_cue
     });
     cue.identifiers.id = resolved_cue_id;
@@ -121,7 +120,7 @@ pub(super) fn execute_cue_store_operation(
         cue.transitions = part.transitions;
         cue.transitions_by_attribute = part.transitions_by_attribute;
         cue.instructions = part.instructions;
-        cue.tracking_flags = part.tracking_flags;
+        cue.tracking_mode = part.tracking_mode;
     } else {
         if cue.identifiers.label.trim().is_empty() {
             cue.identifiers.label = format!("Cue {resolved_cue_id}");
@@ -340,7 +339,6 @@ pub fn cue_action_events(
                 let mut cue = existing_cue.unwrap_or_else(|| {
                     let mut new_cue = Cue::default();
                     new_cue.identifiers.id = resolved_cue_id;
-                    new_cue.tracking_mode = Some(TrackingMode::Inherit);
                     new_cue
                 });
                 cue.identifiers.id = resolved_cue_id;
@@ -364,7 +362,7 @@ pub fn cue_action_events(
                     cue.transitions = part.transitions;
                     cue.transitions_by_attribute = part.transitions_by_attribute;
                     cue.instructions = part.instructions;
-                    cue.tracking_flags = part.tracking_flags;
+                    cue.tracking_mode = part.tracking_mode;
                 } else {
                     if cue.identifiers.label.trim().is_empty() {
                         cue.identifiers.label = format!("Cue {}", resolved_cue_id);

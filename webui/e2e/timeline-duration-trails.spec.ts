@@ -252,7 +252,7 @@ async function openDurationTrailFixture(
       transitions_by_attribute: {},
       instructions: [],
       parts: [],
-      tracking_flags: "HTP",
+      tracking_mode: { type: "Flags", data: "HTP" },
     };
     const cueDurationProfile = {
       cue_uid: cueUid,
@@ -275,7 +275,6 @@ async function openDurationTrailFixture(
       },
       steps: [cueUid],
       wrap: false,
-      release_on_start: false,
       setup_cue: {
         identifiers: { id: 0, uid: setupCueUid, label: "Setup" },
         trigger: { type: "Manual" },
@@ -283,7 +282,7 @@ async function openDurationTrailFixture(
         transitions_by_attribute: {},
         instructions: [],
         parts: [],
-        tracking_flags: "HTP",
+        tracking_mode: { type: "Flags", data: "HTP" },
       },
       release_cue: {
         identifiers: { id: 0, uid: releaseCueUid, label: "Release" },
@@ -292,7 +291,7 @@ async function openDurationTrailFixture(
         transitions_by_attribute: {},
         instructions: [],
         parts: [],
-        tracking_flags: "HTP",
+        tracking_mode: { type: "Flags", data: "HTP" },
       },
       default_timing: {
         delay_in: { type: "Fixed", data: zeroDuration },

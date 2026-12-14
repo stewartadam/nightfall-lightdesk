@@ -228,6 +228,43 @@ pub(super) fn squash_trackable_layer_values<L>(
     }
 }
 
+/// Records the values one cue part contributes to its cue's tracked output.
+///
+/// Within a cue, a later part replaces an earlier part's value outright, so this skips the
+/// HTP comparison that [`squash_trackable_layer_values`] applies between cues. A parameter
+/// the part's policy does not let track keeps whatever an earlier part of the same cue
+/// tracked for it.
+pub(super) fn record_part_tracked_values<L>(
+    tracked: &mut L,
+    part_source: &L,
+    policy: LayerTrackingPolicy,
+    absolute_parameters: impl IntoIterator<Item = ParameterRef>,
+    relative_parameters: impl IntoIterator<Item = ParameterRef>,
+    param_query: &Query<InstanceMut<Parameter>>,
+) where
+    L: TrackableValueLayer,
+{
+    for parameter in absolute_parameters {
+        if !policy.allows_parameter(parameter, param_query) {
+            continue;
+        }
+        if let Some(value) = part_source.absolute_value(parameter) {
+            tracked.insert_absolute(parameter, value);
+            tracked.copy_tracked_metadata(part_source, parameter);
+        }
+    }
+
+    for parameter in relative_parameters {
+        if !policy.allows_parameter(parameter, param_query) {
+            continue;
+        }
+        if let Some(value) = part_source.relative_value(parameter) {
+            tracked.insert_relative(parameter, value);
+            tracked.copy_tracked_metadata(part_source, parameter);
+        }
+    }
+}
+
 /// Resolves a layer absolute value to a DMX value for merge comparison.
 fn layer_absolute_dmx_value(
     parameter: &InstanceRef<Parameter>,

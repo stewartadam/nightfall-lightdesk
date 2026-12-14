@@ -313,7 +313,7 @@ async function storeOwnedFullAttributeData(
         ],
         parts: [],
         references: {},
-        tracking_flags: "HTP",
+        tracking_mode: { type: "Flags", data: "HTP" },
       };
 
       /** Builds an empty sequence metadata cue. */
@@ -325,7 +325,7 @@ async function storeOwnedFullAttributeData(
         instructions: [],
         parts: [],
         references: {},
-        tracking_flags: "HTP",
+        tracking_mode: { type: "Flags", data: "HTP" },
       });
 
       /** Stores one owned record and rejects failed backend outcomes. */
@@ -354,7 +354,6 @@ async function storeOwnedFullAttributeData(
             },
             steps: [cueUid],
             wrap: false,
-            release_on_start: false,
             setup_cue: metaCue(setupCueUid, "Owned Full Attribute Setup"),
             release_cue: metaCue(releaseCueUid, "Owned Full Attribute Release"),
             default_timing: {

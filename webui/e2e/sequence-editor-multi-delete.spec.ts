@@ -84,7 +84,7 @@ async function storeOwnedCuePartsForDelete(
       transitions: {},
       transitions_by_attribute: {},
       instructions: [],
-      tracking_flags: "HTP",
+      tracking_mode: { type: "Flags", data: "HTP" },
     });
 
     /** Builds a complete empty sequence metadata cue. */
@@ -96,7 +96,7 @@ async function storeOwnedCuePartsForDelete(
       instructions: [],
       parts: [],
       references: {},
-      tracking_flags: "HTP",
+      tracking_mode: { type: "Flags", data: "HTP" },
     });
 
     /** Sends one store command and rejects failed backend outcomes. */
@@ -125,7 +125,7 @@ async function storeOwnedCuePartsForDelete(
           instructions: [],
           parts: seedOptions.parts.map(({ id, label }) => part(id, label)),
           references: {},
-          tracking_flags: "HTP",
+          tracking_mode: { type: "Flags", data: "HTP" },
         },
       },
     });
@@ -141,7 +141,6 @@ async function storeOwnedCuePartsForDelete(
           },
           steps: [cueUid],
           wrap: false,
-          release_on_start: false,
           setup_cue: metaCue(setupCueUid, "Owned Multi Delete Setup"),
           release_cue: metaCue(releaseCueUid, "Owned Multi Delete Release"),
           default_timing: {

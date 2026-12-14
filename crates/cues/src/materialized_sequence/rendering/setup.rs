@@ -93,10 +93,24 @@ impl MaterializedSequence {
                 absolute_parameters.push(parameter_ref);
             }
         }
+        let cue_tracking_flags = mcue.cue.tracking_mode.resolve(sequence_tracking_flags);
+        let part_tracking_flags = mcue
+            .part_layers
+            .iter()
+            .map(|part_layer| part_layer.tracking_mode.resolve(cue_tracking_flags))
+            .collect::<Vec<_>>();
+        let part_tracking_policies = part_tracking_flags
+            .iter()
+            .any(|flags| flags.as_num() != cue_tracking_flags.as_num())
+            .then(|| {
+                part_tracking_flags
+                    .into_iter()
+                    .map(LayerTrackingPolicy::CueFlags)
+                    .collect()
+            });
         CueLayerMetadata {
-            tracking_policy: LayerTrackingPolicy::CueFlags(
-                mcue.cue.sequence_tracking_flags(sequence_tracking_flags),
-            ),
+            tracking_policy: LayerTrackingPolicy::CueFlags(cue_tracking_flags),
+            part_tracking_policies,
             trackable_absolute_parameters: absolute_parameters.clone(),
             trackable_relative_parameters: mcue.values.relative.keys().collect(),
             absolute_parameters,

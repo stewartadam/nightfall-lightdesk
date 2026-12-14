@@ -49,7 +49,7 @@ Nightfall has one show tempo. A speed master has no BPM of its own: it scales ho
 | [Cue triggers](cues.md#cue-triggers): **Follow Previous**, **After Delay**, **At** | Follow, Hang | Trig: Follow, Time | Wait, Follow | Chaser hold and fade |
 | [Setup and release](cues.md#setup-and-release) | Release, Off | CueZero, OffCue | Release options | — |
 
-Cue Only on Eos, grandMA3, and Onyx stores a change that the next cue undoes. Nightfall has no single Cue Only action. Instead, each cue can turn off tracking for HTP attributes such as intensity, for LTP attributes, or for effects, so those values don't carry into later cues.
+Cue Only on Eos, grandMA3, and Onyx stores a change that the next cue undoes. Nightfall has no single Cue Only action. Instead, each cue can turn off tracking for HTP attributes such as intensity or for LTP attributes, so those values don't carry into later cues.
 
 ## Effects
 

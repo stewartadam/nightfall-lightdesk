@@ -8,7 +8,7 @@
 
 import type * as types from "../../../types";
 
-export type TrackingFlagId = "HTP" | "LTP" | "FX";
+export type TrackingFlagId = "HTP" | "LTP";
 
 type ComposedTrackingFlags = {
   __Composed__: number;
@@ -24,7 +24,6 @@ type TrackingFlagOption = {
 export const TRACKING_FLAG_OPTIONS: readonly TrackingFlagOption[] = [
   { id: "HTP", label: "Intensity", shortLabel: "HTP", bit: 1 },
   { id: "LTP", label: "Attributes", shortLabel: "LTP", bit: 2 },
-  { id: "FX", label: "Effects", shortLabel: "FX", bit: 4 },
 ];
 
 const TRACKING_FLAG_MASK = TRACKING_FLAG_OPTIONS.reduce(
@@ -55,8 +54,6 @@ function trackingFlagBit(flag: unknown): number {
       return 1;
     case "LTP":
       return 2;
-    case "FX":
-      return 4;
     default:
       return 0;
   }
@@ -78,12 +75,10 @@ export function trackingFlagsMask(flags: unknown): number {
 /**
  * Builds the Rust enum-flags composed wire value for a normalized tracking mask.
  */
-export function trackingFlagsFromMask(
-  mask: number,
-): types.Cue["tracking_flags"] {
+export function trackingFlagsFromMask(mask: number): types.TrackingFlags {
   return {
     __Composed__: mask & TRACKING_FLAG_MASK,
-  } as unknown as types.Cue["tracking_flags"];
+  } as unknown as types.TrackingFlags;
 }
 
 /**
@@ -118,7 +113,7 @@ export function trackingFlagsMaskFromIds(flagIds: readonly string[]): number {
  */
 export function trackingFlagsFromIds(
   flagIds: readonly string[],
-): types.Cue["tracking_flags"] {
+): types.TrackingFlags {
   return trackingFlagsFromMask(trackingFlagsMaskFromIds(flagIds));
 }
 
@@ -126,7 +121,7 @@ export function trackingFlagsFromIds(
  * Builds an explicit cue tracking mode from a tracking flag wire value.
  */
 export function trackingModeFromFlags(
-  flags: types.Cue["tracking_flags"],
+  flags: types.TrackingFlags,
 ): types.TrackingMode {
   return {
     type: "Flags",
@@ -135,13 +130,27 @@ export function trackingModeFromFlags(
 }
 
 /**
- * Returns the explicit flags for a tracking mode or a legacy fallback value.
+ * Resolves a tracking mode to concrete flags: an explicit mode returns its own
+ * flags, and `Inherit` (or a missing mode) returns the owner's inherited flags.
  */
 export function trackingFlagsForMode(
   mode: types.TrackingMode | undefined,
-  fallback: types.Cue["tracking_flags"],
-): types.Cue["tracking_flags"] {
-  return mode?.type === "Flags" ? mode.data : fallback;
+  inherited: types.TrackingFlags,
+): types.TrackingFlags {
+  return mode?.type === "Flags" ? mode.data : inherited;
+}
+
+/**
+ * Returns the concrete flags a sequence's cues inherit: the sequence's explicit
+ * flags, or the engine default (intensity and attributes) when it has none.
+ */
+export function sequenceTrackingFlags(
+  sequence: types.Sequence | undefined,
+): types.TrackingFlags {
+  return trackingFlagsForMode(
+    sequence?.tracking_mode,
+    trackingFlagsFromMask(TRACKING_FLAG_MASK),
+  );
 }
 
 /**
@@ -162,7 +171,7 @@ export function setTrackingFlagEnabled(
   flags: unknown,
   flagId: TrackingFlagId,
   enabled: boolean,
-): types.Cue["tracking_flags"] {
+): types.TrackingFlags {
   const option = TRACKING_FLAG_OPTIONS.find((entry) => entry.id === flagId);
   if (!option) return trackingFlagsFromMask(trackingFlagsMask(flags));
   const currentMask = trackingFlagsMask(flags);

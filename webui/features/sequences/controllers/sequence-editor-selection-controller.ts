@@ -18,6 +18,7 @@ import { createEffect } from "../../../lib/solid-compat";
 import { useStore } from "../../../lib/use-nanostore";
 import { dockApi } from "../../../state/appStores";
 import type * as types from "../../../types";
+import { sequenceTrackingFlags } from "../../cue-sequences";
 import { formatCueEditorTitle } from "../../cues";
 import type { SequenceEditorContextType } from "../context/sequence-editor-context";
 import {
@@ -120,6 +121,7 @@ export function createSequenceEditorSelectionController(
           isSetupCue: cueRow.isSetupCue,
           isReleaseCue: cueRow.isReleaseCue,
           hasPartConflict: conflictingPartIds.has(0),
+          sequenceTrackingFlags: sequenceTrackingFlags(ctx.sequence()),
         },
       );
     }
@@ -143,6 +145,7 @@ export function createSequenceEditorSelectionController(
         isSetupCue: cueRow.isSetupCue,
         isReleaseCue: cueRow.isReleaseCue,
         hasPartConflict: conflictingPartIds.has(part.identifiers.id),
+        sequenceTrackingFlags: sequenceTrackingFlags(ctx.sequence()),
       },
     );
   };

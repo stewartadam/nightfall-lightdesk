@@ -13,9 +13,11 @@
 
 mod action_references;
 mod assertion_sets;
+mod cue_tracking_modes;
 mod fx_waveform_fractions;
 mod intensity_master_flag;
 mod midi_devices;
+mod part_lookahead;
 mod retired_builtin_models;
 mod settings_sections;
 mod speed_names;
@@ -67,6 +69,8 @@ pub(crate) fn migrate_showfile_json(showfile: &mut Value, version: u32) -> Resul
             27 => midi_devices::migrate_v27_to_v28(showfile)?,
             28 => intensity_master_flag::migrate_v28_to_v29(showfile)?,
             29 => virtual_dimmers::migrate_v29_to_v30(showfile)?,
+            30 => cue_tracking_modes::migrate_v30_to_v31(showfile)?,
+            31 => part_lookahead::migrate_v31_to_v32(showfile)?,
             _ => return Err(format!("no migration from showfile version {version}")),
         }
         version += 1;

@@ -64,7 +64,7 @@ async function seedSequenceConflictScenario(
       transitions_by_attribute: {},
       instructions: [],
       parts: [],
-      tracking_flags: "HTP",
+      tracking_mode: { type: "Flags", data: "HTP" },
     });
 
     /** Builds one Red-capable fixture for spatial-selection projection. */
@@ -177,7 +177,7 @@ async function seedSequenceConflictScenario(
                 0,
               ),
             ],
-            tracking_flags: "HTP",
+            tracking_mode: { type: "Flags", data: "HTP" },
           },
           {
             identifiers: {
@@ -193,7 +193,7 @@ async function seedSequenceConflictScenario(
                 0,
               ),
             ],
-            tracking_flags: "HTP",
+            tracking_mode: { type: "Flags", data: "HTP" },
           },
         ]
       : [
@@ -206,7 +206,7 @@ async function seedSequenceConflictScenario(
             transitions: {},
             transitions_by_attribute: {},
             instructions: [instruction(resolvedSelection([refA]), 0)],
-            tracking_flags: "HTP",
+            tracking_mode: { type: "Flags", data: "HTP" },
           },
         ];
 
@@ -229,7 +229,6 @@ async function seedSequenceConflictScenario(
           ),
         ],
         parts,
-        tracking_flags: "HTP",
         tracking_mode: { type: "Flags", data: { __Composed__: 1 } },
       },
     });
@@ -244,7 +243,6 @@ async function seedSequenceConflictScenario(
         },
         steps: [cueUid],
         wrap: false,
-        release_on_start: false,
         setup_cue: embeddedCue("Setup", "83838383838383838383838383838383"),
         release_cue: embeddedCue("Release", "84848484848484848484848484848484"),
         default_timing: {

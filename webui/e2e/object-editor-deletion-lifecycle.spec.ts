@@ -56,7 +56,6 @@ async function openObjectEditorPanels(page: Page): Promise<{
       transitions_by_attribute: {},
       instructions: [],
       parts: [],
-      tracking_flags: "HTP",
       tracking_mode: { type: "Inherit" },
     });
 
@@ -70,7 +69,6 @@ async function openObjectEditorPanels(page: Page): Promise<{
       },
       steps: [normalCue.identifiers.uid],
       wrap: false,
-      release_on_start: false,
       setup_cue: cue(0, "setup-cue-delete-lifecycle-e2e", "Setup"),
       release_cue: cue(0, "release-cue-delete-lifecycle-e2e", "Release"),
       default_timing: transition(),

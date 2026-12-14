@@ -51,12 +51,9 @@ fn default_sequence_owned_cues_use_expected_tracking_modes() {
 
     assert_eq!(
         sequence.setup_cue.tracking_mode,
-        Some(TrackingMode::Flags(TrackingFlags::default()))
+        TrackingMode::Flags(TrackingFlags::default())
     );
-    assert_eq!(
-        sequence.release_cue.tracking_mode,
-        Some(TrackingMode::Inherit)
-    );
+    assert_eq!(sequence.release_cue.tracking_mode, TrackingMode::Inherit);
 }
 
 fn spawn_parameter(world: &mut World, attribute: Attribute) -> Instance<Parameter> {
@@ -1499,7 +1496,7 @@ fn wrapped_lookahead_uses_ordered_cue_part_source() {
             label: "wrapped multi-part source".to_owned(),
         },
         lookahead: Some(true),
-        tracking_mode: Some(TrackingMode::Flags(TrackingFlags::from(0))),
+        tracking_mode: TrackingMode::Flags(TrackingFlags::from(0)),
         instructions: vec![BoundAssertionSet {
             selection: SelectionExpr::Resolved(vec![fixture_ref.clone()]).into(),
             assertions: AssertionSet {
@@ -1535,7 +1532,7 @@ fn wrapped_lookahead_uses_ordered_cue_part_source() {
                 },
             }],
             lookahead: Some(false),
-            tracking_flags: TrackingFlags::from(0),
+            tracking_mode: TrackingMode::Flags(TrackingFlags::from(0)),
             ..Default::default()
         }],
         ..Default::default()
@@ -1549,7 +1546,7 @@ fn wrapped_lookahead_uses_ordered_cue_part_source() {
         ParameterValue::Absolute { value: 0.0 },
         PartialTransition::default(),
     );
-    cue_2.tracking_mode = Some(TrackingMode::Flags(TrackingFlags::from(0)));
+    cue_2.tracking_mode = TrackingMode::Flags(TrackingFlags::from(0));
     {
         let mut cue_data_provider = app.world_mut().resource_mut::<DataProvider<Cue>>();
         cue_data_provider.add(cue_1).unwrap();
@@ -3097,7 +3094,7 @@ fn cue_with_tracking_none_does_not_track_values_into_next_cue() {
         ParameterValue::Absolute { value: 200.0 },
         PartialTransition::default(),
     );
-    cue_2.tracking_mode = Some(TrackingMode::Flags(TrackingFlags::from(0)));
+    cue_2.tracking_mode = TrackingMode::Flags(TrackingFlags::from(0));
     let cue_3 = Cue {
         identifiers: Identifiers {
             id: 3,
@@ -3137,68 +3134,6 @@ fn cue_with_tracking_none_does_not_track_values_into_next_cue() {
     );
 }
 
-/// Verifies cues without a stored tracking mode preserve legacy tracking flag behavior.
-#[test]
-fn cue_without_tracking_mode_uses_legacy_tracking_flags() {
-    let mut app = App::new();
-    app.init_resource::<DataProvider<Cue>>();
-    app.init_resource::<DataProvider<Group>>();
-    app.init_resource::<FixtureDataProviderExt>();
-
-    let (fixture_ref, parameter) =
-        add_single_parameter_fixture(app.world_mut(), 703, Attribute::Intensity);
-    let cue_1_uid = Uuid::new_v4();
-    let cue_2_uid = Uuid::new_v4();
-
-    let mut cue_1 = cue_with_parameter(
-        1,
-        cue_1_uid,
-        "legacy tracking none intensity",
-        fixture_ref,
-        Attribute::Intensity,
-        ParameterValue::Absolute { value: 200.0 },
-        PartialTransition::default(),
-    );
-    cue_1.tracking_flags = TrackingFlags::from(0);
-    cue_1.tracking_mode = None;
-    let cue_2 = Cue {
-        identifiers: Identifiers {
-            id: 2,
-            uid: cue_2_uid,
-            label: "empty after legacy tracking".to_string(),
-        },
-        ..Default::default()
-    };
-
-    {
-        let mut cue_data_provider = app.world_mut().resource_mut::<DataProvider<Cue>>();
-        cue_data_provider.add(cue_1).unwrap();
-        cue_data_provider.add(cue_2).unwrap();
-    }
-
-    let sequence = build_sequence(
-        "legacy cue tracking flags",
-        vec![cue_1_uid.into(), cue_2_uid.into()],
-    );
-    let mut msequence = materialize_sequence(&mut app, &sequence);
-
-    msequence.set_position(1);
-    let cue_1_layer = render_sequence_layer(&mut app, &mut msequence);
-    assert_eq!(
-        cue_1_layer.absolute.get(parameter),
-        Some(&200.0),
-        "legacy cue should output its own value while active"
-    );
-
-    msequence.set_position(2);
-    let cue_2_layer = render_sequence_layer(&mut app, &mut msequence);
-    assert_eq!(
-        cue_2_layer.absolute.get(parameter),
-        None,
-        "missing tracking mode should preserve legacy tracking_flags behavior"
-    );
-}
-
 /// Verifies sequence cues inherit tracking behavior from the owning sequence by default.
 #[test]
 fn sequence_cue_default_tracking_mode_inherits_sequence_tracking_mode() {
@@ -3221,7 +3156,7 @@ fn sequence_cue_default_tracking_mode_inherits_sequence_tracking_mode() {
         ParameterValue::Absolute { value: 200.0 },
         PartialTransition::default(),
     );
-    cue_1.tracking_mode = Some(TrackingMode::Inherit);
+    cue_1.tracking_mode = TrackingMode::Inherit;
     let cue_2 = Cue {
         identifiers: Identifiers {
             id: 2,
@@ -3259,6 +3194,255 @@ fn sequence_cue_default_tracking_mode_inherits_sequence_tracking_mode() {
         None,
         "inherited sequence tracking should prevent HTP values from tracking"
     );
+}
+
+/// Builds a cue part asserting one fixture value under the given tracking mode.
+fn cue_part_with_parameter(
+    id: u32,
+    fixture_ref: FixtureRef,
+    attribute: Attribute,
+    value: f32,
+    tracking_mode: TrackingMode,
+) -> nightfall_cues::cue::CuePart {
+    nightfall_cues::cue::CuePart {
+        identifiers: Identifiers {
+            id,
+            uid: Uuid::new_v4(),
+            label: format!("part {id}"),
+        },
+        instructions: vec![BoundAssertionSet {
+            selection: SelectionExpr::Resolved(vec![fixture_ref]).into(),
+            assertions: AssertionSet {
+                blueprint_application: None,
+                values: HashMap::from([(
+                    attribute,
+                    ValueSource::Inline(ParameterValue::Absolute { value }),
+                )]),
+                ..Default::default()
+            },
+        }],
+        tracking_mode,
+        ..Default::default()
+    }
+}
+
+/// Builds an empty cue used as a later step that only shows tracked values.
+fn empty_cue(id: u32, uid: Uuid) -> Cue {
+    Cue {
+        identifiers: Identifiers {
+            id,
+            uid,
+            label: format!("empty {id}"),
+        },
+        ..Default::default()
+    }
+}
+
+/// Adds cues to the data provider and materializes a sequence that steps through them in order.
+fn materialize_cue_list(app: &mut App, label: &str, cues: Vec<Cue>) -> MaterializedSequence {
+    let steps = cues
+        .iter()
+        .map(|cue| cue.identifiers.uid.into())
+        .collect::<Vec<_>>();
+    {
+        let mut cue_data_provider = app.world_mut().resource_mut::<DataProvider<Cue>>();
+        for cue in cues {
+            cue_data_provider.add(cue).unwrap();
+        }
+    }
+    materialize_sequence(app, &build_sequence(label, steps))
+}
+
+/// Verifies a part that does not track leaves the body's tracked value for later cues, while
+/// the cue itself still outputs the part's value.
+#[test]
+fn non_tracking_part_leaves_body_value_tracked_into_later_cues() {
+    let mut app = App::new();
+    app.init_resource::<DataProvider<Cue>>();
+    app.init_resource::<DataProvider<Group>>();
+    app.init_resource::<FixtureDataProviderExt>();
+
+    let (fixture_ref, parameter) =
+        add_single_parameter_fixture(app.world_mut(), 711, Attribute::Pan);
+    let cue_1_uid = Uuid::new_v4();
+    let mut cue_1 = cue_with_parameter(
+        1,
+        cue_1_uid,
+        "body pan with no-track part",
+        fixture_ref.clone(),
+        Attribute::Pan,
+        ParameterValue::Absolute { value: 30.0 },
+        PartialTransition::default(),
+    );
+    cue_1.parts = vec![cue_part_with_parameter(
+        1,
+        fixture_ref,
+        Attribute::Pan,
+        90.0,
+        TrackingMode::Flags(TrackingFlags::from(0)),
+    )];
+    let mut msequence = materialize_cue_list(
+        &mut app,
+        "no-track part sequence",
+        vec![cue_1, empty_cue(2, Uuid::new_v4())],
+    );
+
+    msequence.set_position(1);
+    let cue_1_layer = render_sequence_layer(&mut app, &mut msequence);
+    assert_eq!(
+        cue_1_layer.absolute.get(parameter),
+        Some(&90.0),
+        "the active cue should output its part's value"
+    );
+
+    msequence.set_position(2);
+    let cue_2_layer = render_sequence_layer(&mut app, &mut msequence);
+    assert_eq!(
+        cue_2_layer.absolute.get(parameter),
+        Some(&30.0),
+        "the next cue should inherit the body's tracked value, not the no-track part's value"
+    );
+}
+
+/// Verifies a part only tracks the merge types its own flags allow, even when its cue tracks
+/// everything, and that an inheriting part follows its cue.
+#[test]
+fn part_tracking_flags_filter_only_that_parts_values() {
+    let mut app = App::new();
+    app.init_resource::<DataProvider<Cue>>();
+    app.init_resource::<DataProvider<Group>>();
+    app.init_resource::<FixtureDataProviderExt>();
+
+    let (fixture_ref, intensity, pan, tilt) = add_moving_fixture(app.world_mut(), 712);
+    let cue_1_uid = Uuid::new_v4();
+    let mut cue_1 = cue_with_parameter(
+        1,
+        cue_1_uid,
+        "body intensity",
+        fixture_ref.clone(),
+        Attribute::Intensity,
+        ParameterValue::Absolute { value: 200.0 },
+        PartialTransition::default(),
+    );
+    cue_1.parts = vec![
+        cue_part_with_parameter(
+            1,
+            fixture_ref.clone(),
+            Attribute::Pan,
+            90.0,
+            TrackingMode::Flags(TrackingFlags::HTP),
+        ),
+        cue_part_with_parameter(2, fixture_ref, Attribute::Tilt, 45.0, TrackingMode::Inherit),
+    ];
+    let mut msequence = materialize_cue_list(
+        &mut app,
+        "HTP-only part sequence",
+        vec![cue_1, empty_cue(2, Uuid::new_v4())],
+    );
+
+    msequence.set_position(2);
+    let cue_2_layer = render_sequence_layer(&mut app, &mut msequence);
+    assert_eq!(
+        cue_2_layer.absolute.get(intensity),
+        Some(&200.0),
+        "the body's intensity should track under the cue's flags"
+    );
+    assert_eq!(
+        cue_2_layer.absolute.get(pan),
+        None,
+        "an HTP-only part should not track its LTP pan value"
+    );
+    assert_eq!(
+        cue_2_layer.absolute.get(tilt),
+        Some(&45.0),
+        "an inheriting part should track like its cue"
+    );
+}
+
+/// Verifies a part can track values from a cue that does not track, and that jumping straight
+/// to a later cue shows the same tracked values as stepping through.
+#[test]
+fn tracking_part_in_non_tracking_cue_tracks_its_own_values() {
+    let mut app = App::new();
+    app.init_resource::<DataProvider<Cue>>();
+    app.init_resource::<DataProvider<Group>>();
+    app.init_resource::<FixtureDataProviderExt>();
+
+    let (fixture_ref, intensity, pan, _tilt) = add_moving_fixture(app.world_mut(), 713);
+    let cue_1_uid = Uuid::new_v4();
+    let mut cue_1 = cue_with_parameter(
+        1,
+        cue_1_uid,
+        "no-track body",
+        fixture_ref.clone(),
+        Attribute::Intensity,
+        ParameterValue::Absolute { value: 200.0 },
+        PartialTransition::default(),
+    );
+    cue_1.tracking_mode = TrackingMode::Flags(TrackingFlags::from(0));
+    cue_1.parts = vec![cue_part_with_parameter(
+        1,
+        fixture_ref,
+        Attribute::Pan,
+        90.0,
+        TrackingMode::Flags(TrackingFlags::LTP),
+    )];
+    let mut msequence = materialize_cue_list(
+        &mut app,
+        "tracking part sequence",
+        vec![
+            cue_1,
+            empty_cue(2, Uuid::new_v4()),
+            empty_cue(3, Uuid::new_v4()),
+        ],
+    );
+
+    msequence.set_position(3);
+    let jumped_layer = render_sequence_layer(&mut app, &mut msequence);
+    assert_eq!(
+        jumped_layer.absolute.get(pan),
+        Some(&90.0),
+        "the LTP part's pan should track into later cues"
+    );
+    assert_eq!(
+        jumped_layer.absolute.get(intensity),
+        None,
+        "the non-tracking body's intensity should not track"
+    );
+
+    msequence.set_position(1);
+    render_sequence_layer(&mut app, &mut msequence);
+    msequence.set_position(2);
+    render_sequence_layer(&mut app, &mut msequence);
+    msequence.set_position(3);
+    let stepped_layer = render_sequence_layer(&mut app, &mut msequence);
+    assert_eq!(
+        stepped_layer.absolute.get(pan),
+        jumped_layer.absolute.get(pan),
+        "stepping through should show the same tracked pan as jumping"
+    );
+    assert_eq!(
+        stepped_layer.absolute.get(intensity),
+        None,
+        "stepping through should not track the body's intensity either"
+    );
+}
+
+/// Verifies an unset part lookahead follows the cue's lookahead and an explicit one wins.
+#[test]
+fn unset_part_lookahead_inherits_cue_lookahead() {
+    let cue = Cue {
+        lookahead: Some(true),
+        ..Default::default()
+    };
+    let inheriting_part = nightfall_cues::cue::CuePart::default();
+    let disabled_part = nightfall_cues::cue::CuePart {
+        lookahead: Some(false),
+        ..Default::default()
+    };
+    assert!(inheriting_part.lookahead_inheriting(&cue));
+    assert!(!disabled_part.lookahead_inheriting(&cue));
+    assert!(!inheriting_part.lookahead_inheriting(&Cue::default()));
 }
 
 /// Verifies a sequence whose only cue reference is missing materializes one empty step that
@@ -3482,7 +3666,7 @@ fn wrapped_sequence_does_not_track_none_values_through_loop_boundary() {
         ParameterValue::Absolute { value: 255.0 },
         PartialTransition::default(),
     );
-    cue_two.tracking_mode = Some(TrackingMode::Flags(TrackingFlags::from(0)));
+    cue_two.tracking_mode = TrackingMode::Flags(TrackingFlags::from(0));
 
     {
         let mut cue_data_provider = app.world_mut().resource_mut::<DataProvider<Cue>>();
@@ -7199,7 +7383,7 @@ fn sequence_release_freezes_untracked_active_cue_with_release_timing() {
         ParameterValue::Absolute { value: 200.0 },
         PartialTransition::default(),
     );
-    cue.tracking_flags = TrackingFlags::from(0);
+    cue.tracking_mode = TrackingMode::Flags(TrackingFlags::from(0));
     let release_cue = cue_with_parameter(
         2,
         Uuid::new_v4(),

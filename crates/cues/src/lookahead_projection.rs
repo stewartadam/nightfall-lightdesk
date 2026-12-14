@@ -67,7 +67,7 @@ fn projection_cue(cue: &Cue, selection_resolver: &SpatialSelectionResolver) -> P
             .iter()
             .map(|part| ProjectionCuePart {
                 part_id: part.identifiers.id,
-                lookahead: part.lookahead.unwrap_or_default(),
+                lookahead: part.lookahead_inheriting(cue),
                 instructions: projection_instructions(&part.instructions, selection_resolver),
             })
             .collect(),

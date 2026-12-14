@@ -10,6 +10,7 @@ import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { v4 as uuidv4 } from "uuid";
 import { EmptyState } from "../../../components/ui/empty-state";
 import { Input, NativeSelect } from "../../../components/ui/form-controls";
+import { SegmentedControl } from "../../../components/ui/segmented-control";
 import { Button } from "../../../components/ui/visual-language/button";
 import { createAsyncValue } from "../../../lib/async-value";
 import { calculateCueTransitionDurations } from "../../../lib/cue-timing-values";
@@ -24,13 +25,15 @@ import { commandClient } from "../../../lib/engine-commands";
 import { getLogger } from "../../../lib/logger";
 import { createEffect } from "../../../lib/solid-compat";
 import { useStore } from "../../../lib/use-nanostore";
-import { colorPaths } from "../../../state/appStores";
+import { colorPaths, sequences } from "../../../state/appStores";
 import type * as types from "../../../types";
 import {
   playbackTransitionClock,
+  sequenceTrackingFlags,
   type TrackingFlagId,
   TrackingFlagsAdvancedSelect,
   trackingFlagIds,
+  trackingFlagsForMode,
   trackingFlagsFromIds,
   trackingFlagsSummary,
   trackingModeFromFlags,
@@ -99,6 +102,7 @@ export default function CueProperties() {
   log.trace("mounting");
   const ctx = useCueEditorContext();
   const $colorPaths = useStore(colorPaths);
+  const $sequences = useStore(sequences);
 
   const [fadeInValue, setFadeInValue] = createSignal(0.0);
   const [delayInValue, setDelayInValue] = createSignal(0.0);
@@ -135,14 +139,41 @@ export default function CueProperties() {
       : (activePart()?.transitions ?? {});
   };
 
-  /** Returns the tracking flags currently controlled by the properties pane. */
-  const activeTrackingFlags = () => {
-    const cue = ctx.cue();
-    if (!cue) return undefined;
-    return ctx.partId === 0
-      ? cue.tracking_flags
-      : (activePart()?.tracking_flags ?? cue.tracking_flags);
+  /** Returns the sequence that owns the edited cue, when it is known. */
+  const owningSequence = createMemo(() => {
+    const sequenceId = ctx.sequenceId();
+    if (sequenceId === undefined) return undefined;
+    return Object.values($sequences()).find(
+      (sequence) => sequence.identifiers.id === sequenceId,
+    );
+  });
+
+  /** Returns the concrete flags the parent cue tracks with after inheritance. */
+  const cueResolvedTrackingFlags = createMemo(() =>
+    trackingFlagsForMode(
+      ctx.cue()?.tracking_mode,
+      sequenceTrackingFlags(owningSequence()),
+    ),
+  );
+
+  /** Returns the tracking mode of the cue body or the active cue part. */
+  const activeTrackingMode = (): types.TrackingMode => {
+    const owner = ctx.partId === 0 ? ctx.cue() : activePart();
+    return owner?.tracking_mode ?? { type: "Inherit" };
   };
+
+  /**
+   * Returns the flags an `Inherit` mode resolves to for the active edit target:
+   * the sequence's flags for the cue body, the cue's flags for a part.
+   */
+  const activeInheritedTrackingFlags = () =>
+    ctx.partId === 0
+      ? sequenceTrackingFlags(owningSequence())
+      : cueResolvedTrackingFlags();
+
+  /** Returns the concrete tracking flags that apply to the active edit target. */
+  const activeTrackingFlags = () =>
+    trackingFlagsForMode(activeTrackingMode(), activeInheritedTrackingFlags());
 
   /** Returns the selected operator-facing tracking flag ids for the active edit target. */
   const activeTrackingFlagIds = createMemo(() =>
@@ -201,7 +232,7 @@ export default function CueProperties() {
       transitions: {},
       transitions_by_attribute: {},
       instructions: [],
-      tracking_flags: cue.tracking_flags,
+      tracking_mode: { type: "Inherit" },
     });
     updateCueParts(parts);
   };
@@ -318,32 +349,44 @@ export default function CueProperties() {
     commandClient.emit("ProgrammerCommand", command);
   };
 
-  /** Updates the selected tracking categories on the parent cue or active cue part. */
-  const updateActiveTrackingFlags = (
-    selectedIds: readonly TrackingFlagId[],
-  ) => {
+  /** Stores a tracking mode on the parent cue or on the active cue part. */
+  const updateActiveTrackingMode = (trackingMode: types.TrackingMode) => {
     if (trackingReadonly()) return;
     const cue = ctx.cue();
     if (!cue) return;
 
-    const trackingFlags = trackingFlagsFromIds(selectedIds);
     if (ctx.partId === 0) {
-      ctx.commitEditedCue({
-        ...cue,
-        tracking_flags: trackingFlags,
-        tracking_mode: trackingModeFromFlags(trackingFlags),
-      });
+      ctx.commitEditedCue({ ...cue, tracking_mode: trackingMode });
       return;
     }
 
     const index = activePartIndex();
     if (index === undefined || !cue.parts?.[index]) return;
     const parts = [...cue.parts];
-    parts[index] = {
-      ...parts[index],
-      tracking_flags: trackingFlags,
-    };
+    parts[index] = { ...parts[index], tracking_mode: trackingMode };
     updateCueParts(parts);
+  };
+
+  /**
+   * Switches the active edit target between inheriting and overriding. An
+   * override starts from the flags that currently apply, so nothing changes
+   * until the operator edits them.
+   */
+  const updateActiveTrackingInherit = (inherit: boolean) => {
+    updateActiveTrackingMode(
+      inherit
+        ? { type: "Inherit" }
+        : trackingModeFromFlags(activeTrackingFlags()),
+    );
+  };
+
+  /** Stores explicit tracking categories on the parent cue or active cue part. */
+  const updateActiveTrackingFlags = (
+    selectedIds: readonly TrackingFlagId[],
+  ) => {
+    updateActiveTrackingMode(
+      trackingModeFromFlags(trackingFlagsFromIds(selectedIds)),
+    );
   };
 
   /** Assigns or clears the cue-level color path through the backend command handler. */
@@ -755,13 +798,35 @@ export default function CueProperties() {
                     </div>
                   }
                 >
-                  <TrackingFlagsAdvancedSelect
-                    selectedIds={activeTrackingFlagIds()}
-                    onSelectedIdsChange={updateActiveTrackingFlags}
-                    ariaLabel="Choose tracking flags"
-                    containerClass="w-full"
-                    selectIdPrefix="cue-properties-tracking-flags"
+                  <SegmentedControl
+                    label="Tracking mode"
+                    density="compact"
+                    fill
+                    options={[
+                      { value: true, label: "Inherit" },
+                      { value: false, label: "Override" },
+                    ]}
+                    value={activeTrackingMode().type === "Inherit"}
+                    onChange={updateActiveTrackingInherit}
+                    data-testid="cue-properties-tracking-mode"
                   />
+                  <Show
+                    when={activeTrackingMode().type === "Flags"}
+                    fallback={
+                      <div class="flex min-h-9 w-full items-center rounded border border-neutral-700 bg-neutral-800/40 px-3 text-sm text-neutral-400">
+                        {activeTrackingSummary()} (from the{" "}
+                        {ctx.partId === 0 ? "sequence" : "cue"})
+                      </div>
+                    }
+                  >
+                    <TrackingFlagsAdvancedSelect
+                      selectedIds={activeTrackingFlagIds()}
+                      onSelectedIdsChange={updateActiveTrackingFlags}
+                      ariaLabel="Choose tracking flags"
+                      containerClass="w-full"
+                      selectIdPrefix="cue-properties-tracking-flags"
+                    />
+                  </Show>
                 </Show>
               </div>
 

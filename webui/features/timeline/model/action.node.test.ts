@@ -62,7 +62,7 @@ function cue(uid: string, trigger: types.CueTriggerType): types.Cue {
     transitions: {},
     transitions_by_attribute: {},
     instructions: [],
-    tracking_flags: types.TrackingFlags.HTP,
+    tracking_mode: { type: "Flags", data: types.TrackingFlags.HTP },
   };
 }
 
@@ -298,7 +298,6 @@ test("resolveActionVisualDurationMs resolves auto-ending sequence clips", () => 
               identifiers: { id: 1, uid: sequenceUid, label: "Sequence" },
               steps: [firstCueUid, secondCueUid],
               wrap: false,
-              release_on_start: false,
               default_timing: {},
               setup_cue: cue("setup", { type: "Manual" }),
               release_cue: cue("release", { type: "Manual" }),
@@ -358,7 +357,6 @@ test("resolveActionVisualDurationMs resolves wrapping clip stop spans", () => {
               identifiers: { id: 1, uid: sequenceUid, label: "Sequence" },
               steps: ["cue-wrap"],
               wrap: true,
-              release_on_start: false,
               default_timing: {},
               setup_cue: cue("setup", { type: "Manual" }),
               release_cue: cue("release", { type: "Manual" }),
@@ -412,7 +410,6 @@ test("resolveActionVisualDuration resolves wrapping clip loop intervals", () => 
               identifiers: { id: 1, uid: sequenceUid, label: "Sequence" },
               steps: [firstCueUid, secondCueUid],
               wrap: true,
-              release_on_start: false,
               default_timing: {},
               setup_cue: cue("setup", { type: "Manual" }),
               release_cue: cue("release", { type: "Manual" }),
@@ -474,7 +471,6 @@ test("resolveActionVisualDuration includes first cue wrap delay", () => {
               identifiers: { id: 1, uid: sequenceUid, label: "Sequence" },
               steps: [firstCueUid, secondCueUid],
               wrap: true,
-              release_on_start: false,
               default_timing: {},
               setup_cue: cue("setup", { type: "Manual" }),
               release_cue: cue("release", { type: "Manual" }),
@@ -538,7 +534,6 @@ test("resolveActionVisualDuration resolves single-cue wrap intervals", () => {
               identifiers: { id: 1, uid: sequenceUid, label: "Sequence" },
               steps: [cueUid],
               wrap: true,
-              release_on_start: false,
               default_timing: {},
               setup_cue: cue("setup", { type: "Manual" }),
               release_cue: cue("release", { type: "Manual" }),

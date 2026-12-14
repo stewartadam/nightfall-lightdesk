@@ -51,7 +51,7 @@ function emptyCue(id: number, uid: string, label: string): object {
     instructions: [],
     parts: [],
     references: {},
-    tracking_flags: "HTP",
+    tracking_mode: { type: "Flags", data: "HTP" },
   };
 }
 
@@ -62,7 +62,6 @@ function sequence(steps: string[] = CUE_UIDS): object {
     identifiers: { id: SEQUENCE_ID, uid: SEQUENCE_UID, label: "Go Labels" },
     steps,
     wrap: false,
-    release_on_start: false,
     setup_cue: emptyCue(0, SETUP_CUE_UID, "Setup"),
     release_cue: emptyCue(0, RELEASE_CUE_UID, "Release"),
     default_timing: {

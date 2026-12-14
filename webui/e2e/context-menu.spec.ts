@@ -172,7 +172,7 @@ function ownedMetaCue(uid: string, label: string): object {
     instructions: [],
     parts: [],
     references: {},
-    tracking_flags: "HTP",
+    tracking_mode: { type: "Flags", data: "HTP" },
   };
 }
 
@@ -207,7 +207,7 @@ function ownedCue(): object {
     ],
     parts: [],
     references: {},
-    tracking_flags: "HTP",
+    tracking_mode: { type: "Flags", data: "HTP" },
   };
 }
 
@@ -222,7 +222,6 @@ function ownedSequence(): object {
     },
     steps: [CUE_UID],
     wrap: false,
-    release_on_start: false,
     setup_cue: ownedMetaCue(SETUP_CUE_UID, "Owned Setup"),
     release_cue: ownedMetaCue(RELEASE_CUE_UID, "Owned Release"),
     default_timing: {

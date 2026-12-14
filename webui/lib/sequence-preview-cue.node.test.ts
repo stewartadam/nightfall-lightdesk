@@ -49,7 +49,7 @@ const cue = (overrides: Partial<Cue> = {}): Cue => ({
       },
     },
   ],
-  tracking_flags: TrackingFlags.HTP,
+  tracking_mode: { type: "Flags", data: TrackingFlags.HTP },
   ...overrides,
 });
 
@@ -66,7 +66,6 @@ const sequence = (steps: string[]): Sequence => ({
   release_cue: cue({
     identifiers: { id: 0, uid: "sequence-1-release", label: "Release" },
   }),
-  release_on_start: false,
   wrap: false,
   tracking_mode: {
     type: "Flags",
@@ -348,7 +347,7 @@ test("buildSequencePreviewCue applies sequence defaults to cue parts", () => {
           transitions: { fade_in: fixed(7) },
           transitions_by_attribute: {},
           instructions: [],
-          tracking_flags: TrackingFlags.HTP,
+          tracking_mode: { type: "Flags", data: TrackingFlags.HTP },
         },
       ],
     }),
@@ -379,7 +378,7 @@ test("buildSequencePreviewCue lets cue parts inherit parent cue timing", () => {
           transitions: { delay_in: fixed(7) },
           transitions_by_attribute: {},
           instructions: [],
-          tracking_flags: TrackingFlags.HTP,
+          tracking_mode: { type: "Flags", data: TrackingFlags.HTP },
         },
       ],
     }),
@@ -427,7 +426,7 @@ test("buildSequencePreviewCue removes cue part transitions when disabled", () =>
               },
             },
           ],
-          tracking_flags: TrackingFlags.HTP,
+          tracking_mode: { type: "Flags", data: TrackingFlags.HTP },
         },
       ],
     }),

@@ -41,7 +41,6 @@ function cue(uid: string, id: number, label: string): types.Cue {
     transitions_by_attribute: {},
     instructions: [],
     parts: [],
-    tracking_flags: TrackingFlags.HTP,
     tracking_mode: { type: "Inherit" },
   };
 }
@@ -52,7 +51,6 @@ function sequence(id: number): types.Sequence {
     identifiers: { uid: `seq-${id}`, id, label: `Sequence ${id}` },
     steps: [],
     wrap: false,
-    release_on_start: false,
     setup_cue: cue(`setup-${id}`, 0, "Setup"),
     release_cue: cue(`release-${id}`, 0, "Release"),
     default_timing: {

@@ -933,7 +933,11 @@ impl MaterializedCue {
     }
 
     /// Merges an ordered materialized part layer into this cue's aggregate state.
-    fn append_materialized_part_layer(&mut self, part_layer: MaterializedCue) {
+    fn append_materialized_part_layer(
+        &mut self,
+        part_layer: MaterializedCue,
+        tracking_mode: TrackingMode,
+    ) {
         let has_renderable_values =
             !part_layer.values.absolute.is_empty() || !part_layer.values.relative.is_empty();
         if has_renderable_values
@@ -948,6 +952,7 @@ impl MaterializedCue {
                 release_value_transitions: part_layer.release_value_transitions.clone(),
                 color_path_groups: part_layer.color_path_groups.clone(),
                 color_path_scalar_groups: part_layer.color_path_scalar_groups.clone(),
+                tracking_mode,
             });
         }
 
@@ -1054,7 +1059,7 @@ impl MaterializedCue {
             selection_resolver,
             cue.lookahead.unwrap_or_default(),
         );
-        mcue.append_materialized_part_layer(cue_body_layer);
+        mcue.append_materialized_part_layer(cue_body_layer, TrackingMode::Inherit);
 
         for part in &cue.parts {
             let part_transition = Self::inherited_part_transition(cue, part);
@@ -1069,9 +1074,9 @@ impl MaterializedCue {
                 data_provider,
                 parameter_query,
                 selection_resolver,
-                part.lookahead.unwrap_or_default(),
+                part.lookahead_inheriting(cue),
             );
-            mcue.append_materialized_part_layer(part_layer);
+            mcue.append_materialized_part_layer(part_layer, part.tracking_mode);
         }
 
         mcue

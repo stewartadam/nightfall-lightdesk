@@ -19,7 +19,7 @@ import { v4 as uuidv4 } from "uuid";
 import type { DataGridCellEdit } from "../../../components/widgets/nightfall-data-grid";
 import { getRowsToEdit } from "../../../lib/datagrid";
 import type * as types from "../../../types";
-import { isTrackingFlagsCell, trackingFlagsFromIds } from "../../cue-sequences";
+import { isTrackingFlagsCell } from "../../cue-sequences";
 import type { SequenceEditorContextType } from "../context/sequence-editor-context";
 import {
   canEditTriggerDuration,
@@ -28,6 +28,7 @@ import {
   isTimeCell,
   isTimingColumnId,
   type SequenceGridRow,
+  trackingModeFromCell,
   updateCueTriggerType,
 } from "../model/sequence-editor-model";
 import { triggerDurationEdit } from "../model/sequence-wrap-delay";
@@ -89,7 +90,7 @@ export function createSequenceEditorEditController(
         }
         parts[partIndex] = {
           ...part,
-          tracking_flags: trackingFlagsFromIds(newCell.data.selectedIds),
+          tracking_mode: trackingModeFromCell(newCell),
         };
         return {
           ...cue,
@@ -324,7 +325,7 @@ export function createSequenceEditorEditController(
         if (!isTrackingFlagsCell(newCell)) return;
         parts[partIndex] = {
           ...part,
-          tracking_flags: trackingFlagsFromIds(newCell.data.selectedIds),
+          tracking_mode: trackingModeFromCell(newCell),
         };
         ctx.updateCue({
           ...cue,

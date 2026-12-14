@@ -37,10 +37,10 @@ function cue(uid: string, id: number, label: string): types.Cue {
         transitions: {},
         transitions_by_attribute: {},
         instructions: [],
-        tracking_flags: TrackingFlags.HTP,
+        tracking_mode: { type: "Flags", data: TrackingFlags.HTP },
       },
     ],
-    tracking_flags: TrackingFlags.HTP,
+    tracking_mode: { type: "Flags", data: TrackingFlags.HTP },
   };
 }
 
@@ -55,7 +55,6 @@ function sequence(
     identifiers: { uid, id, label },
     steps,
     wrap: false,
-    release_on_start: false,
     setup_cue: cue(`${uid}-setup`, 0, "Setup"),
     release_cue: cue(`${uid}-release`, 0, "Release"),
     default_timing: {

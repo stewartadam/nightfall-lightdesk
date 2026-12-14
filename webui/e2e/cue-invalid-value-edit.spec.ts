@@ -133,7 +133,7 @@ async function storeOwnedCueInvalidEditData(
             },
           ],
           parts: [],
-          tracking_flags: "HTP",
+          tracking_mode: { type: "Flags", data: "HTP" },
         },
       },
     });

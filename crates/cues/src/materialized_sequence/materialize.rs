@@ -101,7 +101,7 @@ fn cue_has_authored_lookahead_position_values(
         .any(|instruction| instruction_has_position_values(instruction, blueprint_data_provider));
     (cue_lookahead && cue_instructions_have_position)
         || cue.parts.iter().any(|part| {
-            part.lookahead.unwrap_or_default()
+            part.lookahead_inheriting(cue)
                 && part.instructions.iter().any(|instruction| {
                     instruction_has_position_values(instruction, blueprint_data_provider)
                 })

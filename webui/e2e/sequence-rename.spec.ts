@@ -14,7 +14,6 @@ type SequenceState = {
   defaultTiming: unknown;
   id: number;
   releaseCueUid: string;
-  releaseOnStart: boolean;
   setupCueUid: string;
   steps: string[];
   trackingMode: unknown;
@@ -97,7 +96,7 @@ async function storeOwnedRenameSequence(
       instructions: [],
       parts: [],
       references: {},
-      tracking_flags: "HTP",
+      tracking_mode: { type: "Flags", data: "HTP" },
     });
 
     const result = await stores.sendAndAwait({
@@ -112,7 +111,6 @@ async function storeOwnedRenameSequence(
           },
           steps: [],
           wrap: false,
-          release_on_start: false,
           setup_cue: metaCue(setupCueUid, "Owned Rename Setup"),
           release_cue: metaCue(releaseCueUid, "Owned Rename Release"),
           default_timing: defaultTiming,
@@ -132,7 +130,6 @@ async function storeOwnedRenameSequence(
         defaultTiming,
         id: sequenceId,
         releaseCueUid,
-        releaseOnStart: false,
         setupCueUid,
         steps: [],
         trackingMode,
@@ -165,7 +162,6 @@ async function expectOwnedSequence(
             id: sequence.identifiers.id,
             label: sequence.identifiers.label,
             releaseCueUid: sequence.release_cue.identifiers.uid,
-            releaseOnStart: sequence.release_on_start,
             setupCueUid: sequence.setup_cue.identifiers.uid,
             steps: sequence.steps,
             trackingMode: sequence.tracking_mode,

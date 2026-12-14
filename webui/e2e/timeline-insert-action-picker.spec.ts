@@ -172,7 +172,7 @@ async function seedSequenceGotoTargets(page: Page) {
           transitions_by_attribute: {},
           instructions: [],
           parts: [],
-          tracking_flags: { __Composed__: 7 },
+          tracking_mode: { type: "Flags", data: { __Composed__: 7 } },
         },
         [uids.cueTwoUid]: {
           identifiers: {
@@ -185,7 +185,7 @@ async function seedSequenceGotoTargets(page: Page) {
           transitions_by_attribute: {},
           instructions: [],
           parts: [],
-          tracking_flags: { __Composed__: 7 },
+          tracking_mode: { type: "Flags", data: { __Composed__: 7 } },
         },
       });
       stores.sequences.set({
@@ -194,7 +194,6 @@ async function seedSequenceGotoTargets(page: Page) {
           identifiers: { id: 1, uid: uids.sequenceUid, label: "Main" },
           steps: [uids.cueOneUid, uids.cueTwoUid],
           wrap: false,
-          release_on_start: false,
           setup_cue: {
             identifiers: {
               id: 0,
@@ -206,7 +205,7 @@ async function seedSequenceGotoTargets(page: Page) {
             transitions_by_attribute: {},
             instructions: [],
             parts: [],
-            tracking_flags: { __Composed__: 7 },
+            tracking_mode: { type: "Flags", data: { __Composed__: 7 } },
           },
           release_cue: {
             identifiers: {
@@ -219,7 +218,7 @@ async function seedSequenceGotoTargets(page: Page) {
             transitions_by_attribute: {},
             instructions: [],
             parts: [],
-            tracking_flags: { __Composed__: 7 },
+            tracking_mode: { type: "Flags", data: { __Composed__: 7 } },
           },
           default_timing: {
             delay_in: { type: "Fixed", data: { secs: 0, nanos: 0 } },

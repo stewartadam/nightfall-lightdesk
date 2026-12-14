@@ -119,7 +119,7 @@ function ownedBaseCue(): object {
     instructions: [],
     parts: [],
     references: {},
-    tracking_flags: "HTP",
+    tracking_mode: { type: "Flags", data: "HTP" },
   };
 }
 
@@ -402,7 +402,7 @@ test("cue timings show inherited values and Delete clears overrides", async ({
             },
           },
         ],
-        tracking_flags: "HTP",
+        tracking_mode: { type: "Flags", data: "HTP" },
       };
       stores.cues.set({
         ...cues,
@@ -643,7 +643,7 @@ test("cue timings grid paints preview progress behind timing cells", async ({
             },
           ],
           parts: [],
-          tracking_flags: "HTP",
+          tracking_mode: { type: "Flags", data: "HTP" },
         },
       });
 
@@ -840,7 +840,7 @@ test("sequence timings grid paints active playback progress behind timing cells"
         },
       ],
       parts: [],
-      tracking_flags: "HTP",
+      tracking_mode: { type: "Flags", data: "HTP" },
     };
     const nextCue = {
       ...cue,
@@ -860,7 +860,7 @@ test("sequence timings grid paints active playback progress behind timing cells"
       transitions_by_attribute: {},
       instructions: [],
       parts: [],
-      tracking_flags: "HTP",
+      tracking_mode: { type: "Flags", data: "HTP" },
     });
 
     const releaseCue = {
@@ -888,7 +888,6 @@ test("sequence timings grid paints active playback progress behind timing cells"
         },
         steps: [cueUid, nextCueUid],
         wrap: false,
-        release_on_start: false,
         setup_cue: emptyCue("33333333333333333333333333333333", "Setup"),
         release_cue: releaseCue,
         default_timing: {
@@ -1169,7 +1168,7 @@ test("sequence timings grid shows cue durations and wrapped sequence total", asy
       transitions_by_attribute: {},
       instructions: [],
       parts: [],
-      tracking_flags: "HTP",
+      tracking_mode: { type: "Flags", data: "HTP" },
     });
 
     /** Adds a per-fixture attribute timing override that should drive displayed cue duration. */
@@ -1239,7 +1238,7 @@ test("sequence timings grid shows cue durations and wrapped sequence total", asy
       transitions_by_attribute: {},
       instructions: [],
       parts: [],
-      tracking_flags: "HTP",
+      tracking_mode: { type: "Flags", data: "HTP" },
     });
 
     stores.cues.set({
@@ -1268,7 +1267,6 @@ test("sequence timings grid shows cue durations and wrapped sequence total", asy
         },
         steps: [cueOneUid, cueTwoUid, cueThreeUid],
         wrap: true,
-        release_on_start: false,
         setup_cue: metaCue("eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "Setup"),
         release_cue: metaCue("ffffffffffffffffffffffffffffffff", "Release"),
         default_timing: {
@@ -1422,7 +1420,7 @@ test("sequence timings grid leaves manual-boundary durations unknown", async ({
       transitions_by_attribute: {},
       instructions: [],
       parts: [],
-      tracking_flags: "HTP",
+      tracking_mode: { type: "Flags", data: "HTP" },
     });
 
     /** Builds a minimal embedded sequence meta cue. */
@@ -1433,7 +1431,7 @@ test("sequence timings grid leaves manual-boundary durations unknown", async ({
       transitions_by_attribute: {},
       instructions: [],
       parts: [],
-      tracking_flags: "HTP",
+      tracking_mode: { type: "Flags", data: "HTP" },
     });
 
     stores.cues.set({
@@ -1470,7 +1468,6 @@ test("sequence timings grid leaves manual-boundary durations unknown", async ({
         },
         steps: [cueOneUid, cueTwoUid, cueThreeUid],
         wrap: false,
-        release_on_start: false,
         setup_cue: metaCue("16161616161616161616161616161616", "Setup"),
         release_cue: metaCue("17171717171717171717171717171717", "Release"),
         default_timing: {
@@ -1664,7 +1661,7 @@ test("cue timings grid expands fixture rows to element timing rows", async ({
             },
           ],
           parts: [],
-          tracking_flags: "HTP",
+          tracking_mode: { type: "Flags", data: "HTP" },
         };
         void stores.send({
           module: "CueCommand",
@@ -1799,7 +1796,7 @@ test("cue timings fan grouped parent rows within fixtures with Shift+Enter", asy
           },
         ],
         parts: [],
-        tracking_flags: "HTP",
+        tracking_mode: { type: "Flags", data: "HTP" },
       };
       stores.cues.set({
         ...cues,
@@ -2080,7 +2077,7 @@ test("cue timings badge varied whole-fixture parent rows within elements", async
             },
           ],
           parts: [],
-          tracking_flags: "HTP",
+          tracking_mode: { type: "Flags", data: "HTP" },
         };
         stores.cues.set({
           ...cues,

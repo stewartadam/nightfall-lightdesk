@@ -258,7 +258,7 @@ fn release_part(release_cue_uid: Uuid, stored: Option<&CuePart>, source: &CuePar
                 ),
                 label: source.identifiers.label.clone(),
             },
-            tracking_flags: source.tracking_flags,
+            tracking_mode: source.tracking_mode,
             ..Default::default()
         },
     }
