@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
 //! The dashboard's HTTP API, shared by the dashboard page, the `wt service`
 //! alias, and (in process) the MCP tools.
 
@@ -14,6 +20,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use serde_json::{Value, json};
 
+use crate::command;
 use crate::dashboard::{Action, Dashboard, path_from_id};
 use crate::env_file;
 use crate::request_guard::{self, RequestGuard};
@@ -101,7 +108,7 @@ async fn create_worktree(
     Query(params): Params,
 ) -> Response {
     let branch = params.get("branch").map_or("", String::as_str);
-    let created = worktree_ops::create(&dashboard.config.root, branch).await;
+    let created = worktree_ops::create(&command::System, &dashboard.config.root, branch).await;
     dashboard.invalidate_worktree_list().await;
     dashboard.stream.notify();
     let status = match (created.ok, created.reason) {
@@ -244,6 +251,7 @@ async fn handle_worktree_action(
                 ));
             }
             let removed = worktree_ops::remove(
+                &command::System,
                 &dashboard.config.root,
                 &path,
                 worktree.branch.as_deref(),
@@ -252,7 +260,7 @@ async fn handle_worktree_action(
             .await;
             dashboard.invalidate_worktree_list().await;
             // A failed removal can still have deleted the worktree before erroring.
-            if removed.ok || !matches!(dashboard.find(&path).await, Ok(Some(_))) {
+            if removed.ok || matches!(dashboard.find(&path).await, Ok(None)) {
                 dashboard.supervisor.forget(&path);
             }
             let status = if removed.ok {
@@ -265,5 +273,106 @@ async fn handle_worktree_action(
             Ok(json_ok(status, &body))
         }
         _ => Err(text(StatusCode::NOT_FOUND, "Not found")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    use super::*;
+    use crate::dashboard::Config;
+    use crate::mcp;
+
+    /// Serves the API and MCP routes, guarded as in `main`, on an ephemeral
+    /// loopback port in an empty directory, returning the port.
+    async fn serve(scratch: &std::path::Path) -> u16 {
+        let dashboard = Dashboard::new(Config {
+            root: scratch.to_path_buf(),
+            host: "127.0.0.1".into(),
+            port: 0,
+            log_dir: scratch.join("logs"),
+        })
+        .unwrap();
+        let guard = RequestGuard::new("127.0.0.1", "https://dash.example.test");
+        let app = router(
+            Arc::clone(&dashboard),
+            guard,
+            mcp::router(Arc::clone(&dashboard)),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        port
+    }
+
+    /// Sends a bodyless POST with exact headers, which HTTP clients normally
+    /// fill in themselves, and returns the status code and body.
+    async fn post(port: u16, path: &str, headers: &[(&str, String)]) -> (u16, String) {
+        let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let mut request = format!("POST {path} HTTP/1.1\r\n");
+        if !headers.iter().any(|(name, _)| *name == "Host") {
+            request.push_str(&format!("Host: 127.0.0.1:{port}\r\n"));
+        }
+        for (name, value) in headers {
+            request.push_str(&format!("{name}: {value}\r\n"));
+        }
+        request.push_str("Content-Length: 0\r\nConnection: close\r\n\r\n");
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).await.unwrap();
+        let status = response
+            .split(' ')
+            .nth(1)
+            .and_then(|code| code.parse().ok())
+            .unwrap();
+        let body = response
+            .split_once("\r\n\r\n")
+            .map(|(_, body)| body.to_owned())
+            .unwrap_or_default();
+        (status, body)
+    }
+
+    /// Checks that a cross-origin or rebound POST is answered 403 before it
+    /// reaches a route, for both the API and the MCP endpoint, while allowed
+    /// requests are routed.
+    #[tokio::test]
+    async fn refuses_cross_origin_and_rebound_posts() {
+        let scratch = std::env::temp_dir().join(format!(
+            "nightfall-dashboard-guard-{}-{}",
+            std::process::id(),
+            jiff::Timestamp::now().as_nanosecond()
+        ));
+        std::fs::create_dir_all(&scratch).unwrap();
+        let port = serve(&scratch).await;
+
+        for path in ["/api/worktrees?branch=pwned", "/mcp"] {
+            let (status, body) =
+                post(port, path, &[("Origin", "https://evil.example.com".into())]).await;
+            assert_eq!(status, 403, "{path}");
+            assert!(body.contains("Origin not allowed"), "{path}: {body}");
+
+            let (status, body) =
+                post(port, path, &[("Host", format!("evil.example.com:{port}"))]).await;
+            assert_eq!(status, 403, "{path}");
+            assert!(body.contains("Host not allowed"), "{path}: {body}");
+        }
+
+        // Allowed requests are routed: an unknown path answers 404, not 403.
+        for origin in [
+            None,
+            Some(format!("http://localhost:{}", port + 1)),
+            Some("https://dash.example.test".to_owned()),
+        ] {
+            let headers: Vec<_> = origin
+                .iter()
+                .map(|origin| ("Origin", origin.clone()))
+                .collect();
+            let (status, _) = post(port, "/not-a-route", &headers).await;
+            assert_eq!(status, 404, "{origin:?}");
+        }
+        let _ = std::fs::remove_dir_all(&scratch);
     }
 }

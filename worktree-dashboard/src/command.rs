@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
 //! Runs short-lived helper commands (`git`, `wt`, `node`) and captures their output.
 
+use std::future::Future;
 use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
@@ -30,6 +37,36 @@ impl Output {
             .filter(|part| !part.is_empty())
             .collect::<Vec<_>>()
             .join("\n")
+    }
+}
+
+/// Starts helper commands. Worktree creation and removal take one, so tests can
+/// script Git's and Worktrunk's answers without running either.
+pub trait Runner: Sync {
+    /// Runs `program` in `cwd` and waits for it, as [`run`] does.
+    fn run(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &Path,
+        timeout: Option<Duration>,
+    ) -> impl Future<Output = std::io::Result<Output>> + Send;
+}
+
+/// Runs real processes through [`run`].
+#[derive(Debug, Clone, Copy, Default)]
+pub struct System;
+
+impl Runner for System {
+    /// Starts the process and waits for it.
+    fn run(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &Path,
+        timeout: Option<Duration>,
+    ) -> impl Future<Output = std::io::Result<Output>> + Send {
+        run(program, args, cwd, timeout)
     }
 }
 

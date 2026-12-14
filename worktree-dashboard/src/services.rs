@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
 //! The services the dashboard can run in a worktree, how each one is launched,
 //! and the group selectors (`both`, `docs`, `all`, ...) clients may name.
 
@@ -333,5 +339,96 @@ mod tests {
     #[test]
     fn sanitizes_log_names() {
         assert_eq!(log_file_stem(Path::new("/a/feat x@y")), "feat_x_y");
+    }
+
+    /// Builds the parsed `.env` of a worktree whose backend listens on 3079.
+    fn worktree_env() -> HashMap<String, String> {
+        [
+            ("NIGHTFALL_PORT", "3079"),
+            ("NIGHTFALL_DATA_DIR", "/home/dev/worktree/data #1"),
+            ("NIGHTFALL_STARTUP_CMDS", "fps 10"),
+            ("PATH", "/extra:/usr/bin"),
+        ]
+        .into_iter()
+        .map(|(key, value)| (key.to_owned(), value.to_owned()))
+        .collect()
+    }
+
+    /// Checks that every service's child gets the worktree's `.env` on top of
+    /// the dashboard's environment, and the command each service runs.
+    #[test]
+    fn services_run_with_the_worktree_env() {
+        let target = worktree_env();
+        for service in Service::ALL {
+            let env = child_env(service, &target, false, false);
+            for (key, value) in &target {
+                assert_eq!(env.get(key), Some(value), "{service} {key}");
+            }
+            let command = service.command(&env).unwrap();
+            assert_eq!(
+                command.label,
+                format!("{} {}", command.program, command.args.join(" "))
+            );
+            let expected_program = match service {
+                Service::Backend | Service::ArtnetSender | Service::SacnSender => "cargo",
+                Service::DocsUser | Service::DocsDev => "mdbook",
+                Service::Ui | Service::Wasm => "pnpm",
+            };
+            assert_eq!(command.program, executable(expected_program), "{service}");
+        }
+        for (service, book, port) in [
+            (Service::DocsUser, "docs", "3081"),
+            (Service::DocsDev, "docs/internal", "3082"),
+        ] {
+            let command = service.command(&target).unwrap();
+            assert_eq!(command.args, ["serve", book, "--port", port]);
+            assert!(
+                command
+                    .install_hint
+                    .is_some_and(|hint| hint.contains("Building the documentation"))
+            );
+            let missing = service.command(&HashMap::new()).unwrap_err();
+            assert_eq!(
+                missing,
+                format!("{service} needs a valid NIGHTFALL_PORT in .env")
+            );
+        }
+    }
+
+    /// Checks each service's port, including services without one and an
+    /// unparseable `NIGHTFALL_PORT`.
+    #[test]
+    fn maps_every_service_to_its_port() {
+        let target = worktree_env();
+        let ports: Vec<_> = Service::ALL
+            .iter()
+            .map(|service| (service.name(), service.port_from_env(&target)))
+            .collect();
+        assert_eq!(
+            ports,
+            [
+                ("backend", Some(3079)),
+                ("ui", Some(3080)),
+                ("wasm", None),
+                ("artnet-sender", None),
+                ("sacn-sender", None),
+                ("docs-user", Some(3081)),
+                ("docs-dev", Some(3082)),
+            ]
+        );
+        let invalid = HashMap::from([("NIGHTFALL_PORT".to_owned(), "invalid".to_owned())]);
+        assert_eq!(Service::DocsUser.port_from_env(&invalid), None);
+    }
+
+    /// Checks the dashboard's own checkout: it keeps a data directory its
+    /// `.env` names, and otherwise blanks it so the backend uses its default.
+    #[test]
+    fn root_backend_keeps_only_its_own_data_dir() {
+        let target = worktree_env();
+        let root = child_env(Service::Backend, &target, true, false);
+        assert_eq!(root["NIGHTFALL_DATA_DIR"], target["NIGHTFALL_DATA_DIR"]);
+        assert_eq!(root["NIGHTFALL_STARTUP_CMDS"], "");
+        let worktree = child_env(Service::Backend, &target, false, false);
+        assert_eq!(worktree["NIGHTFALL_STARTUP_CMDS"], "fps 10");
     }
 }

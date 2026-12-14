@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
 //! Lists worktrees and the repository's primary branches through `git`.
 
 use std::path::{Path, PathBuf};
@@ -122,6 +128,14 @@ mod tests {
         assert_eq!(
             primary_branches_from(Some("origin/main")),
             ["main", "develop"]
+        );
+        assert_eq!(
+            primary_branches_from(Some("origin/main\n")),
+            ["main", "develop"]
+        );
+        assert_eq!(
+            primary_branches_from(Some("upstream/trunk")),
+            ["trunk", "develop", "main"]
         );
         assert_eq!(primary_branches_from(None), ["develop", "main"]);
     }

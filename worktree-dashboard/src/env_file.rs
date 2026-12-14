@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: MPL-2.0
 
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
 //! Reads a worktree's `.env`, the contract between the `wt` hooks that write it
 //! and the dashboard that reads ports and settings from it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// A worktree's parsed `.env`.
@@ -35,32 +41,70 @@ pub async fn read(worktree: &Path) -> EnvFile {
     }
 }
 
-/// Parses dotenv text and expands references (see [`read`]). Keys expand in
-/// file order, so a value can build on an earlier key's expanded value.
+/// Parses dotenv text and expands references (see [`read`]). A reference to
+/// another key in the file expands that key's value first, wherever it is in
+/// the file, so `A=${B}/x` followed by `B=${HOME}/y` gives `A` the expanded
+/// path. In a reference loop, the name that closes the loop expands to its
+/// inherited value, starting from the key set first in the file.
 pub fn parse(text: &str, inherited: &HashMap<String, String>) -> HashMap<String, String> {
-    let raw = parse_raw(text);
-    let mut scope = inherited.clone();
-    for (key, value) in &raw {
-        scope.insert(key.clone(), value.value.clone());
+    let entries = parse_raw(text);
+    let keys: Vec<String> = entries.iter().map(|(key, _)| key.clone()).collect();
+    let raw: HashMap<String, RawValue> = entries.into_iter().collect();
+    let mut resolver = Resolver {
+        raw: &raw,
+        inherited,
+        resolved: HashMap::with_capacity(raw.len()),
+        visiting: HashSet::new(),
+    };
+    // File order keeps the result of a reference loop the same on every run.
+    for key in &keys {
+        resolver.resolve(key);
     }
-    let mut values = HashMap::with_capacity(raw.len());
-    for (key, value) in raw {
-        let expanded = if value.expand {
-            let lookup = |name: &str| {
-                if name == key {
-                    inherited.get(name).cloned()
-                } else {
-                    scope.get(name).cloned()
-                }
-            };
-            expand(&value.value, &lookup)
+    resolver.resolved
+}
+
+/// Expands file values on demand, remembering each result.
+struct Resolver<'a> {
+    raw: &'a HashMap<String, RawValue>,
+    inherited: &'a HashMap<String, String>,
+    resolved: HashMap<String, String>,
+    /// Keys being expanded, to stop reference loops.
+    visiting: HashSet<String>,
+}
+
+impl Resolver<'_> {
+    /// Returns the expanded value of a file key, or `None` when the file
+    /// doesn't set it or it is already being expanded higher up.
+    fn resolve(&mut self, key: &str) -> Option<String> {
+        if let Some(value) = self.resolved.get(key) {
+            return Some(value.clone());
+        }
+        let raw = self.raw.get(key)?;
+        if !self.visiting.insert(key.to_owned()) {
+            return None;
+        }
+        let expanded = if raw.expand {
+            let mut lookup = |name: &str| self.lookup(key, name);
+            expand(&raw.value, &mut lookup)
         } else {
-            value.value
+            raw.value.clone()
         };
-        scope.insert(key.clone(), expanded.clone());
-        values.insert(key, expanded);
+        self.visiting.remove(key);
+        self.resolved.insert(key.to_owned(), expanded.clone());
+        Some(expanded)
     }
-    values
+
+    /// Looks up `name` while expanding `key`: a key naming itself (such as
+    /// `PATH="/extra:${PATH}"`) or a loop sees the inherited value, other file
+    /// keys their expanded value, and anything else the inherited environment.
+    fn lookup(&mut self, key: &str, name: &str) -> Option<String> {
+        if name != key
+            && let Some(value) = self.resolve(name)
+        {
+            return Some(value);
+        }
+        self.inherited.get(name).cloned()
+    }
 }
 
 /// A value as written, before expansion.
@@ -172,7 +216,7 @@ fn unescape(value: &str) -> String {
 
 /// Expands `$VAR`, `${VAR}` and `${VAR:-default}` in `value`; `\$` stays a
 /// literal dollar sign and unknown names expand to nothing.
-fn expand(value: &str, lookup: &dyn Fn(&str) -> Option<String>) -> String {
+fn expand(value: &str, lookup: &mut dyn FnMut(&str) -> Option<String>) -> String {
     let mut out = String::with_capacity(value.len());
     let mut rest = value;
     while let Some(index) = rest.find(['$', '\\']) {
@@ -247,5 +291,42 @@ mod tests {
         let values = parse(text, &HashMap::new());
         assert_eq!(values["C"], "/data/x/y");
         assert_eq!(values["SECRET"], "pa$word");
+    }
+
+    /// Checks a worktree `.env` as the setup hook writes it: trailing comments,
+    /// a quoted `#`, a reference to a key set later in the file, and `PATH`
+    /// extending the inherited value.
+    #[test]
+    fn expands_references_to_later_keys() {
+        let inherited = HashMap::from([
+            ("HOME".to_owned(), "/home/dev".to_owned()),
+            ("PATH".to_owned(), "/usr/bin".to_owned()),
+        ]);
+        let text = "NIGHTFALL_PORT=3079 # local backend\nNIGHTFALL_DATA_DIR=\"${WORKTREE_DATA_ROOT}/data #1\"\nWORKTREE_DATA_ROOT=\"${HOME}/worktree\"\nPATH=\"/extra:${PATH}\"\nNIGHTFALL_STARTUP_CMDS=\"fps 10\" # startup\nNIGHTFALL_SAMPLE_DATA=0\n";
+        let values = parse(text, &inherited);
+        assert_eq!(
+            values,
+            HashMap::from(
+                [
+                    ("NIGHTFALL_PORT", "3079"),
+                    ("NIGHTFALL_DATA_DIR", "/home/dev/worktree/data #1"),
+                    ("WORKTREE_DATA_ROOT", "/home/dev/worktree"),
+                    ("PATH", "/extra:/usr/bin"),
+                    ("NIGHTFALL_STARTUP_CMDS", "fps 10"),
+                    ("NIGHTFALL_SAMPLE_DATA", "0"),
+                ]
+                .map(|(key, value)| (key.to_owned(), value.to_owned()))
+            )
+        );
+    }
+
+    /// Checks that keys referencing each other in a loop fall back to the
+    /// inherited value instead of recursing forever.
+    #[test]
+    fn stops_reference_loops() {
+        let inherited = HashMap::from([("A".to_owned(), "outer".to_owned())]);
+        let values = parse("A=${B}\nB=${A}\n", &inherited);
+        assert_eq!(values["A"], "outer");
+        assert_eq!(values["B"], "outer");
     }
 }

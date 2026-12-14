@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
 //! The MCP server agents use to see and manage worktree services. It runs
 //! inside the dashboard and is served over Streamable HTTP at `/mcp`, so tools
 //! act on the dashboard's state directly instead of polling its API.

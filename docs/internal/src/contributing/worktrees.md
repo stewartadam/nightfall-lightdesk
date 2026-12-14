@@ -49,6 +49,8 @@ The dashboard API is one long-running process that starts, stops, and watches th
 pnpm run dashboard
 ```
 
+The dashboard is written in Rust, so the first run compiles it, which takes about 30 seconds.
+
 You then manage services from the dashboard page, the terminal, or an agent.
 
 ### From the dashboard page
@@ -71,7 +73,13 @@ wt -C ../other service stop -s all
 
 ### From an agent
 
-`pnpm run dashboard:mcp` runs an MCP server with the same controls. Agents call `dashboard_list_worktrees` to find their worktree path, then `dashboard_worktree_status` and `dashboard_worktree_manage`. CONTRIBUTING.md has an [example MCP configuration](https://github.com/stewartadam/nightfall-lightdesk/blob/develop/CONTRIBUTING.md#running-nightfall).
+The dashboard serves an MCP server with the same controls at `http://127.0.0.1:4780/mcp`. For Claude Code, add it once:
+
+```shell
+claude mcp add --transport http nightfall-worktree-dashboard http://127.0.0.1:4780/mcp
+```
+
+Agents call `dashboard_list_worktrees` to find their worktree path, then `dashboard_worktree_status` and `dashboard_worktree_manage`. The tools answer only while `pnpm run dashboard` runs.
 
 ## Remove a worktree
 
@@ -83,13 +91,13 @@ Before any removal, the pre-remove hook runs `wt service stop -s all --best-effo
 
 A service appears in several places, and a change that misses one leaves a client that doesn't know the service. When you add a service or change one's port, update all of these:
 
-- `SERVICE_DEFINITIONS`, and for a service with a port, `SERVICE_PORT_OFFSETS` and the port probes in `collectWorktreeState`, in `worktree-dashboard/worktree-dashboard.mjs`.
-- `WORKTREE_MANAGED_SERVICES`, `SERVICE_SELECTORS`, `summarizeWorktree`, and `observedOpenForService` in `worktree-dashboard/dashboard-client.mjs`. The `wt service` alias and the MCP server both read these.
-- The list and status output in `worktree-dashboard/worktree-service.mjs`, and the tool descriptions in `worktree-dashboard/worktree-dashboard-mcp.mjs`.
+- `Service` and `SELECTORS` in `worktree-dashboard/src/services.rs`. For a service with a port, also the port fields of `WorktreeState` and `Observed` and the probes in `collect` in `worktree-dashboard/src/dashboard.rs`, the record in `worktree-dashboard/src/supervisor.rs`, and the summary in `worktree-dashboard/src/status.rs`.
+- The tool descriptions in `worktree-dashboard/src/mcp.rs`.
+- `WORKTREE_MANAGED_SERVICES`, `SERVICE_SELECTORS`, `summarizeWorktree`, and `observedOpenForService` in `worktree-dashboard/dashboard-client.mjs`, and the list and status output in `worktree-dashboard/worktree-service.mjs`. The `wt service` alias reads these.
 - The types, service options, and row cells in `webui/worktree-dashboard.tsx`.
 - The port block comment in `scripts/allocate-worktree-port.mjs`, if you use a new offset.
 - `.config/wt.toml`, if worktree setup must build or install something for the service.
-- The tests in `scripts/dashboard-env.node.test.mjs`, `scripts/worktree-service.node.test.mjs`, and `webui/e2e/worktree-dashboard.spec.ts`.
+- The tests in `worktree-dashboard/src/services.rs`, `scripts/worktree-service.node.test.mjs`, and `webui/e2e/worktree-dashboard.spec.ts`.
 - This page and the worktree section of CONTRIBUTING.md.
 
 Restart the dashboard API after editing it. It has no hot reload, and restarting it stops every service it started.
@@ -100,7 +108,7 @@ Restart the dashboard API after editing it. It has no hot reload, and restarting
 
 Run `wt service start -s <service>`. It prints the error and log tail. Every service writes its log to a new file under `nightfall-worktree-dashboard` in the system temporary directory, and the log button next to each service on the dashboard page opens it.
 
-- `spawn mdbook ENOENT` means mdBook isn't on the dashboard's `PATH`. Run `pnpm run setup:tools mdbook`, then restart the dashboard so it picks up the new `PATH`.
+- `mdbook serve ...: No such file or directory` means mdBook isn't on the dashboard's `PATH`. Run `pnpm run setup:tools mdbook`, then restart the dashboard so it picks up the new `PATH`.
 - `needs a valid NIGHTFALL_PORT in .env` means the worktree has no `.env` or no port. Run `wt hook pre-start setup-env` in that worktree.
 
 ### The status says "external process detected"
@@ -109,7 +117,7 @@ Something the dashboard didn't start is listening on the service's port. That's 
 
 ### A service name or column is missing
 
-`wt service` runs the copy of its script in the worktree you're in, while the dashboard API runs the copy in the checkout you started it from. When the two come from different versions, the alias can reject a service name the API knows, or leave out a column. Rebase the worktree's branch onto `develop`, and after you pull changes to `worktree-dashboard/`, restart the dashboard API.
+`wt service` runs the copy of its script in the worktree you're in, while the dashboard runs the build from the checkout you started it in. When the two come from different versions, the alias can reject a service name the API knows, or leave out a column. Rebase the worktree's branch onto `develop`, and after you pull changes to `worktree-dashboard/`, restart the dashboard, which rebuilds it.
 
 ### `wt service` says no dashboard is running
 

@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
 //! Observes service ports: whether something answers on them, which process
 //! listens there, and clearing a port by terminating its listeners.
 
@@ -163,30 +169,80 @@ mod tests {
         assert!(wait_until_free(port, Duration::from_secs(1)).await);
     }
 
-    /// Checks that a listener in another process is found by PID and evicted.
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn evicts_external_listener() {
-        let port = {
+    /// Serializes the tests that pick a free port and start or expect
+    /// listeners on it, so one never takes a port another just picked.
+    static PORT_TESTS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+    /// Finds a port free on both loopbacks, since tests run in parallel and
+    /// some listen only on `::1`, which `is_open` also probes.
+    fn free_port() -> u16 {
+        let ipv6 = std::net::TcpListener::bind("[::1]:0").is_ok();
+        loop {
             let probe = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-            probe.local_addr().unwrap().port()
-        };
-        let mut child = tokio::process::Command::new("python3")
-            .args([
-                "-c",
-                &format!("import socket,time;s=socket.socket();s.bind(('127.0.0.1',{port}));s.listen();time.sleep(60)"),
-            ])
+            let port = probe.local_addr().unwrap().port();
+            if !ipv6 || std::net::TcpListener::bind(("::1", port)).is_ok() {
+                return port;
+            }
+        }
+    }
+
+    /// Starts a Python process listening on an ephemeral TCP port of `host`
+    /// and waits until the port answers, returning the process and port.
+    #[cfg(unix)]
+    async fn external_listener(host: &str, family: &str) -> (tokio::process::Child, u16) {
+        let port = free_port();
+        let script = format!(
+            "import socket,time;s=socket.socket(socket.{family});s.bind(('{host}',{port}));s.listen();time.sleep(60)"
+        );
+        let child = tokio::process::Command::new("python3")
+            .args(["-c", &script])
             .kill_on_drop(true)
             .spawn()
             .expect("python3 is available");
-        let pid = child.id().unwrap();
         let deadline = Instant::now() + Duration::from_secs(5);
         while !is_open(port).await && Instant::now() < deadline {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
+        (child, port)
+    }
+
+    /// Checks that an IPv4 listener in another process is found by PID and evicted.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn evicts_external_listener() {
+        let _serial = PORT_TESTS.lock().await;
+        let (mut child, port) = external_listener("127.0.0.1", "AF_INET").await;
+        let pid = child.id().unwrap();
         assert_eq!(listening_pids(port).await.unwrap(), vec![pid]);
         let evicted = evict(port).await.unwrap();
         assert_eq!(evicted.terminated, vec![pid]);
         assert!(child.wait().await.is_ok());
+    }
+
+    /// Checks that an IPv6-only loopback listener in another process is found
+    /// by PID. Hosts without an IPv6 loopback, as in some containers, skip it.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn finds_ipv6_only_listener() {
+        if std::net::TcpListener::bind("[::1]:0").is_err() {
+            eprintln!("skipped: IPv6 loopback unavailable on this host");
+            return;
+        }
+        let _serial = PORT_TESTS.lock().await;
+        let (child, port) = external_listener("::1", "AF_INET6").await;
+        assert_eq!(
+            listening_pids(port).await.unwrap(),
+            vec![child.id().unwrap()]
+        );
+    }
+
+    /// Checks that a free port has no listeners. Other tests in this binary
+    /// may still bind it in-process, which the lookup leaves out as the
+    /// dashboard's own process, so whether it answers isn't checked.
+    #[tokio::test]
+    async fn free_port_has_no_listeners() {
+        let _serial = PORT_TESTS.lock().await;
+        let port = free_port();
+        assert_eq!(listening_pids(port).await.unwrap(), Vec::<u32>::new());
     }
 }

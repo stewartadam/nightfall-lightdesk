@@ -8,10 +8,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  createWorktree,
-  parseSwitchOutput,
-} from "../worktree-dashboard/worktree-create.mjs";
+import { createWorktree, parseSwitchOutput } from "./worktree-create.mjs";
 
 const ROOT = "/repo";
 

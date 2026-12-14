@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
 //! The dashboard's shared state: worktree discovery, snapshots, and the
 //! start/stop/recycle actions every client (page, `wt service`, MCP) drives.
 
@@ -538,5 +544,61 @@ mod tests {
         let id = worktree_id(path);
         assert!(!id.contains('='));
         assert_eq!(path_from_id(&id).as_deref(), Some(path));
+    }
+
+    /// Builds a worktree state with only the fields sorting reads.
+    fn worktree(branch: Option<&str>, path: &str, env_exists: bool) -> WorktreeState {
+        WorktreeState {
+            id: worktree_id(Path::new(path)),
+            path: PathBuf::from(path),
+            name: path.rsplit('/').next().unwrap_or(path).to_owned(),
+            branch: branch.map(str::to_owned),
+            head: None,
+            is_main: false,
+            can_remove: true,
+            env_path: Path::new(path).join(".env"),
+            env_exists,
+            nightfall_port: None,
+            web_ui_port: None,
+            web_ui_url: None,
+            docs_user_port: None,
+            docs_user_url: None,
+            docs_dev_port: None,
+            docs_dev_url: None,
+            managed: ManagedRecord::default(),
+            observed: Observed::default(),
+        }
+    }
+
+    /// Checks that primary branches lead in their given order whether or not
+    /// they have a `.env`, then worktrees with a `.env`, with detached
+    /// worktrees after named branches.
+    #[test]
+    fn sorts_primary_branches_first() {
+        let sorted = sort_worktrees(
+            vec![
+                worktree(Some("alpha"), "/w/alpha", true),
+                worktree(Some("main"), "/w/main", false),
+                worktree(None, "/w/detached", true),
+                worktree(Some("beta"), "/w/beta", false),
+                worktree(Some("develop"), "/w/develop", true),
+            ],
+            &["develop".to_owned(), "main".to_owned()],
+        );
+        let paths: Vec<_> = sorted
+            .iter()
+            .map(|worktree| worktree.path.clone())
+            .collect();
+        assert_eq!(
+            paths,
+            [
+                "/w/develop",
+                "/w/main",
+                "/w/alpha",
+                "/w/detached",
+                "/w/beta"
+            ]
+            .map(PathBuf::from)
+        );
     }
 }

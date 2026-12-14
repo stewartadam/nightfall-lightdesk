@@ -34,7 +34,7 @@ const DASHBOARD_REQUEST_TIMEOUT_MS = Number.parseInt(
 );
 const LOG_TAIL_MAX_LINES = 80;
 const LOG_TAIL_MAX_CHARS = 8000;
-export const WORKTREE_MANAGED_SERVICES = [
+const WORKTREE_MANAGED_SERVICES = [
   "backend",
   "ui",
   "wasm",
@@ -43,13 +43,12 @@ export const WORKTREE_MANAGED_SERVICES = [
   "docs-user",
   "docs-dev",
 ];
-export const MANAGE_ACTIONS = ["start", "stop", "recycle"];
-export const ALL_SELECTOR = "all";
+const ALL_SELECTOR = "all";
 /**
  * Selectors that name a group of managed services, mapped to its members. The
- * dashboard API and every client resolve groups from this one table.
+ * dashboard resolves the same groups for its API.
  */
-export const SERVICE_SELECTORS = {
+const SERVICE_SELECTORS = {
   [ALL_SELECTOR]: WORKTREE_MANAGED_SERVICES,
   both: ["backend", "ui"],
   docs: ["docs-user", "docs-dev"],
@@ -67,7 +66,7 @@ export const SERVICE_TARGET_NAMES = [
  * not exist. Windows paths are lowercased because its filesystem is
  * case-insensitive.
  */
-export function normalizePath(pathValue) {
+function normalizePath(pathValue) {
   const resolved = resolve(pathValue);
   try {
     const real = realpathSync.native(resolved);
@@ -83,7 +82,7 @@ export function normalizePath(pathValue) {
  * observed, so externally started services are reported too. WASM builds are
  * one-shot, so they report completed/failed instead of reachability.
  */
-export function statusSummary(worktree, service) {
+function statusSummary(worktree, service) {
   const managedState = worktree.managed?.[service];
   const observedOpen = observedOpenForService(worktree, service);
 
@@ -181,7 +180,7 @@ function delay(ms) {
  * Trims each string in `values` and returns the non-empty ones in first-seen
  * order without duplicates, ignoring non-string entries and non-array input.
  */
-export function uniqueNonEmptyStrings(values) {
+function uniqueNonEmptyStrings(values) {
   if (!Array.isArray(values)) return [];
   const seen = new Set();
   const ordered = [];

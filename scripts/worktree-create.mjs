@@ -6,13 +6,20 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { runProcess } from "./worktree-remove.mjs";
+import { spawn } from "node:child_process";
 
 // Bounds the fetch that looks for a remote branch, so an unreachable origin only delays creation.
 const FETCH_TIMEOUT_MS = 30_000;
 
 /**
- * @typedef {import("./worktree-remove.mjs").ProcessRunner} ProcessRunner
+ * @typedef {object} ProcessResult
+ * @property {number} code Exit code, or 1 when the process ended on a signal.
+ * @property {string} stdout
+ * @property {string} stderr
+ */
+
+/**
+ * @typedef {(command: string, args: string[], options: { cwd: string, timeoutMs?: number }) => Promise<ProcessResult>} ProcessRunner
  */
 
 /**
@@ -26,6 +33,40 @@ const FETCH_TIMEOUT_MS = 30_000;
  * @property {string | undefined} path Worktree directory.
  * @property {string[]} details Output lines behind a failure.
  */
+
+/**
+ * Runs a command to completion without a shell and collects its output instead of
+ * rejecting on a non-zero exit, so callers can classify refusals from the output.
+ * A command still running after `timeoutMs` is terminated and reported as failed.
+ *
+ * @type {ProcessRunner}
+ */
+function runProcess(command, args, { cwd, timeoutMs }) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      cwd,
+      env: { ...process.env },
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: timeoutMs,
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => {
+      stdout += String(chunk);
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr += String(chunk);
+    });
+    child.once("error", reject);
+    child.once("close", (code, signal) => {
+      const stopped =
+        signal && timeoutMs
+          ? `\n${command} did not finish within ${timeoutMs / 1000}s`
+          : "";
+      resolve({ code: code ?? 1, stdout, stderr: `${stderr}${stopped}` });
+    });
+  });
+}
 
 /** Returns the platform-specific Worktrunk executable name. */
 function worktreeCommand() {

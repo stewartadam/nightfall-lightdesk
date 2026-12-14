@@ -205,7 +205,7 @@ The rest of the repository holds the web UI, the desktop shell, and the tooling 
 | `config/` | Architecture rules for crates and the web UI, license header templates, third-party notices, project links, and the beat detection model manifest. |
 | `test-fixtures/` | Instructions and data for repeatable performance workloads. |
 | `reels/` | Short feature videos for social media, recorded from the running app with Playwright and rendered with Remotion. It is its own pnpm workspace, so the app's install, builds, and checks never touch it. |
-| `worktree-dashboard/` | The local dashboard and its Model Context Protocol (MCP) server, which start and stop development services for each worktree. |
+| `worktree-dashboard/` | The local dashboard and its Model Context Protocol (MCP) server, which start and stop development services for each worktree. It's its own Cargo workspace, outside the app's. |
 
 ## In the code
 

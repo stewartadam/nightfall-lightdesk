@@ -68,6 +68,7 @@ repos:
       language: system
       pass_filenames: false
       files: \.rs$
+      exclude: ^worktree-dashboard/
       stages: [pre-commit]
 
     - id: cargo-clippy
@@ -76,6 +77,24 @@ repos:
       language: system
       pass_filenames: false
       files: \.rs$|(^|/)Cargo\.toml$
+      exclude: ^worktree-dashboard/
+      stages: [pre-commit]
+
+    # The worktree dashboard is its own Cargo workspace, which the root hooks above don't see.
+    - id: dashboard-rustfmt
+      name: rustfmt (worktree dashboard)
+      entry: cargo fmt --manifest-path worktree-dashboard/Cargo.toml -- --check --color always
+      language: system
+      pass_filenames: false
+      files: ^worktree-dashboard/.*\.rs$
+      stages: [pre-commit]
+
+    - id: dashboard-clippy
+      name: Cargo clippy (worktree dashboard)
+      entry: cargo clippy --locked --manifest-path worktree-dashboard/Cargo.toml --target-dir worktree-dashboard/target --all-targets -- -D warnings
+      language: system
+      pass_filenames: false
+      files: ^worktree-dashboard/(.*\.rs|Cargo\.(toml|lock))$
       stages: [pre-commit]
 
     - id: cargo-hakari
@@ -85,6 +104,7 @@ repos:
       language: system
       pass_filenames: false
       files: (^|/)Cargo\.(toml|lock)$|^\.config/hakari\.toml$
+      exclude: ^worktree-dashboard/
       stages: [pre-commit]
 
     - id: cargo-shear
@@ -94,6 +114,7 @@ repos:
       language: system
       pass_filenames: false
       files: \.rs$|(^|/)Cargo\.toml$
+      exclude: ^worktree-dashboard/
       stages: [pre-commit]
 
     - id: typeshare
@@ -103,6 +124,7 @@ repos:
       language: system
       pass_filenames: false
       files: \.rs$
+      exclude: ^worktree-dashboard/
       stages: [pre-commit]
 
     - id: command-architecture
@@ -135,6 +157,15 @@ repos:
       language: system
       pass_filenames: false
       files: \.rs$|(^|/)Cargo\.(toml|lock)$|^\.config/nextest\.toml$
+      exclude: ^worktree-dashboard/
+      stages: [pre-push]
+
+    - id: dashboard-tests
+      name: Rust tests (worktree dashboard)
+      entry: cargo test --locked --manifest-path worktree-dashboard/Cargo.toml --target-dir worktree-dashboard/target
+      language: system
+      pass_filenames: false
+      files: ^worktree-dashboard/(.*\.rs|Cargo\.(toml|lock))$
       stages: [pre-push]
 
     # CI-only: rustdoc must process every library crate, which costs more per push

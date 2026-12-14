@@ -29,7 +29,7 @@ const both = { ...desktop, browser_package: true };
 const check = { ...none, desktop_check: true };
 
 /**
- * Select scope without the Rust test, native and app validation decisions, which dedicated tests cover,
+ * Select scope without the Rust test, native, app and dashboard validation decisions, which dedicated tests cover,
  * so the distribution tables stay focused on packaging and check ownership.
  */
 function selectScope(options) {
@@ -37,6 +37,7 @@ function selectScope(options) {
     rust: _rust,
     native: _native,
     app: _app,
+    dashboard: _dashboard,
     ...scope
   } = selectFullScope(options);
   return scope;
@@ -287,18 +288,21 @@ test("workspace-only lockfile changes skip packaging", () => {
     rust: true,
     native: true,
     app: true,
+    dashboard: false,
   });
   assert.deepEqual(select(["Cargo.lock", "Cargo.toml"]), {
     ...browser,
     rust: true,
     native: true,
     app: true,
+    dashboard: false,
   });
   assert.deepEqual(select(["Cargo.lock", "crates/app-runtime/Cargo.toml"]), {
     ...check,
     rust: true,
     native: true,
     app: true,
+    dashboard: false,
   });
 });
 
@@ -569,6 +573,7 @@ test("draft PRs select only their preview", () => {
     rust: false,
     native: false,
     app: false,
+    dashboard: false,
   });
   assert.deepEqual(
     select({
@@ -583,6 +588,7 @@ test("draft PRs select only their preview", () => {
       rust: false,
       native: false,
       app: false,
+      dashboard: false,
     },
   );
   assert.deepEqual(select({ previewTarget: true, sameRepository: false }), {
@@ -590,12 +596,14 @@ test("draft PRs select only their preview", () => {
     rust: false,
     native: false,
     app: false,
+    dashboard: false,
   });
   assert.deepEqual(select({ previewTarget: false, sameRepository: true }), {
     ...none,
     rust: false,
     native: false,
     app: false,
+    dashboard: false,
   });
   assert.deepEqual(
     select({
@@ -603,7 +611,7 @@ test("draft PRs select only their preview", () => {
       sameRepository: true,
       paths: ["scripts/update-deps.sh"],
     }),
-    { ...none, rust: false, native: false, app: false },
+    { ...none, rust: false, native: false, app: false, dashboard: false },
   );
 });
 
@@ -625,12 +633,14 @@ test("manual preview runs select only the preview", () => {
     rust: false,
     native: false,
     app: false,
+    dashboard: false,
   });
   assert.deepEqual(select({ previewTarget: false }), {
     ...none,
     rust: false,
     native: false,
     app: false,
+    dashboard: false,
   });
   assert.deepEqual(
     select({ previewTarget: true, paths: ["docs/src/SUMMARY.md"] }),
@@ -642,11 +652,12 @@ test("manual preview runs select only the preview", () => {
       rust: false,
       native: false,
       app: false,
+      dashboard: false,
     },
   );
   assert.deepEqual(
     select({ previewTarget: false, paths: ["docs/src/SUMMARY.md"] }),
-    { ...none, rust: false, native: false, app: false },
+    { ...none, rust: false, native: false, app: false, dashboard: false },
   );
   for (const previewPr of ["0", "4a", "-1", "1 2"]) {
     assert.throws(() => select({ previewTarget: true, previewPr }), previewPr);
@@ -699,6 +710,7 @@ test("Cargo tool pins validate what the changed tools affect", () => {
     rust: false,
     native: false,
     app: false,
+    dashboard: false,
   };
   assert.deepEqual(select(["mdbook"]), { ...quiet, docs: true });
   assert.deepEqual(select(["cargo-nextest"]), {
@@ -706,17 +718,20 @@ test("Cargo tool pins validate what the changed tools affect", () => {
     rust: true,
     native: true,
     app: true,
+    dashboard: false,
   });
   assert.deepEqual(select(["typeshare-cli"]), {
     ...quiet,
     native: true,
     app: true,
+    dashboard: false,
   });
   assert.deepEqual(select(["cargo-about"]), {
     ...quiet,
     browser_package: true,
     native: true,
     app: true,
+    dashboard: false,
   });
   assert.deepEqual(select(["mdbook"], ["crates/engine/src/lib.rs"]), {
     ...quiet,
@@ -724,6 +739,7 @@ test("Cargo tool pins validate what the changed tools affect", () => {
     rust: true,
     native: true,
     app: true,
+    dashboard: false,
   });
   const unknown = {
     ...quiet,
@@ -732,9 +748,60 @@ test("Cargo tool pins validate what the changed tools affect", () => {
     rust: true,
     native: true,
     app: true,
+    dashboard: false,
   };
   assert.deepEqual(select(null), unknown);
   assert.deepEqual(select(["a-new-tool"]), unknown);
+});
+
+/**
+ * The worktree dashboard service is its own Cargo workspace, so its checks run only for PRs that
+ * touch its sources or what builds it, and its sources select no app validation.
+ */
+test("dashboard service checks run only for PRs that can change the service", () => {
+  /** Select a ready PR touching the given paths and report its dashboard and app decisions. */
+  const select = (paths) => {
+    const scope = selectFullScope({
+      event: "pull_request",
+      ref: "refs/pull/1/merge",
+      paths,
+    });
+    return [scope.dashboard, scope.app];
+  };
+  for (const path of [
+    "worktree-dashboard/src/ports.rs",
+    "worktree-dashboard/Cargo.toml",
+    "worktree-dashboard/Cargo.lock",
+  ]) {
+    assert.deepEqual(select([path]), [true, false], path);
+  }
+  for (const path of [
+    "rust-toolchain.toml",
+    ".cargo/config.toml",
+    ".clippy.toml",
+    ".rustfmt.toml",
+    ".github/workflows/ci.yml",
+  ]) {
+    assert.equal(select([path])[0], true, path);
+  }
+  assert.deepEqual(select(["worktree-dashboard/README.md"]), [false, false]);
+  for (const path of [
+    "worktree-dashboard/worktree-service.mjs",
+    "crates/engine/src/lib.rs",
+    "webui/worktree-dashboard.tsx",
+  ]) {
+    assert.equal(select([path])[0], false, path);
+  }
+  for (const [event, ref] of [
+    ["push", "refs/heads/develop"],
+    ["workflow_dispatch", "refs/heads/develop"],
+  ]) {
+    assert.equal(
+      selectFullScope({ event, ref }).dashboard,
+      true,
+      `${event} ${ref}`,
+    );
+  }
 });
 
 /**
