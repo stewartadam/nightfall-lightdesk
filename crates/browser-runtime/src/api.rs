@@ -6,16 +6,20 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-//! The desktop app's showfile HTTP routes, answered inside the demo engine.
+//! The desktop app's showfile and fixture resource HTTP routes, answered inside the demo engine.
 //!
 //! The demo has no web server. A service worker catches the web UI's `/api` requests and the
 //! engine worker hands each one to [`BrowserEngine::handle_api_request_core`], which answers it
-//! with the same showfile code the desktop routes call, against the engine's browser-backed
+//! with the same showfile and fixture library code the desktop routes call, against the engine's browser-backed
 //! file tree.
 
 use std::collections::HashMap;
 use std::path::Path;
 
+use nightfall_fixture_library::resources::{
+    IMMUTABLE_CACHE_CONTROL, IndexedArchives, MESH_ROUTE_PREFIX, WHEEL_MEDIA_ROUTE_PREFIX,
+    archive_route_resource,
+};
 use nightfall_showfile_storage::api::{
     BOARD_IMAGE_CACHE_CONTROL, BOARD_IMAGE_CONTENT_SECURITY_POLICY, BoardImageUploadResponse,
     EXPORT_WARNINGS_HEADER, NO_STORE, ShowfileExportRequest, ShowfileResourceKind,
@@ -97,14 +101,17 @@ impl ApiResponse {
 }
 
 impl BrowserEngine {
-    /// Answers one request to the showfile routes the desktop app serves over HTTP.
+    /// Answers one request to the showfile or fixture resource routes the desktop app serves
+    /// over HTTP.
     ///
     /// Routes that read or change the open show work only when the engine runs on browser
-    /// storage; otherwise they report that no show folder is open. Any other path gets a 404,
-    /// since the demo serves no other routes.
+    /// storage; otherwise they report that no show folder is open, and fixture resources are
+    /// unavailable. Any other path gets a 404, since the demo serves no other routes.
     pub fn handle_api_request_core(&mut self, head: &ApiRequestHead, body: &[u8]) -> ApiResponse {
         let Some(route) = head.path.strip_prefix("/api/showfiles") else {
-            return ApiResponse::error(404, "This request is not available in the browser demo");
+            return self.fixture_resource(head).unwrap_or_else(|| {
+                ApiResponse::error(404, "This request is not available in the browser demo")
+            });
         };
         match (head.method.as_str(), route) {
             ("GET", "") => match available_showfiles() {
@@ -140,6 +147,32 @@ impl BrowserEngine {
             },
             _ => ApiResponse::error(405, "method not allowed"),
         }
+    }
+
+    /// Answers the fixture library's mesh and wheel-image routes from indexed archives, or
+    /// returns `None` for any other path or when the engine runs without a fixture library.
+    fn fixture_resource(&self, head: &ApiRequestHead) -> Option<ApiResponse> {
+        let archives = self.app.world().get_resource::<IndexedArchives>()?;
+        if head.method != "GET" {
+            let is_resource_route = [MESH_ROUTE_PREFIX, WHEEL_MEDIA_ROUTE_PREFIX]
+                .iter()
+                .any(|prefix| head.path.starts_with(prefix));
+            return is_resource_route.then(|| ApiResponse::error(405, "method not allowed"));
+        }
+        let resource = archive_route_resource(&head.path, archives)?;
+        let cache_control = if resource.immutable {
+            IMMUTABLE_CACHE_CONTROL
+        } else {
+            NO_STORE
+        };
+        Some(ApiResponse::new(
+            resource.status,
+            &[
+                ("content-type", resource.content_type),
+                ("cache-control", cache_control),
+            ],
+            resource.body,
+        ))
     }
 
     /// Exports the engine's live state as a ZIP holding a loadable show folder, like the
