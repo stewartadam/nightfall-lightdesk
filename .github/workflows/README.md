@@ -216,7 +216,8 @@ with write access is opened ready or marked ready for review, or gets new commit
    clearance only gives it the `low-risk` label too.
 
 Pushing to a cleared PR, reopening it, changing its base or converting it to draft disables its
-auto-merge, removes the label and marks the comment as withdrawn before any new review starts. This keys off the label:
+auto-merge and removes the label before any new review starts. The review comment keeps its
+content and gains a line naming the commit it reviewed. This keys off the label:
 removing the label by hand leaves auto-merge on, so disable auto-merge itself to stop a merge. To keep a PR out of the review entirely, add the
 `no-auto-merge` label before marking it ready. Drafts and bot PRs are never reviewed on their own.
 

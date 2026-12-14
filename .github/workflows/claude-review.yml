@@ -107,7 +107,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   revoke:
-    name: Withdraw a stale auto-merge
+    name: Turn off a stale auto-merge
     # A push, reopen, retarget or return to draft invalidates an earlier clearance before CI can
     # merge it, and a requested review replaces it.
     needs: command
@@ -131,28 +131,30 @@ jobs:
           MERGE_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number || needs.command.outputs.number }}
         run: |
-          pr="$(gh pr view "$PR_NUMBER" --json autoMergeRequest,baseRefName)"
+          pr="$(gh pr view "$PR_NUMBER" --json autoMergeRequest,headRefOid)"
           if jq -e '.autoMergeRequest != null' <<< "$pr" > /dev/null; then
             GH_TOKEN="${MERGE_TOKEN:-$GH_TOKEN}" gh pr merge "$PR_NUMBER" --disable-auto
           fi
           # An overlapping run may have removed it already.
           gh api --method DELETE "repos/$GH_REPO/issues/$PR_NUMBER/labels/low-risk" > /dev/null || true
+
+          # Keep the review as written and add one line naming the commit it covered, so readers
+          # know it predates the current head. A review requested on the same commit is left alone.
           marker='<!-- claude-mergeability-review -->'
+          note_prefix='> This review covers an earlier commit'
           comment="$(gh api --paginate "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
             --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" \
             | head -n 1)"
-          if [[ -n "$comment" ]]; then
-            if [[ "$GITHUB_EVENT_NAME" == issue_comment ]]; then
-              why='The clearance is off while Claude reviews this PR again on request.'
-            elif [[ "$(jq -r .baseRefName <<< "$pr")" != develop ]]; then
-              # Pushes to a PR higher in a stack, such as every restack, are not reviewed.
-              why="The PR changed after it was cleared, so the clearance is off. It is reviewed again once it targets develop, or on a \`/review\` comment."
-            else
-              why='The PR changed after it was cleared, so the clearance is off. A ready PR is reviewed again.'
-            fi
-            body="$(printf '%s\n%s\n\n%s' "$marker" '### Claude review: clearance withdrawn' "$why")"
-            gh api --method PATCH "repos/$GH_REPO/issues/comments/$comment" -f body="$body" > /dev/null
-          fi
+          [[ -n "$comment" ]] || exit 0
+          old_body="$(gh api "repos/$GH_REPO/issues/comments/$comment" --jq .body)"
+          reviewed="$(grep -oE '<sub>Reviewed [0-9a-f]{7,40} ' <<< "$old_body" | awk 'NR == 1 {print $2}' || true)"
+          head_sha="$(jq -r .headRefOid <<< "$pr")"
+          [[ -n "$reviewed" && "$head_sha" != "$reviewed"* ]] || exit 0
+          note="$note_prefix, \`$reviewed\`. Auto-merge is off until the current commit is reviewed."
+          # Replace an earlier note instead of stacking one per push.
+          rest="$(tail -n +2 <<< "$old_body" | grep -vF "$note_prefix" || true)"
+          body="$(printf '%s\n%s\n%s' "$marker" "$note" "$rest")"
+          gh api --method PATCH "repos/$GH_REPO/issues/comments/$comment" -f body="$body" > /dev/null
 
   metadata:
     name: Acquire PR metadata and review policy
