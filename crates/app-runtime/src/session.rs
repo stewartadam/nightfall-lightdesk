@@ -11,19 +11,19 @@ use std::time::Duration;
 use bevy_app::{App, AppExit};
 use nightfall_config::RuntimeConfig;
 use nightfall_engine::logging::LogConfig;
-use nightfall_engine::prelude::{
-    ClientEventSink, CommandError, CommandId, CommandOutcome, CommandResult,
-    DISCRIMINATOR_NON_DROPPABLE, EngineClientMessage, ToastLevel, UiNotification,
-    UiNotificationState, finish_command_in_world, request_graceful_exit,
+use nightfall_engine::prelude::request_graceful_exit;
+pub(super) use nightfall_showfile_storage::{
+    complete_and_publish_world_swap_success, publish_world_replaced,
+    queue_current_showfile_changed, save_outgoing_show_draft,
 };
+use nightfall_showfile_storage::{fail_world_swap, publish_outgoing_draft_save_failure};
 use nightfall_websocket::prelude::SharedWebUiAssets;
 
 use crate::{
     process_policy::{apply_backend_thread_priority, pin_backend_thread_to_performance_core},
     shutdown::monitor_bevy_session,
     startup_commands::{STARTUP_CMDS_ENV, get_stdin, queue_startup_command},
-    swap_orchestrator::{PendingWorldSwap, PendingWorldSwapRequest, SwapOrchestrator},
-    systems,
+    swap_orchestrator::{PendingWorldSwapRequest, SwapOrchestrator},
     world_factory::{
         WorldFactory, bootstrap_world_with_fallback, initial_world_bootstrap,
         queue_startup_ui_notifications,
@@ -112,7 +112,7 @@ pub(super) fn run_world_swap_session_loop(initial_app: App, factory: WorldFactor
         let mut outgoing_draft_save_error = if pending_world_swap_requests.is_empty() {
             None
         } else {
-            save_outgoing_show_draft(orchestrator.active_app_mut())
+            save_outgoing_show_draft(orchestrator.active_app_mut().world_mut())
         };
         for request in pending_world_swap_requests {
             match orchestrator.stage_and_swap_with_before_commit(
@@ -120,172 +120,27 @@ pub(super) fn run_world_swap_session_loop(initial_app: App, factory: WorldFactor
                 crate::swap_orchestrator::swap_bootstrap(&request),
                 0,
                 |active_app| {
-                    complete_and_publish_world_swap_success(active_app, &request);
+                    complete_and_publish_world_swap_success(active_app.world_mut(), &request);
                 },
             ) {
                 Err(error) => {
-                    tracing::error!(
-                        "Failed to stage/swap world for {}: {}",
-                        request.description(),
-                        error
-                    );
-                    let command_id = CommandId::from(request.correlation_id());
-                    if let Err(lifecycle_error) = finish_command_in_world(
-                        orchestrator.active_app_mut().world_mut(),
-                        command_id,
-                        CommandOutcome::failed(CommandError::new(
-                            "showfile.world_swap_failed",
-                            error,
-                        )),
-                    ) {
-                        tracing::error!(%command_id, %lifecycle_error, "world_swap_failure_completion_failed");
-                    }
+                    fail_world_swap(orchestrator.active_app_mut().world_mut(), &request, error);
                 }
                 Ok(_previous_app) => {
                     if let Some(error) = outgoing_draft_save_error.take() {
-                        publish_outgoing_draft_save_failure(orchestrator.active_app(), &error);
+                        publish_outgoing_draft_save_failure(
+                            orchestrator.active_app().world(),
+                            &error,
+                        );
                     }
-                    queue_current_showfile_changed(orchestrator.active_app_mut(), &request);
-                    publish_world_replaced(orchestrator.active_app());
+                    queue_current_showfile_changed(orchestrator.active_app_mut().world_mut());
+                    publish_world_replaced(orchestrator.active_app().world());
                 }
             }
         }
 
         std::thread::sleep(Duration::from_millis(1));
     }
-}
-
-/// Saves the open show's draft before a world swap drops its world.
-///
-/// Opening, recovering or creating a show replaces the world, and the periodic autosave may
-/// not have run since the last edit. Saving here, once per batch of swaps and after the
-/// frame's systems have run, keeps every edit, as quit, shutdown and last-client disconnect
-/// already do. A failed save does not stop the switch, so a broken drafts folder never traps
-/// the operator in the current show. It is recorded in the outgoing world's draft save status,
-/// which warns clients if the swap fails and that world stays, and returned so a swap that
-/// succeeds can report it with [`publish_outgoing_draft_save_failure`].
-pub(super) fn save_outgoing_show_draft(bevy_app: &mut App) -> Option<String> {
-    use bevy_ecs::system::RunSystemOnce;
-
-    /// Saves the draft of the current show when it differs from its clean snapshot, and
-    /// records the result in the draft save status.
-    fn save_draft(
-        mut draft: systems::showfile_events::OpenShowDraft,
-        mut draft_save_status: bevy_ecs::prelude::ResMut<systems::showfile_events::DraftSaveStatus>,
-    ) -> Result<systems::showfile_events::DraftSaveOutcome, String> {
-        let result = draft.save_if_dirty();
-        systems::showfile_events::record_draft_save_result(&mut draft_save_status, &result);
-        result
-    }
-
-    match bevy_app.world_mut().run_system_once(save_draft) {
-        Ok(Ok(systems::showfile_events::DraftSaveOutcome::NoShowOpen)) => None,
-        Ok(Ok(outcome)) => {
-            tracing::debug!(
-                ?outcome,
-                "Saved the outgoing show's draft before a world swap"
-            );
-            None
-        }
-        Ok(Err(error)) => {
-            tracing::warn!("Failed to save the outgoing show's draft before a world swap: {error}");
-            Some(error)
-        }
-        Err(error) => {
-            tracing::warn!("Could not run the draft save before a world swap: {error}");
-            Some(error.to_string())
-        }
-    }
-}
-
-/// Tells clients directly, once the switch has happened, that the previous show's draft could
-/// not be saved before it.
-///
-/// The outgoing world's draft save status was dropped with it and the incoming world starts
-/// with a clean one, so without this toast the operator would never hear of the lost edits.
-fn publish_outgoing_draft_save_failure(bevy_app: &App, error: &str) {
-    let Some(client_events) = bevy_app.world().get_resource::<ClientEventSink>() else {
-        tracing::warn!("Failed to report the draft save failure; client event sink was missing");
-        return;
-    };
-    let toast = UiNotification::sticky_toast(
-        ToastLevel::Error,
-        format!(
-            "Couldn't save the previous show's draft before switching, so its edits since \
-             the last save were lost: {error}"
-        ),
-    );
-    client_events.publish(
-        DISCRIMINATOR_NON_DROPPABLE,
-        &EngineClientMessage::UiNotification(&toast),
-    );
-}
-
-/// Completes and directly sends success before the current world is replaced.
-///
-/// The lifecycle messages written here belong to the outgoing world, which is
-/// dropped immediately after this callback without another client-output
-/// tick. The direct send is therefore the only transport delivery, not a
-/// duplicate of the queued `CommandReply`.
-pub(super) fn complete_and_publish_world_swap_success(
-    bevy_app: &mut App,
-    request: &PendingWorldSwap,
-) {
-    let result = CommandResult {
-        command_id: CommandId::from(request.correlation_id()),
-        outcome: CommandOutcome::succeeded(),
-    };
-    if let Err(error) = finish_command_in_world(
-        bevy_app.world_mut(),
-        result.command_id,
-        result.outcome.clone(),
-    ) {
-        tracing::error!(command_id = %result.command_id, %error, "world_swap_success_completion_failed");
-        return;
-    }
-    let Some(client_events) = bevy_app.world().get_resource::<ClientEventSink>() else {
-        tracing::warn!(
-            correlation_id = %request.correlation_id(),
-            "Failed to publish world swap success; client event sink was missing"
-        );
-        return;
-    };
-    client_events.publish(
-        DISCRIMINATOR_NON_DROPPABLE,
-        &EngineClientMessage::CommandResult(&result),
-    );
-}
-
-/// Queue a backend-confirmed current showfile change after a successful world swap.
-pub(super) fn queue_current_showfile_changed(bevy_app: &mut App, _request: &PendingWorldSwap) {
-    let current_showfile = bevy_app
-        .world()
-        .get_resource::<systems::showfile_events::CurrentShowfile>()
-        .and_then(|showfile| showfile.name().map(str::to_string));
-    let Some(mut pending_ui_notifications) = bevy_app
-        .world_mut()
-        .get_resource_mut::<UiNotificationState>()
-    else {
-        tracing::error!("Failed to get UiNotificationState resource for current showfile change");
-        return;
-    };
-
-    pending_ui_notifications.push(UiNotification::current_showfile_changed(current_showfile));
-}
-
-/// Tells connected clients that the world behind their unchanged connection was replaced.
-///
-/// Clients answer with the same state requests they send after connecting, so
-/// the new world publishes one resync per client instead of an unrequested one.
-pub(super) fn publish_world_replaced(bevy_app: &App) {
-    let Some(client_events) = bevy_app.world().get_resource::<ClientEventSink>() else {
-        tracing::warn!("Failed to publish world replacement; client event sink was missing");
-        return;
-    };
-    client_events.publish(
-        DISCRIMINATOR_NON_DROPPABLE,
-        &EngineClientMessage::WorldReplaced,
-    );
 }
 
 /// Runs the backend without a desktop shell and propagates fatal worker failures.

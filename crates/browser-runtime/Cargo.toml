@@ -17,6 +17,7 @@ bevy_state.workspace = true
 bevy_time.workspace = true
 mime_guess.workspace = true
 nightfall-composition = { path = "../composition" }
+nightfall-controls = { path = "../controls" }
 nightfall-engine = { path = "../engine" }
 nightfall-fixtures = { path = "../fixtures" }
 nightfall-framepace = { path = "../framepace" }

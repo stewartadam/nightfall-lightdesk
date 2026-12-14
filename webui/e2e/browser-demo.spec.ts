@@ -1232,6 +1232,51 @@ test("demo answers showfile requests from its engine", async ({
   expect(results.servedBody).toBe(results.svg);
 });
 
+/**
+ * Verify New Showfile works in the demo: the dialog creates the show, the page follows the
+ * engine to it without reloading, and the demo show can be opened again afterwards.
+ */
+test("demo creates a new show and switches back", async ({
+  page,
+}, testInfo) => {
+  const path =
+    process.env.NIGHTFALL_PLAYWRIGHT_VITE_MODE === "preview"
+      ? "/demo/app/?e2e=1"
+      : "/?engine=embedded-demo&e2e=1";
+  await page.goto(path);
+  await waitForDemoShow(page);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as any).appStores.runtimeCapabilities.get()?.disk_storage,
+      ),
+    )
+    .toBe(true);
+  const statusShowName = page.getByTestId("status-showfile-name");
+  await expect(statusShowName).toHaveText("nightfall-demo");
+
+  await page
+    .getByRole("region", { name: "Application status bar" })
+    .getByRole("button", { name: "Menu", exact: true })
+    .click();
+  await page.getByRole("button", { name: "New Showfile" }).click();
+  await page.getByLabel("Show name").fill("fresh");
+  await page.getByLabel("Show name").press("Enter");
+  await expect(statusShowName).toHaveText("fresh");
+  await page.screenshot({
+    path: testInfo.outputPath("demo-new-show-created.png"),
+    fullPage: true,
+  });
+
+  expect(
+    await sendShowfileCommand(page, {
+      type: "LoadNamedShowfile",
+      data: "nightfall-demo",
+    }),
+  ).toMatchObject({ type: "Succeeded" });
+  await expect(statusShowName).toHaveText("nightfall-demo");
+});
+
 /** Read the smoothed engine frame rate the UI shows in the status bar. */
 async function readEngineFps(page: Page): Promise<number> {
   return page.evaluate(

@@ -32,22 +32,30 @@ use bevy_ecs::prelude::*;
 use bevy_state::prelude::NextState;
 use bevy_time::{TimePlugin, TimeUpdateStrategy};
 use nightfall_composition::ShowPlugins;
+use nightfall_controls::prelude::{Master, add_default_show_masters};
 use nightfall_engine::logging::LogConfig;
 use nightfall_engine::prelude::{
     AppState, ClientBridgeHost, ClientFeedAppExt, ClientId, CommandApplication, CommandEnvelope,
-    CommandError, CommandJsonEnvelope, CommandResponder, CommandSender, EngineCommand,
-    ObjectChangePublication, OutboundFrame, ReplyTarget, RuntimeCapabilities, SettingsSync,
-    UpdateJsonEnvelope, disk_storage_available,
+    CommandError, CommandJsonEnvelope, CommandResponder, CommandSender, DataProvider,
+    EngineCommand, ObjectChangePublication, OutboundFrame, ReplyTarget, RuntimeCapabilities,
+    SettingsSync, SharedClientBridge, UpdateJsonEnvelope, disk_storage_available,
 };
 use nightfall_fixtures::prelude::FixturePlugin;
 use nightfall_framepace::prelude::{FramepaceSettings, Limiter};
-use nightfall_showfile_storage::{CurrentShowfile, DraftSaveStatus, ShowfileCleanSnapshotHash};
+use nightfall_showfile_storage::{
+    CurrentShowfile, DraftSaveStatus, PendingWorldSwap, PendingWorldSwapRequest,
+    ShowfileCleanSnapshotHash, complete_and_publish_world_swap_success, fail_world_swap,
+    publish_outgoing_draft_save_failure, publish_world_replaced, queue_current_showfile_changed,
+    save_outgoing_show_draft,
+};
 use nightfall_timeline::prelude::TimelinePlugin;
 use serde::Serialize;
 
 use crate::fixture_library::BuiltinFixtureLibraryPlugin;
 
 const MAX_TICK_DELTA_MS: f64 = 100.0;
+/// Show folder the page seeds browser storage with; new shows with sample data copy it.
+const DEMO_SAMPLE_SHOW: &str = "nightfall-demo";
 /// Worker tick rate until an `fps` command changes it.
 const DEFAULT_TICK_RATE_HZ: f64 = 60.0;
 /// Slowest worker tick rate, matching the frame delta clamp.
@@ -84,6 +92,9 @@ pub struct RuntimeInfo {
 /// instance a demo page runs.
 pub struct BrowserEngine {
     app: App,
+    /// Client channels every world this engine builds shares, so a show switch keeps the page
+    /// connected.
+    bridge: SharedClientBridge,
     command_tx: CommandSender,
     update_tx: Sender<UpdateJsonEnvelope>,
     output_rx: Receiver<OutboundFrame>,
@@ -135,42 +146,8 @@ impl BrowserEngine {
             return Err("Browser demo sample ID must not be empty".to_owned());
         }
 
-        let mut app = App::new();
-        app.insert_resource(RuntimeCapabilities::embedded_demo(matches!(
-            source,
-            DemoShowSource::Stored { .. }
-        )));
-        app.add_plugins(TimePlugin);
-        app.insert_resource(TimeUpdateStrategy::ManualDuration(
-            std::time::Duration::ZERO,
-        ));
-        // Real time advances by the host tick delta, so these report the worker's engine rate.
-        app.add_plugins((
-            FrameCountPlugin,
-            FrameTimeDiagnosticsPlugin::default(),
-            EntityCountDiagnosticsPlugin::default(),
-        ));
-        // The worker paces ticks itself, so only the `fps` command handling is shared with the
-        // native frame limiter, whose sleeping limiter cannot run in a browser.
-        app.insert_resource(
-            FramepaceSettings::default()
-                .with_limiter(Limiter::from_framerate(DEFAULT_TICK_RATE_HZ)),
-        );
-        app.add_systems(
-            nightfall_engine::prelude::ApplyCommands,
-            (nightfall_framepace::handle_events, reject_quit_commands)
-                .in_set(nightfall_engine::prelude::EventHandling),
-        );
-        set_construction_stage(1);
-        app.add_plugins(
-            ShowPlugins {
-                log_config: LogConfig::disconnected(),
-                timeline: TimelinePlugin::browser_demo(),
-            }
-            .build()
-            .add_after::<FixturePlugin>(BuiltinFixtureLibraryPlugin),
-        );
-        add_showfile_storage(&mut app);
+        let bridge = SharedClientBridge::new();
+        let mut app = build_app(&bridge, matches!(source, DemoShowSource::Stored { .. }));
         set_construction_stage(2);
         match source {
             DemoShowSource::Json(showfile_json) => {
@@ -194,11 +171,12 @@ impl BrowserEngine {
                 .ok_or_else(|| "Browser runtime output receiver was already attached".to_owned())?;
             (host.command_sender(), host.update_sender(), output_rx)
         };
-        settle_loaded_runtime(&mut app);
+        settle_loaded_runtime(&mut app, true);
         set_construction_stage(0);
 
         Ok(Self {
             app,
+            bridge,
             command_tx,
             update_tx,
             output_rx,
@@ -245,7 +223,49 @@ impl BrowserEngine {
                 applied_delta_ms / 1_000.0,
             ));
         self.app.update();
+        self.apply_world_swaps();
         applied_delta_ms
+    }
+
+    /// Replaces the world for each show switch the last frame queued, as the desktop session
+    /// loop does: the outgoing show's draft is saved, the command finishes in the old world,
+    /// and the page is told to resync with the new one over its unchanged connection.
+    ///
+    /// Only engines on browser storage queue switches; engines running from memory have no
+    /// show folders to switch between.
+    fn apply_world_swaps(&mut self) {
+        let requests = self
+            .app
+            .world_mut()
+            .get_resource_mut::<PendingWorldSwapRequest>()
+            .map(|mut pending| pending.take_requests())
+            .unwrap_or_default();
+        if requests.is_empty() {
+            return;
+        }
+        let mut outgoing_draft_save_error = save_outgoing_show_draft(self.app.world_mut());
+        for request in requests {
+            match build_swap_world(&self.bridge, &request) {
+                Err(error) => fail_world_swap(self.app.world_mut(), &request, error),
+                Ok(mut next) => {
+                    // The `fps` limit belongs to the session, not the show.
+                    let limiter = self
+                        .app
+                        .world()
+                        .resource::<FramepaceSettings>()
+                        .limiter
+                        .clone();
+                    next.world_mut().resource_mut::<FramepaceSettings>().limiter = limiter;
+                    complete_and_publish_world_swap_success(self.app.world_mut(), &request);
+                    self.app = next;
+                    if let Some(error) = outgoing_draft_save_error.take() {
+                        publish_outgoing_draft_save_failure(self.app.world(), &error);
+                    }
+                    queue_current_showfile_changed(self.app.world_mut());
+                    publish_world_replaced(self.app.world());
+                }
+            }
+        }
     }
 
     /// Resolve the `fps` frame limit into the worker's tick rate.
@@ -272,6 +292,121 @@ impl BrowserEngine {
         }
         output
     }
+}
+
+/// Builds an engine world with the demo's plugins on the shared client channels, before any
+/// show is in it. With `stored`, the world can save and open shows and queues show switches
+/// for [`BrowserEngine`] to carry out.
+fn build_app(bridge: &SharedClientBridge, stored: bool) -> App {
+    let mut app = App::new();
+    app.insert_resource(bridge.clone());
+    app.insert_resource(RuntimeCapabilities::embedded_demo(stored));
+    if stored {
+        app.insert_resource(PendingWorldSwapRequest::default());
+    }
+    app.add_plugins(TimePlugin);
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(
+        std::time::Duration::ZERO,
+    ));
+    // Real time advances by the host tick delta, so these report the worker's engine rate.
+    app.add_plugins((
+        FrameCountPlugin,
+        FrameTimeDiagnosticsPlugin::default(),
+        EntityCountDiagnosticsPlugin::default(),
+    ));
+    // The worker paces ticks itself, so only the `fps` command handling is shared with the
+    // native frame limiter, whose sleeping limiter cannot run in a browser.
+    app.insert_resource(
+        FramepaceSettings::default().with_limiter(Limiter::from_framerate(DEFAULT_TICK_RATE_HZ)),
+    );
+    app.add_systems(
+        nightfall_engine::prelude::ApplyCommands,
+        (nightfall_framepace::handle_events, reject_quit_commands)
+            .in_set(nightfall_engine::prelude::EventHandling),
+    );
+    set_construction_stage(1);
+    app.add_plugins(
+        ShowPlugins {
+            log_config: LogConfig::disconnected(),
+            timeline: TimelinePlugin::browser_demo(),
+        }
+        .build()
+        .add_after::<FixturePlugin>(BuiltinFixtureLibraryPlugin),
+    );
+    add_showfile_storage(&mut app);
+    app
+}
+
+/// Builds the world a queued show switch asks for, the way the desktop world factory does:
+/// a stored show, a new show with its first draft saved, or an empty world waiting for a show.
+///
+/// A new show with sample data starts from the demo's own show, since the desktop sample
+/// generator is not part of the demo.
+fn build_swap_world(
+    bridge: &SharedClientBridge,
+    request: &PendingWorldSwap,
+) -> Result<App, String> {
+    let mut app = build_app(bridge, true);
+    set_construction_stage(2);
+    let world = app.world_mut();
+    let ready = match request {
+        PendingWorldSwap::LoadShowfile {
+            showfile_name,
+            source,
+            ..
+        } => {
+            nightfall_showfile_storage::load_showfile_into_world(
+                world,
+                showfile_name.as_deref(),
+                source.clone(),
+            )?;
+            nightfall_showfile_storage::refresh_clean_snapshot_hash_after_showfile_bootstrap(
+                world,
+                showfile_name.as_deref(),
+                source,
+            )?;
+            true
+        }
+        PendingWorldSwap::NewShowfile {
+            showfile_name,
+            include_sample_data,
+            ..
+        } => {
+            let showfile_name = showfile_name.as_deref().unwrap_or("default");
+            nightfall_showfile_storage::select_library_show_storage();
+            if *include_sample_data {
+                let sample = nightfall_showfile_storage::paths::library_showfile_dir_path(Some(
+                    DEMO_SAMPLE_SHOW,
+                ))?;
+                let snapshot =
+                    nightfall_showfile_storage::read_showfile_snapshot_from_path(&sample)?;
+                nightfall_showfile::apply_showfile_snapshot_to_world(world, snapshot)?;
+            } else {
+                add_default_show_masters(&mut world.resource_mut::<DataProvider<Master>>())
+                    .map_err(|error| format!("failed to add default show masters: {error}"))?;
+            }
+            world
+                .resource_mut::<CurrentShowfile>()
+                .set_name(Some(showfile_name))?;
+            nightfall_showfile_storage::persist_new_showfile_draft_from_world(
+                world,
+                Some(showfile_name),
+                &[],
+            )?;
+            true
+        }
+        PendingWorldSwap::CloseShowfile { .. } => {
+            nightfall_showfile_storage::select_library_show_storage();
+            add_default_show_masters(&mut world.resource_mut::<DataProvider<Master>>())
+                .map_err(|error| format!("failed to add default show masters: {error}"))?;
+            world.resource_mut::<CurrentShowfile>().set_name(None)?;
+            nightfall_showfile_storage::refresh_clean_snapshot_hash_from_world(world)?;
+            false
+        }
+    };
+    settle_loaded_runtime(&mut app, ready);
+    set_construction_stage(0);
+    Ok(app)
 }
 
 /// Registers the desktop showfile lifecycle: the open show's identity, draft status, and the
@@ -320,17 +455,20 @@ fn load_stored_show(app: &mut App, data_dir: PathBuf, show_name: &str) -> Result
     )
 }
 
-/// Run startup systems to completion and expose the loaded showfile as ready.
-fn settle_loaded_runtime(app: &mut App) {
+/// Run startup systems to completion and, with `ready`, expose the loaded showfile as ready.
+/// A world without a show stays waiting for one, so the page offers to open or create a show.
+fn settle_loaded_runtime(app: &mut App, ready: bool) {
     set_construction_stage(4);
     app.update();
     set_construction_stage(5);
     app.update();
     set_construction_stage(6);
     app.update();
-    app.world_mut()
-        .resource_mut::<NextState<AppState>>()
-        .set(AppState::Ready);
+    if ready {
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::Ready);
+    }
     set_construction_stage(7);
     app.update();
 }
@@ -762,6 +900,136 @@ mod tests {
             entries.iter().any(|name| name == "showfile.json.gz"),
             "{entries:?}"
         );
+    }
+
+    /// Starts an engine on a stored copy of the demo show in a fresh data directory.
+    fn stored_demo_engine() -> (tempfile::TempDir, BrowserEngine) {
+        let data_dir = tempfile::tempdir().expect("temp data dir");
+        let show_dir = data_dir.path().join("nightfall-demo.nightfall-show");
+        std::fs::create_dir_all(&show_dir).expect("show folder");
+        std::fs::write(show_dir.join("showfile.json.gz"), TEST_SHOWFILE_GZ).expect("seed show");
+        let mut engine = BrowserEngine::create_core(
+            TEST_SAMPLE_ID.to_owned(),
+            DemoShowSource::Stored {
+                data_dir: data_dir.path().to_path_buf(),
+                show_name: "nightfall-demo",
+            },
+        )
+        .expect("runtime should open the stored demo show");
+        engine.drain_output_core();
+        (data_dir, engine)
+    }
+
+    /// Sends one showfile command and ticks until its result arrives, returning the result and
+    /// every message published meanwhile.
+    fn run_showfile_command(engine: &mut BrowserEngine, command: Value) -> (Value, Vec<Value>) {
+        let command_id = Uuid::new_v4();
+        let envelope = serde_json::from_value(json!({
+            "command_id": command_id,
+            "module": "ShowfileCommand",
+            "command": command,
+        }))
+        .expect("command should deserialize");
+        engine
+            .enqueue_command_core(envelope)
+            .expect("command should enqueue");
+        let command_id_text = command_id.simple().to_string();
+        let mut messages = Vec::new();
+        for _ in 0..6 {
+            engine.tick_core(16.0);
+            messages.extend(
+                engine
+                    .drain_output_core()
+                    .iter()
+                    .filter_map(|bytes| decode_publication(bytes)),
+            );
+            if let Some(result) = messages.iter().find(|message| {
+                message["type"] == "CommandResult"
+                    && message.pointer("/data/command_id").and_then(Value::as_str)
+                        == Some(command_id_text.as_str())
+            }) {
+                return (result.clone(), messages);
+            }
+        }
+        panic!("showfile command should complete: {messages:#?}");
+    }
+
+    /// Returns the name of the show the engine has open.
+    fn open_show_name(engine: &BrowserEngine) -> Option<String> {
+        engine
+            .app
+            .world()
+            .resource::<CurrentShowfile>()
+            .name()
+            .map(str::to_owned)
+    }
+
+    /// Verify New Showfile replaces the demo's world like the desktop app: the command succeeds,
+    /// the new show's first draft is stored, and the page is told to resync over its unchanged
+    /// connection.
+    #[test]
+    fn new_show_replaces_the_world() {
+        let (data_dir, mut engine) = stored_demo_engine();
+
+        let (result, messages) = run_showfile_command(
+            &mut engine,
+            json!({
+                "type": "NewNamedShowfile",
+                "data": { "name": "tour", "includeSampleData": false },
+            }),
+        );
+        assert_eq!(
+            result["data"]["outcome"]["type"], "Succeeded",
+            "{result:#?}"
+        );
+        assert!(
+            messages
+                .iter()
+                .any(|message| message["type"] == "WorldReplaced"),
+            "{messages:#?}"
+        );
+        assert_eq!(open_show_name(&engine).as_deref(), Some("tour"));
+        assert!(
+            data_dir.path().join("drafts/tour.nightfall-show").is_dir(),
+            "the new show's first draft should be stored"
+        );
+        assert_eq!(
+            *engine
+                .app
+                .world()
+                .resource::<bevy_state::state::State<AppState>>()
+                .get(),
+            AppState::Ready
+        );
+    }
+
+    /// Verify a new show with sample data starts from the demo's own show.
+    #[test]
+    fn new_show_with_sample_data_copies_the_demo_show() {
+        let (_data_dir, mut engine) = stored_demo_engine();
+        let demo_fixtures = nightfall_showfile::snapshot_from_world(engine.app.world_mut())
+            .expect("snapshot")
+            .fixtures
+            .len();
+        assert!(demo_fixtures > 0);
+
+        let (result, _) = run_showfile_command(
+            &mut engine,
+            json!({
+                "type": "NewNamedShowfile",
+                "data": { "name": "sampler", "includeSampleData": true },
+            }),
+        );
+        assert_eq!(
+            result["data"]["outcome"]["type"], "Succeeded",
+            "{result:#?}"
+        );
+        assert_eq!(open_show_name(&engine).as_deref(), Some("sampler"));
+        let fixtures = nightfall_showfile::snapshot_from_world(engine.app.world_mut())
+            .expect("snapshot")
+            .fixtures
+            .len();
+        assert_eq!(fixtures, demo_fixtures);
     }
 
     /// Reject malformed showfile bytes before the embedded runtime becomes ready.
