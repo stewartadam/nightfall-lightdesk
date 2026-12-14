@@ -13,42 +13,25 @@
 //! cue with lookahead on gets an explicit `false`. Under any other cue, inheriting already
 //! gives off, so the part stays unset and follows the cue from now on.
 
-use serde_json::{Map, Value};
+use serde_json::Value;
+
+use super::saved_cues::{cue_parts, for_each_cue};
 
 /// Turns lookahead off explicitly on unset parts of cues that have lookahead on.
 ///
-/// Cues are found wherever they are nested, recognised by `instructions` next to a `parts`
-/// array, so sequence setup and release cues are converted too.
+/// Covers the cue list and each sequence's setup and release cues.
 pub(super) fn migrate_v31_to_v32(showfile: &mut Value) -> Result<(), String> {
-    migrate_nested(showfile);
-    Ok(())
-}
-
-/// Recursively finds cues in `value` and pins their unset parts' lookahead.
-fn migrate_nested(value: &mut Value) {
-    match value {
-        Value::Object(object) => {
-            if is_cue_with_lookahead(object)
-                && let Some(Value::Array(parts)) = object.get_mut("parts")
-            {
-                parts
-                    .iter_mut()
-                    .filter_map(Value::as_object_mut)
-                    .filter(|part| part.get("lookahead").is_none_or(Value::is_null))
-                    .for_each(|part| {
-                        part.insert("lookahead".to_string(), Value::Bool(false));
-                    });
-            }
-            object.values_mut().for_each(migrate_nested);
+    for_each_cue(showfile, |cue| {
+        if cue.get("lookahead") != Some(&Value::Bool(true)) {
+            return;
         }
-        Value::Array(items) => items.iter_mut().for_each(migrate_nested),
-        _ => {}
-    }
-}
-
-/// Returns whether `object` is a persisted cue whose own lookahead is on.
-fn is_cue_with_lookahead(object: &Map<String, Value>) -> bool {
-    object.contains_key("instructions") && object.get("lookahead") == Some(&Value::Bool(true))
+        cue_parts(cue)
+            .filter(|part| part.get("lookahead").is_none_or(Value::is_null))
+            .for_each(|part| {
+                part.insert("lookahead".to_string(), Value::Bool(false));
+            });
+    });
+    Ok(())
 }
 
 #[cfg(test)]

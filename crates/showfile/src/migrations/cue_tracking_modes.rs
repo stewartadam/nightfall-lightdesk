@@ -18,51 +18,34 @@
 
 use serde_json::{Map, Value, json};
 
+use super::saved_cues::{cue_parts, for_each_cue, for_each_sequence};
+
 /// Bits that schema 31 tracking flags can hold: `HTP` (1) and `LTP` (2).
 const TRACKING_FLAG_MASK: u64 = 3;
 
 /// Rewrites tracking on every saved cue and cue part and drops `release_on_start`.
 ///
-/// Cues are found wherever they are nested, recognised by `tracking_flags` next to
-/// `instructions`, so sequence setup and release cues and cues stored outside the cue list are
-/// converted too. Objects inside a `parts` array are cue parts.
+/// Covers the cue list and each sequence's setup and release cues, plus their parts.
 pub(super) fn migrate_v30_to_v31(showfile: &mut Value) -> Result<(), String> {
-    migrate_nested(showfile, false);
+    for_each_cue(showfile, |cue| {
+        migrate_tracking(cue, false);
+        mask_object_mode_flags(cue);
+        for part in cue_parts(cue) {
+            migrate_tracking(part, true);
+        }
+    });
+    for_each_sequence(showfile, |sequence| {
+        sequence.remove("release_on_start");
+        mask_object_mode_flags(sequence);
+    });
     Ok(())
 }
 
-/// Recursively migrates `value`, where `in_parts` says it sits directly in a `parts` array.
-fn migrate_nested(value: &mut Value, in_parts: bool) {
-    match value {
-        Value::Object(object) => {
-            if is_cue_like(object) {
-                migrate_tracking(object, in_parts);
-            }
-            if object.contains_key("steps") {
-                object.remove("release_on_start");
-            }
-            if let Some(mode) = object.get_mut("tracking_mode") {
-                mask_mode_flags(mode);
-            }
-            for (key, child) in object.iter_mut() {
-                match child {
-                    Value::Array(items) if key == "parts" => {
-                        items.iter_mut().for_each(|item| migrate_nested(item, true));
-                    }
-                    _ => migrate_nested(child, false),
-                }
-            }
-        }
-        Value::Array(items) => items
-            .iter_mut()
-            .for_each(|item| migrate_nested(item, false)),
-        _ => {}
+/// Drops the retired `FX` bit from an object's `tracking_mode`, when it has one.
+fn mask_object_mode_flags(object: &mut Map<String, Value>) {
+    if let Some(mode) = object.get_mut("tracking_mode") {
+        mask_mode_flags(mode);
     }
-}
-
-/// Returns whether `object` has the shape of a persisted cue or cue part.
-fn is_cue_like(object: &Map<String, Value>) -> bool {
-    object.contains_key("tracking_flags") && object.contains_key("instructions")
 }
 
 /// Replaces a cue or cue part's `tracking_flags` with the `tracking_mode` that keeps its
