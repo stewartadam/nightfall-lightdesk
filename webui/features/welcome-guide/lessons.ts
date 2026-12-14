@@ -954,7 +954,7 @@ export const GUIDE_LESSONS: GuideLesson[] = [
         content: [
           {
             type: "text",
-            text: "Each row is one fixture in the rig, with its position and orientation in the Visualizer.",
+            text: "Each row is one fixture in the rig, with its position and orientation in the 3D visualizer.",
           },
           { type: "prerequisite", panels: ["PatchEditor", "Visualizer"] },
           {
