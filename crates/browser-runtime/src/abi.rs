@@ -248,3 +248,39 @@ pub extern "C" fn nf_runtime_info() -> u32 {
         Ok(())
     })
 }
+
+/// Answer one request to the showfile HTTP routes, putting the answer in the result buffer as
+/// a little-endian `u32` head length, the JSON head with status and headers, then the body.
+///
+/// Returns `1` only when there is no engine or the request head is not valid JSON; route
+/// errors are answers with an error status.
+///
+/// # Safety
+///
+/// Both pointer and length pairs must address bytes allocated with [`nf_alloc`]; the head
+/// must hold JSON.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nf_api_request(
+    head_ptr: *const u8,
+    head_len: usize,
+    body_ptr: *const u8,
+    body_len: usize,
+) -> u32 {
+    // SAFETY: forwarded from the caller's contract.
+    let (head, body) = unsafe { (input(head_ptr, head_len), input(body_ptr, body_len)) };
+    with_engine(|engine| {
+        let head: crate::api::ApiRequestHead = serde_json::from_slice(head)
+            .map_err(|error| format!("Invalid API request head: {error}"))?;
+        let response = engine.handle_api_request_core(&head, body);
+        let response_head = serde_json::to_vec(&response.head)
+            .map_err(|error| format!("Unable to encode the API response head: {error}"))?;
+        let head_len = u32::try_from(response_head.len())
+            .map_err(|_| "API response head exceeds 4 GiB".to_owned())?;
+        let mut bytes = Vec::with_capacity(4 + response_head.len() + response.body.len());
+        bytes.extend_from_slice(&head_len.to_le_bytes());
+        bytes.extend_from_slice(&response_head);
+        bytes.extend_from_slice(&response.body);
+        set_result(bytes);
+        Ok(())
+    })
+}

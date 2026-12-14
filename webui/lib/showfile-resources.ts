@@ -19,7 +19,7 @@ export function configureActiveShowfileUrl(showfileUrl: string | null): void {
 export function resolveCurrentNativeShowfileUrl(
   backendUrl: string = getBackendUrl(),
 ): string {
-  return new URL("/api/showfiles/current/showfile.json", backendUrl).href;
+  return new URL(`${backendUrl}/api/showfiles/current/showfile.json`).href;
 }
 
 /** Resolve a safe relative resource path against its owning showfile URL. */

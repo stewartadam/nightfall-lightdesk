@@ -13,6 +13,7 @@ import {
   WASI,
   File as WasiFile,
 } from "@bjorn3/browser_wasi_shim";
+import type { DemoApiRequestHead } from "./engine-runtime-protocol";
 import { fetchGzippedWasm } from "./gzip-bounded";
 import { getLogger } from "./logger";
 
@@ -34,6 +35,15 @@ export interface EmbeddedBrowserEngine {
   tick(deltaMs: number): number;
   /** Return the tick rate requested by the engine's `fps` frame limit. */
   tick_rate_hz(): number;
+  /** Answer one request to the backend routes the engine serves in place of a web server. */
+  api_request(head: DemoApiRequestHead, body: Uint8Array): DemoApiResponse;
+}
+
+/** The engine's answer to a backend request. */
+export interface DemoApiResponse {
+  status: number;
+  headers: [string, string][];
+  body: Uint8Array;
 }
 
 /** Exports of the `wasm32-wasip1` demo engine module (see crates/browser-runtime/src/abi.rs). */
@@ -58,6 +68,12 @@ interface EngineExports {
   nf_tick_rate_hz(): number;
   nf_drain_output(): number;
   nf_runtime_info(): number;
+  nf_api_request(
+    headPtr: number,
+    headLen: number,
+    bodyPtr: number,
+    bodyLen: number,
+  ): number;
 }
 
 /** Most recent stderr lines kept to explain a trap, such as a Rust panic message. */
@@ -216,6 +232,23 @@ export async function startWasiEmbeddedEngine(
       }),
     tick: (deltaMs) => call("Engine tick", () => exports.nf_tick(deltaMs)),
     tick_rate_hz: () => exports.nf_tick_rate_hz(),
+    api_request: (head, body) =>
+      call("API request", () =>
+        withInput(encoder.encode(JSON.stringify(head)), (headPtr, headLen) =>
+          withInput(body, (bodyPtr, bodyLen) => {
+            check(
+              exports.nf_api_request(headPtr, headLen, bodyPtr, bodyLen),
+              "API request failed",
+            );
+            const bytes = takeResult();
+            const headLength = new DataView(bytes.buffer).getUint32(0, true);
+            const responseHead = JSON.parse(
+              decoder.decode(bytes.subarray(4, 4 + headLength)),
+            ) as Omit<DemoApiResponse, "body">;
+            return { ...responseHead, body: bytes.subarray(4 + headLength) };
+          }),
+        ),
+      ),
   };
   return { engine, memory: exports.memory };
 }

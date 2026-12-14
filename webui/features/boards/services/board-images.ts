@@ -8,7 +8,10 @@
 
 import { getBackendUrl } from "../../../lib/api";
 import { getLogger } from "../../../lib/logger";
-import { resolveShowfileResourceUrl } from "../../../lib/showfile-resources";
+import {
+  resolveCurrentNativeShowfileUrl,
+  resolveShowfileResourceUrl,
+} from "../../../lib/showfile-resources";
 
 const log = getLogger(import.meta.url);
 
@@ -20,13 +23,18 @@ export const BOARD_IMAGE_ACCEPT =
 const BOARD_IMAGE_DIR = "board-images";
 
 /**
- * Returns the URL of a stored button image, or `undefined` when no show is mounted yet.
+ * Returns the URL of a stored button image in the open show, or `undefined` when the image ID
+ * does not form a valid path. Both runtimes serve the open show's files under the backend URL.
  *
  * Image IDs are content hashes, so the URL needs no revision to stay fresh.
  */
 export function boardImageUrl(image: string): string | undefined {
   try {
-    return resolveShowfileResourceUrl(`${BOARD_IMAGE_DIR}/${image}`);
+    return resolveShowfileResourceUrl(
+      `${BOARD_IMAGE_DIR}/${image}`,
+      undefined,
+      resolveCurrentNativeShowfileUrl(),
+    );
   } catch (error) {
     log.debug("Board image URL unavailable", { image, error });
     return undefined;

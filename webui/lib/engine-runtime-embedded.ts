@@ -16,7 +16,11 @@ import {
   type EmbeddedShowSource,
   startWasiEmbeddedEngine,
 } from "./embedded-engine-wasi";
-import type { EngineRuntimeConfig } from "./engine-runtime-protocol";
+import type {
+  DemoApiAnswer,
+  DemoApiRequestHead,
+  EngineRuntimeConfig,
+} from "./engine-runtime-protocol";
 import type { EmbeddedRuntimeFactory } from "./engine-runtime-worker-core";
 import { inflateGzipBounded } from "./gzip-bounded";
 import { getLogger } from "./logger";
@@ -52,7 +56,9 @@ export const createEmbeddedRuntime: EmbeddedRuntimeFactory = ({
   let embeddedWasmMemory: WebAssembly.Memory | null = null;
   let embeddedStorage: DemoStorage | null = null;
   let embeddedFlushTimer: ReturnType<typeof setInterval> | null = null;
-  let embeddedFlushing = false;
+  let embeddedFlushing: Promise<void> | null = null;
+  /** Settles once the latest start has built its engine or failed. */
+  let embeddedStarting: Promise<void> | null = null;
   /** Stop and release the embedded WASM adapter, if active. */
   function stopEmbeddedRuntime(): void {
     if (embeddedTickTimer) {
@@ -191,15 +197,61 @@ export const createEmbeddedRuntime: EmbeddedRuntimeFactory = ({
    * so the engine never sees a half-synced file tree.
    */
   async function flushEmbeddedStorage(): Promise<void> {
-    if (!embeddedStorage || embeddedFlushing) return;
-    embeddedFlushing = true;
-    try {
-      await embeddedStorage.flush();
-    } catch (error) {
-      postError(`Unable to write the demo's browser storage: ${error}`);
-    } finally {
-      embeddedFlushing = false;
+    if (!embeddedStorage) return;
+    if (embeddedFlushing) return embeddedFlushing;
+    const storage = embeddedStorage;
+    embeddedFlushing = (async () => {
+      try {
+        await storage.flush();
+      } catch (error) {
+        postError(`Unable to write the demo's browser storage: ${error}`);
+      } finally {
+        embeddedFlushing = null;
+      }
+    })();
+    return embeddedFlushing;
+  }
+
+  /** Write the engine's file changes to browser storage soon, after a command or upload. */
+  function scheduleEmbeddedFlush(): void {
+    if (embeddedStorage) {
+      setTimeout(() => void flushEmbeddedStorage(), COMMAND_FLUSH_DELAY_MS);
     }
+  }
+
+  /**
+   * Answer one backend request from the demo's service worker with the engine, after any
+   * storage write in progress, so a request never sees a half-synced file tree. Requests
+   * that change files are written to storage soon after.
+   */
+  async function answerApiRequest(
+    head: DemoApiRequestHead,
+    body: ArrayBuffer,
+    port: MessagePort,
+  ): Promise<void> {
+    if (embeddedStarting) await embeddedStarting;
+    if (embeddedFlushing) await embeddedFlushing;
+    let answer: DemoApiAnswer;
+    if (!embeddedEngine) {
+      answer = textAnswer(503, "The demo engine is not running");
+    } else {
+      try {
+        const response = embeddedEngine.api_request(head, new Uint8Array(body));
+        answer = {
+          status: response.status,
+          headers: response.headers,
+          body: response.body.slice().buffer,
+        };
+        if (head.method !== "GET" && head.method !== "HEAD") {
+          scheduleEmbeddedFlush();
+        }
+      } catch (error) {
+        log.error("Embedded engine request failed", { error, path: head.path });
+        answer = textAnswer(500, `${error}`);
+      }
+    }
+    port.postMessage(answer, [answer.body]);
+    port.close();
   }
 
   /** Load and start the worker-local WASM engine adapter. */
@@ -291,9 +343,7 @@ export const createEmbeddedRuntime: EmbeddedRuntimeFactory = ({
         embeddedEngine.enqueue_command(payload);
         // Commands are what write files, so reach storage soon after one instead of
         // waiting for the next interval flush.
-        if (embeddedStorage) {
-          setTimeout(() => void flushEmbeddedStorage(), COMMAND_FLUSH_DELAY_MS);
-        }
+        scheduleEmbeddedFlush();
       } else if ("update" in payload) {
         embeddedEngine.enqueue_update(payload);
       } else {
@@ -306,9 +356,22 @@ export const createEmbeddedRuntime: EmbeddedRuntimeFactory = ({
   }
 
   return {
-    start: startEmbeddedRuntime,
+    start: (config, generation) => {
+      embeddedStarting = startEmbeddedRuntime(config, generation);
+      return embeddedStarting;
+    },
     stop: stopEmbeddedRuntime,
     submit: submitEmbeddedPayload,
     postInfo: postEmbeddedRuntimeInfo,
+    answerApiRequest,
   };
 };
+
+/** Build a plain-text answer for a request the engine could not handle. */
+function textAnswer(status: number, message: string): DemoApiAnswer {
+  return {
+    status,
+    headers: [["content-type", "text/plain; charset=utf-8"]],
+    body: new TextEncoder().encode(message).buffer,
+  };
+}

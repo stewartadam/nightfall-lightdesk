@@ -4660,6 +4660,7 @@ dependencies = [
  "bevy_state",
  "bevy_time",
  "flate2",
+ "mime_guess",
  "minicbor-serde",
  "nightfall",
  "nightfall-composition",

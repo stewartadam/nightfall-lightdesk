@@ -41,6 +41,7 @@ pub struct InitialShowfileAsset {
     pub source_path: std::path::PathBuf,
 }
 
+pub mod api;
 mod assets;
 mod backup;
 pub mod board_images;

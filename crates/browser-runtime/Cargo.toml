@@ -15,6 +15,7 @@ bevy_diagnostic.workspace = true
 bevy_ecs = { workspace = true, features = ["debug"] }
 bevy_state.workspace = true
 bevy_time.workspace = true
+mime_guess.workspace = true
 nightfall-composition = { path = "../composition" }
 nightfall-engine = { path = "../engine" }
 nightfall-fixtures = { path = "../fixtures" }

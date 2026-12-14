@@ -18,6 +18,7 @@
 
 #[cfg(target_os = "wasi")]
 mod abi;
+pub mod api;
 pub mod fixture_library;
 
 use std::path::PathBuf;

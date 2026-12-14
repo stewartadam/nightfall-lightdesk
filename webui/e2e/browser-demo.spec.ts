@@ -1153,6 +1153,85 @@ test("demo saves shows to browser storage", async ({ page }, testInfo) => {
   ).toMatchObject({ type: "Failed" });
 });
 
+/**
+ * Verify the demo answers the showfile routes a native backend serves over HTTP: the new-show
+ * dialog's name check and the show list in the UI, plus export, board image upload and the
+ * uploaded image's URL, all from the engine's browser storage.
+ */
+test("demo answers showfile requests from its engine", async ({
+  page,
+}, testInfo) => {
+  const path =
+    process.env.NIGHTFALL_PLAYWRIGHT_VITE_MODE === "preview"
+      ? "/demo/app/?e2e=1"
+      : "/?engine=embedded-demo&e2e=1";
+  await page.goto(path);
+  await waitForDemoShow(page);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as any).appStores.runtimeCapabilities.get()?.disk_storage,
+      ),
+    )
+    .toBe(true);
+
+  const menu = page
+    .getByRole("region", { name: "Application status bar" })
+    .getByRole("button", { name: "Menu", exact: true });
+  await menu.click();
+  await page.getByRole("button", { name: "New Showfile" }).click();
+  await page.getByLabel("Show name").fill("nightfall-demo");
+  await page.getByLabel("Show name").press("Enter");
+  await expect(page.getByText(/already exists/)).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("demo-new-show-name-conflict.png"),
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "Close new showfile dialog" }).click();
+
+  await menu.click();
+  await page.getByRole("button", { name: "Open Showfile" }).click();
+  await expect(page.getByText("nightfall-demo").last()).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("demo-open-showfile-list.png"),
+    fullPage: true,
+  });
+  await page.keyboard.press("Escape");
+
+  const results = await page.evaluate(async () => {
+    const api = new URL("demo-engine/api/showfiles/", document.baseURI);
+    const exported = await fetch(new URL("current/export", api), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "copy", policy: "showfileReferences" }),
+    });
+    const zip = new Uint8Array(await exported.arrayBuffer());
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>';
+    const form = new FormData();
+    form.append("file", new File([svg], "icon.svg", { type: "image/svg+xml" }));
+    const uploaded = await fetch(new URL("current/board-images", api), {
+      method: "POST",
+      body: form,
+    });
+    const { image } = (await uploaded.json()) as { image: string };
+    const served = await fetch(new URL(`current/board-images/${image}`, api));
+    return {
+      exportStatus: exported.status,
+      zipMagic: String.fromCharCode(zip[0], zip[1]),
+      uploadStatus: uploaded.status,
+      servedType: served.headers.get("content-type"),
+      servedBody: await served.text(),
+      svg,
+    };
+  });
+  expect(results.exportStatus).toBe(200);
+  expect(results.zipMagic).toBe("PK");
+  expect(results.uploadStatus).toBe(200);
+  expect(results.servedType).toBe("image/svg+xml");
+  expect(results.servedBody).toBe(results.svg);
+});
+
 /** Read the smoothed engine frame rate the UI shows in the status bar. */
 async function readEngineFps(page: Page): Promise<number> {
   return page.evaluate(

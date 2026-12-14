@@ -8,8 +8,6 @@
 
 //! HTTP routes for showfile discovery, revision restore, and draft persistence.
 
-use std::path::{Component, Path, PathBuf};
-
 use axum::{
     Json,
     body::Body,
@@ -18,25 +16,18 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use nightfall::prelude::{BOARD_IMAGE_DIR, is_board_image_id};
 use nightfall_showfile_storage::{
-    board_images::{BOARD_IMAGE_UPLOAD_LIMIT_BYTES, store_uploaded_board_image},
-    listing::{
-        AvailableShowfileDraftResponse, AvailableShowfilesResponse,
-        available_showfile_draft_for_name_in_root, list_available_showfiles_in_root,
+    api::{
+        BOARD_IMAGE_CACHE_CONTROL, BOARD_IMAGE_CONTENT_SECURITY_POLICY, BoardImageUploadResponse,
+        EXPORT_WARNINGS_HEADER, NO_STORE, NewShowNameQuery, ShowfileExportRequest,
+        ShowfileResourceKind, available_showfile_draft, available_showfiles, export_showfile_zip,
+        resolve_showfile_resource,
     },
-    paths::{show_data_dir_path, showfile_library_root_path},
-    trash::{list_deleted_showfiles_in_root, now_ms},
+    board_images::{BOARD_IMAGE_UPLOAD_LIMIT_BYTES, store_uploaded_board_image},
+    paths::show_data_dir_path,
 };
 use nightfall_websocket::prelude::HttpRouteRegistry;
 use tower_http::services::ServeFile;
-
-/// Body returned after storing an uploaded board image.
-#[derive(serde::Serialize)]
-struct BoardImageUploadResponse {
-    /// ID to store on the board element.
-    image: String,
-}
 
 /// Limits board image upload bodies to the accepted file size plus multipart framing.
 fn board_image_upload_limit() -> DefaultBodyLimit {
@@ -109,12 +100,6 @@ pub(crate) fn register_showfile_http_routes(registry: &mut HttpRouteRegistry) {
     );
 }
 
-/// Name proposed by the new-show dialog.
-#[derive(serde::Deserialize)]
-struct NewShowNameQuery {
-    name: String,
-}
-
 /// Report name conflicts before the dialog submits its independently validated creation command.
 async fn validate_new_name(Query(query): Query<NewShowNameQuery>) -> Response {
     match nightfall_showfile_storage::paths::validate_new_showfile_name(Some(&query.name)) {
@@ -123,17 +108,9 @@ async fn validate_new_name(Query(query): Query<NewShowNameQuery>) -> Response {
     }
 }
 
-/// Requests a named live showfile copy without saving or changing the current show.
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ShowfileExportRequest {
-    name: String,
-    policy: nightfall_showfile_storage::export::ShowfileExportPolicy,
-}
-
 /// Captures live engine state and streams a finalized ZIP with a separately loadable show directory.
-async fn export_current_showfile(Json(options): Json<ShowfileExportRequest>) -> Response {
-    if let Err(error) = nightfall_showfile_storage::paths::showfile_folder_name(Some(&options.name))
+async fn export_current_showfile(Json(request): Json<ShowfileExportRequest>) -> Response {
+    if let Err(error) = nightfall_showfile_storage::paths::showfile_folder_name(Some(&request.name))
     {
         return showfile_resource_error(StatusCode::BAD_REQUEST, error);
     }
@@ -141,31 +118,24 @@ async fn export_current_showfile(Json(options): Json<ShowfileExportRequest>) -> 
         Ok(capture) => capture,
         Err(error) => return showfile_resource_error(StatusCode::SERVICE_UNAVAILABLE, error),
     };
-    let Some(app_data) = nightfall::nightfall_data_dir() else {
-        return showfile_resource_error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "Application data directory unavailable",
-        );
-    };
-    let source = if capture.source == crate::diagnostic_showfile::LIVE_SOURCE {
+    let live = capture.source == crate::diagnostic_showfile::LIVE_SOURCE;
+    let source = if live {
         nightfall_backup::EXPORT_SOURCE_LIVE
     } else {
         nightfall_backup::EXPORT_SOURCE_STORED
     };
     let result = tokio::task::spawn_blocking(move || {
-        let mut prepared = nightfall_showfile_storage::export::prepare_showfile_export(
+        let extra_warnings = if live {
+            Vec::new()
+        } else {
+            vec!["The engine did not respond; the latest stored showfile was exported.".to_string()]
+        };
+        export_showfile_zip(
             capture.snapshot,
             &capture.asset_root,
-            &app_data,
-            options.policy,
-        )?;
-        if capture.source != crate::diagnostic_showfile::LIVE_SOURCE {
-            prepared.warnings.push(
-                "The engine did not respond; the latest stored showfile was exported.".to_string(),
-            );
-        }
-        let file = prepared.write_zip(&options.name)?;
-        Ok::<_, String>((file, prepared.warnings.len()))
+            &request,
+            extra_warnings,
+        )
     })
     .await;
     match result {
@@ -179,7 +149,7 @@ async fn export_current_showfile(Json(options): Json<ShowfileExportRequest>) -> 
                         header::CONTENT_DISPOSITION,
                         "attachment; filename=\"showfile.zip\"",
                     )
-                    .header("x-showfile-export-warnings", warnings.to_string())
+                    .header(EXPORT_WARNINGS_HEADER, warnings.to_string())
                     .header(nightfall_backup::EXPORT_SOURCE_HEADER, source)
                     .body(Body::from_stream(stream))
                     .expect("showfile export response should be valid"),
@@ -197,24 +167,20 @@ async fn export_current_showfile(Json(options): Json<ShowfileExportRequest>) -> 
 fn without_showfile_resource_cache(mut response: Response) -> Response {
     response
         .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static(NO_STORE));
     response
 }
 
 /// Marks a served board image as cacheable forever and inert.
-///
-/// A board image's name is the hash of its contents, so a name never points at different bytes
-/// and clients can keep it across shows. The sandboxing policy stops an uploaded SVG from
-/// running script or loading anything if it is opened directly instead of through `<img>`.
 fn board_image_response(mut response: Response) -> Response {
     let headers = response.headers_mut();
     headers.insert(
         header::CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=31536000, immutable"),
+        HeaderValue::from_static(BOARD_IMAGE_CACHE_CONTROL),
     );
     headers.insert(
         header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; sandbox"),
+        HeaderValue::from_static(BOARD_IMAGE_CONTENT_SECURITY_POLICY),
     );
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
@@ -233,27 +199,6 @@ fn showfile_resource_error(status: StatusCode, message: impl Into<String>) -> Re
     )
 }
 
-/// Resolve a URL resource path beneath an explicit showfile directory.
-fn resolve_showfile_resource_path_from(
-    show_data_dir: &Path,
-    resource_path: &str,
-) -> Result<PathBuf, String> {
-    if resource_path.trim().is_empty() || resource_path.contains('\\') {
-        return Err("invalid showfile resource path".to_string());
-    }
-
-    let relative_path = Path::new(resource_path);
-    if relative_path.is_absolute()
-        || !relative_path
-            .components()
-            .all(|component| matches!(component, Component::Normal(_)))
-    {
-        return Err("invalid showfile resource path".to_string());
-    }
-
-    Ok(show_data_dir.join(relative_path))
-}
-
 /// Resolve and serve a file from the currently mounted showfile directory.
 async fn serve_current_showfile_resource(
     AxumPath(resource_path): AxumPath<String>,
@@ -269,17 +214,8 @@ async fn serve_current_showfile_resource(
             );
         }
     };
-    let is_snapshot =
-        resource_path == nightfall_showfile_storage::paths::SHOWFILE_SNAPSHOT_FILENAME;
-    let is_board_image = resource_path
-        .strip_prefix(BOARD_IMAGE_DIR)
-        .and_then(|rest| rest.strip_prefix('/'))
-        .is_some_and(is_board_image_id);
-    let resource_path = match resolve_showfile_resource_path_from(&show_data_dir, &resource_path) {
-        Ok(_) if is_snapshot => {
-            nightfall_showfile_storage::paths::showfile_snapshot_path_in_dir(&show_data_dir)
-        }
-        Ok(path) => path,
+    let (resource_path, kind) = match resolve_showfile_resource(&show_data_dir, &resource_path) {
+        Ok(resolved) => resolved,
         Err(error) => return showfile_resource_error(StatusCode::BAD_REQUEST, error),
     };
 
@@ -322,7 +258,7 @@ async fn serve_current_showfile_resource(
         }
     };
 
-    if is_snapshot {
+    if kind == ShowfileResourceKind::Snapshot {
         return match tokio::task::spawn_blocking(move || {
             nightfall_showfile_storage::read_showfile_json_from_path(&canonical_resource_path)
         })
@@ -342,7 +278,9 @@ async fn serve_current_showfile_resource(
     }
     let mut service = ServeFile::new(canonical_resource_path);
     match service.try_call(request).await {
-        Ok(response) if is_board_image => board_image_response(response.map(Body::new)),
+        Ok(response) if kind == ShowfileResourceKind::BoardImage => {
+            board_image_response(response.map(Body::new))
+        }
         Ok(response) => without_showfile_resource_cache(response.map(Body::new)),
         Err(error) => {
             tracing::warn!(%error, "Failed to serve a showfile resource");
@@ -355,18 +293,8 @@ async fn serve_current_showfile_resource(
 }
 
 /// Return the showfiles available from the app data showfile root, plus recoverable deleted shows.
-///
-/// Listing the trash also purges entries past their retention period.
 async fn list_available_showfiles() -> Response {
-    match tokio::task::spawn_blocking(|| {
-        let root = showfile_library_root_path()?;
-        Ok::<_, String>(AvailableShowfilesResponse {
-            showfiles: list_available_showfiles_in_root(&root)?,
-            trash: list_deleted_showfiles_in_root(&root, now_ms())?,
-        })
-    })
-    .await
-    {
+    match tokio::task::spawn_blocking(available_showfiles).await {
         Ok(Ok(response)) => Json(response).into_response(),
         Ok(Err(error)) => {
             tracing::warn!("Failed to list available showfiles: {}", error);
@@ -385,13 +313,8 @@ async fn list_available_showfiles() -> Response {
 
 /// Return lightweight available-draft metadata for one requested showfile.
 async fn get_available_showfile_draft(AxumPath(showfile_name): AxumPath<String>) -> Response {
-    match tokio::task::spawn_blocking(move || {
-        showfile_library_root_path()
-            .and_then(|root| available_showfile_draft_for_name_in_root(&root, &showfile_name))
-    })
-    .await
-    {
-        Ok(Ok(draft)) => Json(AvailableShowfileDraftResponse { draft }).into_response(),
+    match tokio::task::spawn_blocking(move || available_showfile_draft(&showfile_name)).await {
+        Ok(Ok(response)) => Json(response).into_response(),
         Ok(Err(error)) => {
             tracing::warn!("Failed to discover available showfile draft: {}", error);
             (StatusCode::BAD_REQUEST, error).into_response()
@@ -404,49 +327,5 @@ async fn get_available_showfile_draft(AxumPath(showfile_name): AxumPath<String>)
             )
                 .into_response()
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Resource paths remain relative to the mounted showfile directory.
-    #[test]
-    fn showfile_resource_paths_resolve_beneath_mount() {
-        let resolved = resolve_showfile_resource_path_from(
-            Path::new("/show-data"),
-            "timeline-audio/abc123/track.wav",
-        )
-        .expect("resource path should resolve");
-
-        assert_eq!(
-            resolved,
-            Path::new("/show-data/timeline-audio/abc123/track.wav")
-        );
-    }
-
-    /// Parent components cannot escape the mounted showfile directory.
-    #[test]
-    fn showfile_resource_paths_reject_parent_components() {
-        let error = resolve_showfile_resource_path_from(
-            Path::new("/show-data"),
-            "timeline-audio/../outside.wav",
-        )
-        .expect_err("parent path should be rejected");
-
-        assert_eq!(error, "invalid showfile resource path");
-    }
-
-    /// Backslash separators cannot bypass URL-path validation on any host platform.
-    #[test]
-    fn showfile_resource_paths_reject_backslashes() {
-        let error = resolve_showfile_resource_path_from(
-            Path::new("/show-data"),
-            "timeline-audio\\..\\outside.wav",
-        )
-        .expect_err("backslash path should be rejected");
-
-        assert_eq!(error, "invalid showfile resource path");
     }
 }

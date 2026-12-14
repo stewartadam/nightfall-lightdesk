@@ -17,7 +17,7 @@
  *
  * Runtime protocol:
  * - Main -> Worker: { type: "start", config } | { type: "submit", data } | { type: "stop" }
- * - Main -> Worker: { type: "pullFrame" } | { type: "resumeAfterResyncRequest" }
+ * - Main -> Worker: { type: "pullFrame" } | { type: "resumeAfterResyncRequest" } | { type: "apiRequest", head, body, port }
  * - Worker -> Main: { type: "messageBatch", messages } | { type: "status", status } | { type: "error", error }
  */
 
@@ -25,6 +25,8 @@ import { decode } from "cborg";
 import type { ParameterLayout, ParameterStateFrame } from "../types";
 import { peekCborMessageType } from "./cbor-message-type";
 import type {
+  DemoApiAnswer,
+  DemoApiRequestHead,
   EngineRuntimeConfig,
   EngineRuntimeWorkerRequest,
 } from "./engine-runtime-protocol";
@@ -48,6 +50,12 @@ export interface EmbeddedRuntime {
   submit(data: string | object): void;
   /** Publish engine timing and memory statistics. */
   postInfo(): void;
+  /** Answer one backend request from the demo's service worker on `port`. */
+  answerApiRequest(
+    head: DemoApiRequestHead,
+    body: ArrayBuffer,
+    port: MessagePort,
+  ): Promise<void>;
 }
 
 /** Callbacks keep both adapters on the same decoder, delivery queue and lifecycle. */
@@ -738,6 +746,19 @@ export function startEngineRuntimeWorker(
 
       case "resumeAfterResyncRequest":
         resetStagedPayloads();
+        break;
+
+      case "apiRequest":
+        if (runtimeMode === "embedded-demo" && embeddedRuntime) {
+          void embeddedRuntime.answerApiRequest(msg.head, msg.body, msg.port);
+        } else {
+          msg.port.postMessage({
+            status: 503,
+            headers: [["content-type", "text/plain; charset=utf-8"]],
+            body: new TextEncoder().encode("The demo engine is not running")
+              .buffer,
+          } satisfies DemoApiAnswer);
+        }
         break;
     }
   };
