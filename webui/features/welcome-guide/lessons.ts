@@ -128,8 +128,6 @@ export interface GuideLesson {
   title: string;
   duration: string;
   introduction: string;
-  /** Marks a lesson that only looks around, so its ending doesn't suggest saving changes. */
-  leavesShowUnchanged?: boolean;
   steps: GuideStep[];
 }
 /** The four pixel strips Your first lights selects, colors and stores in its sequence. */
@@ -158,7 +156,6 @@ export const GUIDE_LESSONS: GuideLesson[] = [
     label: "Module 1 · Orientation",
     title: "Welcome to Nightfall",
     duration: "6–8 min",
-    leavesShowUnchanged: true,
     introduction:
       "Get oriented: play the sample show, inspect properties, find your way around, and personalize Nightfall.",
     steps: [
@@ -701,7 +698,7 @@ export const GUIDE_LESSONS: GuideLesson[] = [
           {
             type: "action",
             title: "Click Clear twice",
-            body: "The first click clears the selection; the second releases the Programmer’s values. You can also press {clear-shortcut} twice.",
+            body: "The first click clears the selection, and the second releases the Programmer’s values. You can also press {clear-shortcut} twice.",
           },
         ],
       },
@@ -957,7 +954,7 @@ export const GUIDE_LESSONS: GuideLesson[] = [
         content: [
           {
             type: "text",
-            text: "Each row is one fixture in the rig and also includes the fixture's position and orientation for the 3D visualizer.",
+            text: "Each row is one fixture in the rig, with its position and orientation in the 3D visualizer.",
           },
           { type: "prerequisite", panels: ["PatchEditor", "Visualizer"] },
           {
@@ -966,7 +963,7 @@ export const GUIDE_LESSONS: GuideLesson[] = [
           },
           {
             type: "text",
-            text: "Selecting rows in the patch doesn’t select them in the Programmer, so your commands won’t change it.",
+            text: "Selecting a row in Patch doesn’t select the fixture in the Programmer, so your commands won’t change it.",
           },
         ],
       },
@@ -978,7 +975,7 @@ export const GUIDE_LESSONS: GuideLesson[] = [
         content: [
           {
             type: "text",
-            text: "The Add fixture wizard patches new lights: you pick a fixture, its DMX channel mapping (mode), and where to send its channel values (DMX address).",
+            text: "The Add Fixture wizard patches new lights: you pick a fixture, its mode (its DMX channel mapping), and its DMX address (where the console sends its channel values).",
           },
           { type: "prerequisite", panels: ["PatchEditor"] },
           {
@@ -1010,7 +1007,7 @@ export const GUIDE_LESSONS: GuideLesson[] = [
         content: [
           {
             type: "text",
-            text: "A fixture definition describes a lighting fixture: its 3D parts, its attributes the console can set, and the DMX channels mapping for each of its modes.",
+            text: "A fixture definition describes a physical light: its 3D models, the attributes the console can set, and the DMX channels each of its modes uses.",
           },
           {
             type: "action",
@@ -1044,7 +1041,7 @@ export const GUIDE_LESSONS: GuideLesson[] = [
           },
           {
             type: "text",
-            text: `This bar can run in two modes: ${PRACTICE_FIXTURE_MODE} controls each of its 12 RGBW segments individually using a 48 DMX channels, whereas ${PRACTICE_FIXTURE_SINGLE_MODE} uses only 4 DMX channels but is limited by having all 12 segments show the same color.`,
+            text: `This RGB pixel bar can run in two modes: ${PRACTICE_FIXTURE_MODE} controls each of its 12 RGBW segments separately with 48 DMX channels. ${PRACTICE_FIXTURE_SINGLE_MODE} uses fewer DMX channels because all 12 segments show the same color.`,
           },
           {
             type: "action",
@@ -1120,12 +1117,12 @@ export const GUIDE_LESSONS: GuideLesson[] = [
         content: [
           {
             type: "text",
-            text: "Choose the DMX address of the first bar. The DMX addresses the subsequent bars are configured sequentially.",
+            text: "Choose the DMX address of the first RGB pixel bar. The DMX address of subsequent bars will be configured sequentially.",
           },
           {
             type: "action",
             title: "Patch them to 21.1",
-            body: "Give the RGB bars a universe of their own: set the universe to 21 and address to 1, then click Next.",
+            body: "Give the RGB pixel bars a universe of their own: set the universe to 21 and the start address to 1, then click Next.",
           },
           {
             type: "details",
@@ -1192,8 +1189,8 @@ export const GUIDE_LESSONS: GuideLesson[] = [
           { type: "prerequisite", panels: ["PatchEditor", "Visualizer"] },
           {
             type: "action",
-            title: `Set 3D coordinates for fixtures 701 - 704`,
-            body: `Select the Pos X cells for 701-704 and type -2>2 to distribute them. Set Pos Y to ${PRACTICE_FIXTURE_Y} on each of them to raise them above the front of the stage.`,
+            title: "Adjust 3D positioning",
+            body: `Select the Pos X cells for 701–704, type -2>2, and press Enter to space them evenly. Then set Pos Y to ${PRACTICE_FIXTURE_Y} on all four to raise them above the stage.`,
           },
         ],
       },
@@ -1249,7 +1246,7 @@ export const GUIDE_LESSONS: GuideLesson[] = [
           {
             type: "action",
             title: "Click Clear twice",
-            body: "The first click clears the selection; the second releases the Programmer’s values. You can also press {clear-shortcut} twice.",
+            body: "The first click clears the selection, and the second releases the Programmer’s values. You can also press {clear-shortcut} twice.",
           },
         ],
       },
@@ -1277,7 +1274,7 @@ export const GUIDE_LESSONS: GuideLesson[] = [
           { type: "prerequisite", panels: ["PatchEditor"] },
           {
             type: "action",
-            body: "Switch to the Fixtures view, where the four bars are selected, then click Delete selected fixtures. Undo brings them back. To keep them, skip this step.",
+            body: "Switch to the Fixtures view, where the four bars are selected, then click Delete selected fixtures. To keep them, skip this step.",
           },
         ],
       },
