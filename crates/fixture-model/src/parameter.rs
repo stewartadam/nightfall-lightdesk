@@ -481,6 +481,22 @@ impl ParameterMetadata {
                 .any(|function| function.emitter_color.is_some())
     }
 
+    /// Returns true when the parameter is a subtractive cyan, magenta or yellow flag.
+    ///
+    /// Cyan, magenta and yellow also name additive LEDs. A function on a GDTF additive color
+    /// attribute (`ColorAdd_*`, `ColorRGB_*`) or with a measured emitter color marks the
+    /// parameter as one of those; without such a function the parameter is read as a flag.
+    pub fn is_subtractive_color_flag(&self) -> bool {
+        matches!(
+            self.attribute,
+            Attribute::Cyan | Attribute::Magenta | Attribute::Yellow
+        ) && !self.functions.iter().any(|function| {
+            function.emitter_color.is_some()
+                || function.attribute.starts_with("ColorAdd_")
+                || function.attribute.starts_with("ColorRGB_")
+        })
+    }
+
     /// Returns the function whose DMX range contains `dmx`.
     pub fn function_at(&self, dmx: u32) -> Option<&ParameterFunction> {
         self.functions
@@ -809,6 +825,61 @@ mod tests {
             })
         };
         assert!(measured.is_emitter());
+    }
+
+    /// Verifies CMY parameters read as subtractive flags unless a function marks them as
+    /// additive LEDs, and that other color attributes never do.
+    #[test]
+    fn cmy_parameters_are_flags_unless_functions_mark_additive_leds() {
+        let with_function = |attribute, function: ParameterFunction| ParameterMetadata {
+            attribute,
+            functions: vec![function],
+            ..Default::default()
+        };
+        let plain_cyan = ParameterMetadata {
+            attribute: Attribute::Cyan,
+            ..Default::default()
+        };
+        assert!(plain_cyan.is_subtractive_color_flag());
+        assert!(
+            with_function(
+                Attribute::Cyan,
+                ParameterFunction {
+                    attribute: "ColorSub_C".to_string(),
+                    ..Default::default()
+                }
+            )
+            .is_subtractive_color_flag()
+        );
+        assert!(
+            !with_function(
+                Attribute::Cyan,
+                ParameterFunction {
+                    attribute: "ColorAdd_C".to_string(),
+                    ..Default::default()
+                }
+            )
+            .is_subtractive_color_flag()
+        );
+        assert!(
+            !with_function(
+                Attribute::Yellow,
+                ParameterFunction {
+                    emitter_color: Some(CieColor {
+                        x: 0.45,
+                        y: 0.5,
+                        luminance: 100.0,
+                    }),
+                    ..Default::default()
+                }
+            )
+            .is_subtractive_color_flag()
+        );
+        let red = ParameterMetadata {
+            attribute: Attribute::Red,
+            ..Default::default()
+        };
+        assert!(!red.is_subtractive_color_flag());
     }
 
     /// Verifies profiles evaluate each point's cubic from its own start, and

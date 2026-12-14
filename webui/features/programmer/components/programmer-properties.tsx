@@ -63,9 +63,16 @@ export default function ProgrammerProperties() {
     return attributes;
   });
 
+  /**
+   * Whether the selection mixes color the picker can drive: red, green and blue
+   * emitters, or cyan, magenta and yellow flags, which the engine sets from the
+   * picker's red, green and blue values on fixtures without RGB emitters.
+   */
   const hasColorAttributes = createMemo(() => {
     const attrs = selectedAttributes();
-    return attrs.has("Red") || attrs.has("Green") || attrs.has("Blue");
+    return ["Red", "Green", "Blue", "Cyan", "Magenta", "Yellow"].some((attr) =>
+      attrs.has(attr),
+    );
   });
 
   const sliderAttributes = createMemo(() => {

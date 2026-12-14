@@ -56,6 +56,8 @@ export interface PhysicalState {
   magenta: number;
   /** Subtractive yellow 0-1. */
   yellow: number;
+  /** Whether any subtractive CMY channel was collected, even one resting open at 0. */
+  hasSubtractive: boolean;
   /** Fraction of light the shutter passes. */
   transmission: number;
   /** Strobe frequency in hertz, when a strobe function states it. */
@@ -80,6 +82,7 @@ export function resetPhysicalState(state: PhysicalState): PhysicalState {
   state.cyan = 0;
   state.magenta = 0;
   state.yellow = 0;
+  state.hasSubtractive = false;
   state.transmission = 1;
   state.strobeHz = undefined;
   state.iris = undefined;
@@ -225,12 +228,15 @@ export function collectPhysical(
       state.cieBrightness = physicalAmount(channel);
       return true;
     case "ColorSub_C":
+      state.hasSubtractive = true;
       state.cyan = physicalAmount(channel);
       return true;
     case "ColorSub_M":
+      state.hasSubtractive = true;
       state.magenta = physicalAmount(channel);
       return true;
     case "ColorSub_Y":
+      state.hasSubtractive = true;
       state.yellow = physicalAmount(channel);
       return true;
     case "Iris":

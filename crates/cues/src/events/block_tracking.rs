@@ -264,6 +264,7 @@ pub(super) fn block_instructions_from_tracked_values(
                 transitions_by_fixture_attribute: Default::default(),
                 color_path_id: None,
                 transitions: Default::default(),
+                primaries_over_flags: Vec::new(),
             },
         })
         .collect::<Vec<_>>();
