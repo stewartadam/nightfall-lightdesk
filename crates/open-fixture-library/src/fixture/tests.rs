@@ -126,3 +126,62 @@ fn matrix_channel_inserts_expand_in_channel_order() {
         expected(&[Some("Green 3"), Some("Green 1"), Some("Red 2")])
     );
 }
+
+/// Verifies the `wheels` block parses in definition order with its slot types, names,
+/// colors, gobo references and prism facets, and that a capability's wheel defaults to
+/// the wheel named like its channel.
+#[test]
+fn wheels_parse_slots_and_capabilities_name_their_wheel() {
+    let json = serde_json::json!({
+        "$schema": "https://raw.githubusercontent.com/OpenLightingProject/open-fixture-library/master/schemas/fixture.json",
+        "name": "Test Spot",
+        "categories": ["Moving Head"],
+        "meta": { "authors": ["Test"], "createDate": "2024-01-01", "lastModifyDate": "2024-01-01" },
+        "wheels": {
+            "Color Wheel": {
+                "slots": [
+                    { "type": "Open" },
+                    { "type": "Color", "name": "Red", "colors": ["#ff0000"] }
+                ]
+            },
+            "Gobo Wheel": {
+                "direction": "CW",
+                "slots": [
+                    { "type": "Gobo", "name": "Dots", "resource": "gobos/chauvet/dots" },
+                    { "type": "Prism", "facets": 3 }
+                ]
+            }
+        },
+        "availableChannels": {
+            "Color Wheel": {
+                "capabilities": [
+                    { "dmxRange": [0, 9], "type": "WheelSlot", "slotNumber": 1 },
+                    { "dmxRange": [10, 255], "type": "WheelSlot", "wheel": "Gobo Wheel", "slotNumberStart": 1, "slotNumberEnd": 2.5 }
+                ]
+            }
+        },
+        "modes": [{ "name": "Default", "channels": ["Color Wheel"] }]
+    });
+    let fixture = OflFixture::from_json(&json.to_string()).expect("spot should parse");
+
+    let names: Vec<_> = fixture.wheels().keys().map(String::as_str).collect();
+    assert_eq!(names, ["Color Wheel", "Gobo Wheel"]);
+    let color = &fixture.wheels()["Color Wheel"].slots[1];
+    assert_eq!(color.slot_type, "Color");
+    assert_eq!(color.name.as_deref(), Some("Red"));
+    assert_eq!(color.colors, ["#ff0000"]);
+    let gobo_wheel = &fixture.wheels()["Gobo Wheel"];
+    assert_eq!(gobo_wheel.direction.as_deref(), Some("CW"));
+    assert_eq!(
+        gobo_wheel.slots[0].resource.as_deref(),
+        Some("gobos/chauvet/dots")
+    );
+    assert_eq!(gobo_wheel.slots[1].facets, Some(3));
+
+    let capabilities = fixture.available_channels()["Color Wheel"].capabilities();
+    assert_eq!(capabilities[0].wheel_names("Color Wheel"), ["Color Wheel"]);
+    assert_eq!(capabilities[0].slot_number, Some(1.0));
+    assert_eq!(capabilities[1].wheel_names("Color Wheel"), ["Gobo Wheel"]);
+    assert_eq!(capabilities[1].slot_number_start, Some(1.0));
+    assert_eq!(capabilities[1].slot_number_end, Some(2.5));
+}

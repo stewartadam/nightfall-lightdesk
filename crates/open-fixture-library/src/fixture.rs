@@ -108,6 +108,11 @@ impl OflFixture {
         self.inner.matrix.as_ref()
     }
 
+    /// Returns the fixture's wheels keyed by wheel name, in definition order.
+    pub fn wheels(&self) -> &indexmap::IndexMap<String, crate::schema::OflWheel> {
+        &self.inner.wheels
+    }
+
     /// Returns a mode's channel list with every `matrixChannels` insert block expanded,
     /// one entry per DMX slot and `None` for unused slots.
     ///
