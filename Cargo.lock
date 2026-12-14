@@ -4665,6 +4665,7 @@ dependencies = [
  "minicbor-serde",
  "nightfall",
  "nightfall-composition",
+ "nightfall-controls",
  "nightfall-engine",
  "nightfall-fixtures",
  "nightfall-framepace",

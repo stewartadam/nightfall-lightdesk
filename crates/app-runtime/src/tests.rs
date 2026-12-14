@@ -712,7 +712,7 @@ async fn world_swap_saves_the_outgoing_show_draft() {
         .join("showfile.json.gz");
     let initial_draft = std::fs::read(&draft_snapshot).expect("read initial draft");
 
-    assert_eq!(save_outgoing_show_draft(&mut app), None);
+    assert_eq!(save_outgoing_show_draft(app.world_mut()), None);
     assert_eq!(
         std::fs::read(&draft_snapshot).expect("read draft of a clean show"),
         initial_draft,
@@ -725,7 +725,7 @@ async fn world_swap_saves_the_outgoing_show_draft() {
             "unsaved",
             nightfall::prelude::VariableValue::String("kept".to_string()),
         );
-    assert_eq!(save_outgoing_show_draft(&mut app), None);
+    assert_eq!(save_outgoing_show_draft(app.world_mut()), None);
     assert_ne!(
         std::fs::read(&draft_snapshot).expect("read draft after the swap save"),
         initial_draft,
@@ -768,7 +768,7 @@ async fn world_swap_records_a_failed_outgoing_draft_save() {
     std::fs::remove_dir_all(&drafts).expect("remove drafts folder");
     std::fs::write(&drafts, b"not a folder").expect("block drafts folder");
 
-    let error = save_outgoing_show_draft(&mut app);
+    let error = save_outgoing_show_draft(app.world_mut());
     assert!(
         error.is_some(),
         "the failure should be returned for the swap to report"
@@ -808,7 +808,7 @@ fn new_showfile_current_showfile_notification_uses_normalized_name() {
         .build(crate::swap_orchestrator::swap_bootstrap(&request))
         .expect("named empty world factory build");
 
-    queue_current_showfile_changed(&mut app, &request);
+    queue_current_showfile_changed(app.world_mut());
 
     let notifications: Vec<_> = app
         .world_mut()
@@ -1636,7 +1636,7 @@ fn publish_world_replaced_notifies_clients() {
     let mut app = App::new();
     app.insert_resource(ClientEventSink::new(tx));
 
-    publish_world_replaced(&app);
+    publish_world_replaced(app.world());
 
     let expected = EncodedClientMessage::new(
         DISCRIMINATOR_NON_DROPPABLE,
@@ -1672,7 +1672,7 @@ fn world_swap_success_emits_command_result_for_original_request() {
         )
         .expect("world swap command should register");
 
-    complete_and_publish_world_swap_success(&mut app, &request);
+    complete_and_publish_world_swap_success(app.world_mut(), &request);
 
     let messages: Vec<_> = app
         .world_mut()
@@ -1916,7 +1916,7 @@ fn startup_world_leaves_the_default_show_draft_alone() {
     let mut startup = factory
         .build(initial_world_bootstrap(false))
         .expect("startup world");
-    assert_eq!(save_outgoing_show_draft(&mut startup), None);
+    assert_eq!(save_outgoing_show_draft(startup.world_mut()), None);
     let outcome = startup
         .world_mut()
         .run_system_once(

@@ -62,7 +62,11 @@ mod storage;
 pub mod trash;
 mod world_swap;
 
-pub use world_swap::{PendingWorldSwap, PendingWorldSwapRequest};
+pub use world_swap::{
+    PendingWorldSwap, PendingWorldSwapRequest, complete_and_publish_world_swap_success,
+    fail_world_swap, publish_outgoing_draft_save_failure, publish_world_replaced,
+    queue_current_showfile_changed, save_outgoing_show_draft,
+};
 
 /// Returns the mutex used to serialize tests that mutate process-wide configuration.
 #[cfg(test)]
