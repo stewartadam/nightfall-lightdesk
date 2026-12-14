@@ -11,6 +11,9 @@
 //! This binary provides an interactive terminal interface using reedline for users
 //! to execute lighting commands. It communicates with the nightfall engine via WebSocket,
 //! sending commands and receiving results.
+//!
+//! `nightfall-cli mcp` instead connects AI agents that run MCP servers over stdio to the
+//! desk's MCP endpoint; see [`nightfall_mcp_stdio`].
 
 use std::collections::HashMap;
 use std::io::{IsTerminal, Read};
@@ -19,6 +22,7 @@ use std::sync::Arc;
 use futures_util::{SinkExt, StreamExt};
 use nightfall_cmd_parse::split_command_script;
 use nightfall_config::{RuntimeConfig, RuntimeConfigLoader};
+use nightfall_mcp_stdio as mcp;
 use reedline::{DefaultPrompt, DefaultPromptSegment, Reedline, Signal};
 use serde_json::json;
 use tokio::sync::{Mutex, oneshot};
@@ -311,28 +315,67 @@ fn create_eval_command_json(
     Ok(serde_json::to_string(&envelope)?)
 }
 
-/// Loads process configuration before starting the asynchronous CLI runtime.
+/// Loads process configuration before starting the asynchronous CLI runtime, or the MCP
+/// bridge when the first argument is `mcp`.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let runtime_config = RuntimeConfigLoader::new().load()?;
+    let mut args = std::env::args().skip(1);
+    let bridge = match args.next().as_deref() {
+        Some("mcp") => match mcp::parse_args(
+            "nightfall-cli",
+            args,
+            std::env::var(mcp::TOKEN_ENV).ok(),
+            runtime_config.server_port,
+        ) {
+            Ok(mcp::BridgeArgs::Run(options)) => Some(options),
+            Ok(mcp::BridgeArgs::Help(usage)) => {
+                println!("{usage}");
+                return Ok(());
+            }
+            Err(usage) => {
+                eprintln!("{usage}");
+                std::process::exit(2);
+            }
+        },
+        _ => None,
+    };
 
-    tokio::runtime::Builder::new_multi_thread()
+    let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
-        .build()?
-        .block_on(run(runtime_config))
+        .build()?;
+    match bridge {
+        Some(options) => {
+            init_tracing(&runtime_config, true)?;
+            runtime.block_on(mcp::run(options))
+        }
+        None => runtime.block_on(run(runtime_config)),
+    }
 }
 
-/// Connects to the backend and runs the interactive CLI session.
-async fn run(runtime_config: RuntimeConfig) -> Result<(), Box<dyn std::error::Error>> {
-    // Initialize tracing
+/// Starts logging. The MCP bridge logs to stderr only, since stdout carries its protocol.
+fn init_tracing(
+    runtime_config: &RuntimeConfig,
+    to_stderr: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
     let filter = tracing_subscriber::EnvFilter::try_new(
         runtime_config.log_filter.as_deref().unwrap_or("info"),
     )?
     .add_directive(tracing_subscriber::filter::LevelFilter::INFO.into());
 
-    tracing_subscriber::fmt()
+    let builder = tracing_subscriber::fmt()
         .with_env_filter(filter)
-        .with_ansi(std::io::stderr().is_terminal())
-        .init();
+        .with_ansi(std::io::stderr().is_terminal());
+    if to_stderr {
+        builder.with_writer(std::io::stderr).init();
+    } else {
+        builder.init();
+    }
+    Ok(())
+}
+
+/// Connects to the backend and runs the interactive CLI session.
+async fn run(runtime_config: RuntimeConfig) -> Result<(), Box<dyn std::error::Error>> {
+    init_tracing(&runtime_config, false)?;
 
     let mut app = CliApp::new(runtime_config.websocket_url);
 

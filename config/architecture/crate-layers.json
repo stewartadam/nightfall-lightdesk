@@ -12,6 +12,7 @@
       "nightfall-engine-derive",
       "nightfall-fixture-model",
       "nightfall-lookahead-projection",
+      "nightfall-mcp-stdio",
       "nightfall-mvr",
       "nightfall-instances",
       "nightfall-playback-planner",
