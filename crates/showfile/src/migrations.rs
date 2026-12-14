@@ -19,6 +19,7 @@ mod intensity_master_flag;
 mod midi_devices;
 mod part_lookahead;
 mod retired_builtin_models;
+mod saved_cues;
 mod settings_sections;
 mod speed_names;
 mod virtual_dimmers;
