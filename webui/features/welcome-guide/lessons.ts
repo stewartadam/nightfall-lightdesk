@@ -975,7 +975,7 @@ export const GUIDE_LESSONS: GuideLesson[] = [
         content: [
           {
             type: "text",
-            text: "The Add fixture wizard patches new lights: you pick a fixture, its mode (which DMX channels it uses), and its DMX address (where the console sends those channels).",
+            text: "The Add Fixture wizard patches new lights: you pick a fixture, its mode (its DMX channel mapping), and its DMX address (where the console sends its channel values).",
           },
           { type: "prerequisite", panels: ["PatchEditor"] },
           {
@@ -1007,7 +1007,7 @@ export const GUIDE_LESSONS: GuideLesson[] = [
         content: [
           {
             type: "text",
-            text: "A fixture definition describes one model of light: its 3D parts, the attributes the console can set, and the DMX channels each of its modes uses.",
+            text: "A fixture definition describes a physical light: its 3D models, the attributes the console can set, and the DMX channels each of its modes uses.",
           },
           {
             type: "action",
@@ -1041,7 +1041,7 @@ export const GUIDE_LESSONS: GuideLesson[] = [
           },
           {
             type: "text",
-            text: `This bar can run in two modes: ${PRACTICE_FIXTURE_MODE} controls each of its 12 RGBW segments separately with 48 DMX channels. ${PRACTICE_FIXTURE_SINGLE_MODE} uses only 4 DMX channels, so all 12 segments show the same color.`,
+            text: `This RGB pixel bar can run in two modes: ${PRACTICE_FIXTURE_MODE} controls each of its 12 RGBW segments separately with 48 DMX channels. ${PRACTICE_FIXTURE_SINGLE_MODE} uses fewer DMX channels because all 12 segments show the same color.`,
           },
           {
             type: "action",
@@ -1049,7 +1049,7 @@ export const GUIDE_LESSONS: GuideLesson[] = [
           },
           {
             type: "text",
-            text: "On a real rig, pick the mode the physical light is set to, or the channels the console sends won’t line up.",
+            text: `You will need to pick the mode the physical light is set to, or else the DMX channels sent by the console won't line up.`,
           },
         ],
       },
@@ -1117,17 +1117,17 @@ export const GUIDE_LESSONS: GuideLesson[] = [
         content: [
           {
             type: "text",
-            text: "Choose the DMX address of the first bar. Each next bar starts right after the one before it.",
+            text: "Choose the DMX address of the first RGB pixel bar. The DMX address of subsequent bars will be configured sequentially.",
           },
           {
             type: "action",
             title: "Patch them to 21.1",
-            body: "Give the bars a universe of their own: set the universe to 21 and the start address to 1, then click Next.",
+            body: "Give the RGB pixel bars a universe of their own: set the universe to 21 and the start address to 1, then click Next.",
           },
           {
             type: "details",
             title: "Learn more",
-            text: "A DMX universe holds 512 channels, which travel down one DMX cable to control your physical lights. You can use as many universes as your rig needs.",
+            text: "A DMX universe holds 512 channels, which are sent down a DMX cable to control your physical lights. You can create as many universes as you need for your lights.",
             guidePage: "user-guide/dmx-patching.html",
           },
         ],
@@ -1189,7 +1189,7 @@ export const GUIDE_LESSONS: GuideLesson[] = [
           { type: "prerequisite", panels: ["PatchEditor", "Visualizer"] },
           {
             type: "action",
-            title: "Spread them across the stage",
+            title: "Adjust 3D positioning",
             body: `Select the Pos X cells for 701–704, type -2>2, and press Enter to space them evenly. Then set Pos Y to ${PRACTICE_FIXTURE_Y} on all four to raise them above the stage.`,
           },
         ],
