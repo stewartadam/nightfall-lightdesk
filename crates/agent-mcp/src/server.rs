@@ -24,6 +24,7 @@ use axum::routing::MethodRouter;
 use nightfall_actions::{ActionInput, ActionParameterKind, ActionReference, desk_eval_action};
 use nightfall_cmd_parse::split_command_statements;
 use nightfall_engine::prelude::*;
+use nightfall_mvr_import::prelude::{RigImportPreview, RigImportSessions};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::tool::Extension;
 use rmcp::handler::server::wrapper::Parameters;
@@ -40,6 +41,7 @@ use crate::access::{AgentGrant, AgentScope, SharedAgentAccess};
 use crate::bridge::{AgentBridge, CommandReport};
 use crate::programming::{self, StoreMode};
 use crate::reads::{self, Invoked};
+use crate::rig::{self, NewFixtures, PatchStart};
 
 /// Instructions sent to agents when they connect.
 const INSTRUCTIONS: &str = "Drives a Nightfall lighting desk. Changes are live: the desk outputs them to the rig at once. \
@@ -47,6 +49,7 @@ Find what to address with list_actions, list_action_targets and get_patch before
 Actions are identified by ID and take arguments by parameter name; object arguments take the `value` list_action_targets returns. \
 Program with the command line: check_command first, then run_command. set_attribute and record_cue build common commands for you. \
 Read the programmer with get_programmer. \
+Set up the rig with search_fixture_types and patch_fixtures, or import an MVR file with plan_rig_import then commit_rig_import. \
 Use undo to revert your own last change.";
 
 /// Builds the route that serves the MCP endpoint, checking each request's token first.
@@ -224,6 +227,87 @@ struct GetOutputArgs {
     /// How many channels to read. Defaults to 512.
     #[serde(default)]
     count: Option<u16>,
+}
+
+/// Arguments of `search_fixture_types`.
+#[derive(Debug, Deserialize, JsonSchema)]
+struct SearchFixtureTypesArgs {
+    /// Words to find in the manufacturer or model, such as "robe spiider".
+    query: String,
+}
+
+/// Arguments of `patch_fixtures`.
+#[derive(Debug, Deserialize, JsonSchema)]
+struct PatchFixturesArgs {
+    /// Manufacturer, exactly as search_fixture_types gives it.
+    make: String,
+    /// Model, exactly as search_fixture_types gives it.
+    model: String,
+    /// DMX mode, exactly as search_fixture_types gives it.
+    mode: String,
+    /// How many fixtures to add. Defaults to 1.
+    #[serde(default)]
+    count: Option<u32>,
+    /// Fixture number of the first fixture; the rest follow on. Must be free.
+    first_number: u32,
+    /// Console universe of the first fixture. Leave out with address to add them unpatched.
+    #[serde(default)]
+    universe: Option<u16>,
+    /// DMX address of the first fixture; the rest follow on, wrapping to the next universe.
+    #[serde(default)]
+    address: Option<u16>,
+    /// Label for the fixtures, numbered when there are several.
+    #[serde(default)]
+    label: Option<String>,
+}
+
+/// One fixture to repatch.
+#[derive(Debug, Deserialize, JsonSchema)]
+struct FixtureMove {
+    /// Fixture number.
+    number: u32,
+    /// New console universe.
+    universe: u16,
+    /// New DMX start address.
+    address: u16,
+}
+
+/// Arguments of `move_fixtures`.
+#[derive(Debug, Deserialize, JsonSchema)]
+struct MoveFixturesArgs {
+    /// Fixtures and their new addresses, applied together.
+    moves: Vec<FixtureMove>,
+}
+
+/// Arguments of `remove_fixtures`.
+#[derive(Debug, Deserialize, JsonSchema)]
+struct RemoveFixturesArgs {
+    /// Numbers of the fixtures to remove from the show.
+    numbers: Vec<u32>,
+}
+
+/// Arguments of `plan_rig_import`.
+#[derive(Debug, Deserialize, JsonSchema)]
+struct PlanRigImportArgs {
+    /// Absolute path of an .mvr file on the desk's computer.
+    path: String,
+    /// Import options: numbering ({"type":"FromFile"}, {"type":"Offset","data":{"by":100}} or
+    /// {"type":"Sequential","data":{"start":101}}), updateExisting, groups ("Auto", "None",
+    /// "HangingPositions", "Layers", "Classes"), scenery, addToUserLibrary, and typeMappings
+    /// ([{"spec": "Acme@Wash.gdtf", "make": "...", "model": "...", "mode": "..."}]) to stand
+    /// library fixtures in for missing types. Defaults suit most files.
+    #[serde(default)]
+    options: Option<Value>,
+}
+
+/// Arguments of `commit_rig_import`.
+#[derive(Debug, Deserialize, JsonSchema)]
+struct CommitRigImportArgs {
+    /// Session plan_rig_import returned.
+    session: String,
+    /// The same options given to plan_rig_import.
+    #[serde(default)]
+    options: Option<Value>,
 }
 
 /// Arguments of `get_patch`.
@@ -472,6 +556,197 @@ impl DeskTools {
         Ok(json_result(&output))
     }
 
+    /// Finds fixture types in the library.
+    #[tool(
+        description = "Find fixture types in the desk's fixture library by manufacturer or model, with their DMX modes. Needs the read scope."
+    )]
+    async fn search_fixture_types(
+        &self,
+        Extension(parts): Extension<axum::http::request::Parts>,
+        Parameters(args): Parameters<SearchFixtureTypesArgs>,
+    ) -> Result<CallToolResult, String> {
+        grant(&parts)?.require(AgentScope::Read)?;
+        let found = self
+            .bridge
+            .read(move |world| rig::search_fixture_types(world, &args.query))
+            .await??;
+        Ok(json_result(&found))
+    }
+
+    /// Adds and patches new fixtures.
+    #[tool(
+        description = "Add fixtures from the library and patch them one after another from a console universe and address. All or nothing: a used fixture number or overlapping address changes nothing and the error says what is in the way. Needs the patch scope."
+    )]
+    async fn patch_fixtures(
+        &self,
+        Extension(parts): Extension<axum::http::request::Parts>,
+        Parameters(args): Parameters<PatchFixturesArgs>,
+    ) -> Result<CallToolResult, String> {
+        let grant = grant(&parts)?;
+        grant.require(AgentScope::Patch)?;
+        let start = match (args.universe, args.address) {
+            (Some(universe), Some(address)) => Some(PatchStart { universe, address }),
+            (None, None) => None,
+            _ => return Err("Give both universe and address, or neither".into()),
+        };
+        let planned = self
+            .bridge
+            .read(move |world| {
+                rig::patch_new_fixtures(
+                    world,
+                    &NewFixtures {
+                        make: &args.make,
+                        model: &args.model,
+                        mode: &args.mode,
+                        count: args.count.unwrap_or(1),
+                        first_number: args.first_number,
+                        start,
+                        label: args.label.as_deref(),
+                    },
+                )
+            })
+            .await??;
+        let report = self
+            .change(&grant, "FixtureCommand", &planned.command)
+            .await?;
+        let mut payload = self
+            .patch_payload(&report, "Patched the fixtures", planned.numbers)
+            .await?;
+        payload["fixtures"] = json!(planned.described);
+        Ok(json_result(&payload))
+    }
+
+    /// Repatches fixtures to new addresses.
+    #[tool(
+        description = "Repatch fixtures to new console universes and addresses, all together. All or nothing: an overlapping address changes nothing and the error says what is in the way. Needs the patch scope."
+    )]
+    async fn move_fixtures(
+        &self,
+        Extension(parts): Extension<axum::http::request::Parts>,
+        Parameters(args): Parameters<MoveFixturesArgs>,
+    ) -> Result<CallToolResult, String> {
+        let grant = grant(&parts)?;
+        grant.require(AgentScope::Patch)?;
+        let moves: Vec<(u32, PatchStart)> = args
+            .moves
+            .iter()
+            .map(|entry| {
+                (
+                    entry.number,
+                    PatchStart {
+                        universe: entry.universe,
+                        address: entry.address,
+                    },
+                )
+            })
+            .collect();
+        let command = self
+            .bridge
+            .read(move |world| rig::repatch_fixtures(world, &moves))
+            .await??;
+        let report = self.change(&grant, "FixtureCommand", &command).await?;
+        Ok(json_result(
+            &self
+                .patch_payload(&report, "Repatched the fixtures", Vec::new())
+                .await?,
+        ))
+    }
+
+    /// Removes fixtures from the show.
+    #[tool(
+        description = "Remove fixtures and their patch from the show, all together. Programming that used them loses them. Needs the patch scope."
+    )]
+    async fn remove_fixtures(
+        &self,
+        Extension(parts): Extension<axum::http::request::Parts>,
+        Parameters(args): Parameters<RemoveFixturesArgs>,
+    ) -> Result<CallToolResult, String> {
+        let grant = grant(&parts)?;
+        grant.require(AgentScope::Patch)?;
+        let command = self
+            .bridge
+            .read(move |world| rig::remove_fixtures(world, &args.numbers))
+            .await??;
+        let report = self.change(&grant, "FixtureCommand", &command).await?;
+        Ok(json_result(
+            &self
+                .patch_payload(&report, "Removed the fixtures", Vec::new())
+                .await?,
+        ))
+    }
+
+    /// Reads an MVR file and previews importing it.
+    #[tool(
+        description = "Read an MVR rig file on the desk's computer and preview importing it, without changing the show: how many fixtures it adds or updates, how each fixture type resolves, the groups it makes and any warnings. Fixture types with status Missing need a library fixture before import. Pass the returned session to commit_rig_import. Needs the patch scope."
+    )]
+    async fn plan_rig_import(
+        &self,
+        Extension(parts): Extension<axum::http::request::Parts>,
+        Parameters(args): Parameters<PlanRigImportArgs>,
+    ) -> Result<CallToolResult, String> {
+        let grant = grant(&parts)?;
+        grant.require(AgentScope::Patch)?;
+        let options = args.options.unwrap_or_else(|| json!({}));
+        let sessions = self
+            .bridge
+            .read(|world| world.get_resource::<RigImportSessions>().cloned())
+            .await?
+            .ok_or("Rig import is unavailable")?;
+        let path = std::path::PathBuf::from(args.path);
+        let session = tokio::task::spawn_blocking(move || rig::read_rig(&path, &sessions))
+            .await
+            .map_err(|error| error.to_string())??;
+        let session = session.simple().to_string();
+        match self.preview_rig(&grant, &session, options).await? {
+            Ok(preview) => Ok(json_result(&rig::summarize_preview(&preview))),
+            Err(report) => {
+                self.discard_rig(&grant, &session).await;
+                report_result(&report, "Read the rig")
+            }
+        }
+    }
+
+    /// Imports a previewed MVR file.
+    #[tool(
+        description = "Import the rig plan_rig_import previewed, as one undoable change: add and patch its fixtures, update fixtures already in the show and make its groups. Fails without changing anything if its addresses overlap fixtures already patched: move or remove those first. Needs the patch scope."
+    )]
+    async fn commit_rig_import(
+        &self,
+        Extension(parts): Extension<axum::http::request::Parts>,
+        Parameters(args): Parameters<CommitRigImportArgs>,
+    ) -> Result<CallToolResult, String> {
+        let grant = grant(&parts)?;
+        grant.require(AgentScope::Patch)?;
+        let options = args.options.unwrap_or_else(|| json!({}));
+        let preview = match self
+            .preview_rig(&grant, &args.session, options.clone())
+            .await?
+        {
+            Ok(preview) => preview,
+            Err(report) => return report_result(&report, "Read the rig"),
+        };
+        let numbers: Vec<(Uuid, u32)> = preview
+            .fixtures
+            .iter()
+            .filter_map(|fixture| fixture.fixture_id.map(|number| (fixture.uid, number)))
+            .collect();
+        let command = json!({
+            "type": "Commit",
+            "data": { "session": args.session, "options": options },
+        });
+        let report = self
+            .change_json(&grant, "RigImportCommand", command)
+            .await?;
+        if matches!(report.outcome, CommandOutcome::Succeeded { .. }) {
+            self.discard_rig(&grant, &args.session).await;
+        }
+        Ok(json_result(
+            &self
+                .patch_payload(&report, "Imported the rig", numbers)
+                .await?,
+        ))
+    }
+
     /// Lists patched fixtures with their addresses.
     #[tool(
         description = "List patched fixtures by number with name, make, model, DMX mode, and console universe and address. Filter by universe or search text. Needs the read scope."
@@ -634,6 +909,82 @@ impl DeskTools {
                 Ok(payload)
             }
         }
+    }
+
+    /// Describes a patch change's report, naming fixtures in a failure by number rather than
+    /// UID. `new` names fixtures the change would have added.
+    async fn patch_payload(
+        &self,
+        report: &CommandReport,
+        summary: &str,
+        new: Vec<(Uuid, u32)>,
+    ) -> Result<Value, String> {
+        match report_payload(report, summary) {
+            Ok(payload) => Ok(payload),
+            Err(error) => Err(self
+                .bridge
+                .read(move |world| rig::name_fixtures(world, &error, &new))
+                .await?),
+        }
+    }
+
+    /// Submits a typed command that changes the show in its own undo step, recorded as the
+    /// agent's.
+    async fn change<C: serde::Serialize>(
+        &self,
+        grant: &AgentGrant,
+        module: &str,
+        command: &C,
+    ) -> Result<CommandReport, String> {
+        let command = serde_json::to_value(command).map_err(|error| error.to_string())?;
+        self.change_json(grant, module, command).await
+    }
+
+    /// Lets go of a read rig file, so agent imports don't crowd out ones open in the desk's
+    /// import dialog. Failures are ignored: the desk drops old files on its own.
+    async fn discard_rig(&self, grant: &AgentGrant, session: &str) {
+        let discard = json!({ "type": "Discard", "data": { "session": session } });
+        let _ = self.submit(grant, "RigImportCommand", discard).await;
+    }
+
+    /// Previews a read rig file with the given import options, returning the preview or the
+    /// failed report.
+    async fn preview_rig(
+        &self,
+        grant: &AgentGrant,
+        session: &str,
+        options: Value,
+    ) -> Result<Result<RigImportPreview, CommandReport>, String> {
+        let report = self
+            .submit(
+                grant,
+                "RigImportCommand",
+                json!({ "type": "Preview", "data": { "session": session, "options": options } }),
+            )
+            .await?;
+        match &report.outcome {
+            CommandOutcome::Succeeded {
+                output: Some(output),
+            } => serde_json::from_value(output.value.clone())
+                .map(Ok)
+                .map_err(|error| format!("The desk sent a preview it could not read: {error}")),
+            _ => Ok(Err(report)),
+        }
+    }
+
+    /// Submits a JSON command that changes the show in its own undo step, recorded as the
+    /// agent's.
+    async fn change_json(
+        &self,
+        grant: &AgentGrant,
+        module: &str,
+        command: Value,
+    ) -> Result<CommandReport, String> {
+        let undo_id = UndoId::new();
+        self.undo_steps.record(grant.token_id, undo_id);
+        self.bridge
+            .submit(module, command, agent_origin(grant), Some(undo_id))
+            .await
     }
 
     /// Submits a command as the agent and returns its report.

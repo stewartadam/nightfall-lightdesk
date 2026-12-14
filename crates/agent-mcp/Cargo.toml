@@ -14,7 +14,9 @@ nightfall = { path = "../common" }
 nightfall-actions = { path = "../actions" }
 nightfall-cmd-parse = { path = "../cmd-parse" }
 nightfall-engine = { path = "../engine" }
+nightfall-fixture-library = { path = "../fixture-library" }
 nightfall-fixtures = { path = "../fixtures" }
+nightfall-mvr-import = { path = "../mvr-import" }
 nightfall-programming = { path = "../programming" }
 nightfall-selection-runtime = { path = "../selection-runtime" }
 nightfall-undo = { path = "../undo" }
