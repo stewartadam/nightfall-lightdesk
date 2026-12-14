@@ -15,83 +15,31 @@ use std::collections::HashMap;
 use nightfall_dmx::prelude::*;
 use nightfall_fixture_model::prelude::*;
 use open_fixture_library::{
-    OflCapability, OflChannel, OflEntity, OflFixture, OflUnit, OflWheel, OflWheelSlot,
-    scale_dmx_value,
+    OflCapability, OflCapabilityType, OflChannel, OflEntity, OflFixture, OflShutterEffect, OflUnit,
+    OflWheel, OflWheelSlot, OflWheelSlotType, scale_dmx_value,
 };
 
 use super::gdtf::map_gdtf_attribute_to_nightfall;
 use super::ofl::map_color_to_attribute;
 
-/// Entity properties that carry a capability's physical value, tried in order.
-fn entity_properties(capability_type: &str) -> &'static [&'static str] {
-    match capability_type {
-        "Intensity" | "ColorIntensity" => &["brightness"],
-        "ColorPreset" | "ColorTemperature" => &["colorTemperature"],
-        "ShutterStrobe" => &["speed", "duration"],
-        "StrobeSpeed" | "EffectSpeed" | "Speed" | "IrisEffect" | "FrostEffect" => &["speed"],
-        "StrobeDuration" | "EffectDuration" => &["duration"],
-        "Pan" | "Tilt" | "Zoom" | "BeamAngle" | "BladeSystemRotation" => &["angle"],
-        "PanContinuous" | "TiltContinuous" => &["speed"],
-        "PanTiltSpeed" => &["speed", "duration"],
-        "WheelShake" => &["shakeSpeed", "shakeAngle"],
-        "WheelSlotRotation" | "WheelRotation" | "Prism" | "PrismRotation" | "Rotation"
-        | "BladeRotation" => &["speed", "angle"],
-        "Effect" => &["speed", "duration", "parameter"],
-        "EffectParameter" | "Maintenance" => &["parameter"],
-        "SoundSensitivity" => &["soundSensitivity"],
-        "BeamPosition" => &["horizontalAngle", "verticalAngle"],
-        "Focus" => &["distance"],
-        "Iris" => &["openPercent"],
-        "Frost" => &["frostIntensity"],
-        "BladeInsertion" => &["insertion"],
-        "Fog" | "FogOutput" => &["fogOutput"],
-        "Time" => &["time"],
-        _ => &[],
-    }
-}
-
-/// Kind of wheel, which picks the GDTF attribute family of the functions that use it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum WheelKind {
-    /// A wheel of color filters (`ColorN`).
-    Color,
-    /// A wheel of gobos (`GoboN`).
-    Gobo,
-    /// A wheel of prisms (`PrismN`).
-    Prism,
-    /// An animation wheel (`AnimationWheelN`).
-    Animation,
-}
-
-impl WheelKind {
-    /// Returns the GDTF attribute prefix of the wheel kind.
-    fn prefix(self) -> &'static str {
-        match self {
-            Self::Color => "Color",
-            Self::Gobo => "Gobo",
-            Self::Prism => "Prism",
-            Self::Animation => "AnimationWheel",
-        }
-    }
-
-    /// Guesses the kind of a wheel the fixture does not define from its name.
-    fn from_name(name: &str) -> Self {
-        let name = name.to_lowercase();
-        if name.contains("color") || name.contains("colour") {
-            Self::Color
-        } else if name.contains("prism") {
-            Self::Prism
-        } else {
-            Self::Gobo
-        }
+/// Guesses the family of a wheel from its name, for a wheel the fixture does not
+/// define or one without color, gobo or prism slots.
+fn family_from_name(name: &str) -> WheelFamily {
+    let name = name.to_lowercase();
+    if name.contains("color") || name.contains("colour") {
+        WheelFamily::Color
+    } else if name.contains("prism") {
+        WheelFamily::Prism
+    } else {
+        WheelFamily::Gobo
     }
 }
 
 /// The GDTF attribute family and number of every wheel of a fixture, such as `Gobo2`
 /// for the fixture's second gobo wheel.
 pub(super) struct WheelCatalog<'a> {
-    /// Kind, 1-based number within that kind and definition, by wheel name.
-    wheels: HashMap<&'a str, (WheelKind, u32, &'a OflWheel)>,
+    /// Family, 1-based number within that family and definition, by wheel name.
+    wheels: HashMap<&'a str, (WheelFamily, u32, &'a OflWheel)>,
 }
 
 impl<'a> WheelCatalog<'a> {
@@ -107,40 +55,44 @@ impl<'a> WheelCatalog<'a> {
     /// - A wheel with none of those slots, such as one with only open and frost slots,
     ///   is guessed from its name.
     pub(super) fn new(ofl: &'a OflFixture) -> Self {
-        let mut counts: HashMap<WheelKind, u32> = HashMap::new();
+        let mut counts: HashMap<WheelFamily, u32> = HashMap::new();
         let wheels = ofl
             .wheels()
             .iter()
             .map(|(name, wheel)| {
-                let count = |types: &[&str]| {
+                let count = |types: &[OflWheelSlotType]| {
                     wheel
                         .slots
                         .iter()
-                        .filter(|slot| types.contains(&slot.slot_type.as_str()))
+                        .filter(|slot| types.contains(&slot.slot_type))
                         .count()
                 };
-                let kind = if count(&["AnimationGoboStart", "AnimationGoboEnd"]) > 0 {
-                    WheelKind::Animation
+                let animated = count(&[
+                    OflWheelSlotType::AnimationGoboStart,
+                    OflWheelSlotType::AnimationGoboEnd,
+                ]);
+                let family = if animated > 0 {
+                    WheelFamily::AnimationWheel
                 } else {
                     [
-                        (WheelKind::Gobo, count(&["Gobo"])),
-                        (WheelKind::Color, count(&["Color"])),
-                        (WheelKind::Prism, count(&["Prism"])),
+                        (WheelFamily::Gobo, count(&[OflWheelSlotType::Gobo])),
+                        (WheelFamily::Color, count(&[OflWheelSlotType::Color])),
+                        (WheelFamily::Prism, count(&[OflWheelSlotType::Prism])),
                     ]
                     .into_iter()
                     .filter(|(_, slots)| *slots > 0)
                     .fold(
                         None,
-                        |best: Option<(WheelKind, usize)>, candidate| match best {
+                        |best: Option<(WheelFamily, usize)>, candidate| match best {
                             Some(best) if best.1 >= candidate.1 => Some(best),
                             _ => Some(candidate),
                         },
                     )
-                    .map_or_else(|| WheelKind::from_name(name), |(kind, _)| kind)
+                    .map_or_else(|| family_from_name(name), |(family, _)| family)
                 };
-                let number = counts.entry(kind).or_insert(0);
+                let number = counts.entry(family).or_insert(0);
                 *number += 1;
-                (name.as_str(), (kind, *number, wheel))
+                (name.as_str(), (family, *number, wheel))
             })
             .collect();
         Self { wheels }
@@ -149,11 +101,11 @@ impl<'a> WheelCatalog<'a> {
     /// Returns the GDTF attribute stem of a wheel, such as `"Gobo1"`. A wheel the
     /// fixture does not define is guessed from its name and numbered 1.
     fn stem(&self, wheel: &str) -> String {
-        let (kind, number) = self.wheels.get(wheel).map_or_else(
-            || (WheelKind::from_name(wheel), 1),
-            |(kind, number, _)| (*kind, *number),
+        let (family, number) = self.wheels.get(wheel).map_or_else(
+            || (family_from_name(wheel), 1),
+            |(family, number, _)| (*family, *number),
         );
-        format!("{}{number}", kind.prefix())
+        family.attribute(number)
     }
 
     /// Returns a wheel's slot by 1-based slot number, or `None` when the fixture
@@ -202,7 +154,7 @@ pub(super) fn channel_functions(
             scale_range(start, end, resolution, bytes)
         });
         let function = convert_capability(channel_key, capability, dmx_from, dmx_to, wheels);
-        let set = (capability.capability_type == "WheelSlot").then(|| {
+        let set = (capability.capability_type == OflCapabilityType::WheelSlot).then(|| {
             wheel_slot_set(
                 capability,
                 function.wheel.as_deref(),
@@ -218,7 +170,7 @@ pub(super) fn channel_functions(
         };
         // Neighbouring slots of one wheel form one function with a set per slot.
         if let (Some(previous), Some(last)) = (capabilities.last(), functions.last_mut())
-            && previous.capability_type == "WheelSlot"
+            && previous.capability_type == OflCapabilityType::WheelSlot
             && last.wheel == function.wheel
         {
             last.dmx_to = dmx_to;
@@ -237,13 +189,13 @@ pub(super) fn channel_functions(
         .iter()
         .copied()
         .zip(&functions)
-        .filter(|(capability, _)| capability.capability_type != "NoFunction")
+        .filter(|(capability, _)| capability.capability_type != OflCapabilityType::NoFunction)
         .fold(
             None,
             |best: Option<(&OflCapability, &ParameterFunction)>, next| {
                 let rank = |(capability, function): (&OflCapability, &ParameterFunction)| {
                     (
-                        capability.capability_type == "WheelSlot",
+                        capability.capability_type == OflCapabilityType::WheelSlot,
                         function.dmx_to - function.dmx_from,
                     )
                 };
@@ -259,8 +211,11 @@ pub(super) fn channel_functions(
         dominant.map(|(capability, function)| parameter_attribute(capability, &function.attribute));
     let is_snap = dominant.is_some_and(|(capability, _)| {
         matches!(
-            capability.capability_type.as_str(),
-            "WheelSlot" | "ColorPreset" | "Effect" | "Maintenance"
+            capability.capability_type,
+            OflCapabilityType::WheelSlot
+                | OflCapabilityType::ColorPreset
+                | OflCapabilityType::Effect
+                | OflCapabilityType::Maintenance
         )
     });
     ChannelFunctions {
@@ -354,7 +309,7 @@ fn wheel_slot_set(
         .clone()
         .filter(|comment| !comment.is_empty())
         .or_else(|| slot.and_then(|slot| slot.name.clone()))
-        .or_else(|| slot.map(|slot| words(&slot.slot_type)))
+        .or_else(|| slot.map(|slot| words(&slot.slot_type.to_string())))
         .unwrap_or_else(fallback);
     ParameterFunctionSet {
         name,
@@ -410,8 +365,11 @@ fn parse_hex(hex: &str) -> Option<[u8; 3]> {
 /// Returns whether a capability selects or moves a wheel.
 fn is_wheel_capability(capability: &OflCapability) -> bool {
     matches!(
-        capability.capability_type.as_str(),
-        "WheelSlot" | "WheelShake" | "WheelSlotRotation" | "WheelRotation"
+        capability.capability_type,
+        OflCapabilityType::WheelSlot
+            | OflCapabilityType::WheelShake
+            | OflCapabilityType::WheelSlotRotation
+            | OflCapabilityType::WheelRotation
     )
 }
 
@@ -432,37 +390,43 @@ fn function_attribute(
             .map_or_else(|| wheels.stem(channel_key), |wheel| wheels.stem(wheel))
     };
     let rotates = || capability.entity_range("speed").is_some();
-    match capability.capability_type.as_str() {
-        "NoFunction" => "NoFeature".to_string(),
-        "Intensity" => "Dimmer".to_string(),
-        "ColorIntensity" => color_attribute(capability.color.as_deref().unwrap_or_default()),
-        "ColorPreset" => "ColorMacro1".to_string(),
-        "ColorTemperature" => "CTC".to_string(),
-        "ShutterStrobe" => shutter_attribute(capability),
-        "StrobeSpeed" => "StrobeRate".to_string(),
-        "StrobeDuration" => "StrobeDuration".to_string(),
-        "Pan" => "Pan".to_string(),
-        "Tilt" => "Tilt".to_string(),
-        "PanContinuous" => "PanRotate".to_string(),
-        "TiltContinuous" => "TiltRotate".to_string(),
-        "PanTiltSpeed" => "PositionMSpeed".to_string(),
-        "WheelSlot" => wheel_stem(),
-        "WheelShake" => format!("{}SelectShake", wheel_stem()),
-        "WheelSlotRotation" if rotates() => format!("{}PosRotate", wheel_stem()),
-        "WheelSlotRotation" => format!("{}Pos", wheel_stem()),
-        "WheelRotation" if rotates() => format!("{}WheelSpin", wheel_stem()),
-        "WheelRotation" => format!("{}WheelIndex", wheel_stem()),
-        "Prism" => "Prism1".to_string(),
-        "PrismRotation" if rotates() => "Prism1PosRotate".to_string(),
-        "PrismRotation" => "Prism1Pos".to_string(),
-        "Effect" => "Effects1".to_string(),
-        "EffectSpeed" => "Effects1Rate".to_string(),
-        "EffectParameter" => "Effects1Adjust1".to_string(),
-        "Zoom" | "BeamAngle" => "Zoom".to_string(),
-        "Focus" => "Focus1".to_string(),
-        "Iris" => "Iris".to_string(),
-        "Frost" => "Frost1".to_string(),
-        other => other.to_string(),
+    let prism = || WheelFamily::Prism.attribute(1);
+    use OflCapabilityType::*;
+    match &capability.capability_type {
+        NoFunction => "NoFeature".to_string(),
+        Intensity => "Dimmer".to_string(),
+        ColorIntensity => color_attribute(capability.color.as_deref().unwrap_or_default()),
+        ColorPreset => "ColorMacro1".to_string(),
+        ColorTemperature => "CTC".to_string(),
+        ShutterStrobe => shutter_attribute(capability),
+        StrobeSpeed => "StrobeRate".to_string(),
+        StrobeDuration => "StrobeDuration".to_string(),
+        Pan => "Pan".to_string(),
+        Tilt => "Tilt".to_string(),
+        PanContinuous => "PanRotate".to_string(),
+        TiltContinuous => "TiltRotate".to_string(),
+        PanTiltSpeed => "PositionMSpeed".to_string(),
+        WheelSlot => wheel_stem(),
+        WheelShake => format!("{}SelectShake", wheel_stem()),
+        WheelSlotRotation if rotates() => format!("{}PosRotate", wheel_stem()),
+        WheelSlotRotation => format!("{}Pos", wheel_stem()),
+        WheelRotation if rotates() => format!("{}WheelSpin", wheel_stem()),
+        WheelRotation => format!("{}WheelIndex", wheel_stem()),
+        Prism => prism(),
+        PrismRotation if rotates() => format!("{}PosRotate", prism()),
+        PrismRotation => format!("{}Pos", prism()),
+        Effect => "Effects1".to_string(),
+        EffectSpeed => "Effects1Rate".to_string(),
+        EffectParameter => "Effects1Adjust1".to_string(),
+        Zoom | BeamAngle => "Zoom".to_string(),
+        Focus => "Focus1".to_string(),
+        Iris => "Iris".to_string(),
+        Frost => "Frost1".to_string(),
+        EffectDuration | SoundSensitivity | BeamPosition | IrisEffect | FrostEffect
+        | BladeInsertion | BladeRotation | BladeSystemRotation | Fog | FogOutput | FogType
+        | Rotation | Speed | Time | Maintenance | Generic | Unknown(_) => {
+            capability.capability_type.to_string()
+        }
     }
 }
 
@@ -490,16 +454,16 @@ fn color_attribute(color: &str) -> String {
 /// effect: `Shutter1` for open and closed, `Shutter1Strobe…` for the strobe kinds,
 /// with `Random` added for random timing.
 fn shutter_attribute(capability: &OflCapability) -> String {
-    let effect = capability.shutter_effect.as_deref().unwrap_or("Strobe");
-    if matches!(effect, "Open" | "Closed") {
-        return "Shutter1".to_string();
-    }
+    let kind = match &capability.shutter_effect {
+        Some(OflShutterEffect::Open | OflShutterEffect::Closed) => return "Shutter1".to_string(),
+        Some(OflShutterEffect::Strobe) | None => String::new(),
+        Some(effect) => effect.to_string(),
+    };
     let random = capability
         .extra
         .get("randomTiming")
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
-    let kind = if effect == "Strobe" { "" } else { effect };
     match random {
         true => format!("Shutter1StrobeRandom{kind}"),
         false => format!("Shutter1Strobe{kind}"),
@@ -511,13 +475,13 @@ fn shutter_attribute(capability: &OflCapability) -> String {
 /// Emitter colors keep their color attribute and every shutter function reads as the
 /// strobe shutter; the rest map like GDTF attributes.
 fn parameter_attribute(capability: &OflCapability, function_attribute: &str) -> Attribute {
-    match capability.capability_type.as_str() {
-        "ColorIntensity" => capability
+    match capability.capability_type {
+        OflCapabilityType::ColorIntensity => capability
             .color
             .as_deref()
             .and_then(map_color_to_attribute)
             .unwrap_or(Attribute::Intensity),
-        "ShutterStrobe" => Attribute::StrobeShutter,
+        OflCapabilityType::ShutterStrobe => Attribute::StrobeShutter,
         _ => map_gdtf_attribute_to_nightfall(&function_attribute).unwrap_or(Attribute::Custom {
             label: function_attribute.to_string(),
         }),
@@ -534,7 +498,9 @@ fn parameter_attribute(capability: &OflCapability, function_attribute: &str) -> 
 /// visualizer reads their physical values as angles.
 fn physical_range(capability: &OflCapability, attribute: &str) -> (f32, f32, PhysicalUnit) {
     const UNAUTHORED: (f32, f32, PhysicalUnit) = (0.0, 1.0, PhysicalUnit::None);
-    let Some((start, end)) = entity_properties(&capability.capability_type)
+    let Some((start, end)) = capability
+        .capability_type
+        .entity_properties()
         .iter()
         .find_map(|property| capability.entity_range(property))
     else {
@@ -579,8 +545,8 @@ fn function_name(capability: &OflCapability) -> String {
         return comment.to_string();
     }
     let mut name = match &capability.shutter_effect {
-        Some(effect) => words(effect),
-        None => words(&capability.capability_type),
+        Some(effect) => words(&effect.to_string()),
+        None => words(&capability.capability_type.to_string()),
     };
     if let Some(color) = &capability.color {
         name = format!("{color} {}", name.to_lowercase());
@@ -588,7 +554,9 @@ fn function_name(capability: &OflCapability) -> String {
     if let Some(slot) = capability.slot_number {
         name.push_str(&format!(" {slot}"));
     }
-    if let Some(values) = entity_properties(&capability.capability_type)
+    if let Some(values) = capability
+        .capability_type
+        .entity_properties()
         .iter()
         .find_map(|property| entity_text(capability, property))
     {

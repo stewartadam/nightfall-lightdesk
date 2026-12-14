@@ -167,7 +167,7 @@ fn wheels_parse_slots_and_capabilities_name_their_wheel() {
     let names: Vec<_> = fixture.wheels().keys().map(String::as_str).collect();
     assert_eq!(names, ["Color Wheel", "Gobo Wheel"]);
     let color = &fixture.wheels()["Color Wheel"].slots[1];
-    assert_eq!(color.slot_type, "Color");
+    assert_eq!(color.slot_type, crate::OflWheelSlotType::Color);
     assert_eq!(color.name.as_deref(), Some("Red"));
     assert_eq!(color.colors, ["#ff0000"]);
     let gobo_wheel = &fixture.wheels()["Gobo Wheel"];

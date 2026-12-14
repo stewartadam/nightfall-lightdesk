@@ -17,6 +17,8 @@ use std::collections::HashMap;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
+use crate::{OflCapabilityType, OflShutterEffect, OflWheelSlotType};
+
 /// Top-level OFL fixture schema
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -273,9 +275,9 @@ pub struct OflCapability {
     /// DMX range [min, max]; absent on a channel's single `capability`
     pub dmx_range: Option<[u32; 2]>,
 
-    /// Capability type (e.g., "ColorIntensity", "Pan", "Tilt")
+    /// What the capability does, such as `ColorIntensity` or `WheelSlot`
     #[serde(rename = "type")]
-    pub capability_type: String,
+    pub capability_type: OflCapabilityType,
 
     /// Comment or label (optional)
     pub comment: Option<String>,
@@ -297,9 +299,9 @@ pub struct OflCapability {
     /// Wheel slot at the end of the DMX range, for a range that scrolls across slots
     pub slot_number_end: Option<f32>,
 
-    /// Shutter state or strobe kind of a ShutterStrobe capability, such as `"Open"`,
-    /// `"Closed"`, `"Strobe"`, `"Pulse"` or `"RampUp"`
-    pub shutter_effect: Option<String>,
+    /// Shutter state or strobe kind of a ShutterStrobe capability, such as `Open` or
+    /// `Pulse`
+    pub shutter_effect: Option<OflShutterEffect>,
 
     /// Hex colors a ColorPreset capability shows, such as `["#ff0000", "#00ff00"]`
     #[serde(default)]
@@ -347,9 +349,9 @@ pub struct OflWheel {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OflWheelSlot {
-    /// Slot type, such as `"Open"`, `"Color"`, `"Gobo"` or `"Prism"`
+    /// What the slot holds, such as `Open`, `Color`, `Gobo` or `Prism`
     #[serde(rename = "type")]
-    pub slot_type: String,
+    pub slot_type: OflWheelSlotType,
 
     /// Display name, such as `"Red"` or `"Dots"` (optional)
     pub name: Option<String>,

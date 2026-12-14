@@ -137,6 +137,66 @@ pub enum PhysicalUnit {
     ColorComponent,
 }
 
+/// The GDTF attribute family of a wheel. A wheel's attributes are named by family,
+/// wheel number and what they do, such as `Color2`, `Gobo1PosRotate` or `Prism1`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WheelFamily {
+    /// A wheel of color filters (`ColorN`).
+    Color,
+    /// A wheel of gobos (`GoboN`).
+    Gobo,
+    /// A wheel of prisms (`PrismN`).
+    Prism,
+    /// An animation wheel (`AnimationWheelN`).
+    AnimationWheel,
+}
+
+impl WheelFamily {
+    /// Every family, in the order [`WheelFamily::parse`] tries their prefixes.
+    pub const ALL: [Self; 4] = [Self::Color, Self::Gobo, Self::Prism, Self::AnimationWheel];
+
+    /// Returns the attribute prefix of the family, such as `"Gobo"`.
+    pub fn prefix(self) -> &'static str {
+        match self {
+            Self::Color => "Color",
+            Self::Gobo => "Gobo",
+            Self::Prism => "Prism",
+            Self::AnimationWheel => "AnimationWheel",
+        }
+    }
+
+    /// Returns the attribute that selects slots on wheel `number` of the family, such
+    /// as `Gobo2`.
+    pub fn attribute(self, number: u32) -> String {
+        format!("{}{number}", self.prefix())
+    }
+
+    /// Splits an attribute into its wheel family, wheel number and the rest of the
+    /// name, such as `Gobo2PosRotate` into `(Gobo, 2, "PosRotate")`.
+    ///
+    /// A name without a wheel number is wheel 1, as in `Gobo` or `GoboPos`. Every name
+    /// starting with a family prefix splits, `ColorAdd_R` into `(Color, 1, "Add_R")`
+    /// among them, so callers match the rest to the functions they handle.
+    pub fn parse(attribute: &str) -> Option<(Self, u32, &str)> {
+        Self::ALL.into_iter().find_map(|family| {
+            let (number, rest) = split_number(attribute.strip_prefix(family.prefix())?)?;
+            Some((family, number, rest))
+        })
+    }
+}
+
+/// Splits the instance number off the front of the rest of a GDTF attribute name, such
+/// as `"2PosRotate"` into `(2, "PosRotate")`. Without digits the number is 1.
+fn split_number(rest: &str) -> Option<(u32, &str)> {
+    let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let number = if digits == 0 {
+        1
+    } else {
+        rest[..digits].parse().ok()?
+    };
+    Some((number, &rest[digits..]))
+}
+
 /// What a profile function does to the optics of the beams it reaches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[typeshare::typeshare]
@@ -185,16 +245,7 @@ impl OpticalFunction {
         physical_from: f32,
         physical_to: f32,
     ) -> Option<Self> {
-        let numbered = |prefix: &str| -> Option<(u32, &str)> {
-            let rest = attribute.strip_prefix(prefix)?;
-            let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
-            let wheel = if digits == 0 {
-                1
-            } else {
-                rest[..digits].parse().ok()?
-            };
-            Some((wheel, &rest[digits..]))
-        };
+        let numbered = |prefix: &str| split_number(attribute.strip_prefix(prefix)?);
         if let Some((_, "")) = numbered("Zoom") {
             let span = physical_from.abs().max(physical_to.abs());
             return (unit == PhysicalUnit::Angle && span > 1.0).then_some(Self {
@@ -208,20 +259,15 @@ impl OpticalFunction {
                 wheel: 0,
             });
         }
-        if let Some((wheel, kind)) = numbered("Gobo") {
-            let kind = match kind {
-                "Pos" => OpticalFunctionKind::GoboIndex,
-                "PosRotate" => OpticalFunctionKind::GoboRotate,
-                kind if kind.starts_with("Pos") => return None,
-                _ => OpticalFunctionKind::GoboSelect,
-            };
-            return Some(Self { kind, wheel });
-        }
-        let (wheel, kind) = numbered("Prism")?;
-        let kind = match kind {
-            "" => OpticalFunctionKind::PrismSelect,
-            "Pos" => OpticalFunctionKind::PrismIndex,
-            "PosRotate" => OpticalFunctionKind::PrismRotate,
+        let (family, wheel, rest) = WheelFamily::parse(attribute)?;
+        let kind = match (family, rest) {
+            (WheelFamily::Gobo, "Pos") => OpticalFunctionKind::GoboIndex,
+            (WheelFamily::Gobo, "PosRotate") => OpticalFunctionKind::GoboRotate,
+            (WheelFamily::Gobo, rest) if rest.starts_with("Pos") => return None,
+            (WheelFamily::Gobo, _) => OpticalFunctionKind::GoboSelect,
+            (WheelFamily::Prism, "") => OpticalFunctionKind::PrismSelect,
+            (WheelFamily::Prism, "Pos") => OpticalFunctionKind::PrismIndex,
+            (WheelFamily::Prism, "PosRotate") => OpticalFunctionKind::PrismRotate,
             _ => return None,
         };
         Some(Self { kind, wheel })
@@ -900,6 +946,32 @@ mod tests {
         close(CieColor::from_srgb(255, 0, 0), 0.64, 0.33, 21.26);
         close(CieColor::from_srgb(0, 0, 255), 0.15, 0.06, 7.22);
         close(CieColor::from_srgb(0, 0, 0), 0.3127, 0.3290, 0.0);
+    }
+
+    /// Verifies wheel attribute names split into family, wheel number and the rest, a
+    /// missing number reading as wheel 1, and that building a name parses back.
+    #[test]
+    fn wheel_family_splits_and_builds_attributes() {
+        assert_eq!(
+            WheelFamily::parse("Gobo2PosRotate"),
+            Some((WheelFamily::Gobo, 2, "PosRotate"))
+        );
+        assert_eq!(
+            WheelFamily::parse("Prism"),
+            Some((WheelFamily::Prism, 1, ""))
+        );
+        assert_eq!(
+            WheelFamily::parse("AnimationWheel1"),
+            Some((WheelFamily::AnimationWheel, 1, ""))
+        );
+        assert_eq!(WheelFamily::parse("Zoom"), None);
+        assert_eq!(WheelFamily::Color.attribute(3), "Color3");
+        for family in WheelFamily::ALL {
+            assert_eq!(
+                WheelFamily::parse(&family.attribute(4)),
+                Some((family, 4, ""))
+            );
+        }
     }
 
     /// Verifies wheel attributes classify by family, wheel number and function kind, and

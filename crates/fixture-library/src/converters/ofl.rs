@@ -15,7 +15,9 @@ use nightfall_dmx::prelude::*;
 use nightfall_fixture_model::prelude::*;
 use nightfall_fixtures::prelude::*;
 use open_fixture_library::schema::OflPrecedence;
-use open_fixture_library::{OflChannel, OflFixture, OflMatrix, OflMode, scale_dmx_value};
+use open_fixture_library::{
+    OflCapabilityType, OflChannel, OflFixture, OflMatrix, OflMode, scale_dmx_value,
+};
 use uuid::Uuid;
 
 use crate::converters::ofl_functions::{
@@ -476,7 +478,8 @@ fn convert_mode_channels(ofl: &OflFixture, mode: &OflMode) -> Vec<FixtureElement
 /// which imports as a dimmer.
 fn is_colorless_color_intensity(channel: &OflChannel) -> bool {
     channel.capabilities().first().is_some_and(|capability| {
-        capability.capability_type == "ColorIntensity" && capability.color.is_none()
+        capability.capability_type == OflCapabilityType::ColorIntensity
+            && capability.color.is_none()
     })
 }
 
@@ -594,7 +597,10 @@ fn pixel_labels(matrix: &OflMatrix) -> Vec<String> {
 /// Returns the rotation range, in degrees, that a Pan or Tilt channel covers across
 /// its DMX range: the first matching capability's start angle and the last one's end
 /// angle. Returns `None` when the angles are not given in degrees.
-fn position_range_degrees(channel: &OflChannel, capability_type: &str) -> Option<(f32, f32)> {
+fn position_range_degrees(
+    channel: &OflChannel,
+    capability_type: OflCapabilityType,
+) -> Option<(f32, f32)> {
     let matching: Vec<_> = channel
         .capabilities()
         .iter()
@@ -648,8 +654,8 @@ fn convert_channel_to_parameter(
     let scaled_by_intensity_masters = matches!(attribute, Attribute::Intensity);
 
     let position_range = match attribute {
-        Attribute::Pan => position_range_degrees(channel, "Pan"),
-        Attribute::Tilt => position_range_degrees(channel, "Tilt"),
+        Attribute::Pan => position_range_degrees(channel, OflCapabilityType::Pan),
+        Attribute::Tilt => position_range_degrees(channel, OflCapabilityType::Tilt),
         _ => None,
     };
 

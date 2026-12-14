@@ -20,7 +20,10 @@ fn channel(json: serde_json::Value) -> OflChannel {
 fn single_capability_counts_as_the_capability_list() {
     let single = channel(serde_json::json!({ "capability": { "type": "Intensity" } }));
     assert_eq!(single.capabilities().len(), 1);
-    assert_eq!(single.capabilities()[0].capability_type, "Intensity");
+    assert_eq!(
+        single.capabilities()[0].capability_type,
+        crate::OflCapabilityType::Intensity
+    );
     assert_eq!(single.capabilities()[0].dmx_range, None);
 
     let list = channel(serde_json::json!({
