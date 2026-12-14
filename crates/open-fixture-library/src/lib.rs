@@ -34,6 +34,7 @@ mod entity;
 pub mod fixture;
 mod matrix;
 pub mod schema;
+mod types;
 
 pub use channel::scale_dmx_value;
 pub use entity::{OflEntity, OflUnit};
@@ -44,6 +45,7 @@ pub use schema::{
     OflWheelNames, OflWheelSlot,
 };
 use thiserror::Error;
+pub use types::{OflCapabilityType, OflShutterEffect, OflWheelSlotType};
 
 /// Errors that can occur when parsing OFL fixtures
 #[derive(Debug, Error)]

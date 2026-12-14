@@ -26,6 +26,6 @@ pub mod prelude {
         CieColor, DmxSlots, ElementParameterRef, FunctionRelation, MergeStrategy,
         ModeMasterCondition, OpticalFunction, OpticalFunctionKind, ParameterFunction,
         ParameterFunctionSet, ParameterMetadata, PhysicalUnit, PrismFacet, ProfilePoint,
-        RelationKind, evaluate_profile,
+        RelationKind, WheelFamily, evaluate_profile,
     };
 }
