@@ -120,6 +120,9 @@ for module in crates/fx-module/examples/*/;do
   update_dependencies "$module"
 done
 
+# The worktree dashboard is its own Cargo workspace with its own lockfile.
+update_dependencies "worktree-dashboard"
+
 echo -n "Rebuild project ? [y/N] "
 read -r answer
 if [ "$answer" != "${answer#[Yy]}" ]; then
