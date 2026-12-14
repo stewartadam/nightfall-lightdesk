@@ -8,13 +8,17 @@
 
 //! File system watcher for fixture library hot-reloading
 
+#[cfg(not(target_os = "wasi"))]
 use std::collections::HashSet;
 use std::path::PathBuf;
+#[cfg(not(target_os = "wasi"))]
 use std::sync::Mutex;
 
 use bevy_ecs::prelude::*;
+#[cfg(not(target_os = "wasi"))]
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher as NotifyWatcher};
 
+#[cfg(not(target_os = "wasi"))]
 use crate::Result;
 
 /// Events emitted when the fixture library changes
@@ -37,7 +41,15 @@ pub enum FixtureLibraryEvent {
     },
 }
 
+/// Marks a library that no file watcher follows, so commands that add files rescan it themselves.
+///
+/// Present on WASI, which has no file watcher, and on desktops where the
+/// watcher failed to start.
+#[derive(Resource, Debug, Default)]
+pub struct UnwatchedLibrary;
+
 /// Resource that manages file system watching for the fixture library
+#[cfg(not(target_os = "wasi"))]
 #[derive(Resource)]
 pub struct FixtureLibraryWatcher {
     /// The notify watcher instance
@@ -46,6 +58,7 @@ pub struct FixtureLibraryWatcher {
     event_receiver: Mutex<std::sync::mpsc::Receiver<notify::Result<Event>>>,
 }
 
+#[cfg(not(target_os = "wasi"))]
 impl FixtureLibraryWatcher {
     /// Create a new watcher for the given directory path
     pub fn new(library_path: PathBuf) -> Result<Self> {
@@ -178,6 +191,7 @@ impl FixtureLibraryWatcher {
 }
 
 /// Bevy system that processes file system events
+#[cfg(not(target_os = "wasi"))]
 pub fn process_watcher_events(
     watcher: Option<Res<FixtureLibraryWatcher>>,
     mut event_writer: MessageWriter<FixtureLibraryEvent>,

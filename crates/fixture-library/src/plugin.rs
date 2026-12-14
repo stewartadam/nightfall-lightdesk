@@ -14,10 +14,10 @@ use nightfall_engine::prelude::*;
 use nightfall_fixtures::library::commands::{
     finish_fixture_library_commands, register_fixture_library_commands,
 };
-use nightfall_websocket::WebsocketPlugin;
 
 use crate::manager::FixtureLibraryManager;
-use crate::watcher::{FixtureLibraryEvent, FixtureLibraryWatcher};
+use crate::resources::IndexedArchives;
+use crate::watcher::{FixtureLibraryEvent, UnwatchedLibrary};
 
 /// Plugin for fixture library functionality
 pub struct FixtureLibraryPlugin;
@@ -25,10 +25,6 @@ pub struct FixtureLibraryPlugin;
 impl Plugin for FixtureLibraryPlugin {
     fn build(&self, app: &mut App) {
         tracing::debug!("Registering FixtureLibraryPlugin");
-        assert!(
-            app.is_plugin_added::<WebsocketPlugin>(),
-            "FixtureLibraryPlugin requires WebsocketPlugin (provides HttpRouteRegistry)"
-        );
 
         // Initialize the fixture library manager as a resource
         app.init_resource::<FixtureLibraryManager>();
@@ -40,50 +36,21 @@ impl Plugin for FixtureLibraryPlugin {
         register_fixture_library_commands(app);
         crate::editor::register_fixture_editor(app);
 
-        // Register HTTP routes for mesh and wheel image serving, restricted to
-        // archives the library indexes.
-        let archives = crate::http_routes::IndexedArchives::default();
+        // Archives the resource routes may read, refreshed with the library.
+        let archives = IndexedArchives::default();
         app.insert_resource(archives.clone());
-        let mut routes = app
-            .world_mut()
-            .resource_mut::<nightfall_websocket::prelude::HttpRouteRegistry>();
-        let mesh_archives = archives.clone();
-        routes.register(
-            "/api/mesh/{gdtf_path}/{model_name}",
-            axum::routing::get(move |path| {
-                crate::http_routes::serve_mesh(path, mesh_archives.clone())
-            }),
-        );
-        routes.register(
-            "/api/gdtf-wheel/{gdtf_path}/{media_name}",
-            axum::routing::get(move |path| {
-                crate::http_routes::serve_wheel_media(path, archives.clone())
-            }),
-        );
 
-        // Watch the directory the manager already scanned (optional - may fail if it is unavailable)
-        let library_path = app
-            .world()
-            .resource::<FixtureLibraryManager>()
-            .library_path()
-            .to_path_buf();
-        match FixtureLibraryWatcher::new(library_path.clone()) {
-            Ok(watcher) => {
-                app.insert_resource(watcher);
-                tracing::info!(
-                    "Fixture library enabled, watching '{}'",
-                    library_path.display()
-                );
-            }
-            Err(e) => {
-                tracing::warn!("Failed to initialize fixture library watcher: {}", e);
-            }
+        #[cfg(not(target_os = "wasi"))]
+        serve_archive_routes(app, archives);
+        if !watch_library(app) {
+            app.init_resource::<UnwatchedLibrary>();
         }
 
         // Add file watching systems
         app.add_systems(
             Update,
             (
+                #[cfg(not(target_os = "wasi"))]
                 crate::watcher::process_watcher_events,
                 crate::watcher::handle_library_changes,
             )
@@ -107,8 +74,71 @@ impl Plugin for FixtureLibraryPlugin {
 
         // Register geometry provider so fixtures crate can access geometry
         app.add_systems(Startup, register_geometry_provider);
-        app.add_systems(Update, register_geometry_provider);
+        app.add_systems(
+            Update,
+            register_geometry_provider.after(crate::watcher::handle_library_changes),
+        );
     }
+}
+
+/// Serves meshes and wheel images over HTTP, restricted to archives the library indexes.
+///
+/// Skipped when `WebsocketPlugin`, which provides the route registry, is not added first,
+/// as in a native build of the browser demo engine, whose host answers these routes itself.
+#[cfg(not(target_os = "wasi"))]
+fn serve_archive_routes(app: &mut App, archives: IndexedArchives) {
+    use crate::resources::{MESH_ROUTE_PREFIX, WHEEL_MEDIA_ROUTE_PREFIX};
+
+    if !app.is_plugin_added::<nightfall_websocket::WebsocketPlugin>() {
+        tracing::debug!("No HTTP server; fixture resource routes are left to the host");
+        return;
+    }
+    let mut routes = app
+        .world_mut()
+        .resource_mut::<nightfall_websocket::prelude::HttpRouteRegistry>();
+    let mesh_archives = archives.clone();
+    routes.register(
+        format!("{MESH_ROUTE_PREFIX}{{gdtf_path}}/{{model_name}}"),
+        axum::routing::get(move |path| crate::http_routes::serve_mesh(path, mesh_archives.clone())),
+    );
+    routes.register(
+        format!("{WHEEL_MEDIA_ROUTE_PREFIX}{{gdtf_path}}/{{media_name}}"),
+        axum::routing::get(move |path| {
+            crate::http_routes::serve_wheel_media(path, archives.clone())
+        }),
+    );
+}
+
+/// Watches the directory the manager already scanned and returns whether a watcher started.
+///
+/// The watcher is optional: without one, uploads rescan the library themselves.
+#[cfg(not(target_os = "wasi"))]
+fn watch_library(app: &mut App) -> bool {
+    let library_path = app
+        .world()
+        .resource::<FixtureLibraryManager>()
+        .library_path()
+        .to_path_buf();
+    match crate::watcher::FixtureLibraryWatcher::new(library_path.clone()) {
+        Ok(watcher) => {
+            app.insert_resource(watcher);
+            tracing::info!(
+                "Fixture library enabled, watching '{}'",
+                library_path.display()
+            );
+            true
+        }
+        Err(e) => {
+            tracing::warn!("Failed to initialize fixture library watcher: {}", e);
+            false
+        }
+    }
+}
+
+/// WASI has no file watcher, so the library is never watched there.
+#[cfg(target_os = "wasi")]
+fn watch_library(_app: &mut App) -> bool {
+    false
 }
 
 /// Geometry cache key: make, model, mode and recorded library revision.
@@ -169,7 +199,7 @@ fn servable_archives(
 fn register_geometry_provider(
     mut commands: Commands,
     library: Res<FixtureLibraryManager>,
-    archives: Option<Res<crate::http_routes::IndexedArchives>>,
+    archives: Option<Res<IndexedArchives>>,
 ) {
     if !library.is_changed() {
         return;
@@ -233,7 +263,7 @@ mod tests {
             "the OFL definition should be indexed"
         );
 
-        let archives = crate::http_routes::IndexedArchives::default();
+        let archives = IndexedArchives::default();
         archives.replace(servable_archives(&library));
         assert!(archives.contains(&archive.to_string_lossy()));
         assert!(!archives.contains(&ofl.to_string_lossy()));

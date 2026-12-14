@@ -40,6 +40,7 @@ use nightfall_engine::prelude::{
     EngineCommand, ObjectChangePublication, OutboundFrame, ReplyTarget, RuntimeCapabilities,
     SettingsSync, SharedClientBridge, UpdateJsonEnvelope, disk_storage_available,
 };
+use nightfall_fixture_library::FixtureLibraryPlugin;
 use nightfall_fixtures::prelude::FixturePlugin;
 use nightfall_framepace::prelude::{FramepaceSettings, Limiter};
 use nightfall_showfile_storage::{
@@ -146,6 +147,11 @@ impl BrowserEngine {
             return Err("Browser demo sample ID must not be empty".to_owned());
         }
 
+        // The fixture library reads the data directory while its plugin builds, so a stored
+        // show's directory is selected before the world.
+        if let DemoShowSource::Stored { data_dir, .. } = &source {
+            nightfall::set_nightfall_data_dir(Some(data_dir.clone()));
+        }
         let bridge = SharedClientBridge::new();
         let mut app = build_app(&bridge, matches!(source, DemoShowSource::Stored { .. }));
         set_construction_stage(2);
@@ -157,10 +163,7 @@ impl BrowserEngine {
                 )?;
                 nightfall_showfile::apply_showfile_snapshot_to_world(app.world_mut(), snapshot)?;
             }
-            DemoShowSource::Stored {
-                data_dir,
-                show_name,
-            } => load_stored_show(&mut app, data_dir, show_name)?,
+            DemoShowSource::Stored { show_name, .. } => load_stored_show(&mut app, show_name)?,
         }
 
         set_construction_stage(3);
@@ -325,14 +328,18 @@ fn build_app(bridge: &SharedClientBridge, stored: bool) -> App {
             .in_set(nightfall_engine::prelude::EventHandling),
     );
     set_construction_stage(1);
-    app.add_plugins(
-        ShowPlugins {
-            log_config: LogConfig::disconnected(),
-            timeline: TimelinePlugin::browser_demo(),
-        }
-        .build()
-        .add_after::<FixturePlugin>(BuiltinFixtureLibraryPlugin),
-    );
+    let plugins = ShowPlugins {
+        log_config: LogConfig::disconnected(),
+        timeline: TimelinePlugin::browser_demo(),
+    }
+    .build();
+    // With storage the demo runs the desktop fixture library over its data directory, so
+    // uploaded files persist; without it only the compiled built-in profiles are offered.
+    app.add_plugins(if stored {
+        plugins.add_after::<FixturePlugin>(FixtureLibraryPlugin)
+    } else {
+        plugins.add_after::<FixturePlugin>(BuiltinFixtureLibraryPlugin)
+    });
     add_showfile_storage(&mut app);
     app
 }
@@ -437,10 +444,9 @@ fn add_showfile_storage(app: &mut App) {
     );
 }
 
-/// Opens the named show folder in `data_dir` through the same loader the desktop app uses at
-/// startup, so the demo's show comes from storage rather than from the page.
-fn load_stored_show(app: &mut App, data_dir: PathBuf, show_name: &str) -> Result<(), String> {
-    nightfall::set_nightfall_data_dir(Some(data_dir));
+/// Opens the named show folder in the selected data directory through the same loader the
+/// desktop app uses at startup, so the demo's show comes from storage rather than from the page.
+fn load_stored_show(app: &mut App, show_name: &str) -> Result<(), String> {
     nightfall_showfile_storage::select_library_show_storage();
     let source = nightfall_showfile_storage::paths::library_showfile_dir_path(Some(show_name))?;
     nightfall_showfile_storage::load_showfile_into_world(
@@ -908,7 +914,7 @@ mod tests {
         let show_dir = data_dir.path().join("nightfall-demo.nightfall-show");
         std::fs::create_dir_all(&show_dir).expect("show folder");
         std::fs::write(show_dir.join("showfile.json.gz"), TEST_SHOWFILE_GZ).expect("seed show");
-        let mut engine = BrowserEngine::create_core(
+        let engine = BrowserEngine::create_core(
             TEST_SAMPLE_ID.to_owned(),
             DemoShowSource::Stored {
                 data_dir: data_dir.path().to_path_buf(),
@@ -923,10 +929,20 @@ mod tests {
     /// Sends one showfile command and ticks until its result arrives, returning the result and
     /// every message published meanwhile.
     fn run_showfile_command(engine: &mut BrowserEngine, command: Value) -> (Value, Vec<Value>) {
+        run_command(engine, "ShowfileCommand", command)
+    }
+
+    /// Sends one command to `module` and ticks until its result arrives, returning the result
+    /// and every message published meanwhile.
+    fn run_command(
+        engine: &mut BrowserEngine,
+        module: &str,
+        command: Value,
+    ) -> (Value, Vec<Value>) {
         let command_id = Uuid::new_v4();
         let envelope = serde_json::from_value(json!({
             "command_id": command_id,
-            "module": "ShowfileCommand",
+            "module": module,
             "command": command,
         }))
         .expect("command should deserialize");
@@ -951,7 +967,7 @@ mod tests {
                 return (result.clone(), messages);
             }
         }
-        panic!("showfile command should complete: {messages:#?}");
+        panic!("{module} command should complete: {messages:#?}");
     }
 
     /// Returns the name of the show the engine has open.
@@ -962,6 +978,80 @@ mod tests {
             .resource::<CurrentShowfile>()
             .name()
             .map(str::to_owned)
+    }
+
+    /// Verify a stored demo runs the desktop fixture library: an uploaded GDTF file is saved
+    /// in browser storage, joins the library list, and its gobo images are served through the
+    /// demo's resource routes.
+    #[test]
+    fn uploaded_gdtf_joins_the_library_and_serves_its_wheel_images() {
+        use base64::Engine as _;
+        use nightfall_fixture_library::testing::{
+            ChannelSpec, GdtfBuilder, GeometrySpec, ModeSpec,
+        };
+
+        let (data_dir, mut engine) = stored_demo_engine();
+        let archive = GdtfBuilder::new("Demo Maker", "Upload Spot")
+            .geometry(GeometrySpec::generic("Body"))
+            .mode(ModeSpec::new("Standard", "Body").channel(ChannelSpec::new(
+                "Body",
+                "Dimmer",
+                &[1],
+            )))
+            .file("wheels/stars.png", b"\x89PNG\r\n\x1a\nstars")
+            .to_bytes();
+
+        let (result, _) = run_command(
+            &mut engine,
+            "FixtureLibraryCommand",
+            json!({
+                "type": "UploadFixture",
+                "data": { "filename": "upload-spot.gdtf", "content": archive },
+            }),
+        );
+        assert_eq!(
+            result["data"]["outcome"]["type"], "Succeeded",
+            "{result:#?}"
+        );
+        let stored = data_dir.path().join("fixtures/upload-spot.gdtf");
+        assert!(stored.is_file(), "the upload should be stored");
+
+        let (_, messages) = run_command(
+            &mut engine,
+            "FixtureLibraryCommand",
+            json!({ "type": "ListAvailableFixtures" }),
+        );
+        assert!(
+            Value::Array(messages.clone())
+                .to_string()
+                .contains("Upload Spot"),
+            "the library should list the upload: {messages:#?}"
+        );
+
+        let encoded = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(stored.to_string_lossy().as_bytes());
+        let answer = engine.handle_api_request_core(
+            &api::ApiRequestHead {
+                method: "GET".to_owned(),
+                path: format!("/api/gdtf-wheel/{encoded}/stars"),
+                query: Default::default(),
+                range: None,
+            },
+            &[],
+        );
+        assert_eq!(
+            answer.head.status,
+            200,
+            "{}",
+            String::from_utf8_lossy(&answer.body)
+        );
+        assert!(answer.body.starts_with(b"\x89PNG"));
+        assert!(
+            answer
+                .head
+                .headers
+                .contains(&("content-type".to_owned(), "image/png".to_owned()))
+        );
     }
 
     /// Verify New Showfile replaces the demo's world like the desktop app: the command succeeds,

@@ -23,10 +23,12 @@ pub mod editor;
 pub mod gdtf_metadata;
 pub mod gdtf_repair;
 pub mod gdtf_write;
+#[cfg(not(target_os = "wasi"))]
 pub mod http_routes;
 pub mod manager;
 pub mod mesh;
 pub mod plugin;
+pub mod resources;
 pub mod scanner;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
@@ -97,5 +99,7 @@ pub mod prelude {
     pub use crate::gdtf_metadata::GdtfMetadata;
     pub use crate::manager::{FixtureLibraryManager, FixtureProfile, FixtureSource};
     pub use crate::plugin::FixtureLibraryPlugin;
-    pub use crate::watcher::{FixtureLibraryEvent, FixtureLibraryWatcher};
+    pub use crate::watcher::FixtureLibraryEvent;
+    #[cfg(not(target_os = "wasi"))]
+    pub use crate::watcher::FixtureLibraryWatcher;
 }

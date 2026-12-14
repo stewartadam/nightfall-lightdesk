@@ -19,11 +19,12 @@ mime_guess.workspace = true
 nightfall-composition = { path = "../composition" }
 nightfall-controls = { path = "../controls" }
 nightfall-engine = { path = "../engine" }
+nightfall-fixture-library = { path = "../fixture-library" }
 nightfall-fixtures = { path = "../fixtures" }
 nightfall-framepace = { path = "../framepace" }
 nightfall = { path = "../common" }
 nightfall-showfile = { path = "../showfile" }
-nightfall-showfile-storage = { path = "../showfile-storage" }
+nightfall-showfile-storage = { path = "../showfile-storage", features = ["fixture-library"] }
 nightfall-timeline = { path = "../timeline", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
@@ -31,7 +32,9 @@ tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+base64.workspace = true
 flate2 = "1.1"
+nightfall-fixture-library = { path = "../fixture-library", features = ["test-support"] }
 minicbor-serde.workspace = true
 tempfile.workspace = true
 

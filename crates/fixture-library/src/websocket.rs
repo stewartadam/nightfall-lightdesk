@@ -25,7 +25,7 @@ use crate::commands::{
     ListAvailableFixturesResponse, UnloadableFixtureFileId,
 };
 use crate::manager::{FixtureLibraryManager, FixtureProfile, FixtureSource};
-use crate::watcher::FixtureLibraryEvent;
+use crate::watcher::{FixtureLibraryEvent, UnwatchedLibrary};
 
 /// Applies fixture-library commands and emits one domain-local result per request.
 pub fn handle_fixture_library_commands(
@@ -34,6 +34,8 @@ pub fn handle_fixture_library_commands(
     mut store: LibraryFixtureStore,
     broadcaster: Res<ClientEventSink>,
     mut results: MessageWriter<FixtureLibraryCommandResult>,
+    unwatched: Option<Res<UnwatchedLibrary>>,
+    mut library_events: MessageWriter<FixtureLibraryEvent>,
 ) {
     for event in events.read() {
         let result = match &event.command {
@@ -118,7 +120,12 @@ pub fn handle_fixture_library_commands(
                 })
                 .map(|()| FixtureLibraryCommandSuccess::Applied),
             FixtureLibraryCommand::UploadFixture { filename, content } => {
-                upload_fixture(&library, filename, content)
+                upload_fixture(&library, filename, content).map(|path| {
+                    if unwatched.is_some() {
+                        library_events.write(FixtureLibraryEvent::FileChanged { path });
+                    }
+                    FixtureLibraryCommandSuccess::Applied
+                })
             }
             FixtureLibraryCommand::DeleteFixtures(entries) => {
                 delete_fixtures(&mut library, entries)
@@ -204,19 +211,18 @@ fn refresh_library(
     Ok(FixtureLibraryCommandSuccess::Applied)
 }
 
-/// Stores one uploaded fixture definition in the library directory.
+/// Stores one uploaded fixture definition in the library directory and returns its path.
 fn upload_fixture(
     library: &FixtureLibraryManager,
     filename: &str,
     content: &[u8],
-) -> Result<FixtureLibraryCommandSuccess, CommandError> {
+) -> Result<std::path::PathBuf, CommandError> {
     library.upload_fixture(filename, content).map_err(|error| {
         CommandError::new(
             "fixture_library.upload_failed",
             format!("Failed to upload fixture {filename}: {error}"),
         )
-    })?;
-    Ok(FixtureLibraryCommandSuccess::Applied)
+    })
 }
 
 /// Deletes requested fixture profiles and reports every failed entry.
@@ -429,6 +435,7 @@ mod tests {
         app.init_resource::<CommandTracker>();
         app.add_message::<CommandEnvelope<FixtureLibraryCommand>>();
         app.add_message::<FixtureLibraryCommandResult>();
+        app.add_message::<FixtureLibraryEvent>();
         app.add_message::<CommandResult>();
         app.add_message::<CommandReply>();
         app.add_message::<FinishedCommand>();

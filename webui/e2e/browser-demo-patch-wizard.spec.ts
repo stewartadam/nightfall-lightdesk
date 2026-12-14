@@ -7,6 +7,7 @@
  */
 
 import type { Page } from "@playwright/test";
+import { testGdtfArchive } from "./gdtf-archive";
 import { expect, frontendOnlyTest as test } from "./playwright-fixtures";
 import { waitForDockviewApp } from "./showfile-startup";
 
@@ -155,18 +156,8 @@ async function readCreatedFixture(page: Page, label: string) {
   }, label);
 }
 
-/** Verifies the demo library lists built-ins without offering file import or deletion. */
-test("embedded demo fixture library hides upload and delete for built-ins", async ({
-  page,
-}, testInfo) => {
-  await openEmbeddedDemo(page);
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () => (window as any).appStores.fixtureLibrary.get().length,
-      ),
-    )
-    .toBe(12);
+/** Adds the Fixture Library panel through Dockview and returns its locator. */
+async function openFixtureLibrary(page: Page) {
   await page.evaluate(() => {
     const api = (window as any).appStores.dockApi.get();
     const referencePanel = api.panels.find(
@@ -192,19 +183,62 @@ test("embedded demo fixture library hides upload and delete for built-ins", asyn
   });
   const panel = page.locator('[data-component="FixtureLibrary"]');
   await expect(panel).toBeVisible();
-  await panel
-    .getByRole("checkbox", { name: "Select row 1", exact: true })
-    .click();
+  return panel;
+}
 
+/** Returns whether the fixture library store lists a profile with the given model name. */
+async function libraryLists(page: Page, model: string): Promise<boolean> {
+  return page.evaluate(
+    (name) =>
+      (window as any).appStores.fixtureLibrary
+        .get()
+        .some((fixture: { model: string }) => fixture.model === name),
+    model,
+  );
+}
+
+/**
+ * Verifies the demo's fixture library takes GDTF uploads like the desktop app: the file is
+ * stored in browser storage, joins the library list, and is still there after a reload.
+ */
+test("embedded demo fixture library uploads GDTF files to browser storage", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(60_000);
+  await openEmbeddedDemo(page);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as any).appStores.runtimeCapabilities.get()?.fixture_library,
+      ),
+    )
+    .toBe("Native");
+  const panel = await openFixtureLibrary(page);
   await expect(
     panel.getByRole("button", { name: "Upload fixture" }),
-  ).toHaveCount(0);
-  await expect(
-    panel.getByRole("button", { name: /^Delete selected/ }),
-  ).toHaveCount(0);
-  await panel.screenshot({
-    path: testInfo.outputPath("demo-fixture-library-panel.png"),
+  ).toBeVisible();
+
+  await panel.locator('input[type="file"]').setInputFiles({
+    name: "Acme@Demo Spot.gdtf",
+    mimeType: "application/octet-stream",
+    buffer: testGdtfArchive({
+      manufacturer: "Acme",
+      model: "Demo Spot",
+      fixtureTypeId: "1F0C2B7E-3D4A-4E5B-8C6D-7E8F9A0B1C2D",
+    }),
   });
+  await expect.poll(() => libraryLists(page, "Demo Spot")).toBe(true);
+  await expect(panel.getByText("Demo Spot")).toBeVisible();
+  await panel.screenshot({
+    path: testInfo.outputPath("demo-fixture-library-upload.png"),
+  });
+
+  // Give the worker's write-behind a chance to reach browser storage.
+  await page.waitForTimeout(2_500);
+  await page.reload();
+  await waitForDockviewApp(page);
+  await expect.poll(() => libraryLists(page, "Demo Spot")).toBe(true);
 });
 
 /**
@@ -284,7 +318,7 @@ test("embedded demo patches a built-in fixture through the patch wizard", async 
         };
       }),
     )
-    .toEqual({ capability: "BuiltInOnly", libraryCount: 12 });
+    .toEqual({ capability: "Native", libraryCount: 11 });
 
   await openPatchPanel(page);
   await openVisualizer(page);
@@ -297,11 +331,12 @@ test("embedded demo patches a built-in fixture through the patch wizard", async 
   await expect(
     dialog.getByText("No fixtures in library", { exact: false }),
   ).toHaveCount(0);
+  // With browser storage the demo has the full fixture library, so the built-in-only note is gone.
   await expect(
     dialog.getByText("Only built-in profiles are available here", {
       exact: false,
     }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   const spotRow = dialog
     .getByRole("row")
     .filter({ hasText: "Generic" })

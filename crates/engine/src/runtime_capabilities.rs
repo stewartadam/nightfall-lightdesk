@@ -25,7 +25,7 @@ pub enum RuntimeMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[typeshare::typeshare]
 pub enum LibraryCapability {
-    /// Native library discovery and import are available.
+    /// Library discovery and import are available over the runtime's own storage.
     Native,
     /// Only entries compiled into the runtime are available; discovery and import are not.
     BuiltInOnly,
@@ -113,13 +113,18 @@ impl RuntimeCapabilities {
     /// Return the public browser-demo capability set.
     ///
     /// `disk_storage` reports whether the page gave the engine persistent browser storage; a
-    /// browser without it, such as some private windows, runs the demo without saving.
+    /// browser without it, such as some private windows, runs the demo without saving and
+    /// offers only the built-in fixture profiles.
     #[must_use]
     pub const fn embedded_demo(disk_storage: bool) -> Self {
         Self {
             runtime_mode: RuntimeMode::EmbeddedDemo,
             disk_storage,
-            fixture_library: LibraryCapability::BuiltInOnly,
+            fixture_library: if disk_storage {
+                LibraryCapability::Native
+            } else {
+                LibraryCapability::BuiltInOnly
+            },
             object_library: LibraryCapability::Unavailable,
             fx_modules: FxModuleCapability::Unavailable,
             timeline_audio: TimelineAudioCapability::BundledBrowser,

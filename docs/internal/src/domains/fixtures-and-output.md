@@ -142,7 +142,7 @@ Each parameter has a logical range of 0 to 255, no offset, no inversion, and no 
 
 ## Importing GDTF and OFL profiles
 
-The `fixture-library` crate scans the library directory for `.gdtf` and `.json` files, watches it for changes, and converts a mode on demand when you create fixtures. When a GDTF archive fails strict parsing over a known authoring fault, such as a NaN placeholder in an optional number, the library repairs its `description.xml` in memory and parses it again, as [Repairs to malformed GDTF files](#repairs-to-malformed-gdtf-files) lists. A file that still can't load appears in the **Fixture Library** panel with the parser's error. The browser demo uses a built-in library with compiled-in profiles instead. The two importers follow different rules:
+The `fixture-library` crate scans the library directory for `.gdtf` and `.json` files, watches it for changes, and converts a mode on demand when you create fixtures. When a GDTF archive fails strict parsing over a known authoring fault, such as a NaN placeholder in an optional number, the library repairs its `description.xml` in memory and parses it again, as [Repairs to malformed GDTF files](#repairs-to-malformed-gdtf-files) lists. A file that still can't load appears in the **Fixture Library** panel with the parser's error. The browser demo runs the same library over browser storage, without the file watcher, so uploads rescan it directly. A demo without browser storage offers only the compiled-in profiles. The two importers follow different rules:
 
 | Topic | GDTF importer | OFL importer |
 |-------|---------------|--------------|
