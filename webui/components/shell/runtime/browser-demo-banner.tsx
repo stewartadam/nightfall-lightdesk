@@ -7,26 +7,9 @@
  */
 
 import { Show } from "solid-js";
-import { engineRuntime, getWebSocketUrl } from "../../../lib/engine-runtime";
-import {
-  configuredEngineRuntime,
-  isEmbeddedDemoRuntime,
-} from "../../../lib/runtime-config";
+import { isEmbeddedDemoRuntime } from "../../../lib/runtime-config";
 import { Button } from "../../ui/visual-language/button";
-
-/**
- * Replaces the embedded demo world with a freshly seeded deterministic sample, discarding
- * the shows saved in the demo's browser storage.
- */
-export function resetBrowserDemo(): void {
-  const config = configuredEngineRuntime(getWebSocketUrl());
-  engineRuntime.stop();
-  engineRuntime.start(
-    config.mode === "embedded-demo"
-      ? { ...config, resetStorage: true }
-      : config,
-  );
-}
+import { requestBrowserDemoReset } from "./browser-demo-reset-dialog";
 
 /** Keeps the demo reset action available in the application toolbar. */
 export default function BrowserDemoBanner() {
@@ -41,7 +24,7 @@ export default function BrowserDemoBanner() {
           variant="primary"
           type="button"
           data-testid="browser-demo-reset"
-          onClick={resetBrowserDemo}
+          onClick={requestBrowserDemoReset}
         >
           Reset demo
         </Button>

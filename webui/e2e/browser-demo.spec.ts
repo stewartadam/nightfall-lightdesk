@@ -8,7 +8,7 @@
 
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import {
   DEMO_SHOWFILE_PATH,
   parseDemoShowfile,
@@ -134,6 +134,18 @@ async function readDemoState(page: Page) {
       resyncComplete: stores?.resyncComplete?.() ?? false,
     };
   }, DEMO_TIMELINE_LABEL);
+}
+
+/**
+ * Clicks `trigger` to start Reset demo and confirms it in the dialog a demo with browser
+ * storage shows first.
+ */
+async function resetDemo(page: Page, trigger: Locator): Promise<void> {
+  await trigger.click();
+  await page
+    .getByRole("dialog", { name: "Reset demo?" })
+    .getByRole("button", { name: "Reset demo", exact: true })
+    .click();
 }
 
 /**
@@ -642,7 +654,7 @@ test("embedded demo edits and plays the sample without backend traffic", async (
   });
   expect(showfileRequests).toHaveLength(1);
 
-  await page.getByTestId("browser-demo-reset").click();
+  await resetDemo(page, page.getByTestId("browser-demo-reset"));
   await expect
     .poll(async () => (await readDemoState(page)).markerCount)
     .toBe(expectedCounts.markerCount);
@@ -1019,7 +1031,7 @@ test("demo shell keeps runtime information in the bottom toolbar", async ({
   );
   expect((await header.boundingBox())!.y).toBeLessThan(20);
   const initialSession = (await readDemoAudioState(page)).session;
-  await bar.getByTestId("browser-demo-reset").click();
+  await resetDemo(page, bar.getByTestId("browser-demo-reset"));
   await expect
     .poll(async () => (await readDemoAudioState(page)).session)
     .toBeGreaterThan(initialSession);
@@ -1076,8 +1088,8 @@ async function sendShowfileCommand(
 
 /**
  * Verify the demo keeps shows in browser storage: the menu offers the showfile actions, a
- * show saved under a new name survives a page reload and opens again, and Reset demo
- * deletes it.
+ * show saved under a new name survives a page reload and opens again, and Reset demo offers
+ * the stored files as a download before it deletes them.
  */
 test("demo saves shows to browser storage", async ({ page }, testInfo) => {
   const path =
@@ -1143,6 +1155,23 @@ test("demo saves shows to browser storage", async ({ page }, testInfo) => {
   });
 
   await page.getByTestId("browser-demo-reset").click();
+  const resetDialog = page.getByRole("dialog", { name: "Reset demo?" });
+  await expect(resetDialog).toContainText("This deletes the 2 shows (");
+  const downloadPromise = page.waitForEvent("download");
+  await resetDialog.getByRole("button", { name: "Download files" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("nightfall-demo-files.zip");
+  const archive = await readFile((await download.path())!);
+  expect(archive.subarray(0, 2).toString()).toBe("PK");
+  expect(archive.includes("nightfall-demo-files/tour.nightfall-show/")).toBe(
+    true,
+  );
+  await resetDialog.screenshot({
+    path: testInfo.outputPath("demo-reset-dialog.png"),
+  });
+  await resetDialog
+    .getByRole("button", { name: "Reset demo", exact: true })
+    .click();
   await waitForDemoShow(page);
   await expect(statusShowName).toHaveText("nightfall-demo");
   expect(

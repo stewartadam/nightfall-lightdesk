@@ -33,6 +33,7 @@ import {
 } from "../../../features/settings";
 import { ShowfileDialogs } from "../../../features/showfile";
 import { GuideInvitation, WelcomeGuide } from "../../../features/welcome-guide";
+import { isEmbeddedDemoRuntime } from "../../../lib/runtime-config";
 import { isTauriRuntime } from "../../../lib/tauri";
 import { useStore } from "../../../lib/use-nanostore";
 import { compactViewport } from "../../../state/viewport";
@@ -50,6 +51,7 @@ import { createCompactPanels } from "../compact/compact-panels";
 import DockviewApp from "../docking/dockview/dockview-workspaces";
 import LayoutCommands from "../docking/layout-commands";
 import ShowfileTransitionVeil from "../docking/showfile-transition-veil";
+import BrowserDemoResetDialog from "../runtime/browser-demo-reset-dialog";
 import StatusBar from "../status-bar";
 import AppHeader from "./app-header";
 import "./shell-layout.css";
@@ -87,6 +89,9 @@ function ShellRuntime() {
       <UpdateNotice />
       <GraphicsReporter />
       <SelectionFlattenConfirmModal />
+      <Show when={isEmbeddedDemoRuntime()}>
+        <BrowserDemoResetDialog />
+      </Show>
     </>
   );
 }
