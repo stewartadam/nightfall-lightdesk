@@ -7,6 +7,7 @@
  */
 
 import { getBackendUrl } from "./api";
+import { saveBlobAs } from "./download-blob";
 import type { ShowfileExportPolicy } from "./showfile-export-options";
 import { isTauriRuntime } from "./tauri";
 
@@ -50,13 +51,7 @@ export async function exportShowfile(
     throw new Error((await response.text()) || "Could not export showfile.");
   const blob = await response.blob();
   const path = `${exportName}.nightfall-show.zip`;
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = path;
-  anchor.click();
-  // Allow the browser to acquire the download before releasing its blob URL.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  saveBlobAs(blob, path);
   const warnings = Number(
     response.headers.get("x-showfile-export-warnings") ?? 0,
   );

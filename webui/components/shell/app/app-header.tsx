@@ -28,7 +28,7 @@ import HeaderCommandLine from "../header/command-line";
 import { createCommandLineFit } from "../header/command-line-fit";
 import LayoutSwitcher from "../header/layout-switcher";
 import HeaderNotificationHistory from "../header/notification-history";
-import { resetBrowserDemo } from "../runtime/browser-demo-banner";
+import { requestBrowserDemoReset } from "../runtime/browser-demo-reset-dialog";
 import AppMenu from "../status-bar/app-menu";
 import { ConnectionIndicator } from "../status-bar/connection-indicator";
 import UndoControls from "../status-bar/undo-controls";
@@ -118,7 +118,7 @@ function CompactHeaderBar() {
             <Show when={isEmbeddedDemoRuntime()}>
               <DropdownMenuItem
                 icon={ArrowCounterClockwiseIcon}
-                onClick={resetBrowserDemo}
+                onClick={requestBrowserDemoReset}
               >
                 Reset Demo
               </DropdownMenuItem>

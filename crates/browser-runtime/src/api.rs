@@ -16,6 +16,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use nightfall_engine::prelude::RuntimeCapabilities;
 use nightfall_fixture_library::resources::{
     IMMUTABLE_CACHE_CONTROL, IndexedArchives, MESH_ROUTE_PREFIX, WHEEL_MEDIA_ROUTE_PREFIX,
     archive_route_resource,
@@ -29,7 +30,7 @@ use nightfall_showfile_storage::board_images::store_uploaded_board_image;
 use nightfall_showfile_storage::paths::{show_data_dir_path, validate_new_showfile_name};
 use serde::{Deserialize, Serialize};
 
-use crate::BrowserEngine;
+use crate::{BrowserEngine, demo_storage};
 
 /// One request as the service worker passes it on, without its body.
 #[derive(Debug, Deserialize)]
@@ -108,6 +109,9 @@ impl BrowserEngine {
     /// storage; otherwise they report that no show folder is open, and fixture resources are
     /// unavailable. Any other path gets a 404, since the demo serves no other routes.
     pub fn handle_api_request_core(&mut self, head: &ApiRequestHead, body: &[u8]) -> ApiResponse {
+        if let Some(route) = head.path.strip_prefix("/api/demo/") {
+            return self.demo_storage_request(&head.method, route);
+        }
         let Some(route) = head.path.strip_prefix("/api/showfiles") else {
             return self.fixture_resource(head).unwrap_or_else(|| {
                 ApiResponse::error(404, "This request is not available in the browser demo")
@@ -146,6 +150,54 @@ impl BrowserEngine {
                 _ => ApiResponse::error(404, "showfile route not found"),
             },
             _ => ApiResponse::error(405, "method not allowed"),
+        }
+    }
+
+    /// Answers the demo's own storage routes: `storage`, a summary of what is stored, and
+    /// `storage.zip`, all of it as one archive. Both need browser storage.
+    fn demo_storage_request(&self, method: &str, route: &str) -> ApiResponse {
+        if method != "GET" {
+            return ApiResponse::error(405, "method not allowed");
+        }
+        let stored = self
+            .app
+            .world()
+            .get_resource::<RuntimeCapabilities>()
+            .is_some_and(|capabilities| capabilities.disk_storage);
+        let Some(data_dir) = nightfall::nightfall_data_dir().filter(|_| stored) else {
+            return ApiResponse::error(404, "The demo has no browser storage");
+        };
+        match route {
+            "storage" => match demo_storage::summarize(&data_dir) {
+                Ok(summary) => {
+                    let mut response = ApiResponse::json(&summary);
+                    response
+                        .head
+                        .headers
+                        .push(("cache-control".to_owned(), NO_STORE.to_owned()));
+                    response
+                }
+                Err(error) => ApiResponse::error(500, error),
+            },
+            "storage.zip" => match demo_storage::archive(&data_dir) {
+                Ok(bytes) => {
+                    let disposition = format!(
+                        "attachment; filename=\"{}.zip\"",
+                        demo_storage::ARCHIVE_ROOT
+                    );
+                    ApiResponse::new(
+                        200,
+                        &[
+                            ("content-type", "application/zip"),
+                            ("content-disposition", &disposition),
+                            ("cache-control", NO_STORE),
+                        ],
+                        bytes,
+                    )
+                }
+                Err(error) => ApiResponse::error(500, error),
+            },
+            _ => ApiResponse::error(404, "demo route not found"),
         }
     }
 
@@ -479,6 +531,36 @@ mod tests {
             .handle_api_request_core(&head("GET", "/api/showfiles/current/../secret", &[]), &[]);
         assert_eq!(escape.head.status, 400);
         let other = engine.handle_api_request_core(&head("GET", "/api/pairing", &[]), &[]);
+        assert_eq!(other.head.status, 404);
+    }
+
+    /// Verifies the demo storage routes summarize and archive the stored files, and refuse
+    /// other methods and unknown names.
+    #[test]
+    fn demo_storage_routes_summarize_and_archive() {
+        let (data_dir, mut engine) = stored_engine();
+        std::fs::create_dir_all(data_dir.path().join("fixtures")).unwrap();
+        std::fs::write(data_dir.path().join("fixtures/spot.gdtf"), b"gdtf").unwrap();
+
+        let summary = engine.handle_api_request_core(&head("GET", "/api/demo/storage", &[]), &[]);
+        assert_eq!(summary.head.status, 200);
+        let summary: serde_json::Value = serde_json::from_slice(&summary.body).expect("json");
+        assert_eq!(summary["shows"], 1);
+        assert_eq!(summary["fixture_files"], 1);
+        assert!(summary["bytes"].as_u64().unwrap() > 4);
+
+        let archive =
+            engine.handle_api_request_core(&head("GET", "/api/demo/storage.zip", &[]), &[]);
+        assert_eq!(archive.head.status, 200);
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(archive.body)).expect("zip");
+        assert!(
+            zip.by_name("nightfall-demo-files/fixtures/spot.gdtf")
+                .is_ok()
+        );
+
+        let post = engine.handle_api_request_core(&head("POST", "/api/demo/storage", &[]), &[]);
+        assert_eq!(post.head.status, 405);
+        let other = engine.handle_api_request_core(&head("GET", "/api/demo/other", &[]), &[]);
         assert_eq!(other.head.status, 404);
     }
 }

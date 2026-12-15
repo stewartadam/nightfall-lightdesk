@@ -8,6 +8,7 @@
 
 import { getBackendUrl } from "./api";
 import type { DiagnosticLogMode, DiagnosticShowfileMode } from "./diagnostics";
+import { saveBlobAs } from "./download-blob";
 import { isTauriRuntime } from "./tauri";
 
 export interface DiagnosticBundleOptions {
@@ -34,13 +35,10 @@ export async function exportDiagnostics(
       throw new Error(
         (await response.text()) || "Could not export diagnostics.",
       );
-    const url = URL.createObjectURL(await response.blob());
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `nightfall-diagnostics-${new Date().toISOString().replace(/[:.]/g, "-")}.zip`;
-    anchor.click();
-    // Allow the browser to acquire the download before releasing its blob URL.
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    saveBlobAs(
+      await response.blob(),
+      `nightfall-diagnostics-${new Date().toISOString().replace(/[:.]/g, "-")}.zip`,
+    );
     return diagnosticWarningMessage(
       Number(response.headers.get("x-diagnostic-export-warnings") ?? 0),
     );
