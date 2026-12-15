@@ -104,6 +104,7 @@ test("demo adapter shares worker delivery and honors cancellation", (t) => {
       },
       /** Leave periodic metrics inactive in this protocol test. */
       postInfo() {},
+      async answerApiRequest() {},
     };
   });
   worker.send({
@@ -239,6 +240,7 @@ test("pulls deliver command results with the newest staged snapshot", (t) => {
       submit() {},
       /** Leave periodic metrics inactive in this protocol test. */
       postInfo() {},
+      async answerApiRequest() {},
     };
   });
   worker.send({
@@ -484,6 +486,7 @@ test("resyncs and relayouts withhold state until a keyframe", (t) => {
       submit() {},
       /** Leave periodic metrics inactive in this protocol test. */
       postInfo() {},
+      async answerApiRequest() {},
     };
   });
   worker.send({
@@ -544,6 +547,7 @@ test("demo keyframe requests wait for the current batch", async (t) => {
       },
       /** Leave periodic metrics inactive in this protocol test. */
       postInfo() {},
+      async answerApiRequest() {},
     };
   });
   worker.send({

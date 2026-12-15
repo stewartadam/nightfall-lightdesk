@@ -9,4 +9,11 @@
 pub mod backup_mirror;
 pub mod deleted_object_instances;
 pub mod quit_event;
-pub mod showfile_events;
+mod showfile_http;
+
+/// Showfile lifecycle, re-exported with the native HTTP routes that serve it.
+pub mod showfile_events {
+    pub use nightfall_showfile_storage::*;
+
+    pub(crate) use super::showfile_http::register_showfile_http_routes;
+}

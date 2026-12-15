@@ -6,7 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-use nightfall_engine::prelude::{PanelLayouts, register_settings_section};
+use nightfall_engine::prelude::PanelLayouts;
 use nightfall_showfile::{current_showfile_metadata, parse_showfile_snapshot_json};
 
 use super::*;
@@ -226,11 +226,19 @@ fn missing_and_unsafe_references_produce_warnings() {
             .iter()
             .any(|warning| warning.contains("Unsafe showfile reference"))
     );
+    // Without FX module support the warning names the module instead of its missing file.
+    let missing_module = if cfg!(feature = "fx-module") {
+        "missing.wasm"
+    } else {
+        "FX module missing"
+    };
     assert!(
         prepared
             .warnings
             .iter()
-            .any(|warning| warning.contains("missing.wasm"))
+            .any(|warning| warning.contains(missing_module)),
+        "{:?}",
+        prepared.warnings
     );
     assert_eq!(
         read_export(&prepared).timelines[0].audio_path,
@@ -285,7 +293,11 @@ fn write_gdtf(path: &Path) {
 }
 
 /// All references survive loss of the original libraries and reload through normal snapshot and asset APIs.
-#[cfg(all(feature = "fixture-library", feature = "object-library"))]
+#[cfg(all(
+    feature = "fixture-library",
+    feature = "object-library",
+    feature = "fx-module"
+))]
 #[test]
 fn all_references_reload_without_the_original_libraries() {
     use nightfall_fixture_library::manager::FixtureLibraryManager;
@@ -356,51 +368,8 @@ fn all_references_reload_without_the_original_libraries() {
     assert!(prepared.warnings.is_empty(), "{:?}", prepared.warnings);
     original.close().unwrap();
     let loaded = read_export(&prepared);
-    let _guard = crate::process_config_lock().lock().unwrap();
-    let previous_data = nightfall::nightfall_data_dir();
-    let previous_show = nightfall::active_show_data_dir();
-    let isolated = tempfile::tempdir().unwrap();
-    nightfall::set_nightfall_data_dir(Some(isolated.path().to_owned()));
-    use nightfall_engine::logging::{LogConfig, TracingTarget};
-    let config = LogConfig::new(
-        |_| Ok(()),
-        std::sync::Arc::new(std::sync::RwLock::new(TracingTarget::default())),
-    );
-    let app = crate::WorldFactory::new(config, false, false, false)
-        .build(crate::WorldBootstrap::Showfile {
-            name: Some("exported".to_string()),
-            source: prepared.path(),
-        })
-        .unwrap();
-    assert_eq!(
-        app.world()
-            .resource::<PanelLayouts>()
-            .default_layout_id
-            .as_deref(),
-        unsaved_marker(&loaded)
-    );
-    assert!(
-        app.world()
-            .resource::<FixtureLibraryManager>()
-            .geometry_for_fixture(&export_fixture_ref())
-            .is_some()
-    );
-    assert_eq!(
-        std::fs::read(nightfall_fx_module::instances::fx_module_path("sparkle").unwrap()).unwrap(),
-        b"component bytes"
-    );
-    drop(app);
-    let mounted_root = nightfall::active_show_data_dir().unwrap();
-    super::super::manifest::read_current_showfile_manifest_from_dir(&mounted_root).unwrap();
-    nightfall::set_nightfall_data_dir(previous_data);
-    if let Some(root) = previous_show {
-        nightfall::set_active_show_data_dir(root);
-    } else {
-        nightfall::clear_active_show_data_dir();
-    }
-
     let mut world = bevy_ecs::prelude::World::new();
-    register_settings_section(&mut world, PanelLayouts::SECTION);
+    nightfall_engine::prelude::register_settings_section(&mut world, PanelLayouts::SECTION);
     nightfall_showfile::apply_showfile_snapshot_to_world(&mut world, loaded.clone()).unwrap();
     assert_eq!(
         world

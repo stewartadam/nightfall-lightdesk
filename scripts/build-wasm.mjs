@@ -7,31 +7,39 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 
 /**
- * wasm-pack crate and output directory (relative to the crate) per package. `gzipModule`
- * names a module the page fetches gzipped and unpacks itself, which keeps the demo engine
- * well under static hosts' per-file size limits.
+ * How each package builds: `wasm-pack` packages carry wasm-bindgen glue, and `wasi`
+ * packages are plain `wasm32-wasip1` modules that a WASI host in the page instantiates.
+ * wasm-pack output directories are relative to the crate; WASI ones to the repository.
  */
 export const WASM_PACKAGES = {
-  bridge: { crate: "crates/wasm-bridge", outDir: "../../webui/assets/wasm" },
+  bridge: {
+    kind: "wasm-pack",
+    crate: "crates/wasm-bridge",
+    outDir: "../../webui/assets/wasm",
+  },
   demo: {
-    crate: "crates/browser-runtime",
-    outDir: "../../webui/assets/browser-runtime",
-    gzipModule: "nightfall_browser_runtime_bg.wasm",
+    kind: "wasi",
+    cargoPackage: "nightfall-browser-runtime",
+    artifact: "nightfall_browser_runtime.wasm",
+    outDir: "webui/assets/browser-runtime",
   },
 };
+
+/** Rust target for the WASI packages. */
+export const WASI_TARGET = "wasm32-wasip1";
 
 /** Returns the usage text listing the packages and options. */
 function usage() {
   return `usage: node scripts/build-wasm.mjs <${Object.keys(WASM_PACKAGES).join("|")}>... [--dev]
 
-Builds each named WebAssembly package with wasm-pack. Release builds are the
-default; --dev builds unoptimized packages with debug assertions.`;
+Builds each named WebAssembly package. Release builds are the default; --dev
+builds unoptimized packages with debug assertions.`;
 }
 
 /**
@@ -74,6 +82,72 @@ export function wasmPackArgs(name, dev) {
   ];
 }
 
+/**
+ * Returns the cargo arguments that build one WASI package. Release builds strip symbols,
+ * which wasm-pack would otherwise do for wasm-bindgen packages.
+ * @param {string} name
+ * @param {boolean} dev
+ */
+export function wasiCargoArgs(name, dev) {
+  const { cargoPackage } = WASM_PACKAGES[name];
+  return [
+    "build",
+    "-p",
+    cargoPackage,
+    "--target",
+    WASI_TARGET,
+    ...(dev ? [] : ["--release", "--config", "profile.release.strip=true"]),
+  ];
+}
+
+/** Returns cargo's target directory, honoring CARGO_TARGET_DIR and cargo config. */
+function cargoTargetDirectory() {
+  const result = spawnSync(
+    "cargo",
+    ["metadata", "--format-version", "1", "--no-deps"],
+    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+  );
+  if (result.status !== 0) {
+    throw new Error(`cargo metadata failed: ${result.stderr}`);
+  }
+  return JSON.parse(result.stdout).target_directory;
+}
+
+/**
+ * Runs one build command with inherited output and exits on failure.
+ * @param {string} command
+ * @param {string[]} args
+ */
+function run(command, args) {
+  const result = spawnSync(command, args, {
+    stdio: "inherit",
+    shell: process.platform === "win32",
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) process.exit(result.status ?? 1);
+}
+
+/**
+ * Builds one WASI package with cargo and writes its gzipped module into the web assets.
+ * @param {string} name
+ * @param {boolean} dev
+ */
+function buildWasiPackage(name, dev) {
+  const { artifact, outDir } = WASM_PACKAGES[name];
+  run("cargo", wasiCargoArgs(name, dev));
+  const built = join(
+    cargoTargetDirectory(),
+    WASI_TARGET,
+    dev ? "debug" : "release",
+    artifact,
+  );
+  mkdirSync(outDir, { recursive: true });
+  // The page unpacks the module itself, which keeps it well under static hosts' per-file
+  // limits. Dev builds favor speed over size.
+  const compressed = gzipSync(readFileSync(built), { level: dev ? 1 : 9 });
+  writeFileSync(join(outDir, `${artifact}.gz`), compressed);
+}
+
 /** Builds the requested packages in order and exits with the first failure. */
 function main() {
   let parsed;
@@ -84,29 +158,12 @@ function main() {
     process.exit(2);
   }
   for (const name of parsed.packages) {
-    const result = spawnSync("wasm-pack", wasmPackArgs(name, parsed.dev), {
-      stdio: "inherit",
-      shell: process.platform === "win32",
-    });
-    if (result.error) throw result.error;
-    if (result.status !== 0) process.exit(result.status ?? 1);
-    gzipPackageModule(name, parsed.dev);
+    if (WASM_PACKAGES[name].kind === "wasi") {
+      buildWasiPackage(name, parsed.dev);
+    } else {
+      run("wasm-pack", wasmPackArgs(name, parsed.dev));
+    }
   }
-}
-
-/**
- * Replaces a package's module with a gzipped copy when the package asks for one. Dev
- * builds favor speed over size.
- * @param {string} name
- * @param {boolean} dev
- */
-function gzipPackageModule(name, dev) {
-  const { crate, outDir, gzipModule } = WASM_PACKAGES[name];
-  if (!gzipModule) return;
-  const module = join(crate, outDir, gzipModule);
-  const compressed = gzipSync(readFileSync(module), { level: dev ? 1 : 9 });
-  writeFileSync(`${module}.gz`, compressed);
-  rmSync(module);
 }
 
 if (

@@ -52,7 +52,7 @@ test("browser packaging preserves integrity and reports only packaged byte sizes
       "Sample license",
     );
     write("webui/dist/index.html", "<html>demo</html>");
-    write("webui/dist/assets/nightfall_browser_runtime_bg.wasm-test.gz", wasm);
+    write("webui/dist/assets/nightfall_browser_runtime.wasm-test.gz", wasm);
     write("webui/dist/assets/engine-runtime-worker-test.js", "worker");
     write(
       "webui/dist/nightfall-demo.nightfall-show/showfile.json.gz",
@@ -82,7 +82,7 @@ test("browser packaging preserves integrity and reports only packaged byte sizes
       readFileSync(join(root, "webui/dist/browser-demo-manifest.json"), "utf8"),
     );
     assert.deepEqual(
-      manifest.files["assets/nightfall_browser_runtime_bg.wasm-test.gz"],
+      manifest.files["assets/nightfall_browser_runtime.wasm-test.gz"],
       {
         bytes: wasm.length,
         sha256: createHash("sha256").update(wasm).digest("hex"),
@@ -94,7 +94,7 @@ test("browser packaging preserves integrity and reports only packaged byte sizes
     const report = JSON.parse(run("report-browser-demo-size.mjs"));
     assert.deepEqual(report.total, { rawBytes: wasm.length + 6 + 5 });
     assert.deepEqual(report.groups.engineWasm, {
-      files: ["nightfall_browser_runtime_bg.wasm-test.gz"],
+      files: ["nightfall_browser_runtime.wasm-test.gz"],
       rawBytes: wasm.length,
     });
     assert.equal(report.groups.sampleAudio.rawBytes, 5);

@@ -110,12 +110,15 @@ impl Default for RuntimeCapabilities {
 }
 
 impl RuntimeCapabilities {
-    /// Return the fixed public browser-demo capability set.
+    /// Return the public browser-demo capability set.
+    ///
+    /// `disk_storage` reports whether the page gave the engine persistent browser storage; a
+    /// browser without it, such as some private windows, runs the demo without saving.
     #[must_use]
-    pub const fn embedded_demo() -> Self {
+    pub const fn embedded_demo(disk_storage: bool) -> Self {
         Self {
             runtime_mode: RuntimeMode::EmbeddedDemo,
-            disk_storage: false,
+            disk_storage,
             fixture_library: LibraryCapability::BuiltInOnly,
             object_library: LibraryCapability::Unavailable,
             fx_modules: FxModuleCapability::Unavailable,

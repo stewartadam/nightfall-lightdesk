@@ -13,7 +13,7 @@ use bevy_state::{
     prelude::{State, States},
 };
 use nightfall_engine::prelude::AppState;
-use uuid::Uuid;
+pub use nightfall_showfile_storage::{PendingWorldSwap, PendingWorldSwapRequest};
 
 use crate::{WorldBootstrap, WorldFactory};
 
@@ -37,128 +37,36 @@ pub enum RuntimeOutputState {
     Paused,
 }
 
-/// Deferred world swap requests produced by in-world systems.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PendingWorldSwap {
-    NewShowfile {
-        correlation_id: Uuid,
-        showfile_name: Option<String>,
-        include_sample_data: bool,
-    },
-    LoadShowfile {
-        correlation_id: Uuid,
-        showfile_name: Option<String>,
-        source: std::path::PathBuf,
-    },
-    /// Closes the open show, leaving an empty world that waits for a show like a freshly started
-    /// one, so clients return to the welcome screen.
-    CloseShowfile { correlation_id: Uuid },
-}
-
-impl PendingWorldSwap {
-    /// Return the command correlation ID that requested this swap.
-    pub fn correlation_id(&self) -> Uuid {
-        match self {
-            Self::NewShowfile { correlation_id, .. } => *correlation_id,
-            Self::LoadShowfile { correlation_id, .. } => *correlation_id,
-            Self::CloseShowfile { correlation_id } => *correlation_id,
-        }
-    }
-
-    /// Build the world bootstrap requested by this swap.
-    pub fn bootstrap(&self) -> WorldBootstrap {
-        match self {
-            Self::NewShowfile {
-                showfile_name,
-                include_sample_data,
-                ..
-            } => {
-                if *include_sample_data {
-                    WorldBootstrap::SampleData {
-                        showfile_name: Some(
-                            showfile_name
-                                .clone()
-                                .unwrap_or_else(|| "default".to_string()),
-                        ),
-                    }
-                } else {
-                    WorldBootstrap::Empty {
-                        showfile_name: Some(
-                            showfile_name
-                                .clone()
-                                .unwrap_or_else(|| "default".to_string()),
-                        ),
-                    }
-                }
-            }
-            Self::LoadShowfile {
-                showfile_name,
-                source,
-                ..
-            } => WorldBootstrap::Showfile {
-                name: showfile_name.clone(),
-                source: source.clone(),
-            },
-            Self::CloseShowfile { .. } => WorldBootstrap::Empty {
-                showfile_name: None,
-            },
-        }
-    }
-
-    /// Return a short description for logs and error messages.
-    pub fn description(&self) -> &'static str {
-        match self {
-            Self::NewShowfile { .. } => "new showfile",
-            Self::LoadShowfile { .. } => "showfile load",
-            Self::CloseShowfile { .. } => "showfile close",
-        }
-    }
-}
-
-/// Deferred world swap requests produced by in-world systems.
-#[derive(Resource, Debug, Clone, Default)]
-pub struct PendingWorldSwapRequest {
-    requests: Vec<PendingWorldSwap>,
-}
-
-impl PendingWorldSwapRequest {
-    /// Queue a fresh-showfile world swap request for a command correlation id.
-    pub fn request_new_showfile(
-        &mut self,
-        correlation_id: Uuid,
-        showfile_name: Option<&str>,
-        include_sample_data: bool,
-    ) {
-        self.requests.push(PendingWorldSwap::NewShowfile {
-            correlation_id,
-            showfile_name: showfile_name.map(str::to_string),
+/// Build the world bootstrap a queued showfile swap asks for.
+pub fn swap_bootstrap(swap: &PendingWorldSwap) -> WorldBootstrap {
+    match swap {
+        PendingWorldSwap::NewShowfile {
+            showfile_name,
             include_sample_data,
-        });
-    }
-
-    /// Queue a showfile world swap request for a command correlation id.
-    pub fn request_load_showfile(
-        &mut self,
-        correlation_id: Uuid,
-        showfile_name: Option<&str>,
-        source: std::path::PathBuf,
-    ) {
-        self.requests.push(PendingWorldSwap::LoadShowfile {
-            correlation_id,
-            showfile_name: showfile_name.map(str::to_string),
+            ..
+        } => {
+            let showfile_name = Some(
+                showfile_name
+                    .clone()
+                    .unwrap_or_else(|| "default".to_string()),
+            );
+            if *include_sample_data {
+                WorldBootstrap::SampleData { showfile_name }
+            } else {
+                WorldBootstrap::Empty { showfile_name }
+            }
+        }
+        PendingWorldSwap::LoadShowfile {
+            showfile_name,
             source,
-        });
-    }
-
-    /// Queue a world swap that closes the open show for a command correlation id.
-    pub fn request_close_showfile(&mut self, correlation_id: Uuid) {
-        self.requests
-            .push(PendingWorldSwap::CloseShowfile { correlation_id });
-    }
-
-    /// Drain queued world swap requests in FIFO order.
-    pub fn take_requests(&mut self) -> Vec<PendingWorldSwap> {
-        std::mem::take(&mut self.requests)
+            ..
+        } => WorldBootstrap::Showfile {
+            name: showfile_name.clone(),
+            source: source.clone(),
+        },
+        PendingWorldSwap::CloseShowfile { .. } => WorldBootstrap::Empty {
+            showfile_name: None,
+        },
     }
 }
 
@@ -334,6 +242,7 @@ mod tests {
     };
 
     use nightfall_framepace::prelude::{FramepaceSettings, Limiter};
+    use uuid::Uuid;
 
     use super::*;
 

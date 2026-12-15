@@ -10,6 +10,7 @@
  * API URL helpers for backend HTTP endpoints.
  */
 
+import { demoBackendUrl, isEmbeddedDemoRuntime } from "./runtime-config";
 import { isTauriRuntime } from "./tauri";
 import { isE2eBuild } from "./test-mode";
 
@@ -143,8 +144,14 @@ export function resolveBackendUrl({
   return `http://${directBackendHost({ runtimeLocation, tauriRuntime })}:${backendPort}`;
 }
 
-/** Returns the base backend HTTP URL. */
+/**
+ * Returns the base backend HTTP URL. The embedded demo answers backend routes on the page's
+ * own origin through its service worker.
+ */
 export function getBackendUrl(): string {
+  if (isEmbeddedDemoRuntime()) {
+    return demoBackendUrl(import.meta.env.BASE_URL, globalThis.location.href);
+  }
   const env = import.meta.env ?? {};
   return resolveBackendUrl({
     backendPort: getBackendPort(),

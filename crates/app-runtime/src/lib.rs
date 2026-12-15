@@ -27,6 +27,8 @@ mod diagnostic_showfile;
 mod engine_log_time;
 #[cfg_attr(not(feature = "telemetry"), path = "error_reports_disabled.rs")]
 mod error_reports;
+#[cfg(all(test, feature = "fixture-library"))]
+mod export_round_trip_tests;
 mod feature_integration;
 mod logging;
 mod plugin_groups;

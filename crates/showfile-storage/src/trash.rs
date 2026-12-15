@@ -30,7 +30,7 @@ use super::{
 };
 
 /// How long a deleted show stays recoverable before it is purged.
-pub(super) const SHOWFILE_TRASH_RETENTION: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+pub const SHOWFILE_TRASH_RETENTION: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 /// Metadata file written at the root of every trash entry.
 const SHOWFILE_TRASH_ENTRY_FILENAME: &str = "trash-entry.json";
@@ -48,7 +48,7 @@ struct ShowfileTrashEntryMetadata {
 /// A recoverable deleted show as presented by the showfile listing endpoint.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct DeletedShowfile {
+pub struct DeletedShowfile {
     /// Trash entry folder name used to restore this show.
     pub(super) id: String,
     /// Logical showfile name the entry restores to.
@@ -60,7 +60,7 @@ pub(super) struct DeletedShowfile {
 }
 
 /// Return the current wall-clock time in milliseconds since the Unix epoch.
-pub(super) fn now_ms() -> u64 {
+pub fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_millis() as u64)
@@ -154,7 +154,7 @@ fn next_trash_entry_id(trash_root: &Path, showfile_name: &str) -> Result<String,
 ///
 /// Returns the trash entry id. Fails without changing anything when the show has no stored
 /// folders.
-pub(super) fn trash_showfile_in_root(
+pub fn trash_showfile_in_root(
     root: &Path,
     showfile_name: Option<&str>,
     deleted_at_ms: u64,
@@ -269,10 +269,7 @@ fn trash_entry_relative_paths(
 ///
 /// Returns the restored showfile name. Refuses to restore over a show or draft that now uses
 /// the same name.
-pub(super) fn restore_trashed_showfile_in_root(
-    root: &Path,
-    entry_id: &str,
-) -> Result<String, String> {
+pub fn restore_trashed_showfile_in_root(root: &Path, entry_id: &str) -> Result<String, String> {
     let entry_dir = trash_entry_dir(root, entry_id)?;
     let metadata = read_trash_entry_metadata(&entry_dir)?;
     let showfile_name = showfile_name_stem(Some(&metadata.showfile_name))?;
@@ -304,7 +301,7 @@ pub(super) fn restore_trashed_showfile_in_root(
 }
 
 /// Remove every trash entry, including unreadable ones.
-pub(super) fn empty_showfile_trash_in_root(root: &Path) -> Result<(), String> {
+pub fn empty_showfile_trash_in_root(root: &Path) -> Result<(), String> {
     let trash_root = trash_root_dir(root);
     match std::fs::remove_dir_all(&trash_root) {
         Ok(()) => Ok(()),
@@ -321,7 +318,7 @@ pub(super) fn empty_showfile_trash_in_root(root: &Path) -> Result<(), String> {
 ///
 /// Entries whose metadata cannot be read are skipped rather than purged so a damaged entry is
 /// never removed by an automatic cleanup; emptying the trash still removes it.
-pub(super) fn list_deleted_showfiles_in_root(
+pub fn list_deleted_showfiles_in_root(
     root: &Path,
     now_ms: u64,
 ) -> Result<Vec<DeletedShowfile>, String> {

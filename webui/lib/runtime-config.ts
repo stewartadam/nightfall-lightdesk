@@ -27,9 +27,10 @@ export function resolveBrowserDemoShowfileUrl(
 /** Returns whether the current page explicitly selected the embedded demo runtime. */
 export function isEmbeddedDemoRuntime(): boolean {
   if (typeof window === "undefined") return false;
+  const env = import.meta.env ?? {};
   return (
-    import.meta.env.MODE === "browser-demo" ||
-    ((import.meta.env.DEV || isE2eBuild) &&
+    env.MODE === "browser-demo" ||
+    ((env.DEV || isE2eBuild) &&
       new URLSearchParams(window.location.search).get("engine") ===
         "embedded-demo")
   );
@@ -50,4 +51,18 @@ export function configuredEngineRuntime(
     };
   }
   return { mode: "remote", websocketUrl };
+}
+
+/**
+ * Path segment under the application base where the demo's service worker answers the
+ * requests a native backend would serve under `/api/`.
+ */
+export const DEMO_API_SEGMENT = "demo-engine";
+
+/**
+ * Returns the base URL the embedded demo serves backend routes from: a path under the
+ * application base that its service worker answers from the engine, on the page's own origin.
+ */
+export function demoBackendUrl(basePath: string, documentUrl: string): string {
+  return new URL(DEMO_API_SEGMENT, new URL(basePath, documentUrl)).href;
 }

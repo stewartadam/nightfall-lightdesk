@@ -18,7 +18,6 @@ base64 = "0.23"
 bevy_app = { version = "0.20" }
 bevy_diagnostic = { version = "0.20" }
 bevy_ecs = { version = "0.20" }
-bevy_platform = { version = "0.20" }
 bevy_reflect = { version = "0.20" }
 bevy_state = { version = "0.20" }
 bevy_tasks = { version = "0.20" }

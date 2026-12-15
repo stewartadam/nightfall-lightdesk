@@ -24,7 +24,7 @@ use super::{
 /// Validation state reported by metadata-only showfile discovery.
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub(super) enum AvailableShowfileValidationStatus {
+pub enum AvailableShowfileValidationStatus {
     /// Snapshot contents have not been parsed during discovery.
     Unchecked,
 }
@@ -32,7 +32,7 @@ pub(super) enum AvailableShowfileValidationStatus {
 /// Metadata for a showfile available in the app data directory.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct AvailableShowfile {
+pub struct AvailableShowfile {
     pub(super) name: String,
     pub(super) path: String,
     pub(super) has_saved_snapshot: bool,
@@ -45,7 +45,7 @@ pub(super) struct AvailableShowfile {
 /// Metadata for a single recoverable draft available for a showfile.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct AvailableShowfileDraft {
+pub struct AvailableShowfileDraft {
     pub(super) showfile_name: String,
     pub(super) name: String,
     pub(super) path: String,
@@ -57,7 +57,7 @@ pub(super) struct AvailableShowfileDraft {
 /// Metadata for a restorable showfile backup revision.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct AvailableShowfileRevision {
+pub struct AvailableShowfileRevision {
     pub(super) name: String,
     pub(super) path: String,
     pub(super) modified_ms: Option<u64>,
@@ -67,23 +67,23 @@ pub(super) struct AvailableShowfileRevision {
 /// Response returned by the available showfiles HTTP endpoint.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct AvailableShowfilesResponse {
-    pub(super) showfiles: Vec<AvailableShowfile>,
+pub struct AvailableShowfilesResponse {
+    /// Shows stored in the showfile library.
+    pub showfiles: Vec<AvailableShowfile>,
     /// Recently deleted shows that can still be restored.
-    pub(super) trash: Vec<DeletedShowfile>,
+    pub trash: Vec<DeletedShowfile>,
 }
 
 /// Response returned by the targeted available-draft endpoint.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct AvailableShowfileDraftResponse {
-    pub(super) draft: Option<AvailableShowfileDraft>,
+pub struct AvailableShowfileDraftResponse {
+    /// Recoverable draft for the requested show, when one exists.
+    pub draft: Option<AvailableShowfileDraft>,
 }
 
 /// Discover showfile folders in a root directory.
-pub(super) fn list_available_showfiles_in_root(
-    root: &Path,
-) -> Result<Vec<AvailableShowfile>, String> {
+pub fn list_available_showfiles_in_root(root: &Path) -> Result<Vec<AvailableShowfile>, String> {
     let entries = match std::fs::read_dir(root) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -151,7 +151,7 @@ pub(super) fn list_available_showfiles_in_root(
 }
 
 /// Discover the recoverable draft relevant to one showfile name.
-pub(super) fn available_showfile_draft_for_name_in_root(
+pub fn available_showfile_draft_for_name_in_root(
     root: &Path,
     requested_name: &str,
 ) -> Result<Option<AvailableShowfileDraft>, String> {

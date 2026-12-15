@@ -12,6 +12,7 @@ import type { PerformanceMeasureStats } from "../state/appStores";
 import { endShowfileTransition } from "../state/showfile-transition";
 import { scopedWebsocketUrl } from "./api";
 import { browserDemoAudioHost } from "./browser-demo-audio";
+import { startDemoApiBridge } from "./demo-api-bridge";
 import { getLogger } from "./logger";
 import { setStoreAction } from "./nanostore-action";
 import { measurePerformanceScope } from "./performance-marks";
@@ -583,6 +584,19 @@ export interface EngineSessionScope {
   requestSessionState: () => void;
 }
 
+/** Ends the demo-only services of the running embedded engine, when one runs. */
+let stopDemoSession: (() => void) | null = null;
+
+/**
+ * Starts the service worker bridge the embedded demo needs beside its engine worker, so
+ * backend requests are answered from the engine. Returns a function that stops it.
+ */
+function startDemoSession(worker: Worker): () => void {
+  return startDemoApiBridge((request, transfer) =>
+    worker.postMessage(request, transfer),
+  );
+}
+
 /** Transport-neutral facade used by UI features to communicate with the engine. */
 export const engineRuntime = {
   worker: null as Worker | null,
@@ -851,6 +865,10 @@ export const engineRuntime = {
       );
     });
 
+    if (config.mode === "embedded-demo") {
+      stopDemoSession = startDemoSession(activeWorker);
+    }
+
     // Tell worker to connect
     this.worker.postMessage({ type: "start", config });
     scheduleWebsocketPull();
@@ -860,6 +878,8 @@ export const engineRuntime = {
   stop() {
     log.trace("Stopping engine runtime");
     this.isRunning = false;
+    stopDemoSession?.();
+    stopDemoSession = null;
     configureActiveShowfileUrl(null);
     browserDemoAudioHost.beginSession();
     websocketBacklogSnapshot = createInitialWebsocketBacklogSnapshot();

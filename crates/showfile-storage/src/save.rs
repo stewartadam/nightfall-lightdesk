@@ -159,7 +159,7 @@ pub(super) fn update_clean_snapshot_hash_from_saved_show(
 }
 
 /// Refreshes the clean snapshot hash resource from the current world state.
-pub(crate) fn refresh_clean_snapshot_hash_from_world(world: &mut World) -> Result<(), String> {
+pub fn refresh_clean_snapshot_hash_from_world(world: &mut World) -> Result<(), String> {
     let snapshot = snapshot_from_world(world)?;
     let mut clean_snapshot_hash = world
         .get_resource_mut::<ShowfileCleanSnapshotHash>()
@@ -168,7 +168,7 @@ pub(crate) fn refresh_clean_snapshot_hash_from_world(world: &mut World) -> Resul
 }
 
 /// Persists a newly created showfile as a recoverable draft before its first save.
-pub(crate) fn persist_new_showfile_draft_from_world(
+pub fn persist_new_showfile_draft_from_world(
     world: &mut World,
     showfile_name: Option<&str>,
     initial_assets: &[InitialShowfileAsset],
@@ -190,7 +190,7 @@ pub(crate) fn persist_new_showfile_draft_from_world(
 }
 
 /// Refreshes the clean snapshot hash after a fresh-world showfile bootstrap.
-pub(crate) fn refresh_clean_snapshot_hash_after_showfile_bootstrap(
+pub fn refresh_clean_snapshot_hash_after_showfile_bootstrap(
     world: &mut World,
     showfile_name: Option<&str>,
     source: &std::path::Path,
@@ -221,7 +221,7 @@ pub(crate) fn refresh_clean_snapshot_hash_after_showfile_bootstrap(
 }
 
 /// Serializes a standalone world through the runtime showfile snapshot path.
-pub(crate) fn serialize_showfile_snapshot_json_from_world(
+pub fn serialize_showfile_snapshot_json_from_world(
     world: &mut World,
     last_saved_unix_sec: u64,
 ) -> Result<String, String> {
