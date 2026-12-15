@@ -92,6 +92,7 @@ test("app-independent scripts are never run by app validation", () => {
  * Dashboard-only PRs skip the native backend and Chromium product flows, which is only safe while
  * no app source outside the dashboard loads it. The e2e build in vite.config.ts lists the page as
  * an entry, and the WebUI typecheck that still runs for dashboard changes covers what it bundles.
+ * The CI workflow and the Git hooks name the dashboard service only to check it on its own.
  */
 test("dashboard sources are never loaded by other app sources", () => {
   /** Whether a path is part of the dashboard or skips app validation entirely. */
@@ -113,9 +114,13 @@ test("dashboard sources are never loaded by other app sources", () => {
         /^[^/]+\.(c?m?[jt]s|json|ya?ml)$/.test(path)) &&
       /\.(c?m?[jt]sx?|json|ya?ml|html|rs)$/.test(path) &&
       !path.includes(".node.test.") &&
-      !["package.json", "vite.config.ts", "scripts/ci-scope.mjs"].includes(
-        path,
-      ) &&
+      ![
+        "package.json",
+        "vite.config.ts",
+        "scripts/ci-scope.mjs",
+        ".github/workflows/ci.yml",
+        ".pre-commit-config.yaml",
+      ].includes(path) &&
       !exempt(path),
   )) {
     const contents = readFileSync(new URL(path, repositoryRoot), "utf8");

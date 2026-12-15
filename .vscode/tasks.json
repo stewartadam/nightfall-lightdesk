@@ -30,20 +30,9 @@
       "problemMatcher": []
     },
     {
-      "label": "worktree dashboard: api",
+      "label": "worktree dashboard: api and MCP",
       "type": "shell",
-      "command": "node --watch worktree-dashboard/worktree-dashboard.mjs",
-      "isBackground": true,
-      "problemMatcher": [],
-      "presentation": {
-        "reveal": "always",
-        "panel": "dedicated"
-      }
-    },
-    {
-      "label": "worktree dashboard: mcp",
-      "type": "shell",
-      "command": "node worktree-dashboard/worktree-dashboard-mcp.mjs",
+      "command": "pnpm run dashboard",
       "isBackground": true,
       "problemMatcher": [],
       "presentation": {
@@ -64,7 +53,10 @@
     },
     {
       "label": "worktree dashboard: launch (ui+api)",
-      "dependsOn": ["worktree dashboard: api", "worktree dashboard: ui"],
+      "dependsOn": [
+        "worktree dashboard: api and MCP",
+        "worktree dashboard: ui"
+      ],
       "dependsOrder": "parallel",
       "problemMatcher": []
     }

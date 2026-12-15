@@ -72,6 +72,8 @@ const documentation = [
 // so a new file is validated in full until it is listed here.
 export const appIndependent = [
   /^docs\//,
+  // The worktree dashboard service, which its own job validates.
+  /^worktree-dashboard\/(Cargo\.(toml|lock)|README\.md|src\/)/,
   /^playwright\/(docs\.config\.ts|tests\/docs-[^/]+\.spec\.ts)$/,
   /^(AGENTS|CLAUDE|CONTRIBUTING|README)\.md$/,
   /^\.(agents|claude|vscode)\//,
@@ -79,7 +81,7 @@ export const appIndependent = [
   /^\.github\/claude-review\.md$/,
   /^\.github\/workflows\/(README\.md|(claude-review|desktop-updates|playwright-full|pr-commands|release-notes)\.yml)$/,
   /^scripts\/(?!ci-scope)[^/]+\.node\.test\.mjs$/,
-  /^scripts\/(check-commit-signoff|claude-worktree-hook|fetch-gdtf-bench|gdtf-env|generate-app-icons|install-fx-module|merge-policy|mvr-samples|release-notes|run-gdtf-tests|seed-data-dir-from-main)\.mjs$/,
+  /^scripts\/(check-commit-signoff|claude-worktree-hook|fetch-gdtf-bench|gdtf-env|generate-app-icons|install-fx-module|merge-policy|mvr-samples|release-notes|run-gdtf-tests|seed-data-dir-from-main|worktree-create)\.mjs$/,
   /^scripts\/(profile-perf|test-desktop-updater|update-deps|verify_showfile_roundtrip)\.sh$/,
 ];
 // The worktree dashboard: a developer tool whose service and page nothing in the native backend
@@ -89,6 +91,19 @@ export const dashboardSources = [
   /^worktree-dashboard\//,
   /^webui\/worktree-dashboard\.(html|tsx)$/,
   /^webui\/e2e\/worktree-dashboard\.spec\.ts$/,
+];
+
+// Inputs of the worktree dashboard service, its own Cargo workspace: its sources, the toolchain
+// and Cargo, Clippy and rustfmt settings it shares with the app, and the cache action and
+// workflow that build it.
+const dashboardService = [
+  /^worktree-dashboard\/(Cargo\.(toml|lock)|src\/)/,
+  /^rust-toolchain\.toml$/,
+  /^\.cargo\//,
+  /^\.(clippy|rustfmt)\.toml$/,
+  /^\.github\/actions\/rust-cache\//,
+  /^\.github\/workflows\/ci\.yml$/,
+  /^scripts\/ci-scope/,
 ];
 
 /** The manifest that pins the Cargo tools local setup and CI install. */
@@ -214,6 +229,9 @@ export function lockfileChangesOnlyWorkspaceEdges(base, head) {
  * mdBook selects the documentation build, nextest and hakari the Rust tests, typeshare the app,
  * and cargo-about the app and packaging. Without a base manifest to compare, every scope runs.
  *
+ * The worktree dashboard service's formatting, Clippy and tests (`dashboard`) run for every push and
+ * manual run, but only for PRs that touch its sources or what builds it.
+ *
  * Rust tests, doctests and Clippy run for every push and manual run, but only for PRs that touch
  * Rust sources, their build and lint configuration, or files the Rust code embeds. Native
  * validation still builds the headless backend whenever `native` is selected because the Chromium
@@ -272,6 +290,7 @@ export function selectScope({
     rust: false,
     native: false,
     app: false,
+    dashboard: false,
   });
   if (event === "workflow_dispatch" && previewPr) {
     if (!/^[1-9][0-9]*$/.test(previewPr)) {
@@ -295,6 +314,7 @@ export function selectScope({
   let rust = event !== "pull_request";
   let native = event !== "pull_request";
   let app = event !== "pull_request";
+  let dashboard = event !== "pull_request";
   if (event === "workflow_dispatch") {
     if (!["all", "desktop", "browser"].includes(distribution)) {
       throw new Error(`Unknown distribution: ${distribution}`);
@@ -327,6 +347,8 @@ export function selectScope({
       if (desktopChecks.some((pattern) => pattern.test(path)))
         desktopCheck = true;
       if (rustTests.some((pattern) => pattern.test(path))) rust = true;
+      if (dashboardService.some((pattern) => pattern.test(path)))
+        dashboard = true;
     }
     native ||= rust;
     app ||= native;
@@ -343,6 +365,7 @@ export function selectScope({
     rust,
     native,
     app,
+    dashboard,
   };
 }
 
