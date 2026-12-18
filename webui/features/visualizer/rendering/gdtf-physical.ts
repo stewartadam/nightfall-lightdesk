@@ -9,26 +9,27 @@
 /**
  * Interpretation of GDTF physical values for color and optics.
  *
- * Profiles author the same attribute on different scales (CIE x as 0-0.8,
- * 0-1 or 0-8000; hue as 0-360 or 0-1; color temperature in Kelvin or as a
- * 0-1 amount), so each reader normalizes the scales seen in practice. One
- * {@link PhysicalState} collects an element's channels; the visualizer then
- * applies it to the element's color, intensity and beam.
+ * The engine fixes up every profile when it is patched, so each attribute
+ * states its physical values on one scale: hue in degrees, HSB and CIE
+ * brightness and saturation in percent, color components and CIE
+ * chromaticity 0-1, color temperature in Kelvin, strobes in hertz, a plain
+ * shutter's transmission and an iris's aperture 0-1. This module reads those
+ * values as they stand. One {@link PhysicalState} collects an element's
+ * channels; the visualizer then applies it to the element's color, intensity
+ * and beam.
  */
 
 import {
   cieChromaticityToFullBrightnessRgb,
   hsvToRgb,
 } from "../../../lib/color-path-preview";
-import { OpticalFunctionKind, type ParameterFunction } from "../../../types";
+import { OpticalFunctionKind, PhysicalUnit } from "../../../types";
 import type { EvaluatedChannel } from "./channel-evaluation";
 
 /** Color temperature a white source is assumed to have, in Kelvin. */
 const NATIVE_KELVIN = 6500;
-/** Color temperature a 0-1 CTO amount corrects towards, in Kelvin. */
-const FULL_CTO_KELVIN = 3200;
-/** Color temperatures a 0-1 CTC amount spans, from cool to warm. */
-const CTC_FRACTION_KELVIN = [10000, 2000] as const;
+/** Lowest physical value read as a color temperature; lower values apply no correction. */
+const MIN_KELVIN = 1000;
 /** Lowest strobe frequency rendered, in hertz. */
 const MIN_STROBE_HZ = 0.1;
 /** Smallest iris aperture rendered, as a fraction of the open beam. */
@@ -88,26 +89,10 @@ export function resetPhysicalState(state: PhysicalState): PhysicalState {
   return state;
 }
 
-/** Returns the largest magnitude of a function's physical range, or 0 without a function. */
-function functionPhysicalSpan(fn: ParameterFunction | undefined): number {
-  return fn
-    ? Math.max(Math.abs(fn.physical_from), Math.abs(fn.physical_to))
-    : 0;
-}
-
-/** Returns the largest magnitude of the active function's physical range. */
-function physicalSpan(channel: EvaluatedChannel): number {
-  return functionPhysicalSpan(channel.function);
-}
-
-/** Returns true when the function authors its physical range as a 0-1 amount. */
-function isFraction(channel: EvaluatedChannel): boolean {
-  return physicalSpan(channel) <= 1;
-}
-
 /**
- * Returns a 0-1 amount (brightness, filter density) on the function's
- * authored physical scale, read as a fraction or as a percentage.
+ * Returns a 0-1 amount (brightness, filter density) from a function's
+ * physical value, which states a percentage for functions in percent and a
+ * 0-1 amount otherwise.
  *
  * The physical value follows the authored direction and offset, so a
  * function from 25% to 100% starts at a quarter and one from full to no
@@ -123,51 +108,9 @@ function physicalAmount(channel: EvaluatedChannel): number {
     channel.level !== channel.fraction
       ? fn.physical_from + (fn.physical_to - fn.physical_from) * channel.level
       : channel.physical;
-  const amount = isFraction(channel) ? physical : physical / 100;
+  const amount =
+    fn.physical_unit === PhysicalUnit.Percent ? physical / 100 : physical;
   return Math.min(1, Math.max(0, amount));
-}
-
-/**
- * Returns an iris function's aperture as a fraction of the open beam.
- *
- * Irises open at the low end of their DMX range. A range that falls with
- * DMX (1 → 0.16) states the aperture itself; a range that rises, including
- * GDTF's 0-1 default, is read as how far the iris has closed.
- */
-function irisAperture(channel: EvaluatedChannel): number {
-  const fn = channel.function;
-  if (fn && isFraction(channel) && fn.physical_to < fn.physical_from) {
-    return channel.physical;
-  }
-  return 1 - channel.level;
-}
-
-/**
- * Returns the share of light a plain (non-strobe) shutter function passes.
- *
- * A constant physical value on the active set, or else on the function,
- * states it outright (1 open, 0 closed). A function whose range varies, such
- * as GDTF's 0-1 default, gives no reliable transmission, so it is closed only
- * when the name of its active set says so, or the function's own name when
- * no named set is active. A function named "Open/Closed" with an "Open" set is open.
- */
-function shutterTransmission(channel: EvaluatedChannel): number {
-  const fn = channel.function;
-  if (!fn) return 1;
-  const set = channel.set;
-  const constant =
-    set?.physical_from !== undefined && set.physical_from === set.physical_to
-      ? set.physical_from
-      : fn.physical_from === fn.physical_to
-        ? fn.physical_from
-        : undefined;
-  if (constant !== undefined) return Math.min(1, Math.max(0, constant));
-  return /closed/i.test(set?.name || fn.name) ? 0 : 1;
-}
-
-/** Returns a physical value in Kelvin, or undefined when it is not one. */
-function kelvinOf(channel: EvaluatedChannel): number | undefined {
-  return channel.physical >= 1000 ? channel.physical : undefined;
 }
 
 /**
@@ -181,45 +124,27 @@ export function collectPhysical(
 ): boolean {
   const attribute = channel.function?.attribute;
   if (!attribute) return false;
-  const level = channel.level;
+  const physical = channel.physical;
   switch (attribute) {
     case "CTO":
-      state.kelvin =
-        kelvinOf(channel) ??
-        (isFraction(channel)
-          ? NATIVE_KELVIN - (NATIVE_KELVIN - FULL_CTO_KELVIN) * level
-          : state.kelvin);
-      return true;
     case "CTC":
     case "CTB":
-    case "CCT":
-      state.kelvin =
-        kelvinOf(channel) ??
-        (isFraction(channel) && physicalSpan(channel) > 0
-          ? CTC_FRACTION_KELVIN[0] +
-            (CTC_FRACTION_KELVIN[1] - CTC_FRACTION_KELVIN[0]) * level
-          : state.kelvin);
+      if (physical >= MIN_KELVIN) state.kelvin = physical;
       return true;
     case "HSB_Hue":
-      state.hue = isFraction(channel)
-        ? channel.physical * 360
-        : channel.physical;
+      state.hue = physical;
       return true;
     case "HSB_Saturation":
-      state.saturation = isFraction(channel)
-        ? channel.physical
-        : channel.physical / 100;
+      state.saturation = physical / 100;
       return true;
     case "HSB_Brightness":
       state.hsbBrightness = physicalAmount(channel);
       return true;
     case "CIE_X":
-      state.cieX =
-        physicalSpan(channel) > 1 ? channel.physical / 10000 : channel.physical;
+      state.cieX = physical;
       return true;
     case "CIE_Y":
-      state.cieY =
-        physicalSpan(channel) > 1 ? channel.physical / 10000 : channel.physical;
+      state.cieY = physical;
       return true;
     case "CIE_Brightness":
       state.cieBrightness = physicalAmount(channel);
@@ -234,23 +159,24 @@ export function collectPhysical(
       state.yellow = physicalAmount(channel);
       return true;
     case "Iris":
-      state.iris = Math.max(MIN_IRIS_APERTURE, irisAperture(channel));
+      state.iris = Math.min(1, Math.max(MIN_IRIS_APERTURE, physical));
       return true;
     case "Zoom":
       if (channel.function?.optical?.kind === OpticalFunctionKind.Zoom)
-        state.zoomDegrees = channel.physical;
+        state.zoomDegrees = physical;
       return false;
   }
   if (/^Frost\d*$/.test(attribute)) {
-    state.frost = Math.max(state.frost ?? 0, level);
+    state.frost = Math.max(state.frost ?? 0, channel.level);
     return false;
   }
   if (/^Shutter\d+$/.test(attribute)) {
-    state.transmission *= shutterTransmission(channel);
+    state.transmission *= Math.min(1, Math.max(0, physical));
     return false;
   }
-  if (/^Shutter\d+Strobe/.test(attribute) && !isFraction(channel)) {
-    state.strobeHz = Math.max(MIN_STROBE_HZ, channel.physical);
+  // A strobe stating no frequency (0 Hz) leaves the rate to its DMX level.
+  if (/^Shutter\d+Strobe/.test(attribute) && physical > 0) {
+    state.strobeHz = Math.max(MIN_STROBE_HZ, physical);
   }
   return false;
 }
