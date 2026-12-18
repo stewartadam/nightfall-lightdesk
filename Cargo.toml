@@ -49,16 +49,16 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 serde_with = { version = "3.25.0", features = ["json"] }
 smart-default = "0.7.1"
-socket2 = { version = "0.6.5", features = ["all"] }
+socket2 = { version = "0.6.7", features = ["all"] }
 strum = { version = "0.28", features = ["derive"] }
 tempfile = "3.27"
 thiserror = "2.0"
 tikv-jemallocator = "0.8.0"
-tokio = { version = "1.54.1", features = ["sync", "rt-multi-thread", "macros"] }
+tokio = { version = "1.54.2", features = ["sync", "rt-multi-thread", "macros"] }
 tower-http = { version = "0.7.1", default-features = false }
 tower-service = "0.3.3"
-tracing = "0.1.44"
-tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 typeshare = "1.0.5"
 uuid = { version = "1.29", features = ["serde", "v4", "v5"] }
 web-time = { version = "1.1", features = ["serde"] }
