@@ -5652,6 +5652,7 @@ dependencies = [
  "nightfall-cues",
  "nightfall-dmx",
  "nightfall-engine",
+ "nightfall-fixture-model",
  "nightfall-fixtures",
  "nightfall-flow",
  "nightfall-fx",

@@ -18,6 +18,7 @@ mod fx_waveform_fractions;
 mod intensity_master_flag;
 mod midi_devices;
 mod part_lookahead;
+mod profile_fixups;
 mod retired_builtin_models;
 mod saved_cues;
 mod settings_sections;
@@ -72,6 +73,7 @@ pub(crate) fn migrate_showfile_json(showfile: &mut Value, version: u32) -> Resul
             29 => virtual_dimmers::migrate_v29_to_v30(showfile)?,
             30 => cue_tracking_modes::migrate_v30_to_v31(showfile)?,
             31 => part_lookahead::migrate_v31_to_v32(showfile)?,
+            32 => profile_fixups::migrate_v32_to_v33(showfile)?,
             _ => return Err(format!("no migration from showfile version {version}")),
         }
         version += 1;
