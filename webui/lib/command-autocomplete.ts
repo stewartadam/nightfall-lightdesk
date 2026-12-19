@@ -45,8 +45,7 @@ export interface RankedCommandIntentSuggestion
 }
 
 export type RankedCommandSuggestion =
-  | RankedCommandTokenSuggestion
-  | RankedCommandIntentSuggestion;
+  RankedCommandTokenSuggestion | RankedCommandIntentSuggestion;
 
 export function isTokenSuggestion(
   suggestion: RankedCommandSuggestion,

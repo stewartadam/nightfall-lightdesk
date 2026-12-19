@@ -14,8 +14,7 @@ import {
 import { outputTargetIds, splitCommandStatements } from "./wasm-bridge";
 
 export type CommandSemanticValidationResult =
-  | { status: "ok" }
-  | { status: "error"; message: string };
+  { status: "ok" } | { status: "error"; message: string };
 
 /**
  * Validates command semantics that depend on browser-side desk state.

@@ -51,20 +51,11 @@ import "./index.css";
 import { createEffect } from "./lib/solid-compat";
 
 type ServiceName =
-  | "backend"
-  | "ui"
-  | "docs-user"
-  | "docs-dev"
-  | "artnet-sender"
-  | "sacn-sender";
+  "backend" | "ui" | "docs-user" | "docs-dev" | "artnet-sender" | "sacn-sender";
 type ServiceTarget = ServiceName | "wasm" | "both" | "senders";
 type ServiceAction = "start" | "stop" | "recycle";
 type DashboardAction =
-  | ServiceAction
-  | "open-editor"
-  | "open-log"
-  | "reseed-data-dir"
-  | "remove";
+  ServiceAction | "open-editor" | "open-log" | "reseed-data-dir" | "remove";
 /** A delete waiting for the user to confirm it in the dialog. */
 interface DeleteRequest {
   worktreeId: string;

@@ -6,13 +6,14 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import "./layout-entrance.css";
-
-/** Creates a compositor-friendly entrance using shared slide and timing utilities. */
+/**
+ * Starts the shared tw-animate-css slide on a recalled workspace and returns
+ * its running animation, or `undefined` when the browser started none (for
+ * example under reduced motion), after clearing the classes again.
+ */
 export function createLayoutEntrance(element: HTMLElement, direction: number) {
   const classes = [
     "animate-in",
-    "[animation-name:nf-layout-enter]",
     "duration-[220ms]",
     "ease-[cubic-bezier(0.2,0,0.2,1)]",
     "fill-mode-backwards",
@@ -32,7 +33,7 @@ export function createLayoutEntrance(element: HTMLElement, direction: number) {
     .find(
       (candidate) =>
         candidate instanceof CSSAnimation &&
-        candidate.animationName === "nf-layout-enter",
+        candidate.animationName === "enter",
     );
   if (!animation) {
     dispose();

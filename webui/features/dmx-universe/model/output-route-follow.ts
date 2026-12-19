@@ -26,9 +26,7 @@ import type * as types from "../../../types";
  * output transport identified by its {@link outputTransportKey}. `null` matches any space.
  */
 export type OutputSpaceSelection =
-  | { kind: "console" }
-  | { kind: "transport"; key: string }
-  | null;
+  { kind: "console" } | { kind: "transport"; key: string } | null;
 
 /**
  * Resolves the selected output numbering space from the selected view label and the

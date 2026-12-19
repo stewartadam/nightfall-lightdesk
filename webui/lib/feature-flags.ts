@@ -66,9 +66,7 @@ let visualizerSimulatedFailureUrlOverride: VisualizerSimulatedFailure | null =
  * break every renderer, `render-worker` breaks only worker renderers.
  */
 export type VisualizerSimulatedFailure =
-  | "render"
-  | "render-worker"
-  | "device-lost";
+  "render" | "render-worker" | "device-lost";
 
 /** Parses the `visualizer:simulateFailure` value; unknown values disable it. */
 function parseVisualizerSimulatedFailure(

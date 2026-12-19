@@ -13,12 +13,7 @@ import "./badge.css";
 
 /** Semantic colors a badge can take; each maps onto a theme palette token in `badge.css`. */
 export type BadgeTone =
-  | "neutral"
-  | "accent"
-  | "info"
-  | "success"
-  | "warning"
-  | "danger";
+  "neutral" | "accent" | "info" | "success" | "warning" | "danger";
 
 /** Visual weight: `outline` (tinted border), `soft` (tinted fill) or `solid` (full fill). */
 export type BadgeAppearance = "outline" | "soft" | "solid";

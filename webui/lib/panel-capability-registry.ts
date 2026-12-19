@@ -64,10 +64,7 @@ export interface PanelCapabilityRegistry {
 }
 
 export type PanelCapabilityDeclarationStatus =
-  | "declared"
-  | "dynamic-capability"
-  | "undeclared-capability"
-  | "unknown-panel";
+  "declared" | "dynamic-capability" | "undeclared-capability" | "unknown-panel";
 
 /** Returns the pending queue key for a panel capability. */
 function panelCapabilityKey(

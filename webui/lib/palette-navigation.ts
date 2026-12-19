@@ -7,10 +7,7 @@
  */
 
 export type PaletteNavigationKey =
-  | "ArrowDown"
-  | "ArrowUp"
-  | "PageDown"
-  | "PageUp";
+  "ArrowDown" | "ArrowUp" | "PageDown" | "PageUp";
 
 /** Returns whether a keyboard key is handled by palette list navigation. */
 export function isPaletteNavigationKey(

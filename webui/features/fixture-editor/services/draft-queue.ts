@@ -10,8 +10,7 @@ import type * as types from "../../../types";
 
 /** An edit, or a way to build one from the draft as it stands when the edit is sent. */
 export type DraftChange =
-  | types.DraftEdit
-  | ((draft: types.FixtureDraftView) => types.DraftEdit);
+  types.DraftEdit | ((draft: types.FixtureDraftView) => types.DraftEdit);
 
 /** What the queue needs from the rest of the editor. */
 export interface DraftQueueDeps {

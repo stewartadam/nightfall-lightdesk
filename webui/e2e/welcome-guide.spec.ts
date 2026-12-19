@@ -1869,7 +1869,10 @@ test("lesson launch reveals the card after the layout transition", async ({
           .some(
             (animation) =>
               animation instanceof CSSAnimation &&
-              animation.animationName === "nf-layout-enter" &&
+              animation.animationName === "enter" &&
+              (animation.effect as KeyframeEffect | null)?.target?.hasAttribute(
+                "data-workspace-active",
+              ) === true &&
               animation.playState === "running",
           ),
       });

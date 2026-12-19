@@ -13,12 +13,7 @@ import test from "node:test";
 import { parseSync } from "vite";
 
 type ArchitecturalLayer =
-  | "ui"
-  | "widgets"
-  | "providers"
-  | "shell"
-  | "overlays"
-  | "feature";
+  "ui" | "widgets" | "providers" | "shell" | "overlays" | "feature";
 
 interface SourceRole {
   layer: ArchitecturalLayer;

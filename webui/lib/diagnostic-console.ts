@@ -9,12 +9,7 @@
 import { formatDiagnosticValue } from "./diagnostic-format";
 
 export type ConsoleLogLevel =
-  | "log"
-  | "info"
-  | "debug"
-  | "trace"
-  | "warn"
-  | "error";
+  "log" | "info" | "debug" | "trace" | "warn" | "error";
 type ForwardLog = (level: ConsoleLogLevel, message: string) => Promise<void>;
 
 /** Forwards console calls and uncaught errors directly to native logging without retaining events. */

@@ -48,11 +48,7 @@ export type {
  * Active user interaction mode for VIS2.
  */
 export type VisualizerInteractionMode =
-  | "camera"
-  | "measure"
-  | "move"
-  | "rotate"
-  | "select";
+  "camera" | "measure" | "move" | "rotate" | "select";
 
 /**
  * Camera rotation pivot behavior for camera tool drag.

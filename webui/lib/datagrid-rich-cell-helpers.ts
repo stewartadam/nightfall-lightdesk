@@ -11,12 +11,7 @@ import type * as types from "../types";
 import { durationToMs, msToDuration } from "./duration";
 
 export type RichCellTone =
-  | "neutral"
-  | "info"
-  | "success"
-  | "warning"
-  | "danger"
-  | "accent";
+  "neutral" | "info" | "success" | "warning" | "danger" | "accent";
 
 export type RichBadgeTag = {
   label: string;
@@ -46,12 +41,7 @@ export type RichColorSwatchCellData = {
 };
 
 export type RichTimeDisplayUnit =
-  | "auto"
-  | "seconds"
-  | "milliseconds"
-  | "bpm"
-  | "hertz"
-  | "beats";
+  "auto" | "seconds" | "milliseconds" | "bpm" | "hertz" | "beats";
 
 export type RichTimeCellData = {
   kind: "rich-time-cell";

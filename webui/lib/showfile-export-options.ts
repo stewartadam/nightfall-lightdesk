@@ -7,9 +7,7 @@
  */
 
 export type ShowfileExportPolicy =
-  | "showfileOnly"
-  | "showfileReferences"
-  | "allReferences";
+  "showfileOnly" | "showfileReferences" | "allReferences";
 
 /** Reference choices shared by standalone showfile exports and diagnostic packages. */
 export const showfileExportOptions = [

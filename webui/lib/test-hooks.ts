@@ -76,10 +76,7 @@ export type TestReadiness = {
 
 /** Where startup stands once it no longer advances without the user. */
 export type StartupOutcome =
-  | "interactive"
-  | "draft-prompt"
-  | "showfile-prompt"
-  | "backup-prompt";
+  "interactive" | "draft-prompt" | "showfile-prompt" | "backup-prompt";
 
 /** Options shared by every lifecycle wait. */
 export type WaitOptions = {

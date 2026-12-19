@@ -15,10 +15,7 @@ import "./toggle-switch.css";
  * `switch-only` hides the visible label, leaving `ariaLabel` to name the switch.
  */
 export type ToggleSwitchLayout =
-  | "switch-right"
-  | "switch-left"
-  | "switch-end"
-  | "switch-only";
+  "switch-right" | "switch-left" | "switch-end" | "switch-only";
 
 interface ToggleSwitchProps {
   ariaLabel: string;

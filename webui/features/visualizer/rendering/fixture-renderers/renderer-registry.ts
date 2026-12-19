@@ -57,11 +57,7 @@ import {
  * Renderer type identifiers.
  */
 export type RendererType =
-  | "led-bar"
-  | "strobe-panel"
-  | "moving-head"
-  | "rotating-wash-beam"
-  | "gdtf";
+  "led-bar" | "strobe-panel" | "moving-head" | "rotating-wash-beam" | "gdtf";
 
 /**
  * Extended fixture instance that may include specialized renderer data.

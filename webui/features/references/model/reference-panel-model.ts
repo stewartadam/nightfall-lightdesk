@@ -19,11 +19,7 @@ import {
 export const REFERENCE_ROW_HEIGHT = 36;
 
 export type ReferenceColumnId =
-  | "target"
-  | "status"
-  | "source"
-  | "object"
-  | "path";
+  "target" | "status" | "source" | "object" | "path";
 
 export const REFERENCE_COLUMNS: Array<{
   id: ReferenceColumnId;
