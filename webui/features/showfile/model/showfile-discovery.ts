@@ -88,9 +88,7 @@ export function deleteShowfileMessage(showfile: AvailableShowfile): string {
 }
 
 type TimestampedShowfileItem =
-  | AvailableShowfile
-  | AvailableShowfileDraft
-  | AvailableShowfileRevision;
+  AvailableShowfile | AvailableShowfileDraft | AvailableShowfileRevision;
 
 type LoadableShowfileItem = TimestampedShowfileItem;
 

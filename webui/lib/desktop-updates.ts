@@ -25,12 +25,7 @@ export function openDownloadsPage(): void {
 
 /** Where a desktop update stands, as reported by the desktop shell. */
 export type DesktopUpdatePhase =
-  | "idle"
-  | "checking"
-  | "available"
-  | "downloading"
-  | "ready"
-  | "installing";
+  "idle" | "checking" | "available" | "downloading" | "ready" | "installing";
 
 /**
  * What happens when a check finds a newer version: `notify` waits for the operator to download
@@ -76,10 +71,7 @@ export interface DesktopUpdateState {
  * previous version kept running), or saving the update preferences.
  */
 export type DesktopUpdateErrorKind =
-  | "check"
-  | "download"
-  | "install"
-  | "preferences";
+  "check" | "download" | "install" | "preferences";
 
 /** A failed update step, with the underlying error kept for troubleshooting. */
 export interface DesktopUpdateError {

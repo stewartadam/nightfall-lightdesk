@@ -11,8 +11,7 @@ import test from "node:test";
 import { createWsMessageHandlerRegistry } from "./message-registry";
 
 type TestMessage =
-  | { type: "Alpha"; data: number }
-  | { type: "Beta"; data: string };
+  { type: "Alpha"; data: number } | { type: "Beta"; data: string };
 
 /** Verifies registered handlers receive the correctly discriminated payload. */
 test("dispatch calls the registered handler for a message type", () => {

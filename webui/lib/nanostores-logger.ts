@@ -34,13 +34,7 @@ type SubscribeToLogConfigChanges = typeof subscribeToConfigChanges;
 type MessageStyle = "bold" | "regular";
 type StyledMessage = [MessageStyle, string][];
 type StyledLogType =
-  | "action"
-  | "arguments"
-  | "change"
-  | "error"
-  | "new"
-  | "old"
-  | "value";
+  "action" | "arguments" | "change" | "error" | "new" | "old" | "value";
 type QueuedLog = () => void;
 
 export type NanostoreLoggerEntry = Pick<

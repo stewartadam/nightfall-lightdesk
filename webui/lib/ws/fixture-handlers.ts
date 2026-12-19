@@ -108,8 +108,7 @@ function adoptDefinition(
 
 /** Placement vector update that sets either every component or a single axis. */
 type AxisUpdate<V> =
-  | { type: "All"; data: V }
-  | { type: "X" | "Y" | "Z"; data: number };
+  { type: "All"; data: V } | { type: "X" | "Y" | "Z"; data: number };
 
 /**
  * Applies one placement vector update and returns the resulting vector, or

@@ -83,8 +83,7 @@ export type ProcessedCueData = {
 };
 export const TRACKED_VALUE_CLEARED = Symbol("tracked-value-cleared");
 export type TrackedCueValue =
-  | types.ParameterValue
-  | typeof TRACKED_VALUE_CLEARED;
+  types.ParameterValue | typeof TRACKED_VALUE_CLEARED;
 export type TrackedCueSource = {
   label: string;
   cueUid: string;
@@ -192,10 +191,7 @@ export type CueInstructionRowTarget = {
 
 export type TimingFanEditMode = "across-rows" | "within-groups";
 export type TimingFanEditResult =
-  | "not-fan"
-  | "invalid"
-  | "unchanged"
-  | "changed";
+  "not-fan" | "invalid" | "unchanged" | "changed";
 export type TimingClearScope = "parent" | "parent-and-children";
 
 export type TimingFanEditMember = {

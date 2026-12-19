@@ -7,12 +7,7 @@
  */
 
 export type ContentEntrance =
-  | "left"
-  | "right"
-  | "top"
-  | "bottom"
-  | "fade"
-  | "zoom";
+  "left" | "right" | "top" | "bottom" | "fade" | "zoom";
 
 export interface ContentEntranceOptions {
   direction: ContentEntrance;

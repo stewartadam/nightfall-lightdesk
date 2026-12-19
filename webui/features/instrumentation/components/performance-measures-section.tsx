@@ -28,12 +28,7 @@ interface PerformanceMeasuresSectionProps {
 }
 
 type MeasureValueKey =
-  | "avgMs"
-  | "p90Ms"
-  | "p95Ms"
-  | "p99Ms"
-  | "maxMs"
-  | "lastMs";
+  "avgMs" | "p90Ms" | "p95Ms" | "p99Ms" | "maxMs" | "lastMs";
 
 /** Builds a fixed-width, right-aligned numeric column for one timing statistic. */
 function measureColumn(

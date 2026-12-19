@@ -27,10 +27,7 @@ import {
 const log = getLogger(import.meta.url);
 
 export type WizardStep =
-  | "fixture-selection"
-  | "mode-selection"
-  | "configure"
-  | "review";
+  "fixture-selection" | "mode-selection" | "configure" | "review";
 
 const WIZARD_STEPS: WizardStep[] = [
   "fixture-selection",

@@ -118,11 +118,7 @@ export interface CustomCell<T = unknown> extends BaseGridCell {
 }
 
 export type GridCell =
-  | BooleanCell
-  | CustomCell
-  | LoadingCell
-  | NumberCell
-  | TextCell;
+  BooleanCell | CustomCell | LoadingCell | NumberCell | TextCell;
 
 export interface Rectangle {
   x: number;

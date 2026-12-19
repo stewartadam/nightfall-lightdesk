@@ -25,8 +25,7 @@ export type TimelineClipboardActionEntry = {
 };
 
 export type TimelineClipboardEntry =
-  | TimelineClipboardMarkerEntry
-  | TimelineClipboardActionEntry;
+  TimelineClipboardMarkerEntry | TimelineClipboardActionEntry;
 
 export type PastedTimelineEntries = {
   markers: types.TimelineMarker[];

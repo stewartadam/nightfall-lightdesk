@@ -372,11 +372,7 @@ export function sceneryStatusLabel(status: types.SceneryImportStatus): string {
 
 /** The lists the import review shows, one per tab. */
 export type RigImportTab =
-  | "types"
-  | "groups"
-  | "scenery"
-  | "fixtures"
-  | "dropped";
+  "types" | "groups" | "scenery" | "fixtures" | "dropped";
 
 /** Tab names in the import review. */
 export const RIG_IMPORT_TAB_LABELS: Readonly<Record<RigImportTab, string>> = {

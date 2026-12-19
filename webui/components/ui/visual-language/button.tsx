@@ -15,12 +15,7 @@ import "../button-feedback.css";
 export type ButtonVariant = "secondary" | "primary" | "subtle" | "danger";
 /** Density of a shared button, applied through its `data-size` attribute. */
 export type ButtonSize =
-  | "standard"
-  | "compact"
-  | "icon"
-  | "icon-compact"
-  | "icon-inline"
-  | "inline";
+  "standard" | "compact" | "icon" | "icon-compact" | "icon-inline" | "inline";
 
 export interface ButtonProps
   extends JSX.ButtonHTMLAttributes<HTMLButtonElement> {

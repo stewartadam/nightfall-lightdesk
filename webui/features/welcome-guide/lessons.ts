@@ -54,11 +54,7 @@ export type GuideAdvanceAction = {
  * (such as a row's ID and label), or the 3D Visualizer viewport.
  */
 export type GuideFocusArea =
-  | "panel"
-  | "tab"
-  | "row"
-  | "row-start"
-  | "visualizer";
+  "panel" | "tab" | "row" | "row-start" | "visualizer";
 
 /** One part of a multi-part step: where the user acts, and the state that finishes the part. */
 export interface GuideStepPart {
