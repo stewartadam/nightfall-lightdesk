@@ -95,6 +95,7 @@ import {
   visualizerCameraRotationMode,
   visualizerDarkness,
   visualizerHighlightSelection,
+  visualizerLook,
   visualizerShowOrbitTargetIndicator,
 } from "../state/settings";
 
@@ -142,6 +143,7 @@ export const VisualizerCanvas: Component<VisualizerCanvasProps> = (props) => {
   const $highlightSelection = useStore(visualizerHighlightSelection);
   const $rotationMode = useStore(visualizerCameraRotationMode);
   const $darkness = useStore(visualizerDarkness);
+  const $look = useStore(visualizerLook);
   const $showOrbitTargetIndicator = useStore(
     visualizerShowOrbitTargetIndicator,
   );
@@ -1018,6 +1020,7 @@ export const VisualizerCanvas: Component<VisualizerCanvasProps> = (props) => {
     showSceneObjects: context.showSceneObjects,
     showOrbitTargetIndicator: $showOrbitTargetIndicator,
     darkness: $darkness,
+    look: $look,
     showLabels: context.showLabels,
     toolMode: context.toolMode,
     rotationMode: $rotationMode,

@@ -6,6 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+import { uniform } from "three/tsl";
 import { Color, type Node, Scene } from "three/webgpu";
 import type { GoboAtlas } from "./gobo-atlas";
 import type { OpticalShadowPool } from "./optical-shadow-pool";
@@ -16,6 +17,8 @@ export interface OpticalRenderContext {
   scene: Scene;
   /** View-space depth of the opaque scene, used to clip beams behind geometry. */
   viewDepth: Node<"float">;
+  /** Live multiplier on how much light the haze scatters toward the camera. */
+  hazeScattering: ReturnType<typeof uniform<"float">>;
   /** Scene receiving clustered optical surface lights, when surface lighting is installed. */
   surfaceScene?: Scene;
   goboAtlas?: GoboAtlas;
@@ -44,6 +47,7 @@ export function createOpticalRenderContext(
   const context = {
     scene: atmosphere,
     viewDepth,
+    hazeScattering: uniform(1),
     surfaceScene: options.surfaceLighting ? scene : undefined,
     goboAtlas: options.goboAtlas,
     shadows: options.shadows,

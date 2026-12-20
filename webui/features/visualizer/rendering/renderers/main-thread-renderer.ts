@@ -24,12 +24,14 @@ import type { DebugOverlayRegistry } from "../../components/debug-overlays";
 import { Instrumentation } from "../../services/instrumentation";
 import { loadFixtureEvaluation } from "../channel-evaluation";
 import {
+  applyVisualizerLook,
   setActiveSpanOutlineSelectedObjects,
   setEditSelectionOutlineSelectedObjects,
   setOutlineSelectedObjects,
   setProgrammerValueOutlineSelectedObjects,
 } from "../effects/post-processing";
 import { FixtureDmxSnapshot } from "../fixture-dmx-snapshot";
+import type { VisualizerLook } from "../look";
 import {
   cancelControlsInteraction,
   DEFAULT_CAMERA_POSITION,
@@ -349,6 +351,12 @@ export class MainThreadRenderer extends BaseVisualizerRenderer {
         this.rendererState.environment,
         darkness,
       );
+  }
+
+  /** Applies exposure, haze and bloom to the running pipeline. */
+  setLook(look: VisualizerLook): void {
+    const postProcessing = this.rendererState?.postProcessing;
+    if (postProcessing) applyVisualizerLook(postProcessing, look);
   }
 
   setOrbitTargetIndicatorEnabled(enabled: boolean): void {

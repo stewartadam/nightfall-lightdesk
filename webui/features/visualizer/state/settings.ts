@@ -9,6 +9,11 @@
 import { persistentAtom } from "@nanostores/persistent";
 import type { WritableAtom } from "nanostores";
 import { atom } from "nanostores";
+import {
+  DEFAULT_VISUALIZER_LOOK,
+  sanitizeVisualizerLook,
+  type VisualizerLook,
+} from "../rendering/look";
 import type { VisualizerCameraRotationMode } from "../rendering/renderers/renderer-api";
 
 const STORAGE_KEY = "nightfall-visualizer-settings";
@@ -17,6 +22,7 @@ type VisualizerSettings = {
   highlightSelection: boolean;
   snapPointsEnabled: boolean;
   darkness: number;
+  look: VisualizerLook;
   cameraRotationMode: VisualizerCameraRotationMode;
   showOrbitTargetIndicator: boolean;
 };
@@ -25,6 +31,7 @@ const DEFAULT_SETTINGS: VisualizerSettings = {
   highlightSelection: true,
   snapPointsEnabled: false,
   darkness: 10,
+  look: DEFAULT_VISUALIZER_LOOK,
   cameraRotationMode: "camera-locked",
   showOrbitTargetIndicator: false,
 };
@@ -52,6 +59,7 @@ function sanitizeVisualizerSettings(value: unknown): VisualizerSettings {
       typeof parsed.darkness === "number" && Number.isFinite(parsed.darkness)
         ? Math.max(0, Math.min(100, parsed.darkness))
         : DEFAULT_SETTINGS.darkness,
+    look: sanitizeVisualizerLook(parsed.look),
     highlightSelection:
       typeof parsed.highlightSelection === "boolean"
         ? parsed.highlightSelection
@@ -94,6 +102,8 @@ const visualizerSettings = persistentAtom<VisualizerSettings>(
 
 const initialSettings = visualizerSettings.get();
 export const visualizerDarkness = atom(initialSettings.darkness);
+/** Exposure, haze and bloom of the visualizer image. */
+export const visualizerLook = atom<VisualizerLook>(initialSettings.look);
 
 export const visualizerHighlightSelection = atom<boolean>(
   initialSettings.highlightSelection,
@@ -109,6 +119,13 @@ export const visualizerShowOrbitTargetIndicator = atom<boolean>(
 );
 
 let applyingPersistedSettings = false;
+
+/** Returns whether two looks hold the same values, so an unchanged look is not re-applied. */
+function sameLook(a: VisualizerLook, b: VisualizerLook): boolean {
+  return (
+    a.exposureEv === b.exposureEv && a.haze === b.haze && a.bloom === b.bloom
+  );
+}
 
 /**
  * Updates a field in the persisted visualizer settings object.
@@ -142,6 +159,7 @@ function syncVisualizerSetting<Key extends keyof VisualizerSettings>(
 syncVisualizerSetting("highlightSelection", visualizerHighlightSelection);
 syncVisualizerSetting("snapPointsEnabled", visualizerSnapPointsEnabled);
 syncVisualizerSetting("darkness", visualizerDarkness);
+syncVisualizerSetting("look", visualizerLook);
 syncVisualizerSetting("cameraRotationMode", visualizerCameraRotationMode);
 syncVisualizerSetting(
   "showOrbitTargetIndicator",
@@ -152,6 +170,8 @@ visualizerSettings.listen((settings) => {
   applyingPersistedSettings = true;
   if (visualizerDarkness.get() !== settings.darkness)
     visualizerDarkness.set(settings.darkness);
+  if (!sameLook(visualizerLook.get(), settings.look))
+    visualizerLook.set(settings.look);
   if (visualizerHighlightSelection.get() !== settings.highlightSelection) {
     visualizerHighlightSelection.set(settings.highlightSelection);
   }

@@ -534,6 +534,85 @@ for (const worker of [false, true]) {
       expect(pageErrors).toEqual([]);
     },
   );
+
+  /** Exposure brightens the running renderer without rebuilding it and survives a reload. */
+  test(
+    `exposure brightens the ${mode} renderer live and persists`,
+    { tag: GPU_TAG },
+    async ({ page }, testInfo) => {
+      const pageErrors = collectPageErrors(page, { consoleErrors: false });
+      await page.goto(`/?visualizer:offscreenCanvas=${worker}`);
+      await waitForVisualizerReady(page);
+      if (worker) await waitForWorkerVisualizerApi(page);
+      else await waitForMainThreadVisualizerApi(page);
+      await expectVisualizerFpsLabel(page);
+      let dialog = await openVisualizerSettings(page);
+      // A visible stage gives exposure something to scale.
+      await setDarkness(dialog, 0);
+      await page.keyboard.press("Escape");
+      const neutral = await settledCanvasLuma(page);
+      /** Moves the Exposure slider to one end and returns the canvas luma once it reflects it. */
+      const lumaAtExposureLimit = async (
+        key: "Home" | "End",
+        expectedValue: string,
+        changed: (luma: number) => number,
+      ) => {
+        dialog = await openVisualizerSettings(page);
+        const exposure = dialog.getByRole("slider", {
+          name: "Exposure",
+          exact: true,
+        });
+        await exposure.focus();
+        await exposure.press(key);
+        await expect(exposure).toHaveAttribute("aria-valuenow", expectedValue);
+        if (key === "End")
+          await dialog.screenshot({
+            path: testInfo.outputPath(`visualizer-look-settings-${mode}.png`),
+          });
+        await page.keyboard.press("Escape");
+        // Worker frames arrive asynchronously, so poll until a re-rendered frame shows the change.
+        let luma = neutral;
+        await expect
+          .poll(
+            async () => {
+              luma = pngMeanLuma(
+                await page.screenshot({
+                  clip: await largestVisibleCanvasBox(page),
+                }),
+              );
+              return changed(luma);
+            },
+            {
+              message: `Exposure ${expectedValue} EV changes the canvas`,
+              timeout: 15_000,
+            },
+          )
+          .toBeGreaterThanOrEqual(DARKNESS_MIN_LUMA_DROP);
+        return luma;
+      };
+      const dim = await lumaAtExposureLimit(
+        "Home",
+        "-3.0",
+        (luma) => neutral - luma,
+      );
+      const bright = await lumaAtExposureLimit(
+        "End",
+        "3.0",
+        (luma) => luma - neutral,
+      );
+      testInfo.annotations.push({
+        type: "mean luma",
+        description: `-3 EV: ${dim.toFixed(1)}, 0 EV: ${neutral.toFixed(1)}, +3 EV: ${bright.toFixed(1)}`,
+      });
+      await page.reload();
+      await waitForVisualizerReady(page);
+      dialog = await openVisualizerSettings(page);
+      await expect(
+        dialog.getByRole("slider", { name: "Exposure", exact: true }),
+      ).toHaveAttribute("aria-valuenow", "3.0");
+      expect(pageErrors).toEqual([]);
+    },
+  );
 }
 
 /** Verifies camera panning retargets the orbit controls to the stage floor. */
