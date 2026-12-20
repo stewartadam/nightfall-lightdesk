@@ -30,7 +30,6 @@ import {
   setProgrammerValueOutlineSelectedObjects,
 } from "../effects/post-processing";
 import { FixtureDmxSnapshot } from "../fixture-dmx-snapshot";
-import { resolveQualityProfile } from "../quality-profile";
 import {
   cancelControlsInteraction,
   DEFAULT_CAMERA_POSITION,
@@ -89,9 +88,8 @@ export class MainThreadRenderer extends BaseVisualizerRenderer {
     const canvas = config.canvas as HTMLCanvasElement;
 
     // Initialize the renderer and the fixture model that evaluates channel output
-    const profile = resolveQualityProfile(config.quality);
     const [rendererState] = await Promise.all([
-      initRenderer(canvas, profile, config.initialCameraState),
+      initRenderer(canvas, config.initialCameraState),
       loadFixtureEvaluation(),
     ]);
     this.rendererState = rendererState;
@@ -100,7 +98,7 @@ export class MainThreadRenderer extends BaseVisualizerRenderer {
     this.simulatedFailure = new SimulatedRenderFailure(config.simulateFailure);
 
     // Create scene manager
-    this.sceneManager = new SceneManager(this.rendererState.scene, profile);
+    this.sceneManager = new SceneManager(this.rendererState.scene);
     this.sceneManager.setSceneObjectsVisible(this.sceneObjectsVisible);
     if (this.rendererState.postProcessing) {
       setOutlineSelectedObjects(

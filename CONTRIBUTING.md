@@ -670,7 +670,6 @@ Performance specs are opt-in because their timings depend on the machine. `optic
 | `NIGHTFALL_VISUALIZER_PERF=1` | Enable `gdtf-bench-argo-perf.spec.ts`, together with `NIGHTFALL_GDTF_BENCH_DIR`. |
 | `NIGHTFALL_VISUALIZER_PLAYBACK_PERF=1` | Enable `visualizer-playback-perf.spec.ts`. |
 | `NIGHTFALL_VISUALIZER_RENDER_MODE=worker` | Render the playback benchmark in the OffscreenCanvas worker instead of the main thread. |
-| `NIGHTFALL_VISUALIZER_QUALITY` | Quality preset of the playback benchmark (`low`, `medium`, `high`; default `high`). |
 | `NIGHTFALL_VISUALIZER_DISABLE_GPU_TIMING=1` | Disable GPU timestamp queries during the playback benchmark's measured interval. |
 | `NIGHTFALL_VISUALIZER_WASH_STRESS=1` | Drive every rotating wash fixture to full intensity before the playback benchmark measures. |
 | `NIGHTFALL_VISUALIZER_WASH_ZOOM` | Zoom value used with the wash stress (default `0`, the widest beam). |

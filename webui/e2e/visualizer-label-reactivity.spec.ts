@@ -44,7 +44,6 @@ async function openVisualizerLabelApp(page: Page): Promise<void> {
       JSON.stringify({
         highlightSelection: true,
         snapPointsEnabled: true,
-        qualityPreset: "medium",
         cameraRotationMode: "camera-locked",
         showOrbitTargetIndicator: false,
       }),

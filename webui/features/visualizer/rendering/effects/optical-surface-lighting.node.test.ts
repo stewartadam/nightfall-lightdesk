@@ -15,27 +15,11 @@ import {
   PerspectiveCamera,
   PointLight,
 } from "three/webgpu";
-import { resolveQualityProfile } from "../quality-profile";
 import {
   FULL_CLUSTER_PRIORITY_LIGHTS,
   OpticalClusteredLightsNode,
   OpticalSurfaceLight,
-  OpticalSurfaceLighting,
 } from "./optical-surface-lighting";
-
-/** Lower presets must not pay for a mask atlas or shadow maps they never sample. */
-test("surface lighting allocates masks and shadow maps only for profiles that use them", () => {
-  for (const preset of ["low", "medium"] as const) {
-    const lighting = new OpticalSurfaceLighting(resolveQualityProfile(preset));
-    assert.equal(lighting.goboAtlas, undefined, preset);
-    assert.equal(lighting.shadows, undefined, preset);
-    lighting.dispose();
-  }
-  const high = new OpticalSurfaceLighting(resolveQualityProfile("high"));
-  assert.ok(high.goboAtlas);
-  assert.ok(high.shadows);
-  high.dispose();
-});
 
 /** Excess point sources must not overflow GPU storage or expand the material's analytic light loop. */
 test("cluster capacity preserves non-point lighting and resets overflow on removal", () => {

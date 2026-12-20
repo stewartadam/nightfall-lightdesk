@@ -185,7 +185,7 @@ export function disposeLedBar(
  * Creates a simple linear arrangement of pixels based on element count.
  *
  * This is used for fixtures patched without GDTF data, like generic pixel tapes.
- * `displayGain` scales the luminous cells for the active quality preset.
+ * `displayGain` scales the luminous cells for the renderer's exposure.
  */
 export function buildSimpleLedBar(
   fixtureUid: string,

@@ -46,7 +46,6 @@ import {
   Vector3,
   type WebGPURenderer,
 } from "three/webgpu";
-import type { QualityProfile } from "../quality-profile";
 import {
   type ClusterCamera,
   ClusteredLightGrid,
@@ -554,18 +553,11 @@ export class OpticalClusteredLightsNode extends LightsNode {
 
 /** Installs clustered optical surface sources while retaining Three's ambient and directional lighting. */
 export class OpticalSurfaceLighting extends Lighting {
-  /** Shared mask atlas, allocated only when the quality profile projects gobos. */
-  readonly goboAtlas?: GoboAtlas;
-  /** Shadow maps, allocated only when the quality profile renders optical shadows. */
-  readonly shadows?: OpticalShadowPool;
+  /** Mask atlas shared by projected surface light and the atmospheric beams. */
+  readonly goboAtlas = new GoboAtlas();
+  /** Shadow maps sampled by lit surfaces and by haze. */
+  readonly shadows = new OpticalShadowPool();
   private readonly nodes = new Set<OpticalClusteredLightsNode>();
-
-  /** Lower presets keep projected illumination without allocating or compiling masks and shadow maps. */
-  constructor(profile: Pick<QualityProfile, "gobos" | "shadows">) {
-    super();
-    if (profile.gobos) this.goboAtlas = new GoboAtlas();
-    if (profile.shadows) this.shadows = new OpticalShadowPool();
-  }
 
   /** Reports the largest active scene light overflow without adding counts from separate render passes. */
   get omittedPointLights(): number {
@@ -604,7 +596,7 @@ export class OpticalSurfaceLighting extends Lighting {
   override dispose(): void {
     super.dispose();
     this.nodes.clear();
-    this.goboAtlas?.dispose();
-    this.shadows?.dispose();
+    this.goboAtlas.dispose();
+    this.shadows.dispose();
   }
 }

@@ -29,7 +29,7 @@ interface SettingsSearchScope {
   searching: Accessor<boolean>;
   /**
    * Query words that no enclosing heading contains. Words a heading already matched need not
-   * appear again beneath it, so "visualizer quality" finds the Quality row in the Visualizer tab,
+   * appear again beneath it, so "visualizer darkness" finds the Darkness row in the Visualizer tab,
    * and once none remain everything beneath is shown.
    */
   remaining: Accessor<string[]>;

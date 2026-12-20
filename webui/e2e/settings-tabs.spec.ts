@@ -166,7 +166,9 @@ test("settings on phones drill from the category list into a page", async ({
     dialog.getByRole("searchbox", { name: "Search settings" }),
   ).toBeHidden();
   const page1 = dialog.getByRole("region", { name: "Visualizer" });
-  await expect(page1.getByLabel("Quality preset")).toBeVisible();
+  await expect(
+    page1.getByRole("slider", { name: "Darkness", exact: true }),
+  ).toBeVisible();
   const [backBox, closeBox] = await Promise.all([
     back.boundingBox(),
     dialog.getByRole("button", { name: "Close settings" }).boundingBox(),
@@ -183,16 +185,6 @@ test("settings on phones drill from the category list into a page", async ({
     await toggle.press("Space");
     await expect(toggle).toBeChecked({ checked });
   }
-  const quality = dialog.getByRole("radiogroup", { name: "Quality preset" });
-  await quality.locator('[role="radio"][tabindex="0"]').focus();
-  await page.keyboard.press("Home");
-  const low = quality.getByRole("radio", { name: "Low (faster)" });
-  await expect(low).toBeChecked();
-  await expect(low).toBeFocused();
-  await page.keyboard.press("End");
-  await expect(
-    quality.getByRole("radio", { name: "High (slower)" }),
-  ).toBeChecked();
   await page.screenshot({
     path: testInfo.outputPath("settings-phone-page.png"),
   });

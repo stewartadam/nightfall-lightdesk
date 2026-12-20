@@ -20,7 +20,6 @@ import {
   isVisualizerInspectorEnabled,
 } from "../../../lib/feature-flags";
 import { watchWorkerUncaughtErrors } from "../../../lib/uncaught-error-reporter";
-import { visualizerEffectiveQuality } from "../state/settings";
 import { MainThreadRenderer } from "./renderers/main-thread-renderer";
 import type { SimulatedRenderFailureKind } from "./renderers/render-failure";
 import type {
@@ -134,7 +133,6 @@ export async function createVisualizerRenderer(
       initialCameraState: options.initialCameraState,
       diagnostics:
         isVisualizerInspectorEnabled() || isVisualizerFramePacingEnabled(),
-      quality: visualizerEffectiveQuality.get(),
       simulateFailure: resolveSimulatedFailure(useWorker),
     });
     await waitAtRendererInitializationTestGate(renderer);

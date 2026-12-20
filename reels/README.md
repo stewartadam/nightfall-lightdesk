@@ -106,11 +106,5 @@ reel's own motion (camera, captions, cards) is always 60 fps. Expect a smoother
 capture on a machine with a GPU.
 
 Without a GPU, Chromium's SwiftShader fallback draws the 3D visualizer seconds
-behind the rest of the page, so lights react long after the click. For a reel
-that shows it, render with Mesa's llvmpipe instead (see "Playwright" in
-`CONTRIBUTING.md`) and lower the visualizer's quality:
-
-```sh
-NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS="--use-angle=gl-egl --ignore-gpu-blocklist" \
-REELS_VISUALIZER_QUALITY=low pnpm --dir reels run record <reel>
-```
+behind the rest of the page, so lights react long after the click. Record a
+reel that shows the visualizer on a machine with a GPU.

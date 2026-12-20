@@ -53,7 +53,6 @@ import { FixtureDmxSnapshot } from "../fixture-dmx-snapshot";
 import { consumeDueFrame } from "../frame-rate-limiter";
 import { GpuFrameTimer, type TimestampRenderer } from "../gpu-frame-timer";
 import { LatestFrameMailbox } from "../latest-frame-mailbox";
-import { resolveQualityProfile } from "../quality-profile";
 import {
   cancelControlsInteraction,
   createCamera,
@@ -184,7 +183,6 @@ export class WorkerRendererProxy implements IVisualizerRenderer {
       proxyId: this.proxy.id,
       initialCameraState,
       diagnostics: config.diagnostics,
-      quality: config.quality,
       simulateFailure: config.simulateFailure,
     };
     // The main thread converts DMX for the worker, so it needs the fixture model too.
@@ -677,16 +675,14 @@ class WorkerRenderer extends BaseVisualizerRenderer {
     this.setCameraRotationMode(this.cameraRotationMode);
     this.setOrbitTargetIndicatorEnabled(this.orbitTargetIndicatorEnabled);
 
-    const profile = resolveQualityProfile(config.quality);
     this.postProcessing = createPostProcessing(
       this.renderer,
       this.scene,
       this.camera,
-      { profile },
     );
     await preparePostProcessing(this.postProcessing);
     // Create scene manager (handles fixtures, beams, selection)
-    this.sceneManager = new SceneManager(this.scene, profile);
+    this.sceneManager = new SceneManager(this.scene);
     this.sceneManager.setSceneObjectsVisible(this.sceneObjectsVisible);
     // Create debug overlays (from base class)
     this.initDebugOverlays();

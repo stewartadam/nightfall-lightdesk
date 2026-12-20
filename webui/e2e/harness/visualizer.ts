@@ -30,7 +30,7 @@ export * as strobeRenderer from "../../features/visualizer/rendering/fixture-ren
 export * as geometryBuilder from "../../features/visualizer/rendering/geometry-builder";
 export * as gpuFrameTimer from "../../features/visualizer/rendering/gpu-frame-timer";
 export * as opticalReadouts from "../../features/visualizer/rendering/optical-readouts";
-export * as qualityProfile from "../../features/visualizer/rendering/quality-profile";
+export * as renderProfile from "../../features/visualizer/rendering/render-profile";
 export * as renderer from "../../features/visualizer/rendering/renderer";
 export * as toneMapping from "../../features/visualizer/rendering/tone-mapping";
 export * as framePacing from "../../features/visualizer/services/frame-pacing";

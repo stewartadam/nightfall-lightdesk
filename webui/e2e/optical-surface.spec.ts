@@ -49,10 +49,7 @@ for (const forceWebGL of [false, true]) {
           width: 400,
           height: 400,
         });
-        const lighting = new OpticalSurfaceLighting({
-          gobos: true,
-          shadows: true,
-        });
+        const lighting = new OpticalSurfaceLighting();
         renderer.lighting = lighting;
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(0);
@@ -414,10 +411,7 @@ for (const forceWebGL of [false, true]) {
           width: 400,
           height: 400,
         });
-        const lighting = new OpticalSurfaceLighting({
-          gobos: true,
-          shadows: true,
-        });
+        const lighting = new OpticalSurfaceLighting();
         renderer.lighting = lighting;
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(0);

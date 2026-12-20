@@ -32,10 +32,9 @@ for (const geometryDriven of [false, true]) {
       const { buildFixtureWithoutGeometry, buildFixtureWithRenderer } = (
         await window.__nightfallHarness.load("visualizer")
       ).rendererRegistry;
-      const { resolveQualityProfile } = (
+      const { SCENE_RENDER_PROFILE: high } = (
         await window.__nightfallHarness.load("visualizer")
-      ).qualityProfile;
-      const high = resolveQualityProfile("high");
+      ).renderProfile;
       const { disposeLedBar } = (
         await window.__nightfallHarness.load("visualizer")
       ).ledBarRenderer;
@@ -185,9 +184,9 @@ test("lit LED bar cells are not occluded by their own dark lenses", async ({
     const { buildFixtureWithoutGeometry } = (
       await window.__nightfallHarness.load("visualizer")
     ).rendererRegistry;
-    const { resolveQualityProfile } = (
+    const { PREVIEW_RENDER_PROFILE } = (
       await window.__nightfallHarness.load("visualizer")
-    ).qualityProfile;
+    ).renderProfile;
     const { disposeLedBar, updateLedBarColors } = (
       await window.__nightfallHarness.load("visualizer")
     ).ledBarRenderer;
@@ -220,7 +219,7 @@ test("lit LED bar cells are not occluded by their own dark lenses", async ({
       "lens-bar",
       elements,
       undefined,
-      resolveQualityProfile("medium"),
+      PREVIEW_RENDER_PROFILE,
       FixtureLayout.LedBar,
     )!;
     const ledBar = { ...fixture, ledBarData: fixture.ledBarData! };

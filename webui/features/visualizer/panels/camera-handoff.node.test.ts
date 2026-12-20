@@ -11,7 +11,7 @@ import test from "node:test";
 import { createCameraHandoff } from "./camera-handoff";
 
 /**
- * A quality remount consumes the outgoing pose once; a later remount (such as an error-boundary
+ * A recovery remount consumes the outgoing pose once; a later remount (such as an error-boundary
  * reset) must not reapply that stale pose over the camera the user has moved since.
  */
 test("camera hand-off is consumed by the first remount only", () => {

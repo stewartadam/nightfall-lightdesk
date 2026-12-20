@@ -15,37 +15,24 @@ import {
 import { expect, frontendOnlyTest as test } from "./playwright-fixtures";
 
 /**
- * Runs every backend × DPR × quality combination of the subpixel-motion test when `1`.
- * By default each backend runs DPR 2 with one unbloomed preset (low and medium share the
- * same LED path) and the bloomed high preset, covering each distinct output path.
+ * Runs every backend × DPR combination of the subpixel-motion test when `1`.
+ * By default each backend runs DPR 2 only.
  */
 const FULL_SWEEP = process.env.NIGHTFALL_VISUALIZER_ANTIALIAS_SWEEP === "1";
 
-/**
- * Relative difference allowed between one beam and two coincident beams on the low preset,
- * whose schematic cones blend by maximum rather than adding. Rasterization order can move a
- * few edge pixels by one level; additive blending would raise the total by tens of percent.
- */
-const MAX_BLEND_TOLERANCE = 0.005;
-
 const motionVariants = [false, true].flatMap((forceWebGL) =>
-  (FULL_SWEEP ? [1, 2] : [2]).flatMap((pixelRatio) =>
-    (FULL_SWEEP
-      ? (["low", "medium", "high"] as const)
-      : (["medium", "high"] as const)
-    ).map((quality) => ({ forceWebGL, pixelRatio, quality })),
-  ),
+  (FULL_SWEEP ? [1, 2] : [2]).map((pixelRatio) => ({ forceWebGL, pixelRatio })),
 );
 
-for (const { forceWebGL, pixelRatio, quality } of motionVariants) {
+for (const { forceWebGL, pixelRatio } of motionVariants) {
   /** Measures distant LED stability during subpixel motion and checks that filtering leaves no blackout history. */
-  test(`HDR LED subpixel motion and blackout ${backendLabel(forceWebGL)} ${quality} DPR ${pixelRatio}`, async ({
+  test(`HDR LED subpixel motion and blackout ${backendLabel(forceWebGL)} DPR ${pixelRatio}`, async ({
     page,
   }, testInfo) => {
     const errors = await openOpticsFixture(page);
     const result = await evaluateOnBackend(
       page,
-      async ({ forceWebGL, quality, pixelRatio }) => {
+      async ({ forceWebGL, pixelRatio }) => {
         const T = await window.__nightfallHarness.load("three");
         const { createPostProcessing, disposePostProcessing } = (
           await window.__nightfallHarness.load("visualizer")
@@ -53,9 +40,6 @@ for (const { forceWebGL, pixelRatio, quality } of motionVariants) {
         const { FilteredEmitterRow } = (
           await window.__nightfallHarness.load("visualizer")
         ).filteredEmitterRow;
-        const { resolveQualityProfile } = (
-          await window.__nightfallHarness.load("visualizer")
-        ).qualityProfile;
         const { createTestRenderer, readPixels, renderFrames, retainCanvas } =
           await window.__nightfallHarness.load("optics");
         const { renderer } = await createTestRenderer({
@@ -72,7 +56,7 @@ for (const { forceWebGL, pixelRatio, quality } of motionVariants) {
         scene.background = new T.Color(0);
         const camera = new T.PerspectiveCamera(45, 1.5, 0.1, 100);
         const geometry = new T.BoxGeometry(0.01, 0.02, 0.03);
-        const radiance = quality === "high" ? 16 : 2;
+        const radiance = 16;
         const material = new T.MeshBasicMaterial({
           color: new T.Color(radiance, radiance, radiance),
         });
@@ -86,7 +70,6 @@ for (const { forceWebGL, pixelRatio, quality } of motionVariants) {
         const row = new FilteredEmitterRow(60, 1 / 60, 0.01, 0.02, 0.03);
         scene.add(row.mesh);
         const pipeline = createPostProcessing(renderer, scene, camera, {
-          profile: resolveQualityProfile(quality),
           configOverrides: { bloomStrength: 0 },
         });
         const wall = new T.Mesh(
@@ -94,14 +77,7 @@ for (const { forceWebGL, pixelRatio, quality } of motionVariants) {
           new T.MeshBasicMaterial({ color: 0 }),
         );
         try {
-          const filtered =
-            quality === "high"
-              ? pipeline.postProcessing.outputNode
-              : T.renderOutput(
-                  pipeline.postProcessing.outputNode,
-                  renderer.toneMapping,
-                  renderer.outputColorSpace,
-                );
+          const filtered = pipeline.postProcessing.outputNode;
           pipeline.postProcessing.outputColorTransform = false;
           /** Reads one submitted frame's RGB energy without temporal accumulation or previous-frame blending. */
           const capture = async () => {
@@ -200,7 +176,7 @@ for (const { forceWebGL, pixelRatio, quality } of motionVariants) {
           renderer.dispose();
         }
       },
-      { forceWebGL, quality, pixelRatio },
+      { forceWebGL, pixelRatio },
     );
     await expectWithArtifacts(
       testInfo,
@@ -448,106 +424,6 @@ for (const forceWebGL of [false, true]) {
   }
 }
 
-for (const quality of ["low", "medium"] as const) {
-  for (const forceWebGL of [false, true]) {
-    /** Checks preset-specific overlap blending and opaque occlusion. */
-    test(`${quality} geometry beams respect opaque depth on ${backendLabel(forceWebGL)}`, async ({
-      page,
-    }, testInfo) => {
-      const errors = await openOpticsFixture(page);
-      const result = await evaluateOnBackend(
-        page,
-        async ({ quality, forceWebGL }) => {
-          const T = await window.__nightfallHarness.load("three");
-          const { createPostProcessing, disposePostProcessing } = (
-            await window.__nightfallHarness.load("visualizer")
-          ).postProcessing;
-          const { EmitterVolumeBatch } = (
-            await window.__nightfallHarness.load("visualizer")
-          ).emitterVolumeBatch;
-          const { resolveQualityProfile } = (
-            await window.__nightfallHarness.load("visualizer")
-          ).qualityProfile;
-          const { createTestRenderer, renderAndSum, retainCanvas } =
-            await window.__nightfallHarness.load("optics");
-          const { renderer } = await createTestRenderer({
-            forceWebGL,
-            width: 400,
-            height: 300,
-          });
-          const scene = new T.Scene();
-          scene.background = new T.Color(0);
-          const camera = new T.PerspectiveCamera(50, 4 / 3, 0.1, 100);
-          camera.position.set(4, 2, 4);
-          camera.lookAt(0, 0, -8);
-          scene.add(camera);
-          const pipeline = createPostProcessing(renderer, scene, camera, {
-            profile: resolveQualityProfile(quality),
-          });
-          const batch = new EmitterVolumeBatch(scene);
-          const beam = {
-            optics: {
-              shape: "round" as const,
-              radius: 0.02,
-              slopeX: 0.08,
-              slopeY: 0.08,
-              halfPowerRatio: 0.5,
-              distributionPower: 4,
-              lumens: 1000,
-            },
-            color: { red: 1, green: 0, blue: 0, intensity: 0.5 },
-          };
-          const wall = new T.Mesh(
-            new T.PlaneGeometry(2, 2),
-            new T.MeshBasicMaterial({ color: 0 }),
-          );
-          /** Returns the red energy of the complete beam image once its GPU commands are submitted. */
-          const capture = async (retain: string) => {
-            const { red } = await renderAndSum(renderer, () =>
-              pipeline.postProcessing.render(),
-            );
-            retainCanvas(retain, renderer.domElement);
-            return red;
-          };
-          try {
-            batch.update("beam", new T.Object3D(), beam);
-            const lit = await capture("lit");
-            batch.update("overlapping-beam", new T.Object3D(), beam);
-            const overlapping = await capture("overlapping");
-            wall.position.z = -0.5;
-            camera.add(wall);
-            const hidden = await capture("hidden");
-            return { lit, overlapping, hidden };
-          } finally {
-            batch.dispose();
-            disposePostProcessing(pipeline);
-            wall.geometry.dispose();
-            wall.material.dispose();
-            renderer.dispose();
-          }
-        },
-        { quality, forceWebGL },
-      );
-      await expectWithArtifacts(
-        testInfo,
-        { page, artifacts: { "beam-energy.json": result } },
-        () => {
-          expect(errors).toEqual([]);
-          expect(result.lit).toBeGreaterThan(1000);
-          if (quality === "low") {
-            expect(
-              Math.abs(result.overlapping / result.lit - 1),
-            ).toBeLessThanOrEqual(MAX_BLEND_TOLERANCE);
-          } else {
-            expect(result.overlapping).toBeGreaterThan(result.lit * 1.1);
-          }
-          expect(result.hidden).toBeLessThan(result.lit * 0.01);
-        },
-      );
-    });
-  }
-}
-
 for (const forceWebGL of [false, true]) {
   /** Verifies partial pixel coverage for distant LED cells through the production scene pass. */
   test(`distant emitter antialiasing on ${backendLabel(forceWebGL)}`, async ({
@@ -561,9 +437,6 @@ for (const forceWebGL of [false, true]) {
         const { createPostProcessing, disposePostProcessing } = (
           await window.__nightfallHarness.load("visualizer")
         ).postProcessing;
-        const { resolveQualityProfile } = (
-          await window.__nightfallHarness.load("visualizer")
-        ).qualityProfile;
         const { createTestRenderer, readPixels, renderFrames, retainCanvas } =
           await window.__nightfallHarness.load("optics");
         const results = [];
@@ -594,7 +467,6 @@ for (const forceWebGL of [false, true]) {
           cells.rotation.z = 0.13;
           scene.add(cells);
           const pipeline = createPostProcessing(renderer, scene, camera, {
-            profile: resolveQualityProfile("medium"),
             sceneSamples,
           });
           try {

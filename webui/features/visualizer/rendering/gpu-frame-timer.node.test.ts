@@ -93,7 +93,7 @@ test("GPU timing samples at a bounded rate without catching up missed samples", 
   await timer.dispose();
 });
 
-/** Low quality has no compute pool, which must not reject timing readback or cleanup. */
+/** A renderer may have no compute pool, which must not reject timing readback or cleanup. */
 test("GPU timing supports a null compute pool", async () => {
   const renderer: TimestampRenderer = {
     backend: {

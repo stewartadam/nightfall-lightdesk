@@ -267,7 +267,7 @@ function createRgbStrobeBarSegmentMesh(
 /**
  * Build a strobe panel fixture.
  * Creates a hardcoded strobe panel layout (doesn't use GDTF geometry).
- * `displayGain` scales the batched emitter faces for the active quality preset.
+ * `displayGain` scales the batched emitter faces for the renderer's exposure.
  */
 export function buildStrobePanelFixture(
   fixtureUid: string,
@@ -398,7 +398,7 @@ export function buildStrobePanelFixture(
 
 /**
  * Build an RGB strobe bar with its pixel row above independently controlled white segments.
- * `displayGain` scales the batched emitter faces for the active quality preset.
+ * `displayGain` scales the batched emitter faces for the renderer's exposure.
  */
 export function buildRgbStrobeBarFixture(
   fixtureUid: string,

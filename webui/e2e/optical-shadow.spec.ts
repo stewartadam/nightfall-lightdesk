@@ -43,10 +43,7 @@ for (const forceWebGL of [false, true]) {
           width: 320,
           height: 320,
         });
-        const lighting = new OpticalSurfaceLighting({
-          gobos: true,
-          shadows: true,
-        });
+        const lighting = new OpticalSurfaceLighting();
         renderer.lighting = lighting;
         const pool = lighting.shadows!;
         await pool.prepare(renderer);
@@ -222,10 +219,7 @@ for (const forceWebGL of [false, true]) {
           width: 320,
           height: 320,
         });
-        const lighting = new OpticalSurfaceLighting({
-          gobos: false,
-          shadows: true,
-        });
+        const lighting = new OpticalSurfaceLighting();
         renderer.lighting = lighting;
         const pool = lighting.shadows!;
         await pool.prepare(renderer);
@@ -331,10 +325,7 @@ for (const forceWebGL of [false, true]) {
           width: 320,
           height: 320,
         });
-        const lighting = new OpticalSurfaceLighting({
-          gobos: true,
-          shadows: true,
-        });
+        const lighting = new OpticalSurfaceLighting();
         renderer.lighting = lighting;
         const pool = lighting.shadows!;
         await pool.prepare(renderer);

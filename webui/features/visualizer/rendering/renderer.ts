@@ -58,7 +58,6 @@ import {
   readInspectorGpuSample,
   type TimestampRenderer,
 } from "./gpu-frame-timer";
-import { type QualityProfile, resolveQualityProfile } from "./quality-profile";
 import {
   describeRenderFailure,
   type VisualizerRenderFailure,
@@ -191,7 +190,6 @@ export interface RendererState extends CoreRendererState {
  */
 export async function initRenderer(
   canvas: HTMLCanvasElement,
-  profile: QualityProfile = resolveQualityProfile("high"),
   initialCameraState?: CameraState,
 ): Promise<RendererState> {
   // Create WebGPU renderer (falls back to WebGL if WebGPU unavailable)
@@ -264,9 +262,7 @@ export async function initRenderer(
   // Setup post-processing with bloom
   await renderer.init();
   supplyWebGpuCanvasContext(renderer);
-  const postProcessing = createPostProcessing(renderer, scene, camera, {
-    profile,
-  });
+  const postProcessing = createPostProcessing(renderer, scene, camera);
   await preparePostProcessing(postProcessing);
 
   // Setup inspector parameters

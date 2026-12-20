@@ -37,7 +37,7 @@ const CAMERA_CAPTURE_TIMEOUT_MS = 1000;
  * same view. Resolves to undefined when the renderer cannot answer in time,
  * because a broken renderer must not block its own replacement.
  */
-export async function captureCameraForRemount(
+async function captureCameraForRemount(
   api: VisualizerCanvasApi | null,
   reason: string,
 ): Promise<CameraState | undefined> {
@@ -113,14 +113,6 @@ export function useRenderRecovery(options: RenderRecoveryOptions) {
     });
   };
 
-  /**
-   * Gives the next renderer a fresh restart allowance. The panel calls this
-   * when it replaces the renderer for its own reasons, such as a quality change.
-   */
-  const resetRestarts = () => {
-    restarted = false;
-  };
-
   /** Clears a shown failure and starts over with a fresh restart allowance. */
   const retry = () => {
     restarted = false;
@@ -142,7 +134,6 @@ export function useRenderRecovery(options: RenderRecoveryOptions) {
     },
     handleFailure,
     retry,
-    resetRestarts,
     /** Changes whenever the canvas must be replaced. */
     mountKey: () => `${mode()}:${generation()}`,
     /** Records when the current canvas mounted, to judge how healthy it was. */
