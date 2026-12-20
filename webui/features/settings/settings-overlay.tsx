@@ -1265,6 +1265,31 @@ export function SettingsOverlay() {
                     )}
                   </SettingsRow>
                   <SettingsRow
+                    label={`Haze variation (${formatPercent(look().hazeVariation)})`}
+                    labelControl={false}
+                    description="How uneven the haze is. At 0% it is perfectly smooth; higher values add drifting clouds."
+                  >
+                    {(field) => (
+                      <RangeSlider
+                        value={look().hazeVariation * 100}
+                        max={VISUALIZER_LOOK_LIMITS.hazeVariation.max * 100}
+                        detents={[DEFAULT_VISUALIZER_LOOK.hazeVariation * 100]}
+                        ariaLabel="Haze variation"
+                        describedBy={field.describedBy}
+                        showPips={false}
+                        showInputs={false}
+                        containerClass="w-56"
+                        onChange={(value) =>
+                          setLookValue(
+                            "hazeVariation",
+                            value / 100,
+                            "Haze Variation",
+                          )
+                        }
+                      />
+                    )}
+                  </SettingsRow>
+                  <SettingsRow
                     label={`Glow (${formatPercent(look().bloom)})`}
                     labelControl={false}
                     description="The soft halo around bright lenses and beams."

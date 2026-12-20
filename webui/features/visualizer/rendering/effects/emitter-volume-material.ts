@@ -16,6 +16,7 @@ import {
   exp,
   Fn,
   float,
+  fract,
   If,
   Loop,
   max,
@@ -24,11 +25,13 @@ import {
   normalize,
   positionWorld,
   pow,
+  screenCoordinate,
   screenUV,
   select,
   sign,
   smoothstep,
   uniform,
+  vec2,
   vec3,
   vec4,
 } from "three/tsl";
@@ -40,6 +43,7 @@ import {
   type Node,
 } from "three/webgpu";
 import { sampleGoboProjection } from "./gobo-projection";
+import { type HazeMedium, hazeDensity, hazeTransmittance } from "./haze-medium";
 import type { OpticalShadowPool } from "./optical-shadow-pool";
 
 /** Samples along each view ray through the aperture's frustum; bounds per-fragment cost. */
@@ -48,6 +52,14 @@ const RAY_MARCH_STEPS = 12;
 const HAZE_SCATTERING = 0.045;
 /** Display exposure that strengthens scattering without changing beam spread or source flux. */
 const SCATTERING_DISPLAY_EXPOSURE = 3;
+
+/**
+ * Screen-space noise in [0, 1) whose neighbouring pixels differ evenly, so a small blur or
+ * the eye averages it away. From Jimenez, "Next Generation Post Processing in Call of Duty".
+ */
+const interleavedGradientNoise = Fn(([pixel]: [Node<"vec2">]) =>
+  fract(fract(dot(pixel, vec2(0.06711056, 0.00583715))).mul(52.9829189)),
+);
 
 /** Per-aperture values the integrator reads for the fragment's aperture. */
 export interface EmitterVolumeInputs {
@@ -92,8 +104,8 @@ export function createEmitterVolumeMaterial(
     /** Aperture values; defaults to the emitter batch's instance attributes. */
     inputs?: EmitterVolumeInputs;
     viewDepth?: Node<"float">;
-    /** Live multiplier on the scattered light; omitted for a fixed haze. */
-    hazeScattering?: Node<"float">;
+    /** The stage haze; omitted for an even, still haze that removes no light. */
+    haze?: HazeMedium;
     goboTexture?: DataTexture;
     goboStacks?: DataTexture;
     shadows?: OpticalShadowPool;
@@ -179,9 +191,19 @@ export function createEmitterVolumeMaterial(
     });
     const stepLength = leave.sub(enter).div(RAY_MARCH_STEPS);
     const integral = vec3(0).toVar();
+    // Offsetting each pixel's samples by a different fraction of a step turns the bands a
+    // fixed sample spacing draws across gobos and shadows into fine grain.
+    const jitter = interleavedGradientNoise(screenCoordinate.xy);
     Loop(RAY_MARCH_STEPS, ({ i }) => {
-      const t = enter.add(float(i).add(0.5).mul(stepLength));
+      const t = enter.add(float(i).add(jitter).mul(stepLength));
+      const worldPoint = cameraPosition.add(ray.mul(t));
       const point = localOrigin.add(localRay.mul(t));
+      // Light crosses the haze from the aperture to the sample, then from the sample to the camera.
+      const medium = options.haze
+        ? hazeDensity(options.haze, worldPoint).mul(
+            hazeTransmittance(options.haze, max(point.z, 0).add(t)),
+          )
+        : float(1);
       const width = optics.xy.mul(max(point.z, 0)).add(optics.z);
       const uv = point.xy.div(width);
       const roundRadius = uv.length();
@@ -218,16 +240,12 @@ export function createEmitterVolumeMaterial(
           .mul(distribution)
           .mul(attenuation)
           .mul(stepLength)
-          .mul(
-            options.shadows?.sample(
-              cameraPosition.add(ray.mul(t)),
-              inputs.sourceId,
-            ) ?? 1,
-          )
-          .mul(transmission),
+          .mul(options.shadows?.sample(worldPoint, inputs.sourceId) ?? 1)
+          .mul(transmission)
+          .mul(medium),
       );
     });
-    // Single scattering through a uniform haze; every aperture adds its own colored contribution.
+    // Single scattering toward the camera; every aperture adds its own colored contribution.
     const phase = float(0.35).add(
       pow(max(dot(ray.negate(), forward), 0), 8).mul(1.65),
     );
@@ -235,7 +253,7 @@ export function createEmitterVolumeMaterial(
       integral
         .mul(phase)
         .mul(HAZE_SCATTERING * SCATTERING_DISPLAY_EXPOSURE)
-        .mul(options.hazeScattering ?? 1),
+        .mul(options.haze?.scattering ?? 1),
       1,
     );
   })();

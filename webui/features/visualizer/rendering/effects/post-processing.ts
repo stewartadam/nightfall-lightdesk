@@ -46,6 +46,7 @@ import {
   type VisualizerLook,
 } from "../look";
 import { GpuBudget, type GpuBudgetSample } from "./gpu-budget";
+import { advanceHaze, disposeHazeMedium } from "./haze-medium";
 import {
   createOpticalRenderContext,
   type OpticalRenderContext,
@@ -499,7 +500,7 @@ export function updateBloomConfig(
 }
 
 /**
- * Applies exposure, haze and bloom to the running pipeline. Each is a uniform the next
+ * Applies exposure, haze, haze variation and bloom to the running pipeline. Each is a uniform the next
  * frame reads, so no shader or pass is rebuilt.
  */
 export function applyVisualizerLook(
@@ -509,7 +510,8 @@ export function applyVisualizerLook(
   const next = sanitizeVisualizerLook(look);
   state.look = next;
   state.exposure.value = exposureScale(next.exposureEv);
-  state.opticalContext.hazeScattering.value = next.haze;
+  state.opticalContext.haze.scattering.value = next.haze;
+  state.opticalContext.haze.variation.value = next.hazeVariation;
   state.bloomPass.strength.value = state.config.bloomStrength * next.bloom;
 }
 
@@ -530,6 +532,7 @@ export function renderWithPostProcessing(
 ): void {
   const started = performance.now();
   const scale = state.gpuBudget.observe(gpu, started);
+  advanceHaze(state.opticalContext.haze, started / 1000);
   // Preserve native-resolution geometry; only the soft effects trade pixels for GPU headroom.
   if (state.volumePass.getResolutionScale() !== scale)
     state.volumePass.setResolutionScale(scale);
@@ -565,6 +568,7 @@ export function disposePostProcessing(
     renderer.lighting = replacedRendererHooks.lighting;
   renderer.setRenderObjectFunction(replacedRendererHooks.renderObjectFunction);
   state.surfaceLighting.dispose();
+  disposeHazeMedium(state.opticalContext.haze);
   state.outlinePass.dispose();
   state.editSelectionOutlinePass.dispose();
   state.programmerValueOutlinePass.dispose();
