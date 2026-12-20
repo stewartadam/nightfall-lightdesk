@@ -25,7 +25,7 @@ export interface VisualizerLook {
 export const DEFAULT_VISUALIZER_LOOK: VisualizerLook = {
   exposureEv: 0,
   haze: 1,
-  hazeVariation: 0.5,
+  hazeVariation: 0.7,
   bloom: 1,
 };
 

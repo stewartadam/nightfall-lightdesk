@@ -6,7 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { exp, float, max, texture3D, uniform } from "three/tsl";
+import { exp, float, max, texture3D, uniform, vec3 } from "three/tsl";
 import {
   Data3DTexture,
   LinearFilter,
@@ -19,15 +19,44 @@ import {
 
 /** Texels along each edge of the haze density volume. */
 export const HAZE_NOISE_SIZE = 32;
-/** Meters of stage one repeat of the density volume covers. */
-const HAZE_NOISE_TILE_METERS = 7;
+/**
+ * Meters along each world axis one repeat of the density volume covers when sampled for large
+ * clouds. Haze settles in layers, so clouds are about twice as wide as they are tall.
+ */
+const HAZE_NOISE_TILE_METERS = new Vector3(9, 4.5, 9);
+/**
+ * Meters along each world axis one repeat covers when the same volume is sampled again for
+ * wisps. The ratio to {@link HAZE_NOISE_TILE_METERS} is far from a whole number, so the two
+ * repeats never line up.
+ */
+const HAZE_WISP_TILE_METERS = new Vector3(3.4, 1.7, 3.4);
 /** Meters per second the haze drifts along each world axis. */
 const HAZE_WIND = new Vector3(0.09, 0.015, 0.05);
+/** How much faster wisps drift than the clouds carrying them, so the haze slowly churns. */
+const HAZE_WISP_WIND_SCALE = 1.7;
+/**
+ * Weights of the cloud and wisp readings in the density variation. The two readings are
+ * independent, so together they spread about as far as one reading alone.
+ */
+const HAZE_CLOUD_WEIGHT = 0.75;
+const HAZE_WISP_WEIGHT = 0.55;
 /**
  * Share of light the haze removes per meter travelled at full haze. Scattering toward the
  * camera is a display-tuned value, so this is tuned separately instead of derived from it.
  */
 const HAZE_EXTINCTION = 0.012;
+/**
+ * Light path, aperture to sample to camera, at which extinction leaves beams as bright as
+ * haze without it. Typical rigs sit this far from the viewer, so extinction fades farther
+ * beams and lifts nearer ones instead of dimming the whole stage.
+ */
+const HAZE_REFERENCE_PATH_METERS = 15;
+/**
+ * Standard deviations of the summed noise that reach the ends of the byte range. Summed
+ * octaves cluster around their mean, so stretching by the extreme value alone would leave
+ * most of the stage at nearly average density.
+ */
+const NOISE_CONTRAST_DEVIATIONS = 2.2;
 /** Lattice cells per repeat for each layer of the density noise, coarse to fine. */
 const NOISE_OCTAVE_CELLS = [3, 6] as const;
 /** Weight of each noise layer; the coarse layer shapes the clouds, the fine one breaks them up. */
@@ -41,6 +70,8 @@ export interface HazeMedium {
   variation: ReturnType<typeof uniform<"float">>;
   /** World-space offset of the density volume, advanced each frame so the haze drifts. */
   drift: ReturnType<typeof uniform<"vec3">>;
+  /** World-space offset of the wisp reading, drifting faster than {@link drift}. */
+  wispDrift: ReturnType<typeof uniform<"vec3">>;
   /** Repeating density volume averaging one half. */
   noise: Data3DTexture;
 }
@@ -91,8 +122,9 @@ function tileableValueNoise(
 
 /**
  * Builds the bytes of a cubic density volume that repeats seamlessly on every axis. The
- * values are stretched to span the full byte range around a mean of one half, so sampling
- * it never changes the average amount of haze.
+ * values are stretched around a mean of one half so a few standard deviations span the byte
+ * range, which keeps sampling from changing the average amount of haze while giving clouds
+ * clear edges.
  */
 export function hazeNoiseData(size: number = HAZE_NOISE_SIZE): Uint8Array {
   const values = new Float32Array(size ** 3);
@@ -112,12 +144,14 @@ export function hazeNoiseData(size: number = HAZE_NOISE_SIZE): Uint8Array {
     }
   }
   const mean = sum / values.length;
-  let reach = 0;
-  for (const value of values) reach = Math.max(reach, Math.abs(value - mean));
+  let variance = 0;
+  for (const value of values) variance += (value - mean) ** 2;
+  const reach = Math.sqrt(variance / values.length) * NOISE_CONTRAST_DEVIATIONS;
   const data = new Uint8Array(values.length);
   values.forEach((value, index) => {
+    const stretched = (value - mean) / Math.max(reach, 1e-6);
     data[index] = Math.round(
-      127.5 + ((value - mean) / Math.max(reach, 1e-6)) * 127.5,
+      127.5 + Math.max(-1, Math.min(1, stretched)) * 127.5,
     );
   });
   return data;
@@ -145,6 +179,7 @@ export function createHazeMedium(): HazeMedium {
     scattering: uniform(1),
     variation: uniform(0),
     drift: uniform(new Vector3()),
+    wispDrift: uniform(new Vector3()),
     noise,
   };
 }
@@ -155,41 +190,60 @@ export function disposeHazeMedium(medium: HazeMedium): void {
 }
 
 /**
- * Moves the haze to where the wind has carried it `seconds` after an arbitrary start. The
- * offset wraps at one repeat of the volume, which keeps it precise over long sessions.
+ * Moves the haze to where the wind has carried it `seconds` after an arbitrary start. Each
+ * offset wraps at one repeat of the scale it is read at, which keeps it precise over long
+ * sessions without a jump.
  */
 export function advanceHaze(medium: HazeMedium, seconds: number): void {
-  medium.drift.value.set(
-    (HAZE_WIND.x * seconds) % HAZE_NOISE_TILE_METERS,
-    (HAZE_WIND.y * seconds) % HAZE_NOISE_TILE_METERS,
-    (HAZE_WIND.z * seconds) % HAZE_NOISE_TILE_METERS,
-  );
+  /** Writes how far the wind carried the haze at `speed` times its rate, wrapped at `tile`. */
+  const wrap = (target: Vector3, speed: number, tile: Vector3) =>
+    target.set(
+      (HAZE_WIND.x * speed * seconds) % tile.x,
+      (HAZE_WIND.y * speed * seconds) % tile.y,
+      (HAZE_WIND.z * speed * seconds) % tile.z,
+    );
+  wrap(medium.drift.value, 1, HAZE_NOISE_TILE_METERS);
+  wrap(medium.wispDrift.value, HAZE_WISP_WIND_SCALE, HAZE_WISP_TILE_METERS);
 }
 
 /**
- * Local haze density at a world position, relative to an average of one. Sampled at an
- * explicit mip level so it is valid inside the ray-march loop.
+ * Local haze density at a world position, relative to an average of one. The volume is read
+ * twice, once stretched over metres-wide clouds and once, drifting faster, for the wisps
+ * inside them. Sampled at an explicit mip level so it is valid inside the ray-march loop.
  */
 export function hazeDensity(
   medium: HazeMedium,
   worldPosition: Node<"vec3">,
 ): Node<"float"> {
-  const coordinates = worldPosition
-    .sub(medium.drift)
-    .div(HAZE_NOISE_TILE_METERS);
-  const noise = texture3D(medium.noise, coordinates).level(float(0)).r;
-  return max(
-    float(1).add(noise.mul(2).sub(1).mul(medium.variation)),
-    0,
-  ) as Node<"float">;
+  const cloud = texture3D(
+    medium.noise,
+    worldPosition.sub(medium.drift).div(vec3(HAZE_NOISE_TILE_METERS)),
+  ).level(float(0)).r;
+  const wisp = texture3D(
+    medium.noise,
+    worldPosition.sub(medium.wispDrift).div(vec3(HAZE_WISP_TILE_METERS)),
+  ).level(float(0)).r;
+  const deviation = cloud
+    .mul(2)
+    .sub(1)
+    .mul(HAZE_CLOUD_WEIGHT)
+    .add(wisp.mul(2).sub(1).mul(HAZE_WISP_WEIGHT));
+  return max(float(1).add(deviation.mul(medium.variation)), 0) as Node<"float">;
 }
 
-/** Share of light that survives `pathLength` meters of travel through the haze. */
+/**
+ * Share of light that survives `pathLength` meters of travel through the haze, relative to
+ * a path of {@link HAZE_REFERENCE_PATH_METERS}: nearer light is lifted and farther light
+ * fades, so the Haze slider still scales the brightness of a typical rig in proportion.
+ */
 export function hazeTransmittance(
   medium: HazeMedium,
   pathLength: Node<"float">,
 ): Node<"float"> {
   return exp(
-    pathLength.mul(medium.scattering).mul(-HAZE_EXTINCTION),
+    pathLength
+      .sub(HAZE_REFERENCE_PATH_METERS)
+      .mul(medium.scattering)
+      .mul(-HAZE_EXTINCTION),
   ) as Node<"float">;
 }

@@ -56,7 +56,7 @@ test("visualizer settings hydrate valid persisted values and default invalid fie
   assert.deepEqual(settings.visualizerLook.get(), {
     exposureEv: 1.5,
     haze: 2,
-    hazeVariation: 0.5,
+    hazeVariation: 0.7,
     bloom: 1,
   });
   assert.equal(settings.visualizerShowOrbitTargetIndicator.get(), true);

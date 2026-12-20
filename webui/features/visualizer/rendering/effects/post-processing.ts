@@ -18,6 +18,7 @@ import {
   Fn,
   float,
   fwidth,
+  int,
   luminance,
   mix,
   pass,
@@ -167,6 +168,26 @@ export interface PostProcessingState {
   programmerValueOutlinePass: ReturnType<typeof outline>;
   activeSpanOutlinePass: ReturnType<typeof outline>;
   config: PostProcessingConfig;
+}
+
+/**
+ * Reads the atmosphere through a 3×3 tent filter over its own texels, which holds at every
+ * resolution scale the GPU budget picks. Four bilinear taps half a texel off centre weigh the
+ * neighbourhood 1-2-1 on each axis, enough to average away the per-pixel ray-march jitter
+ * while keeping beam edges within about one atmosphere texel.
+ */
+function smoothedAtmosphere(volumePass: ReturnType<typeof pass>): Node<"vec4"> {
+  const atmosphere = volumePass.getTextureNode("output");
+  const halfTexel = vec2(0.5).div(
+    vec2(atmosphere.size(int(0)) as Node<"ivec2">),
+  );
+  const coordinates = uv();
+  return atmosphere
+    .sample(coordinates.add(halfTexel.mul(vec2(-1, -1))))
+    .add(atmosphere.sample(coordinates.add(halfTexel.mul(vec2(1, -1)))))
+    .add(atmosphere.sample(coordinates.add(halfTexel.mul(vec2(-1, 1)))))
+    .add(atmosphere.sample(coordinates.add(halfTexel)))
+    .mul(0.25);
 }
 
 /**
@@ -320,7 +341,7 @@ export function createPostProcessing(
     samples: 0,
   });
   volumePass.getTexture("output").name = "atmosphere";
-  const litColor = scenePassColor.add(volumePass.getTextureNode("output"));
+  const litColor = scenePassColor.add(smoothedAtmosphere(volumePass));
   const bloomPass = createBloomPass(
     litColor,
     scenePassColor,

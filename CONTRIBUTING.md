@@ -651,6 +651,7 @@ Performance specs are opt-in because their timings depend on the machine. `optic
 | `NIGHTFALL_TIMING_PERF=1` | Enable the wall-clock latency and jitter specs (`command-ack-latency`, `sequence-store-latency`, `timeline-playhead-jitter`, `perf-repro-observe`, `visualizer-beam-overlap-perf`). |
 | `NIGHTFALL_OPTICAL_PLAYBACK_PERF=1` | Enable `optical-playback-perf.spec.ts` (set by `pnpm run visualizer:perf`). |
 | `NIGHTFALL_VISUALIZER_PERF=1` | Enable `gdtf-bench-argo-perf.spec.ts`, together with `NIGHTFALL_GDTF_BENCH_DIR`. |
+| `NIGHTFALL_VISUALIZER_LOOK=1` | Enable `visualizer-haze-look.spec.ts`, together with `NIGHTFALL_GDTF_BENCH_DIR`: captures a lit bench rig at each Haze and Haze variation setting for review by eye. |
 | `NIGHTFALL_VISUALIZER_PLAYBACK_PERF=1` | Enable `visualizer-playback-perf.spec.ts`. |
 | `NIGHTFALL_VISUALIZER_RENDER_MODE=worker` | Render the playback benchmark in the OffscreenCanvas worker instead of the main thread. |
 | `NIGHTFALL_VISUALIZER_DISABLE_GPU_TIMING=1` | Disable GPU timestamp queries during the playback benchmark's measured interval. |
