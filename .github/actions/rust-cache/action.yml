@@ -10,6 +10,10 @@ inputs:
     description: Cache key shared across jobs (rust-cache's shared-key input).
     required: false
     default: ''
+  workspaces:
+    description: Cargo workspaces and their target directories (rust-cache's workspaces input); empty means the repository root.
+    required: false
+    default: ''
   cache-targets:
     description: Whether to cache compiled artifacts in addition to Cargo's registry and installed tools.
     required: false
@@ -50,6 +54,7 @@ runs:
       with:
         key: ${{ inputs.key }}
         shared-key: ${{ inputs.shared-key }}
+        workspaces: ${{ inputs.workspaces }}
         cache-targets: ${{ inputs.cache-targets }}
         cache-on-failure: ${{ inputs.cache-on-failure }}
         # Only base-branch caches are readable outside the ref that saved them.

@@ -8,7 +8,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { createWorktree } from "../worktree-dashboard/worktree-create.mjs";
+import { createWorktree } from "./worktree-create.mjs";
 
 /**
  * The checkout Claude Code started from. Hook input carries it as `cwd`; Claude Code
@@ -23,7 +23,7 @@ function repoDir(input) {
  * block Claude Code. Worktrunk's progress and project hook output stream to stderr,
  * which Claude Code shows on failure; stdout is captured for the JSON summary.
  *
- * @type {import("../worktree-dashboard/worktree-remove.mjs").ProcessRunner}
+ * @type {import("./worktree-create.mjs").ProcessRunner}
  */
 function runWithLiveStderr(command, args, { cwd }) {
   return new Promise((resolve, reject) => {
@@ -60,8 +60,8 @@ function wt(args) {
 }
 
 /**
- * Creates the worktree Claude Code asked for through the dashboard's shared
- * `createWorktree`, so Worktrunk's project hooks (`.env`, dependencies, build seeding)
+ * Creates the worktree Claude Code asked for through `createWorktree`, which follows
+ * the same rules as the dashboard's create button, so Worktrunk's project hooks (`.env`, dependencies, build seeding)
  * run exactly as they do for a manually created worktree. Worktrunk picks the path
  * from its own template, so the path Claude Code proposed is ignored and the real one
  * is printed for Claude Code. New branches start from origin's default branch,

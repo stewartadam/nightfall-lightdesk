@@ -413,8 +413,11 @@ If you run multiple git worktrees in parallel, start the dashboard API with:
 pnpm run dashboard
 ```
 
-The API has no hot reload: restarting it stops every service it started, so
-restart it by hand after editing `worktree-dashboard/worktree-dashboard.mjs`.
+The dashboard is a Rust program in `worktree-dashboard/` with its own Cargo
+workspace and target directory, so it never waits on the app's build. The first
+run compiles it, which takes about 30 seconds. It has no hot reload: restarting
+it stops every service it started, so restart it by hand after editing its
+sources.
 
 Then start the Solid/Vite dashboard UI (with HMR) in a separate shell:
 
@@ -470,21 +473,15 @@ default), print the log tail of any service that fails, and exit non-zero on
 failure; `--no-wait` returns once the dashboard accepts the request. `--json`
 prints the raw result. Removing a worktree first runs
 `wt service stop -s all --best-effort`, which gives up after 5 seconds and never
-blocks removal. The alias reads the same dashboard address variables as the MCP
-server described below.
+blocks removal. The alias targets `http://127.0.0.1:4780` by default. Set
+`NIGHTFALL_WORKTREE_DASHBOARD_URL`, or `NIGHTFALL_WORKTREE_DASHBOARD_HOST` and
+`NIGHTFALL_WORKTREE_DASHBOARD_PORT`, to point it elsewhere.
 
-Agents can also manage their own worktree lifecycle through MCP (for example, from Codex/Claude) by running:
+Agents can also manage their own worktree lifecycle through MCP (for example, from Codex or Claude Code). The dashboard serves an MCP server over Streamable HTTP at `/mcp`, so it answers only while `pnpm run dashboard` runs. For Claude Code, run:
 
 ```sh
-pnpm run dashboard:mcp
+claude mcp add --transport http nightfall-worktree-dashboard http://127.0.0.1:4780/mcp
 ```
-
-The MCP server talks to the dashboard API, so keep `pnpm run dashboard` running while agents are connected.
-It targets dashboard address `http://127.0.0.1:4780` by default.
-You can override with:
-
-- `NIGHTFALL_WORKTREE_DASHBOARD_URL` (full URL, takes precedence)
-- `NIGHTFALL_WORKTREE_DASHBOARD_HOST` / `NIGHTFALL_WORKTREE_DASHBOARD_PORT`
 
 Use `dashboard_list_worktrees` to get paths, then pass a `worktree` path explicitly to:
 
@@ -496,20 +493,6 @@ Use `dashboard_list_worktrees` to get paths, then pass a `worktree` path explici
 `dashboard_worktree_manage` supports `services=[backend|ui|wasm|artnet-sender|sacn-sender|docs-user|docs-dev|docs|all,...]`.
 Use `dashboard_sender_examples_manage` for a sender-focused API with
 `senders=[art-net|sacn|all,...]`.
-
-Example MCP config:
-
-```json
-{
-  "mcpServers": {
-    "nightfall-worktree-dashboard": {
-      "command": "pnpm",
-      "args": ["run", "dashboard:mcp"],
-      "cwd": "/absolute/path/to/your/main-repo"
-    }
-  }
-}
-```
 
 To start the desktop application with Tauri:
 
@@ -562,7 +545,7 @@ through. Commands for the whole repository use a plain verb; the rest are named
 | `demo:test` | Run the browser demo and notice specs against the packaged demo. Run `demo:build` first. |
 | `demo:soak` | Loop the demo timeline for five minutes against the packaged demo and check that errors, the engine queue and WASM memory stay bounded. Run `demo:build` first. |
 | `visualizer:perf` | Run the optical playback performance benchmark (needs WebGPU). |
-| `dashboard`, `dashboard:ui`, `dashboard:mcp` | Start the worktree dashboard API, its web UI, or its MCP server. |
+| `dashboard`, `dashboard:ui` | Start the worktree dashboard API and MCP server, or its web UI. |
 | `gdtf:fetch` | Download the pinned GDTF bench archives from GDTF Share. |
 | `gdtf:bench` | Check the pinned bench archives against their committed expectations. |
 | `gdtf:corpus` | Check that every GDTF file in `NIGHTFALL_GDTF_CORPUS_DIR` converts or is rejected cleanly. |
