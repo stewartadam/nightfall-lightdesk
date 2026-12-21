@@ -130,7 +130,7 @@ fn parseable_archive(bytes: Vec<u8>) -> Result<(Vec<u8>, gdtf::Description, Stri
 }
 
 /// Builds an archive holding only a description.
-fn description_archive(xml: &str) -> Result<Vec<u8>, String> {
+pub(super) fn description_archive(xml: &str) -> Result<Vec<u8>, String> {
     let mut stub =
         zip::ZipArchive::new(Cursor::new(empty_zip()?)).map_err(|error| error.to_string())?;
     rebuild_archive(&mut stub, xml, false)

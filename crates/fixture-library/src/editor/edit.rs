@@ -225,7 +225,7 @@ fn channel_bytes(channel: &DmxChannel) -> NonZeroU8 {
 }
 
 /// Builds a DMX value at a channel resolution, rejecting values that do not fit.
-fn dmx_value(value: u32, bytes: NonZeroU8, what: &str) -> Result<DmxValue, String> {
+pub(super) fn dmx_value(value: u32, bytes: NonZeroU8, what: &str) -> Result<DmxValue, String> {
     let max = (1u64 << (8 * u32::from(bytes.get()))) - 1;
     DmxValue::new(u64::from(value), bytes, false)
         .filter(|_| u64::from(value) <= max)
@@ -379,7 +379,7 @@ fn add_mode(
 }
 
 /// Adds a channel with one function over its whole range, after the slots of the channels before it.
-fn add_channel(
+pub(super) fn add_channel(
     fixture_type: &mut FixtureType,
     mode: u32,
     index: Option<u32>,

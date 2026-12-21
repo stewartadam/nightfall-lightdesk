@@ -20,6 +20,8 @@ mod catalog;
 pub mod commands;
 mod draft;
 mod edit;
+mod generate;
+pub use generate::generate_profile;
 mod handler;
 mod problems;
 mod save;
