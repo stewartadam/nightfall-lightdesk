@@ -22,7 +22,9 @@ The original local commit `dfe038d` was lost before publication. The recovered b
 | New history probe | The original component passed under Wasmtime. Chromium passed with the P3 publication order described below. The synthetic cue save read 1,646 bytes and wrote 689 bytes. |
 | Older full engine | The Chromium baseline copied 48 MiB during save. Its build still targets the old prototype. It cannot validate the new lifecycle. |
 
-**Next experiment** — Integrate the revised Rust lifecycle into the full engine experiment and replay the same cue edit with the same 16 MiB track. Record per-path bytes read and written, elapsed time, browser and tool versions for each phase. Require zero unchanged audio bytes written on cue-only save. Report snapshot and metadata costs separately. Reopen in a fresh worker, verify the cue and audio contents, then replace the track and recover the previous revision. Keep the previous preview route until the full workflow passes.
+The [release probe](../experiments/wasi-storage/README.md#release-measurements) saved a changed cue without touching the 16 MiB track. Median save time across three runs was 4.50 s on direct OPFS and 3.02 s with an in-memory filesystem under the same P3 and JSPI adapter. Fresh workers reopened and exported the saved cue and media. The earlier debug build took 39.28 s for the OPFS save.
+
+**Next experiment** — Measure reuse of the clean hash and encoded snapshot across the draft, revision and discovery copy. Check for normalization or asset path changes between stages before sharing a hash or bytes. Preserve validation and publication ordering. Separately measure the effect of reusing directory handles within one command, invalidating them on moves and removal. Repeat the paired benchmark. Track replacement and recovery of the previous revision remain unverified.
 
 WASI P3 with JSPI remains a candidate. Decide after measuring the full engine and testing interrupted publication, quota errors and browser support. Preserve the demo-only scope and use the shared Rust workflows for PR previews.
 
@@ -76,6 +78,11 @@ Two independent sources of write amplification showed up. Measurements below cou
 The shim also returned an empty read immediately after a completed Rust write. The native Wasmtime control passed. Wait for stream completion before reopening, close handles before rename and keep an explicit session across component calls. Recheck these behaviors when changing tool versions.
 
 ## Publishing a temporary file on WASI P3
+
+The guest can request directory creation relative to an already open directory
+using `.`. When normalization leaves no child name, return WASI `exist` for
+that directory. Passing an absent name to the browser can create a directory
+named `undefined`. The memory control rejected the same call.
 
 The direct OPFS host consumes each WASI write stream until end of stream, then awaits
 `FileSystemWritableFileStream.close()`. Rust can keep that stream open across writes.

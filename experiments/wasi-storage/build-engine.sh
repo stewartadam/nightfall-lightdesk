@@ -7,10 +7,15 @@
 
 # Run from experiments/wasi-storage. Work on a disposable export of the P1 prototype.
 set -eu
+profile=debug
+if [ "${1:-}" = --release ]; then
+  profile=release
+  shift
+fi
 case "$*" in
   "") revised=false ;;
   --revised) revised=true ;;
-  *) echo "Usage: sh build-engine.sh [--revised]" >&2; exit 2 ;;
+  *) echo "Usage: sh build-engine.sh [--release] [--revised]" >&2; exit 2 ;;
 esac
 here=$(pwd)
 original=6d45278fe68b8823e94fcf6206c179ae05b2fdb1
@@ -27,18 +32,24 @@ fi
 (
   cd "$project"
   node "$here/prepare-baseline.mjs" "$@"
+  node "$here/profile-engine.mjs" "$@"
   cp "$here/engine.rs" crates/browser-runtime/src/engine.rs
   export RUSTUP_TOOLCHAIN=nightly-2026-12-08
   export CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0
-  cargo build --target wasm32-wasip3 -p nightfall-browser-runtime \
-    --config 'profile.dev.package."*".opt-level=0' --config 'profile.dev.opt-level=0'
+  if [ "$profile" = release ]; then
+    cargo build --target wasm32-wasip3 -p nightfall-browser-runtime --release
+  else
+    cargo build --target wasm32-wasip3 -p nightfall-browser-runtime \
+      --config 'profile.dev.package."*".opt-level=0' --config 'profile.dev.opt-level=0'
+  fi
 )
 target=$(cd "$project" && cargo metadata --format-version 1 --no-deps | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).target_directory")
-node_modules/.bin/jco transpile "$target/wasm32-wasip3/debug/nightfall_browser_runtime.wasm" \
+node_modules/.bin/jco transpile "$target/wasm32-wasip3/$profile/nightfall_browser_runtime.wasm" \
   -o out/engine --name engine --async-mode jspi --async-wasi-imports \
   --no-nodejs-compat --quiet --async-exports nightfall:probe/runtime#boot nightfall:probe/runtime#command nightfall:probe/runtime#request
 cp "$project/webui/public/nightfall-demo.nightfall-show/showfile.json.gz" out/engine/show.gz
 cp "${CARGO_HOME:-$HOME/.cargo}"/git/checkouts/gdtf-rs-*/*c3259e4*/Generic@RGBW8@test.gdtf out/engine/probe.gdtf
 cp engine.html out/
 node_modules/.bin/esbuild engine-worker.js --bundle --platform=browser --format=esm \
-  --define:import.meta.revised="$revised" --outfile=out/engine/worker.js
+  --define:import.meta.revised="$revised" --define:import.meta.profile="\"$profile\"" \
+  --outfile=out/engine/worker.js

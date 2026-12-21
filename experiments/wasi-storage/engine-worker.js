@@ -6,7 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { unzipSync } from "fflate";
+import { gunzipSync, unzipSync } from "fflate";
 import { mount } from "./p3-direct";
 
 const log = (message) => self.postMessage({ message });
@@ -38,7 +38,109 @@ async function revision(dir) {
   const id = manifest.assets[audio];
   if (!id) throw Error("revision missing audio");
   const assets = await saved.getDirectoryHandle("assets");
-  return { head, id, file: await (await assets.getFileHandle(id)).getFile() };
+  return {
+    head,
+    id,
+    snapshot: manifest.snapshot_sha256,
+    file: await (await assets.getFileHandle(id)).getFile(),
+  };
+}
+
+/** Confirm that the selected immutable snapshot contains the renumbered cue. */
+async function verifyRevision(dir, after) {
+  const snapshots = await (
+    await dir.getDirectoryHandle(show)
+  ).getDirectoryHandle("snapshots");
+  const file = await (await snapshots.getFileHandle(after.snapshot)).getFile();
+  const json = gunzipSync(new Uint8Array(await file.arrayBuffer()));
+  savedCue(json);
+  await verifyAudio(after.file);
+}
+
+/** Check the cue by stable identity, regardless of snapshot ordering. */
+function savedCue(raw) {
+  const snapshot = JSON.parse(new TextDecoder().decode(raw));
+  const cue = snapshot.cues.find(
+    (c) => c.identifiers.uid === "34a3af80539c4ddc97d3c2e50606cbe3",
+  );
+  if (cue?.identifiers.id !== 5)
+    throw Error(`cue mismatch ${JSON.stringify(cue?.identifiers)}`);
+  return cue;
+}
+
+/** Compare every byte of the original asset outside the timed interval. */
+async function verifyAudio(file) {
+  if (
+    file.size !== 16 << 20 ||
+    !new Uint8Array(await file.arrayBuffer()).every((x) => x === 37)
+  )
+    throw Error("audio mismatch");
+}
+
+/** Materialize every file before loading the memory adapter, which patches browser prototypes. */
+async function snapshotTree(dir, prefix = "") {
+  const files = [];
+  for await (const [name, entry] of dir.entries()) {
+    const path = prefix + name;
+    if (entry.kind === "directory") {
+      files.push([path, null], ...(await snapshotTree(entry, `${path}/`)));
+    } else {
+      files.push([path, await (await entry.getFile()).arrayBuffer()]);
+    }
+  }
+  return files;
+}
+
+/** Use an isolated copy of the converted fixture without touching OPFS during the control. */
+async function memoryCopy(base) {
+  const files = await snapshotTree(base);
+  const { default: getRoot } = await import(
+    "native-file-system-adapter/src/getOriginPrivateDirectory.js"
+  );
+  const copy = await getRoot(
+    import("native-file-system-adapter/src/adapters/memory.js"),
+  );
+  for (const [path, data] of files) {
+    if (data) await seed(copy, path, data);
+    else {
+      let dir = copy;
+      for (const part of path.split("/")) dir = await folder(dir, part);
+    }
+  }
+  return copy;
+}
+
+/** The memory library lacks move. Publish an immutable Blob, then unlink its old name. */
+async function moveInMemory(src, from, dst, to) {
+  const file = await (await src.getFileHandle(from)).getFile();
+  await seed(dst, to, file);
+  await src.removeEntry(from);
+}
+
+/** Observe jco's suspending imports in this worker without changing the returned promise. */
+async function loadEngine(sample) {
+  const Original = WebAssembly.Suspending;
+  WebAssembly.Suspending = new Proxy(Original, {
+    /** Wrap each generated import when the component is instantiated. */
+    construct(target, [fn]) {
+      /** Time both synchronous results and promises, including missing file probes. */
+      return new target(function measuredImport(...args) {
+        const start = performance.now();
+        const result = fn.apply(this, args);
+        if (result instanceof Promise) {
+          /** Observe settlement without throwing on rejected imports. */
+          const done = () => sample("jspiPromise", performance.now() - start);
+          result.then(done, done);
+        } else sample("jspiImmediate");
+        return result;
+      });
+    },
+  });
+  try {
+    return (await import("./out/engine/engine.js")).runtime;
+  } finally {
+    WebAssembly.Suspending = Original;
+  }
 }
 
 /** Separate one-time conversion from edits to an existing revision-backed show. */
@@ -46,7 +148,9 @@ async function run({ root, phase }) {
   const revised = import.meta.revised;
   if (!revised && phase === "convert") return;
   const verify = phase === "verify";
-  const base = await folder(await navigator.storage.getDirectory(), root);
+  const disk = await folder(await navigator.storage.getDirectory(), root);
+  const memory = phase === "memory";
+  const base = memory ? await memoryCopy(disk) : disk;
   const dir = await folder(base, "data");
   if (phase === (revised ? "convert" : "edit")) {
     const response = await fetch("./show.gz");
@@ -63,9 +167,18 @@ async function run({ root, phase }) {
   }
   let reads = {};
   let writes = {};
+  let calls = {};
+  let waits = {};
+  /** Count host operations and accumulate potentially overlapping waits. */
+  function sample(operation, ms = 0) {
+    calls[operation] = (calls[operation] ?? 0) + 1;
+    if (ms) waits[operation] = (waits[operation] ?? 0) + ms;
+  }
   const drain = mount(
     dir,
     {
+      moveFile: memory ? moveInMemory : undefined,
+      sample,
       /** Count guest payload bytes independently from the verification reads. */
       onRead(path, n) {
         reads[path] = (reads[path] ?? 0) + n;
@@ -81,22 +194,31 @@ async function run({ root, phase }) {
   async function step(name, fn) {
     reads = {};
     writes = {};
+    calls = {};
+    waits = {};
     log(name);
     const start = performance.now();
     const result = await fn();
+    const returned = performance.now();
     await drain();
+    const end = performance.now();
     log(
       JSON.stringify({
         phase,
         name,
-        ms: performance.now() - start,
+        profile: import.meta.profile,
+        ms: end - start,
+        drainMs: end - returned,
+        calls,
+        waits,
+        stages: typeof result === "string" ? JSON.parse(result) : undefined,
         reads,
         writes,
       }),
     );
     return result;
   }
-  const { runtime: engine } = await import("./out/engine/engine.js");
+  const engine = await loadEngine(sample);
   const session = await step(verify ? "reload" : "open", () => engine.boot());
   const command = (module, type, data) =>
     engine.command(
@@ -133,17 +255,13 @@ async function run({ root, phase }) {
         if (path.includes("/assets/") || path.includes("/timeline-audio/"))
           throw Error(`cue save touched media: ${path}`);
       }
+      await verifyRevision(dir, after);
     }
   } else {
     const raw = await step("read saved snapshot", () =>
       request("GET", "showfile.json"),
     );
-    const snapshot = JSON.parse(new TextDecoder().decode(raw));
-    const cue = snapshot.cues.find(
-      (c) => c.identifiers.uid === "34a3af80539c4ddc97d3c2e50606cbe3",
-    );
-    if (cue?.identifiers.id !== 5)
-      throw Error(`cue mismatch ${JSON.stringify(cue?.identifiers)}`);
+    const cue = savedCue(raw);
     const file = revised
       ? (await revision(dir)).file
       : await (
@@ -155,11 +273,7 @@ async function run({ root, phase }) {
             ).getDirectoryHandle(audio.split("/")[1])
           ).getFileHandle("lofi.mp3")
         ).getFile();
-    if (
-      file.size !== 16 << 20 ||
-      !new Uint8Array(await file.arrayBuffer()).every((x) => x === 37)
-    )
-      throw Error("audio mismatch");
+    await verifyAudio(file);
     log("verified cue and 16 MiB media");
     const gdtf = await fetch("./probe.gdtf");
     if (!gdtf.ok) throw Error("missing GDTF");

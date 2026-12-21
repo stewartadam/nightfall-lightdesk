@@ -10,6 +10,7 @@
     "@bytecodealliance/preview2-shim": "0.32.3",
     "@bytecodealliance/preview3-shim": "0.15.1",
     "esbuild": "0.28.2",
-    "fflate": "0.8.4"
+    "fflate": "0.8.4",
+    "native-file-system-adapter": "3.0.1"
   }
 }

@@ -13,7 +13,10 @@ pnpm run test:webui-playwright --target embedded-demo --vite-mode preview --conf
 
 The history test uses three fresh workers on a single temporary OPFS directory. Worker 1 imports 16 MiB and saves the first snapshot. Worker 2 saves a changed cue using the existing asset ID. Worker 3 checks the snapshot and verifies the stored object. Expect at least 16 MiB written on seed and read on verification. The middle worker should read and write under 100,000 bytes each. This threshold catches whole-track copies. The full engine must also show zero unchanged media writes by path.
 
-This is a storage microbenchmark with synthetic snapshot bytes. The next step is to exercise the revised app-runtime save path in the full browser engine. Record seed, open, edit, save, reopen, restore and export separately. The older engine below remains a comparison point. Fetch its source first in a shallow checkout with `git fetch origin claude/demo-reset-download` and verify that `git rev-parse --verify 6d45278f^{commit}` succeeds.
+This is a storage microbenchmark with synthetic snapshot bytes. The full engine
+probe below also needs the older prototype. Fetch its source first in a shallow
+checkout with `git fetch origin claude/demo-reset-download` and verify that
+`git rev-parse --verify 6d45278f^{commit}` succeeds.
 
 ## Revised full-engine probe
 
@@ -21,11 +24,11 @@ Run from the repository root after the history setup above. The build needs the
 prototype commit, the parent of `44607d47` and the demo snapshot in Git LFS.
 
 ```sh
-(cd experiments/wasi-storage && sh build-engine.sh --revised)
+(cd experiments/wasi-storage && sh build-engine.sh --release --revised)
 pnpm run test:webui-playwright --target embedded-demo --vite-mode preview --config ./experiments/wasi-storage/engine.config.mjs
 ```
 
-The build adapts the revision commit's lifecycle changes to the prototype's
+Omit `--release` for an unoptimized build. The build adapts the revision commit's lifecycle changes to the prototype's
 separate storage crate. It takes the history crate, history module and snapshot
 storage module from the current checkout, retaining the prototype's WASI staging
 names and public entry points. Rebuild after changes. Both modes write to the
@@ -33,8 +36,10 @@ same ignored output directory.
 
 The first worker converts a standalone show to revision storage. It seeds the
 same 16 MiB synthetic track as the baseline plus a one-byte placeholder for the
-second track required by snapshot validation. The second worker opens the
-converted show and renumbers and saves the cue. The saved head must advance
+second track required by snapshot validation. Playwright adds `?memory` to run
+an edit against an in-memory copy of that tree before a separate worker edits
+the original OPFS tree. Both workers open the show, renumber and save the cue.
+The saved head must advance
 while retaining the track ID. The save must issue no payload reads or writes
 under `assets/` or `timeline-audio/`. The last worker checks the cue, media
 bytes, uploaded fixture and exported ZIP.
@@ -44,7 +49,62 @@ pending writes and logical bytes by guest path. Temporary writes appear under
 their original names. Direct fixture setup and independent verification reads
 fall outside guest counters. These measurements exclude browser-internal copies.
 
-### Chromium measurements for the revised engine
+The memory control keeps the same engine, JSPI imports and P3 stream adapter.
+It uses the memory driver from `native-file-system-adapter` and emulates file
+move with a Blob write and unlink. The fixture copy is outside the timer.
+Only the OPFS run tests persistence across workers.
+
+Read `stages` in order. Each entry measures wall time until the next marker in
+the disposable Rust build. Draft and discovery each contain a serialization,
+an encode/write and a sidecar interval. Staging the immutable revision includes
+validation, serialization, gzip and storage. `drainMs` measures remaining host
+work after the command returns. `calls` counts selected adapter operations
+(including internal opens) and JSPI imports. `waits` sums milliseconds per
+operation. JSPI promise lifetimes include host work and can overlap other waits.
+They do not isolate the cost of suspension. Never add these values to stage times.
+
+### Release measurements
+
+Three runs passed on Linux with two CPUs, Chromium 160.0.8195.19, Playwright
+1.66.0, Rust nightly 2026-12-08, jco 1.44.0 and preview3-shim 0.15.1.
+Each run used a new OPFS root. The memory edit always ran first, so the
+paired differences include ordering, compilation and scheduling effects.
+
+| Cue save in milliseconds | Run 1 | Run 2 | Run 3 | Median |
+| --- | ---: | ---: | ---: | ---: |
+| Direct OPFS | 4,586 | 3,898 | 4,495 | 4,495 |
+| Memory | 3,022 | 2,975 | 3,400 | 3,022 |
+| Paired difference | 1,564 | 922 | 1,095 | 1,095 |
+
+| Selected save intervals, independent medians in ms | OPFS | Memory |
+| --- | ---: | ---: |
+| Hash before draft and again for the clean baseline | 1,130 | 1,105 |
+| Draft through sidecar | 679 | 526 |
+| Stage immutable revision | 603 | 571 |
+| Publish revision | 343 | 191 |
+| Discovery through sidecar | 561 | 433 |
+| Open history, collect and rebind draft combined | 591 | 150 |
+
+Every OPFS cue save read about 680 KB and wrote about 2.03 MB, including
+three compressed snapshots of about 677 KB each and 1,606 bytes of metadata.
+All six saves verified the changed cue in the selected snapshot and reused the
+unchanged 16 MiB track without reading or writing media in the command.
+Reload, fixture upload and ZIP verification passed in every OPFS run.
+
+The OPFS save used 140 adapter opens, 216 parent directory lookups, 132 file
+lookups, nine write streams and 49–52 writes. Parent and file lookup waits
+combined ranged from 486 to 697 ms. Stream writes accumulated 181–453 ms.
+There were 264–271 promise-returning JSPI calls, with 1.32–1.82 s of aggregate
+promise lifetime. Final drain took at most 1.8 ms. These overlapping counters
+cannot be subtracted from the wall clock to derive CPU time.
+
+Median OPFS durations were 9.83 s for standalone open, 17.33 s for conversion,
+9.86 s for revision open, 0.77 s for cue edit, 9.87 s for reload, 0.37 s for
+saved JSON, 0.07 s for GDTF and 22.29 s for export. This is an instrumented
+engine experiment outside the UI. The historical debug run below used fewer
+probes. Treat the comparison as directional.
+
+### Debug measurements for the revised engine
 
 Two runs passed on Linux with Chromium 160.0.8195.19, Playwright 1.66.0,
 Rust nightly 2026-12-08, jco 1.44.0 and preview3-shim 0.15.1. The second
@@ -67,8 +127,7 @@ The cue save read and wrote zero media bytes. It wrote 677,112 bytes each
 for the draft snapshot, immutable snapshot and discovery copy, plus 1,606 bytes
 of metadata. The unchanged 16 MiB track retained its asset ID and passed
 byte-for-byte verification after reload and in the ZIP. Conversion, open and
-export still touch media. Investigate the save duration separately in an
-optimized build before drawing conclusions about responsiveness.
+export still touch media.
 
 ## Nightfall P3 integration
 
