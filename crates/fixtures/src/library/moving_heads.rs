@@ -291,39 +291,48 @@ fn rotating_wash_zoom_function() -> ParameterFunction {
 
 /// Library revision recorded on fixtures patched from the built-in moving spot.
 pub(super) const MOVING_SPOT_ASSET_ETAG: &str = "builtin:generic-moving-head-rgbw:v1";
-/// Native full beam angle of the built-in moving spot, in degrees.
-const MOVING_SPOT_BEAM_DEGREES: f32 = 8.0;
+// The built-in moving spot mimics a compact 60 W RGBW LED beam/spot, the Robe Spikie:
+// 4°-28° zoom, 110 mm lens and 1,150 lm (Robe's integrating-sphere figure). With a 1.5×
+// field the visualizer's distribution gives about 10,400 lx at 5 m fully zoomed in, against
+// Robe's 9,270 lx.
+/// Native full beam angle of the built-in moving spot, its widest zoom, in degrees.
+const MOVING_SPOT_BEAM_DEGREES: f32 = 28.0;
 /// Native full field angle of the built-in moving spot, in degrees.
 ///
-/// Profile spots put their 10% edge close outside the 50% beam: published GDTF files give
-/// 20°/21.9° for the MAC Viper Profile and 24°/35.6° for the MAC Aura wash, so 1.5× sits
-/// between a hard-edged profile and a soft wash.
-const MOVING_SPOT_FIELD_DEGREES: f32 = 12.0;
-/// Field angle the built-in moving spot shipped with before it matched real optics; shows
-/// that still carry it with the native beam angle get the current photometry on load.
-const RETIRED_MOVING_SPOT_FIELD_DEGREES: f32 = 40.0;
-/// Full beam angle at the moving spot's tightest zoom, in degrees: a 2:1 zoom, typical of
-/// compact LED spots, that stays wider than a dedicated beam fixture such as the Sharpy's 3.8°.
+/// Robe publishes no field angle for the Spikie. Single-lens spots put their 10% edge close
+/// outside the 50% beam: published GDTF files give 20°/21.9° for the MAC Viper Profile and
+/// 24°/35.6° for the MAC Aura wash, so 1.5× the beam sits between the two.
+const MOVING_SPOT_FIELD_DEGREES: f32 = 42.0;
+/// Full beam angle at the moving spot's tightest zoom, in degrees.
 const MOVING_SPOT_ZOOM_NARROW_DEGREES: f32 = 4.0;
+/// Total luminous flux of the built-in moving spot, in lumens.
+const MOVING_SPOT_LUMENS: f32 = 1150.0;
+/// Beam angle, field angle and lumens of earlier built-in moving spot photometry; shows that
+/// still carry one of these exactly get the current photometry on load.
+const RETIRED_MOVING_SPOT_PHOTOMETRY: [(f32, f32, f32); 2] =
+    [(8.0, 40.0, 20000.0), (8.0, 12.0, 20000.0)];
 
-/// Returns the built-in moving spot's photometry: an 8° beam inside a 12° field.
+/// Returns the built-in moving spot's photometry at its widest zoom.
 fn moving_spot_physical() -> crate::physical::FixturePhysical {
     crate::physical::FixturePhysical {
         beam_angle: MOVING_SPOT_BEAM_DEGREES,
         field_angle: MOVING_SPOT_FIELD_DEGREES,
-        lumens: 20000.0,
+        lumens: MOVING_SPOT_LUMENS,
         color_temperature: Some(6500.0),
         beam_type: crate::physical::BeamType::Spot,
     }
 }
 
-/// Moves a persisted built-in moving spot that still carries the retired 40° field onto the
+/// Moves a persisted built-in moving spot that still carries retired photometry onto the
 /// current photometry and zoom travel, leaving operator settings such as zoom inversion intact.
 /// Photometry an operator changed from the shipped values is kept.
 fn normalize_moving_spot_optics(fixture: &mut Fixture) {
     let retired = fixture.physical.as_ref().is_none_or(|physical| {
-        physical.beam_angle == MOVING_SPOT_BEAM_DEGREES
-            && physical.field_angle == RETIRED_MOVING_SPOT_FIELD_DEGREES
+        RETIRED_MOVING_SPOT_PHOTOMETRY.contains(&(
+            physical.beam_angle,
+            physical.field_angle,
+            physical.lumens,
+        ))
     });
     if !retired {
         return;
