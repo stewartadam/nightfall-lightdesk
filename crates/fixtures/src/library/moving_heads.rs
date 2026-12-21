@@ -22,6 +22,9 @@ use crate::prelude::*;
 /// The rotating wash beam and the linear wash bar derived from it share the wash optics
 /// and zoom calibration; only the wash beam's emitters need their virtual dimmers restored and linked to their colors.
 pub(super) fn normalize_fixture_profile(fixture: &mut Fixture) {
+    if fixture.library_asset_etag.as_deref() == Some(MOVING_SPOT_ASSET_ETAG) {
+        normalize_moving_spot_optics(fixture);
+    }
     if matches!(
         fixture.layout,
         Some(FixtureLayout::RotatingWashBeam | FixtureLayout::LinearWashBar)
@@ -286,15 +289,63 @@ fn rotating_wash_zoom_function() -> ParameterFunction {
     }
 }
 
-/// Native full beam angle of the built-in moving spot, in degrees.
-const MOVING_SPOT_BEAM_DEGREES: f32 = 8.0;
+/// Library revision recorded on fixtures patched from the built-in moving spot.
+pub(super) const MOVING_SPOT_ASSET_ETAG: &str = "builtin:generic-moving-head-rgbw:v1";
+// The built-in moving spot mimics a compact 60 W RGBW LED beam/spot, the Robe Spikie:
+// 4°-28° zoom, 110 mm lens and 1,150 lm (Robe's integrating-sphere figure). With a 1.5×
+// field the visualizer's distribution gives about 10,400 lx at 5 m fully zoomed in, against
+// Robe's 9,270 lx.
+/// Native full beam angle of the built-in moving spot, its widest zoom, in degrees.
+const MOVING_SPOT_BEAM_DEGREES: f32 = 28.0;
 /// Native full field angle of the built-in moving spot, in degrees.
-const MOVING_SPOT_FIELD_DEGREES: f32 = 40.0;
-/// Full beam angle at the moving spot's tightest zoom, in degrees.
 ///
-/// Fully zoomed in, the spot's visible 40° field edge narrows to its native 8° beam angle,
-/// which scales the beam angle to 2·atan(tan(4°)² / tan(20°)) ≈ 1.5°.
-const MOVING_SPOT_ZOOM_NARROW_DEGREES: f32 = 1.5;
+/// Robe publishes no field angle for the Spikie. Single-lens spots put their 10% edge close
+/// outside the 50% beam: published GDTF files give 20°/21.9° for the MAC Viper Profile and
+/// 24°/35.6° for the MAC Aura wash, so 1.5× the beam sits between the two.
+const MOVING_SPOT_FIELD_DEGREES: f32 = 42.0;
+/// Full beam angle at the moving spot's tightest zoom, in degrees.
+const MOVING_SPOT_ZOOM_NARROW_DEGREES: f32 = 4.0;
+/// Total luminous flux of the built-in moving spot, in lumens.
+const MOVING_SPOT_LUMENS: f32 = 1150.0;
+/// Beam angle, field angle and lumens of earlier built-in moving spot photometry; shows that
+/// still carry one of these exactly get the current photometry on load.
+const RETIRED_MOVING_SPOT_PHOTOMETRY: [(f32, f32, f32); 2] =
+    [(8.0, 40.0, 20000.0), (8.0, 12.0, 20000.0)];
+
+/// Returns the built-in moving spot's photometry at its widest zoom.
+fn moving_spot_physical() -> crate::physical::FixturePhysical {
+    crate::physical::FixturePhysical {
+        beam_angle: MOVING_SPOT_BEAM_DEGREES,
+        field_angle: MOVING_SPOT_FIELD_DEGREES,
+        lumens: MOVING_SPOT_LUMENS,
+        color_temperature: Some(6500.0),
+        beam_type: crate::physical::BeamType::Spot,
+    }
+}
+
+/// Moves a persisted built-in moving spot that still carries retired photometry onto the
+/// current photometry and zoom travel, leaving operator settings such as zoom inversion intact.
+/// Photometry an operator changed from the shipped values is kept.
+fn normalize_moving_spot_optics(fixture: &mut Fixture) {
+    let retired = fixture.physical.as_ref().is_none_or(|physical| {
+        RETIRED_MOVING_SPOT_PHOTOMETRY.contains(&(
+            physical.beam_angle,
+            physical.field_angle,
+            physical.lumens,
+        ))
+    });
+    if !retired {
+        return;
+    }
+    fixture.physical = Some(moving_spot_physical());
+    if let Some(zoom) = fixture.elements.first_mut().and_then(|head| {
+        head.parameters
+            .iter_mut()
+            .find(|parameter| parameter.attribute == Attribute::Zoom)
+    }) {
+        zoom.functions = vec![moving_spot_zoom_function()];
+    }
+}
 
 /// Describes the moving spot's zoom channel as one angular function over its whole DMX range.
 ///
@@ -473,8 +524,6 @@ pub(super) fn create_moving_spot_16ch(id: u32, make: &str, model: &str) -> Fixtu
 ///
 /// Includes: Intensity, Pan (16-bit), Tilt (16-bit), Red, Green, Blue, White, Zoom
 pub(super) fn create_moving_spot(id: u32, make: &str, model: &str) -> Fixture {
-    use crate::physical::{BeamType, FixturePhysical};
-
     let parameters = vec![
         ParameterMetadata {
             dmx_slots: Default::default(),
@@ -614,13 +663,7 @@ pub(super) fn create_moving_spot(id: u32, make: &str, model: &str) -> Fixture {
         },
     ];
 
-    let physical = FixturePhysical {
-        beam_angle: MOVING_SPOT_BEAM_DEGREES,
-        field_angle: MOVING_SPOT_FIELD_DEGREES,
-        lumens: 20000.0,
-        color_temperature: Some(6500.0),
-        beam_type: BeamType::Spot,
-    };
+    let physical = moving_spot_physical();
 
     Fixture {
         identifiers: Identifiers {

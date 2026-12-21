@@ -333,15 +333,15 @@ fn wash_beam_zoom_evaluates_from_widest_to_narrowest() {
     assert_eq!(zoom.native_unit, ParameterUnit::Percent);
 }
 
-/// Verifies the built-in moving spot's zoom states degrees: DMX 0 keeps its native 8° beam and
-/// DMX 255 narrows it to 1.5°, so the visualizer reads the beam angle from the evaluator instead
+/// Verifies the built-in moving spot's zoom states degrees: DMX 0 keeps its native 28° beam and
+/// DMX 255 narrows it to 4°, so the visualizer reads the beam angle from the evaluator instead
 /// of mapping a normalized level itself.
 #[test]
 fn moving_spot_zoom_evaluates_from_native_to_narrowest() {
     let fixture = moving_heads::create_moving_spot(1, "Generic", "Moving Spot");
-    assert_eq!(fixture.physical.as_ref().unwrap().beam_angle, 8.0);
-    assert_eq!(control_zoom_degrees(&fixture, 0.0), 8.0);
-    assert_eq!(control_zoom_degrees(&fixture, 255.0), 1.5);
+    assert_eq!(fixture.physical.as_ref().unwrap().beam_angle, 28.0);
+    assert_eq!(control_zoom_degrees(&fixture, 0.0), 28.0);
+    assert_eq!(control_zoom_degrees(&fixture, 255.0), 4.0);
     let zoom = fixture.elements[0]
         .parameters
         .iter()
@@ -351,6 +351,52 @@ fn moving_spot_zoom_evaluates_from_native_to_narrowest() {
         zoom.functions[0].optical.map(|optical| optical.kind),
         Some(nightfall_fixture_model::prelude::OpticalFunctionKind::Zoom)
     );
+}
+
+/// Verifies a built-in moving spot persisted with retired 20,000 lm photometry (8°/40° or 8°/12°)
+/// loads with the current photometry and zoom travel, keeping zoom inversion, while one an
+/// operator retuned is kept.
+#[test]
+fn moving_spot_normalization_replaces_retired_photometry_only() {
+    let created = moving_heads::create_moving_spot(1, "Generic", "Moving Head RGBW");
+    let field = created.physical.as_ref().unwrap().field_angle;
+    assert!(field < 2.0 * created.physical.as_ref().unwrap().beam_angle);
+
+    let mut stored = created.clone();
+    stored.library_asset_etag = Some(moving_heads::MOVING_SPOT_ASSET_ETAG.to_string());
+    let physical = stored.physical.as_mut().unwrap();
+    (physical.beam_angle, physical.field_angle, physical.lumens) = (8.0, 40.0, 20000.0);
+    let zoom = stored.elements[0]
+        .parameters
+        .iter_mut()
+        .find(|parameter| parameter.attribute == Attribute::Zoom)
+        .unwrap();
+    zoom.functions[0].physical_to = 1.5;
+    zoom.is_inverted = true;
+    normalize_fixture_profile(&mut stored);
+    assert_eq!(stored.physical, created.physical);
+    assert_eq!(control_zoom_degrees(&stored, 0.0), 4.0);
+    assert_eq!(control_zoom_degrees(&stored, 255.0), 28.0);
+    assert!(
+        stored.elements[0]
+            .parameters
+            .iter()
+            .any(|parameter| parameter.attribute == Attribute::Zoom && parameter.is_inverted)
+    );
+
+    let mut retuned = created.clone();
+    retuned.library_asset_etag = Some(moving_heads::MOVING_SPOT_ASSET_ETAG.to_string());
+    let physical = retuned.physical.as_mut().unwrap();
+    (physical.beam_angle, physical.field_angle, physical.lumens) = (8.0, 30.0, 20000.0);
+    normalize_fixture_profile(&mut retuned);
+    assert_eq!(retuned.physical.unwrap().field_angle, 30.0);
+
+    let mut previous = created.clone();
+    previous.library_asset_etag = Some(moving_heads::MOVING_SPOT_ASSET_ETAG.to_string());
+    let physical = previous.physical.as_mut().unwrap();
+    (physical.beam_angle, physical.field_angle, physical.lumens) = (8.0, 12.0, 20000.0);
+    normalize_fixture_profile(&mut previous);
+    assert_eq!(previous.physical, created.physical);
 }
 
 /// Verifies normalization restores the wash's zoom function and physical optics on persisted
