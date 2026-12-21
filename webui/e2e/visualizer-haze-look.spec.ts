@@ -21,7 +21,16 @@ import { join } from "node:path";
 import type { Fixture } from "../types/index";
 import { prepareFreshBackendShowfile } from "./backend-showfile";
 import { expect, type Page, test } from "./playwright-fixtures";
-import { waitForDockviewApp } from "./showfile-startup";
+import {
+  applyLook,
+  beamDirections,
+  collectRendererErrors,
+  type FrameWindow,
+  frameStage,
+  openLookVisualizer,
+  sampleFrames,
+  submitCommand,
+} from "./visualizer-look-harness";
 
 const benchDir = process.env.NIGHTFALL_GDTF_BENCH_DIR;
 
@@ -128,14 +137,6 @@ const AUDIENCE_VIEW = {
 const LOOKS = [0.5, 1, 2].flatMap((haze) =>
   [0, 0.5, 1].map((hazeVariation) => ({ haze, hazeVariation })),
 );
-
-/** Frame statistics over a sampling window. */
-type FrameWindow = {
-  fps: number;
-  p95Ms: number;
-  gpuMs: number | null;
-  atmosphereScale: number | null;
-};
 
 /**
  * Copies a bench archive into the test backend's library, creates the fixture from it on
@@ -311,180 +312,14 @@ async function colorAndGoboValues(
   );
 }
 
-/**
- * Returns the world direction of the first emitting beam of each fixture, so pan and tilt
- * values can be checked against where the beams should point.
- */
-function beamDirections(
-  page: Page,
-  uids: string[],
-): Promise<(number[] | null)[]> {
-  return page.evaluate(
-    (uids) =>
-      uids.map((uid) => {
-        const geometry = (window as any).appStores.fixtureGeometries.get()[uid];
-        const root = (window as any).visualizerApi
-          .getScene()
-          .getObjectByName(`Fixture_${uid}`);
-        root.updateMatrixWorld(true);
-        const node = geometry.nodes.find(
-          (candidate: any) =>
-            candidate.geometryType === "beam" && candidate.controlledElement,
-        );
-        const object = node && root.getObjectByName(node.name);
-        if (!object) return null;
-        const rotation = object.quaternion.clone();
-        object.getWorldQuaternion(rotation);
-        return object.position
-          .clone()
-          .set(0, 0, -1)
-          .applyQuaternion(rotation)
-          .toArray()
-          .map((value: number) => Number(value.toFixed(2)));
-      }),
-    uids,
-  );
-}
-
-/** Submits a console command and waits for it to succeed. */
-async function submitCommand(page: Page, command: string): Promise<void> {
-  const input = page.locator("#header-cmdline");
-  await input.fill(command);
-  await input.press("Enter");
-  await expect(input).toHaveValue("");
-  await expect
-    .poll(() =>
-      page.evaluate((submitted) => {
-        const entries =
-          (window as any).appStores?.consoleScrollback?.get?.() ?? [];
-        const last = entries
-          .filter((entry: any) => entry.command === submitted)
-          .at(-1);
-        return last
-          ? { errorMessage: last.errorMessage, status: last.status }
-          : null;
-      }, command),
-    )
-    .toEqual({ status: "success" });
-}
-
-/**
- * Applies a look through persisted settings, the way another tab's change arrives, so the
- * running renderer picks it up without a reload.
- */
-async function applyLook(
-  page: Page,
-  look: { haze: number; hazeVariation: number },
-): Promise<void> {
-  await page.evaluate((look) => {
-    const key = "nightfall-visualizer-settings";
-    const settings = JSON.parse(localStorage.getItem(key) ?? "{}");
-    const next = JSON.stringify({
-      ...settings,
-      darkness: 95,
-      look: { ...settings.look, ...look },
-    });
-    localStorage.setItem(key, next);
-    window.dispatchEvent(
-      new StorageEvent("storage", {
-        key,
-        newValue: next,
-        storageArea: localStorage,
-      }),
-    );
-  }, look);
-}
-
-/**
- * Samples presented frames for `ms` and the renderer's own GPU time. With the main-thread
- * renderer every frame blocks these callbacks, so their gaps are the visualizer's frame times.
- */
-function sampleFrames(page: Page, ms: number): Promise<FrameWindow> {
-  return page.evaluate(
-    (ms) =>
-      new Promise<FrameWindow>((resolve) => {
-        const gaps: number[] = [];
-        const gpu: number[] = [];
-        let scale: number | null = null;
-        const start = performance.now();
-        let last = start;
-        const tick = (now: number) => {
-          gaps.push(now - last);
-          last = now;
-          const stats = (window as any).appStores.visualizerStats?.get?.();
-          if (typeof stats?.gpuMs === "number") gpu.push(stats.gpuMs);
-          scale = stats?.atmosphereScale ?? scale;
-          if (now - start < ms) requestAnimationFrame(tick);
-          else {
-            const sorted = [...gaps].sort((a, b) => a - b);
-            resolve({
-              fps: (gaps.length * 1000) / (now - start),
-              p95Ms: sorted[Math.floor(sorted.length * 0.95)] ?? 0,
-              gpuMs: gpu.length
-                ? gpu.reduce((sum, value) => sum + value, 0) / gpu.length
-                : null,
-              atmosphereScale: scale,
-            });
-          }
-        };
-        requestAnimationFrame(tick);
-      }),
-    ms,
-  );
-}
-
 /** Lights the rig and captures it at every Haze and Haze variation pair, with frame timing. */
 test("haze look across the haze sliders", async ({
   page,
   backendSlot,
 }, testInfo) => {
-  const errors: string[] = [];
-  page.on("console", (message) => {
-    // shortcut: tolerates the gobo atlas growth bug (a destroyed 1024² atlas texture still
-    // bound for a frame); assert on it once the atlas keeps its old texture alive.
-    if (
-      message.type() === "error" &&
-      /THREE\.|WebGPU|GPUValidationError|Tint|WGSL/.test(message.text()) &&
-      !/Destroyed texture .*1024x1024 px, TextureFormat::R8Unorm/.test(
-        message.text(),
-      )
-    )
-      errors.push(message.text());
-  });
+  const errors = collectRendererErrors(page);
   await prepareFreshBackendShowfile(backendSlot.backendPort);
-  await page.addInitScript(() => {
-    localStorage.setItem(
-      "nightfall-visualizer-settings",
-      JSON.stringify({
-        darkness: 95,
-        highlightSelection: false,
-        showOrbitTargetIndicator: false,
-      }),
-    );
-  });
-  await page.goto(
-    "/?startup:draftRecovery=false&visualizer:offscreenCanvas=false",
-  );
-  await waitForDockviewApp(page);
-  await page
-    .getByRole("tab", { name: "3D Visualizer", exact: true })
-    .first()
-    .click();
-  await page.waitForFunction(
-    () =>
-      typeof (window as any).appStores?.sendAndAwait === "function" &&
-      Boolean((window as any).visualizerApi?.getScene()),
-  );
-  await page.addStyleTag({
-    content:
-      ".profiler-panel, .profiler-mini-panel { display: none !important; }",
-  });
-  await page.evaluate(() => {
-    (window as any).appStores.dockApi
-      .get()
-      .getPanel("panel-Visualizer")
-      .api.maximize();
-  });
+  const canvas = await openLookVisualizer(page);
 
   const commands: Record<number, string> = {};
   const uids: string[] = [];
@@ -502,15 +337,7 @@ test("haze look across the haze sliders", async ({
       `fix ${fixture.id} int @ 100 ${fixture.look} ${values}`;
     await submitCommand(page, commands[fixture.id]);
   }
-  await page.evaluate(() => {
-    const scene = (window as any).visualizerApi.getScene();
-    for (const name of ["AxesHelper", "GridHelper"])
-      scene.getObjectByName(name).visible = false;
-  });
-  await page.evaluate(
-    (camera) => (window as any).visualizerApi.setCameraState(camera),
-    AUDIENCE_VIEW,
-  );
+  await frameStage(page, AUDIENCE_VIEW);
   // Gobo media decodes and moving heads travel to position.
   await page.waitForTimeout(4_000);
   await writeFile(
@@ -522,9 +349,6 @@ test("haze look across the haze sliders", async ({
     ),
   );
 
-  const canvas = page.locator(
-    '[data-panel-id="panel-Visualizer"] canvas[aria-label="3D visualizer viewport"]',
-  );
   const timings: Record<string, FrameWindow> = {};
   for (const look of LOOKS) {
     await applyLook(page, look);
