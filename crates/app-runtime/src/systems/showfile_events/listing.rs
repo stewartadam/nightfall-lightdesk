@@ -313,6 +313,21 @@ fn list_showfile_revisions(show_data_dir: &Path) -> Result<Vec<AvailableShowfile
     revision_dirs.reverse();
 
     let mut revisions = Vec::with_capacity(revision_dirs.len());
+    let internal = super::history::revisions(show_data_dir).unwrap_or_else(|error| {
+        tracing::warn!(
+            "Could not list revisions of {}: {error}",
+            show_data_dir.display()
+        );
+        Vec::new()
+    });
+    for (name, path, time) in internal {
+        revisions.push(AvailableShowfileRevision {
+            name,
+            path: path.display().to_string(),
+            modified_ms: Some(time),
+            validation_status: AvailableShowfileValidationStatus::Unchecked,
+        });
+    }
     for revision_dir in revision_dirs {
         let snapshot_path = showfile_snapshot_path_in_dir(&revision_dir);
         if !snapshot_path.is_file() {

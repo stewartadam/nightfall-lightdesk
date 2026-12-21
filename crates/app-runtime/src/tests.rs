@@ -116,6 +116,8 @@ async fn startup_commands_run_each_semicolon_and_line_separated_statement() {
         })
         .expect("sample world");
 
+    // Match session startup. A saved revision must include both referenced tracks.
+    crate::world_factory::persist_pending_sample_draft(&mut app).expect("install sample audio");
     queue_startup_command(
         &mut app,
         "test",
@@ -132,6 +134,12 @@ async fn startup_commands_run_each_semicolon_and_line_separated_statement() {
                 .is_file(),
             "startup statement `save {name}` should write its showfile"
         );
+        let show = root.path().join(format!("{name}.nightfall-show"));
+        let history = nightfall_showfile_history::History::open(&show).unwrap();
+        let (manifest, _) = history.load(history.saved().last().unwrap()).unwrap();
+        for asset in crate::sample_data::SAMPLE_AUDIO {
+            assert!(manifest.assets.contains_key(asset.relative_path));
+        }
     }
     drop(app);
     nightfall::clear_active_show_data_dir();

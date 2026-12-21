@@ -16,6 +16,7 @@ name = "nightfall-headless"
 path = "src/main.rs"
 
 [dependencies]
+mime_guess.workspace = true
 axum = { workspace = true, features = ["multipart"] }
 bevy_app.workspace = true
 bevy_diagnostic.workspace = true
@@ -68,6 +69,7 @@ nightfall-selection-runtime = { path = "../selection-runtime" }
 nightfall-references = { path = "../references", features = ["fx-module-host"] }
 nightfall-scene-objects = { path = "../scene-objects" }
 nightfall-showfile = { path = "../showfile" }
+nightfall-showfile-history = { path = "../showfile-history", features = ["engine"] }
 nightfall-timecode = { path = "../timecode" }
 nightfall-timeline = { path = "../timeline", default-features = false, features = ["http"] }
 nightfall-undo = { path = "../undo" }

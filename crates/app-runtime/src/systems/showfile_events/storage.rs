@@ -43,23 +43,34 @@ pub(super) fn replace_showfile_dir_with_temp(
     temp_dir: &Path,
     destination_dir: &Path,
 ) -> Result<(), String> {
-    if destination_dir.exists() {
-        std::fs::remove_dir_all(destination_dir).map_err(|error| {
-            format!(
-                "failed to replace existing showfile directory {}: {}",
-                destination_dir.display(),
-                error
-            )
-        })?;
+    let parent = destination_dir
+        .parent()
+        .ok_or("Missing show directory parent")?;
+    let previous = temporary_showfile_dir(parent, "previous");
+    let existing = destination_dir.try_exists().map_err(|e| e.to_string())?;
+    if existing {
+        std::fs::rename(destination_dir, &previous)
+            .map_err(|e| format!("Could not preserve {}: {e}", destination_dir.display()))?;
     }
-    std::fs::rename(temp_dir, destination_dir).map_err(|error| {
-        format!(
-            "failed to move showfile directory {} to {}: {}",
-            temp_dir.display(),
-            destination_dir.display(),
-            error
-        )
-    })
+    if let Err(error) = std::fs::rename(temp_dir, destination_dir) {
+        if existing && let Err(rollback) = std::fs::rename(&previous, destination_dir) {
+            return Err(format!(
+                "Install failed: {error}. Rollback failed: {rollback}. Previous show retained at {}",
+                previous.display()
+            ));
+        }
+        return Err(format!(
+            "Could not install {}: {error}",
+            destination_dir.display()
+        ));
+    }
+    if existing && let Err(error) = std::fs::remove_dir_all(&previous) {
+        tracing::warn!(
+            "Unable to remove old show directory {}: {error}",
+            previous.display()
+        );
+    }
+    Ok(())
 }
 
 /// Build a unique temporary directory path beside a show-data directory.
@@ -142,7 +153,10 @@ fn write_snapshot_to_dir(
         } else {
             temporary.write_all(json.as_bytes())?;
         }
-        temporary.persist(&path).map_err(|error| error.error)?;
+        temporary
+            .into_temp_path()
+            .persist(&path)
+            .map_err(|error| error.error)?;
         match std::fs::remove_file(show_data_dir.join(alternate)) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -188,6 +202,15 @@ pub(super) fn read_showfile_snapshot(name: Option<&str>) -> Result<ShowfileSnaps
 
 /// Read and deserialize a showfile snapshot from an explicit path.
 pub(crate) fn read_showfile_snapshot_from_path(path: &Path) -> Result<ShowfileSnapshot, String> {
+    // Never combine a stale discovery snapshot with a newer set of media.
+    let root = if path.is_file() && path.ends_with(SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME) {
+        path.parent().unwrap_or(path)
+    } else {
+        path
+    };
+    if let Some((history, id)) = super::history::selected(root)? {
+        return history.decode(&id).map(|(snapshot, _)| snapshot);
+    }
     let path = showfile_snapshot_path_from_path(path);
     let filename = path.display().to_string();
     tracing::debug!("Loading showfile: {}", filename);

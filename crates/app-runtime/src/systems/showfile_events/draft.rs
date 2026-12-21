@@ -132,6 +132,7 @@ pub(super) fn prepare_working_draft_for_save(
                 SHOWFILE_MANIFEST_FILENAME,
             ],
         )?;
+        super::history::materialize(&active_dir, &temp_dir)?;
     } else {
         std::fs::create_dir_all(&temp_dir).map_err(|error| {
             format!(
@@ -153,7 +154,13 @@ pub(super) fn prepare_showfile_session(
     source_dir: &std::path::Path,
     showfile_name: Option<&str>,
 ) -> Result<ShowfileSnapshot, String> {
-    let snapshot = read_showfile_snapshot_from_path(source_dir)?;
+    let selected = super::history::selected(source_dir)?;
+    let (snapshot, checkout) = if let Some((history, id)) = selected {
+        let (snapshot, manifest) = history.decode(&id)?;
+        (snapshot, Some((history, manifest)))
+    } else {
+        (read_showfile_snapshot_from_path(source_dir)?, None)
+    };
     validate_showfile_asset_versions(&snapshot)?;
     super::paths::select_show_storage_for_source(source_dir);
     let draft_dir = showfile_draft_dir_path(showfile_name)?;
@@ -173,11 +180,39 @@ pub(super) fn prepare_showfile_session(
     let saved_hash = if paths_refer_to_same_file(source_dir, &saved_dir) {
         repair_showfile_manifest_for_existing_snapshot_to_dir(&saved_dir, source_hash, None);
         Some(source_hash)
+    } else if let Some((history, _)) = &checkout
+        && source_dir.starts_with(saved_dir.join("revisions"))
+    {
+        // Reuse the selected show's lock while reading its current baseline.
+        history
+            .saved()
+            .last()
+            .and_then(|id| history.decode(id).ok())
+            .and_then(|(saved, _)| {
+                hash_showfile_snapshot_with_metadata(&saved, &saved.metadata).ok()
+            })
     } else {
         read_showfile_snapshot(showfile_name)
             .and_then(|saved| hash_showfile_snapshot_with_metadata(&saved, &saved.metadata))
             .ok()
     };
+    if let Some((history, manifest)) = checkout {
+        {
+            let parent = draft_dir.parent().ok_or("Missing draft parent")?;
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            let temp = temporary_showfile_dir(parent, &showfile_folder_name(showfile_name)?);
+            super::history::checkout(&history, &manifest, &temp).map_err(|e| e.to_string())?;
+            write_showfile_snapshot_with_manifest_to_dir(
+                &snapshot,
+                &temp,
+                source_hash,
+                saved_hash,
+            )?;
+            replace_showfile_dir_with_temp(&temp, &draft_dir)?;
+        }
+        nightfall::set_active_show_data_dir(draft_dir);
+        return Ok(snapshot);
+    }
     replace_working_draft_from_source(
         showfile_name,
         source_dir,
@@ -226,6 +261,7 @@ fn replace_working_draft_from_source(
             SHOWFILE_MANIFEST_FILENAME,
         ],
     )?;
+    super::history::materialize(source_dir, &temp_dir)?;
     write_showfile_snapshot_with_manifest_to_dir(
         source_snapshot,
         &temp_dir,
@@ -346,6 +382,22 @@ fn save_draft_showfile_snapshot(
         super::paths::validate_new_showfile_name(showfile_name)?;
     }
     let draft_dir = showfile_draft_dir_path(showfile_name)?;
+    // Assets already live here. Replacing the entire tree rewrites every audio
+    // file and risks losing uploads and files that undo can still reference.
+    if matches!(asset_source, DraftAssetSource::ActiveShowDataDir)
+        && paths_refer_to_same_file(&show_data_dir_path()?, &draft_dir)
+    {
+        normalize_scene_object_model_paths_for_showfile(
+            &mut showfile_snapshot.scene_objects,
+            &draft_dir,
+        );
+        return write_showfile_snapshot_with_manifest_to_dir(
+            showfile_snapshot,
+            &draft_dir,
+            draft_snapshot_hash,
+            Some(based_on_snapshot_hash),
+        );
+    }
     let draft_parent = draft_dir
         .parent()
         .ok_or_else(|| format!("invalid showfile draft path {}", draft_dir.display()))?;
@@ -387,6 +439,7 @@ fn save_draft_showfile_snapshot(
                         SHOWFILE_MANIFEST_FILENAME,
                     ],
                 )?;
+                super::history::materialize(&active_dir, &temp_dir)?;
             } else {
                 std::fs::create_dir_all(&temp_dir).map_err(|error| {
                     format!(

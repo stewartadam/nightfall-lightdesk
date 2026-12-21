@@ -27,6 +27,11 @@ pub(super) fn resolve_showfile_revision_directory(
     let show_data_dir = library_showfile_dir_path(Some(&showfile_name))?;
     let revision_stem = showfile_name_stem(Some(&selection.revision_name))?;
     let revision_name = format!("{revision_stem}.{SHOWFILE_FOLDER_EXTENSION}");
+    for (name, path, _) in super::history::revisions(&show_data_dir)? {
+        if name == revision_name {
+            return Ok(path);
+        }
+    }
     let revision_dir = list_show_data_backup_directories(&show_data_dir)?
         .into_iter()
         .find(|path| {

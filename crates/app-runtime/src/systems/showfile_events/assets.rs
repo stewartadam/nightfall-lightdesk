@@ -34,6 +34,20 @@ pub(super) fn prepare_imported_showfile_assets(
     validate_showfile_import_options(options)?;
 
     let source_show_data_dir = showfile_snapshot_dir_from_path(import_path)?;
+    let staging;
+    let source_show_data_dir =
+        if let Some((history, id)) = super::history::selected(source_show_data_dir)? {
+            staging = tempfile::tempdir().map_err(|e| e.to_string())?;
+            let assets = staging.path().join("assets");
+            let manifest = history.manifest(&id).map_err(|e| e.to_string())?;
+            history
+                .extract(&manifest, &assets)
+                .map_err(|e| e.to_string())?;
+            assets
+        } else {
+            source_show_data_dir.to_owned()
+        };
+    let source_show_data_dir = source_show_data_dir.as_path();
 
     copy_imported_timeline_audio_assets(
         &current.timelines,
@@ -275,7 +289,7 @@ pub(super) fn remove_orphaned_showfile_object_snapshots(
 }
 
 /// Return true when a path names a supported timeline audio asset file.
-fn is_showfile_timeline_audio_file(path: &Path) -> bool {
+pub(super) fn is_showfile_timeline_audio_file(path: &Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| {
@@ -398,6 +412,7 @@ pub(super) fn remove_orphaned_timeline_audio_assets(
 }
 
 /// Remove timeline audio orphans from runtime storage and the saved show copy.
+#[cfg(test)]
 pub(super) fn remove_orphaned_timeline_audio_assets_in_save_dirs(
     timelines: &[Timeline],
     runtime_show_data_dir: &Path,
@@ -409,17 +424,4 @@ pub(super) fn remove_orphaned_timeline_audio_assets_in_save_dirs(
     }
 
     Ok(())
-}
-
-/// Remove timeline audio orphans after saving a showfile snapshot.
-pub(super) fn remove_orphaned_timeline_audio_assets_after_save(
-    timelines: &[Timeline],
-    saved_show_data_dir: &Path,
-) -> Result<(), String> {
-    let runtime_show_data_dir = show_data_dir_path()?;
-    remove_orphaned_timeline_audio_assets_in_save_dirs(
-        timelines,
-        &runtime_show_data_dir,
-        saved_show_data_dir,
-    )
 }

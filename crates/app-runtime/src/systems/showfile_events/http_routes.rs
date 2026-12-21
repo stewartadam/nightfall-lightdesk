@@ -218,11 +218,22 @@ async fn serve_current_showfile_resource(
         .strip_prefix(BOARD_IMAGE_DIR)
         .and_then(|rest| rest.strip_prefix('/'))
         .is_some_and(is_board_image_id);
-    let resource_path = match resolve_showfile_resource_path_from(&show_data_dir, &resource_path) {
-        Ok(_) if is_snapshot => super::paths::showfile_snapshot_path_in_dir(&show_data_dir),
-        Ok(path) => path,
-        Err(error) => return showfile_resource_error(StatusCode::BAD_REQUEST, error),
-    };
+    let media_type = mime_guess::from_path(&resource_path).first_or_octet_stream();
+    let (show_data_dir, resource_path) =
+        match resolve_showfile_resource_path_from(&show_data_dir, &resource_path) {
+            Ok(_) if is_snapshot => (
+                show_data_dir.clone(),
+                super::paths::showfile_snapshot_path_in_dir(&show_data_dir),
+            ),
+            Ok(_) if resource_path == nightfall::draft_assets::FILE => {
+                return StatusCode::NOT_FOUND.into_response();
+            }
+            Ok(_) => match nightfall::draft_assets::resolve(&show_data_dir, &resource_path) {
+                Ok(result) => result,
+                Err(_) => return StatusCode::NOT_FOUND.into_response(),
+            },
+            Err(error) => return showfile_resource_error(StatusCode::BAD_REQUEST, error),
+        };
 
     let canonical_show_data_dir = match tokio::fs::canonicalize(&show_data_dir).await {
         Ok(path) => path,
@@ -281,7 +292,7 @@ async fn serve_current_showfile_resource(
             }
         };
     }
-    let mut service = ServeFile::new(canonical_resource_path);
+    let mut service = ServeFile::new_with_mime(canonical_resource_path, &media_type);
     match service.try_call(request).await {
         Ok(response) if is_board_image => board_image_response(response.map(Body::new)),
         Ok(response) => without_showfile_resource_cache(response.map(Body::new)),

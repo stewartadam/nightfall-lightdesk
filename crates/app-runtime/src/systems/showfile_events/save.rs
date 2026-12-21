@@ -38,73 +38,31 @@ pub(super) fn save_showfile(
             error
         )
     })?;
-    let temp_saved_dir =
-        temporary_showfile_dir(saved_parent, &showfile_folder_name(showfile_name)?);
-    if temp_saved_dir.exists() {
-        std::fs::remove_dir_all(&temp_saved_dir).map_err(|error| {
-            format!(
-                "failed to remove stale save temp directory {}: {}",
-                temp_saved_dir.display(),
-                error
-            )
-        })?;
-    }
-    copy_directory_recursive_excluding_names(
-        &draft_dir,
-        &temp_saved_dir,
-        &[
-            LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME,
-            SHOWFILE_MANIFEST_FILENAME,
-            SHOWFILE_SNAPSHOT_FILENAME,
-            SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME,
-        ],
-    )?;
-    write_showfile_snapshot_with_manifest_to_dir(
-        &showfile_snapshot,
-        &temp_saved_dir,
-        saved_hash,
-        None,
-    )?;
-
-    let had_existing_show_data = saved_dir.exists();
-    if had_existing_show_data {
-        backup_show_data_directory(
+    let retention = showfile_save_state.showfile_settings.as_deref().map_or(
+        nightfall_showfile::DEFAULT_SHOWFILE_BACKUP_RETENTION,
+        |settings| settings.backup_retention,
+    );
+    if history::managed(&saved_dir) {
+        history::save(
             &saved_dir,
-            showfile_save_state.showfile_settings.as_deref().map_or(
-                nightfall_showfile::DEFAULT_SHOWFILE_BACKUP_RETENTION,
-                |settings| settings.backup_retention,
-            ),
+            &draft_dir,
+            &showfile_snapshot,
+            saved_hash,
+            retention,
         )?;
-    }
-    replace_showfile_dir_with_temp(&temp_saved_dir, &saved_dir)?;
-
-    if let Err(error) =
-        remove_orphaned_showfile_object_snapshots(&showfile_snapshot.scene_objects, &saved_dir)
-    {
-        tracing::warn!(
-            "Failed to remove orphaned showfile object snapshots after save: {}",
-            error
-        );
+    } else {
+        // Only first publication or conversion of an old standalone show needs staging.
+        let temp = temporary_showfile_dir(saved_parent, &showfile_folder_name(showfile_name)?);
+        history::save(&temp, &draft_dir, &showfile_snapshot, saved_hash, retention)?;
+        if saved_dir.exists() {
+            backup_show_data_directory(&saved_dir, retention)?;
+        }
+        replace_showfile_dir_with_temp(&temp, &saved_dir)?;
     }
 
-    // Only the saved copy is cleaned: the running show keeps cleared images so undo can bring
-    // them back.
-    if let Err(error) = remove_orphaned_board_images(&showfile_snapshot.boards, &saved_dir) {
-        tracing::warn!(
-            "Failed to remove orphaned board images after save: {}",
-            error
-        );
+    if let Err(error) = history::bind_saved(&saved_dir, &draft_dir) {
+        tracing::warn!("Show saved with local draft media: {error}");
     }
-
-    if let Err(error) =
-        remove_orphaned_timeline_audio_assets_after_save(&showfile_snapshot.timelines, &saved_dir)
-    {
-        tracing::warn!(
-            "Failed to remove orphaned timeline audio assets after save: {}",
-            error
-        );
-    }
-
     tracing::debug!(
         "Wrote JSON showfile to file {}",
         showfile_path(showfile_name)?.display()

@@ -167,7 +167,15 @@ pub fn prepare_showfile_export(
     };
     let destination = prepared.path();
     if policy != ShowfileExportPolicy::ShowfileOnly && source.exists() {
-        copy_directory_recursive(source, &destination)?;
+        if let Some((history, id)) = super::history::selected(source)? {
+            let manifest = history.manifest(&id).map_err(|e| e.to_string())?;
+            history
+                .extract(&manifest, &destination)
+                .map_err(|e| e.to_string())?;
+        } else {
+            copy_directory_recursive(source, &destination)?;
+            super::history::materialize(source, &destination)?;
+        }
         remove_export_links(&destination, &mut prepared.warnings)?;
     } else {
         std::fs::create_dir(&destination).map_err(|error| error.to_string())?;

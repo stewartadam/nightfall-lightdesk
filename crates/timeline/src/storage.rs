@@ -115,6 +115,15 @@ fn resolve_timeline_audio_path_from(
 }
 
 pub(crate) fn resolve_timeline_audio_path(audio_path: &str) -> Result<PathBuf, String> {
+    let root = show_data_dir_path()?;
+    resolve_timeline_audio_path_from(&root, audio_path)?;
+    nightfall::draft_assets::resolve(&root, audio_path)
+        .map(|(_, path)| path)
+        .map_err(|e| e.to_string())
+}
+
+/// Uploads must shadow immutable media instead of changing an existing revision.
+pub(crate) fn timeline_audio_upload_path(audio_path: &str) -> Result<PathBuf, String> {
     resolve_timeline_audio_path_from(&show_data_dir_path()?, audio_path)
 }
 

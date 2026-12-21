@@ -102,7 +102,21 @@ pub async fn serve_object_model(Path(object_path_encoded): Path<String>) -> Resp
             });
 
             (
-                showfile_snapshot_dir.join(&object_model_path.bundle_filename),
+                match showfile_snapshot_dir.parent().and_then(|root| {
+                    nightfall::draft_assets::resolve(
+                        root,
+                        &format!("scene-objects/{}", object_model_path.bundle_filename),
+                    )
+                    .ok()
+                }) {
+                    Some((_, path)) => path,
+                    None => {
+                        return Response::builder()
+                            .status(StatusCode::INTERNAL_SERVER_ERROR)
+                            .body(Body::from("Invalid model reference"))
+                            .unwrap();
+                    }
+                },
                 fallback_bundle_path,
             )
         }

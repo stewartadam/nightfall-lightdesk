@@ -713,6 +713,113 @@ fn failover_show_is_stored_apart_from_local_showfiles() {
     nightfall::set_nightfall_data_dir(None);
 }
 
+#[test]
+fn failed_draft_install_restores_the_previous_directory() {
+    let root = tempfile::tempdir().unwrap();
+    let draft = root.path().join("draft");
+    std::fs::create_dir(&draft).unwrap();
+    std::fs::write(draft.join("original"), b"preserved").unwrap();
+    assert!(replace_showfile_dir_with_temp(&root.path().join("missing"), &draft).is_err());
+    assert_eq!(std::fs::read(draft.join("original")).unwrap(), b"preserved");
+}
+
+/// Editing a cue must leave media untouched. Restoring selects the historical
+/// contents even if the import reused the same relative filename.
+#[test]
+fn history_reuses_audio_and_restores_the_selected_asset() {
+    let _guard = crate::process_config_lock().lock().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    nightfall::set_nightfall_data_dir(Some(root.path().to_path_buf()));
+    nightfall::clear_active_show_data_dir();
+    let saved = showfile_dir_path(None).unwrap();
+    let draft = showfile_draft_dir_path(None).unwrap();
+    let audio = "timeline-audio/test.wav";
+    nightfall::set_active_show_data_dir(draft.clone());
+    std::fs::create_dir_all(draft.join("timeline-audio")).unwrap();
+    std::fs::write(draft.join(audio), vec![42; 16 * 1024 * 1024]).unwrap();
+    let mut snapshot = collect_snapshot(&mut setup_world());
+    snapshot.cues.push(Cue {
+        identifiers: identifiers(3, "Original cue"),
+        ..Default::default()
+    });
+    snapshot.timelines.push(Timeline {
+        identifiers: identifiers(1, "Timeline"),
+        audio_path: audio.into(),
+        ..Default::default()
+    });
+    let save = |snapshot: &ShowfileSnapshot| {
+        let hash = hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata).unwrap();
+        replace_working_draft_with_saved_snapshot(&mut snapshot.clone(), None, hash).unwrap();
+        history::save(&saved, &draft, snapshot, hash, 2).unwrap();
+        history::bind_saved(&saved, &draft).unwrap();
+        assert!(!draft.join(audio).exists());
+    };
+    save(&snapshot);
+    let asset = std::fs::read_dir(saved.join("assets"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let modified = asset.metadata().unwrap().modified().unwrap();
+    #[cfg(target_os = "linux")]
+    let writes = || {
+        std::fs::read_to_string("/proc/thread-self/io")
+            .ok()
+            .and_then(|stats| {
+                stats
+                    .lines()
+                    .find_map(|line| line.strip_prefix("wchar: ")?.parse::<u64>().ok())
+            })
+    };
+    #[cfg(target_os = "linux")]
+    let before = writes();
+    snapshot.cues[0].identifiers.label = "Changed cue".into();
+    save(&snapshot);
+    #[cfg(target_os = "linux")]
+    if let (Some(start), Some(end)) = (before, writes()) {
+        eprintln!("Draft and save wrote {} bytes", end - start);
+        assert!(
+            end - start < 1024 * 1024,
+            "small edits must not rewrite media"
+        );
+    }
+    assert_eq!(std::fs::read_dir(saved.join("assets")).unwrap().count(), 1);
+    assert_eq!(asset.metadata().unwrap().modified().unwrap(), modified);
+    std::fs::write(draft.join(audio), b"new").unwrap();
+    save(&snapshot);
+    let shows = list_available_showfiles_in_root(root.path()).unwrap();
+    assert_eq!(shows[0].revisions.len(), 2);
+    let selection =
+        ShowfileRevisionSelection::from_revision_name(shows[0].revisions[1].name.clone()).unwrap();
+    let source = revision::resolve_showfile_revision_directory(&selection).unwrap();
+    let restored = prepare_showfile_session(&source, None).unwrap();
+    assert_eq!(restored.cues[0].identifiers.label, "Original cue");
+    assert_eq!(
+        std::fs::metadata(nightfall::draft_assets::resolve(&draft, audio).unwrap().1)
+            .unwrap()
+            .len(),
+        16 * 1024 * 1024
+    );
+    assert_eq!(
+        prepare_showfile_session(&saved, None).unwrap().cues[0]
+            .identifiers
+            .label,
+        "Changed cue"
+    );
+    assert!(!draft.join(audio).exists());
+    assert_eq!(
+        std::fs::read(nightfall::draft_assets::resolve(&draft, audio).unwrap().1).unwrap(),
+        b"new"
+    );
+    let exported = root.path().join("export");
+    history::materialize(&draft, &exported).unwrap();
+    assert_eq!(std::fs::read(exported.join(audio)).unwrap(), b"new");
+    assert!(!exported.join(nightfall::draft_assets::FILE).exists());
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
 /// Verifies loading a revision creates working state without replacing the saved showfile.
 #[test]
 fn reset_working_draft_from_revision_preserves_saved_showfile() {
