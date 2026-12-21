@@ -6,7 +6,16 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 
 if (existsSync(".git")) throw new Error("Refusing to edit a working tree");
 /// Apply one verified substitution to the disposable archive.
@@ -22,8 +31,87 @@ substitute(
   "[dependencies]",
   '[dependencies]\nwit-bindgen = "=0.63.0"\nminicbor-serde.workspace = true',
 );
-substitute(
-  "crates/showfile-storage/src/storage.rs",
-  "temporary.persist(&path).map_err(|error| error.error)?;",
-  "temporary.into_temp_path().persist(&path).map_err(|error| error.error)?;",
-);
+const storage = "crates/showfile-storage/src";
+if (process.argv.includes("--revised")) {
+  const root = fileURLToPath(new URL("../../", import.meta.url));
+  /** Transplant only lifecycle changes while preserving the prototype's WASI features. */
+  function transplant(paths, options = []) {
+    const input = execFileSync(
+      "git",
+      ["diff", "44607d47^", "44607d47", "--", ...paths],
+      { cwd: root },
+    );
+    // A parent checkout would silently skip paths outside its current prefix.
+    execFileSync("git", ["apply", ...options], {
+      input,
+      env: { ...process.env, GIT_CEILING_DIRECTORIES: dirname(process.cwd()) },
+    });
+  }
+  transplant(["crates/common", "crates/timeline/src/storage.rs"]);
+  const events = "crates/app-runtime/src/systems/showfile_events";
+  transplant(
+    ["assets", "draft", "export", "listing", "revision", "save"].map(
+      /** Select a lifecycle module from the app runtime. */
+      (name) => `${events}/${name}.rs`,
+    ),
+    ["-p6", `--directory=${storage}`],
+  );
+  if (!readFileSync(`${storage}/save.rs`, "utf8").includes("history::save("))
+    throw new Error("Missing revision save path");
+  cpSync(`${root}crates/showfile-history`, "crates/showfile-history", {
+    recursive: true,
+  });
+  const prototype = readFileSync(`${storage}/storage.rs`, "utf8");
+  for (const file of ["history.rs", "storage.rs"]) {
+    copyFileSync(`${root}${events}/${file}`, `${storage}/${file}`);
+  }
+  substitute(
+    "crates/showfile-storage/Cargo.toml",
+    "[dependencies]",
+    '[dependencies]\nnightfall-showfile-history = { path = "../showfile-history", features = ["engine"] }',
+  );
+  substitute(
+    `${storage}/lib.rs`,
+    "mod feedback;",
+    "mod feedback;\nmod history;",
+  );
+  substitute(
+    `${storage}/lib.rs`,
+    "    remove_orphaned_showfile_object_snapshots, remove_orphaned_timeline_audio_assets_after_save,\n",
+    "",
+  );
+  /** Preserve unique staging names under the browser's coarse WASI clock. */
+  function stagingHelpers(source, start) {
+    const from = source.indexOf(start);
+    const to = source.indexOf("/// Write a gzip snapshot", from);
+    if (from < 0 || to < 0) throw Error("Missing staging helpers");
+    return source.slice(from, to);
+  }
+  substitute(
+    `${storage}/storage.rs`,
+    stagingHelpers(
+      readFileSync(`${storage}/storage.rs`, "utf8"),
+      "/// Build a unique temporary",
+    ),
+    stagingHelpers(prototype, "/// The OS process ID"),
+  );
+  for (const name of [
+    "read_showfile_snapshot_from_path",
+    "live_showfile_revision",
+    "read_showfile_json_from_path",
+  ]) {
+    const visibility =
+      name === "read_showfile_json_from_path" ? "super" : "crate";
+    substitute(
+      `${storage}/storage.rs`,
+      `pub(${visibility}) fn ${name}(`,
+      `pub fn ${name}(`,
+    );
+  }
+} else {
+  substitute(
+    `${storage}/storage.rs`,
+    "temporary.persist(&path).map_err(|error| error.error)?;",
+    "temporary.into_temp_path().persist(&path).map_err(|error| error.error)?;",
+  );
+}

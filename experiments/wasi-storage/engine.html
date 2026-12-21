@@ -11,14 +11,14 @@
 const root="nightfall-engine-"+crypto.randomUUID();
 const log=text=>document.querySelector("#log").textContent+=text+"\n";
 try{
-  for(const verify of [false,true]){
+  for(const phase of ["convert","edit","verify"]){
     const worker=new Worker("./engine/worker.js",{type:"module"});
     try{
       await new Promise((resolve,reject)=>{
         worker.onmessage=({data})=>data.done?resolve():data.error?reject(Error(data.error)):log(data.message);
         worker.onerror=e=>reject(Error(e.message));
-        worker.postMessage({root,verify});
-        setTimeout(()=>reject(Error("timeout")),90000);
+        worker.postMessage({root,phase});
+        setTimeout(()=>reject(Error("timeout in "+phase)),180000);
       });
     }finally{worker.terminate();}
   }

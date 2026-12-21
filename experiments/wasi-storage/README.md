@@ -15,6 +15,61 @@ The history test uses three fresh workers on a single temporary OPFS directory. 
 
 This is a storage microbenchmark with synthetic snapshot bytes. The next step is to exercise the revised app-runtime save path in the full browser engine. Record seed, open, edit, save, reopen, restore and export separately. The older engine below remains a comparison point. Fetch its source first in a shallow checkout with `git fetch origin claude/demo-reset-download` and verify that `git rev-parse --verify 6d45278f^{commit}` succeeds.
 
+## Revised full-engine probe
+
+Run from the repository root after the history setup above. The build needs the
+prototype commit, the parent of `44607d47` and the demo snapshot in Git LFS.
+
+```sh
+(cd experiments/wasi-storage && sh build-engine.sh --revised)
+pnpm run test:webui-playwright --target embedded-demo --vite-mode preview --config ./experiments/wasi-storage/engine.config.mjs
+```
+
+The build adapts the revision commit's lifecycle changes to the prototype's
+separate storage crate. It takes the history crate, history module and snapshot
+storage module from the current checkout, retaining the prototype's WASI staging
+names and public entry points. Rebuild after changes. Both modes write to the
+same ignored output directory.
+
+The first worker converts a standalone show to revision storage. It seeds the
+same 16 MiB synthetic track as the baseline plus a one-byte placeholder for the
+second track required by snapshot validation. The second worker opens the
+converted show and renumbers and saves the cue. The saved head must advance
+while retaining the track ID. The save must issue no payload reads or writes
+under `assets/` or `timeline-audio/`. The last worker checks the cue, media
+bytes, uploaded fixture and exported ZIP.
+
+The Playwright attachment `engine-io` records elapsed milliseconds including
+pending writes and logical bytes by guest path. Temporary writes appear under
+their original names. Direct fixture setup and independent verification reads
+fall outside guest counters. These measurements exclude browser-internal copies.
+
+### Chromium measurements for the revised engine
+
+Two runs passed on Linux with Chromium 160.0.8195.19, Playwright 1.66.0,
+Rust nightly 2026-12-08, jco 1.44.0 and preview3-shim 0.15.1. The second
+run recorded the following values. This is an unoptimized WASI P3 debug build
+with JSPI and the direct OPFS host. Each open starts after module loading.
+
+| Operation | Read bytes | Written bytes | Elapsed seconds |
+| --- | ---: | ---: | ---: |
+| Open standalone fixture | 17,176,645 | 17,495,943 | 43.61 |
+| Convert on first save | 51,210,210 | 35,787,015 | 71.32 |
+| Open revision in fresh worker | 17,454,853 | 677,784 | 41.82 |
+| Renumber cue | 0 | 0 | 5.07 |
+| Save cue change | 680,280 | 2,032,942 | 39.28 |
+| Reload in fresh worker | 17,454,991 | 677,898 | 50.01 |
+| Request saved JSON | 677,142 | 0 | 3.10 |
+| Upload GDTF | 0 | 7,020 | 0.22 |
+| Export ZIP | 66,594,054 | 49,816,129 | 37.02 |
+
+The cue save read and wrote zero media bytes. It wrote 677,112 bytes each
+for the draft snapshot, immutable snapshot and discovery copy, plus 1,606 bytes
+of metadata. The unchanged 16 MiB track retained its asset ID and passed
+byte-for-byte verification after reload and in the ZIP. Conversion, open and
+export still touch media. Investigate the save duration separately in an
+optimized build before drawing conclusions about responsiveness.
+
 ## Nightfall P3 integration
 
 After installing the dependencies and Rust targets below, run `sh build-engine.sh` from this directory, then `npm run serve` and visit http://127.0.0.1:49386/engine.html. The build needs the prototype commit in local Git history. It prints the temporary source and target directory for cleanup after the build. Generated bindings and the unoptimized engine stay in ignored `out/engine/`.

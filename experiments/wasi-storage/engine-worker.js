@@ -24,32 +24,76 @@ async function seed(dir, path, data) {
   await writer.write(data);
   await writer.close();
 }
-async function run({ root, verify }) {
+/** Resolve the selected revision outside the measured guest calls. */
+async function revision(dir) {
+  const saved = await dir.getDirectoryHandle(show);
+  const index = JSON.parse(
+    await (await (await saved.getFileHandle("history.json")).getFile()).text(),
+  );
+  const revisions = await saved.getDirectoryHandle("revisions");
+  const head = index.saved.at(-1);
+  const manifest = JSON.parse(
+    await (await (await revisions.getFileHandle(head)).getFile()).text(),
+  );
+  const id = manifest.assets[audio];
+  if (!id) throw Error("revision missing audio");
+  const assets = await saved.getDirectoryHandle("assets");
+  return { head, id, file: await (await assets.getFileHandle(id)).getFile() };
+}
+
+/** Separate one-time conversion from edits to an existing revision-backed show. */
+async function run({ root, phase }) {
+  const revised = import.meta.revised;
+  if (!revised && phase === "convert") return;
+  const verify = phase === "verify";
   const base = await folder(await navigator.storage.getDirectory(), root);
   const dir = await folder(base, "data");
-  if (!verify) {
+  if (phase === (revised ? "convert" : "edit")) {
     const response = await fetch("./show.gz");
     if (!response.ok) throw Error("missing demo");
     await seed(dir, `${show}/showfile.json.gz`, await response.arrayBuffer());
     await seed(dir, `${show}/${audio}`, new Uint8Array(16 << 20).fill(37));
+    // The revision validator requires both tracks named by the bundled snapshot.
+    if (revised)
+      await seed(
+        dir,
+        `${show}/timeline-audio/87db6c536c244243894b725cef5e6301/rap.mp3`,
+        Uint8Array.of(42),
+      );
   }
-  let totals = {};
+  let reads = {};
+  let writes = {};
   const drain = mount(
     dir,
     {
+      /** Count guest payload bytes independently from the verification reads. */
+      onRead(path, n) {
+        reads[path] = (reads[path] ?? 0) + n;
+      },
+      /** Include temporary paths and digest-named assets in the accounting. */
       onWrite(path, n) {
-        const tag = path.endsWith(".mp3") ? path : "other";
-        totals[tag] = (totals[tag] ?? 0) + n;
+        writes[path] = (writes[path] ?? 0) + n;
       },
     },
     await folder(base, "tmp"),
   );
+  /** Include pending host writes in the measured duration. */
   async function step(name, fn) {
-    totals = {};
+    reads = {};
+    writes = {};
     log(name);
+    const start = performance.now();
     const result = await fn();
     await drain();
-    log(JSON.stringify(totals));
+    log(
+      JSON.stringify({
+        phase,
+        name,
+        ms: performance.now() - start,
+        reads,
+        writes,
+      }),
+    );
     return result;
   }
   const { runtime: engine } = await import("./out/engine/engine.js");
@@ -65,7 +109,13 @@ async function run({ root, verify }) {
       JSON.stringify({ method, path: `/api/showfiles/current/${path}` }),
       new TextEncoder().encode(body),
     );
+  if (phase === "convert") {
+    await step("convert", () => command("ShowfileCommand", "SaveShowfile"));
+    await revision(dir);
+    return;
+  }
   if (!verify) {
+    const before = revised && (await revision(dir));
     await step("cue 1.1 to 1.5", () =>
       command("CueCommand", "RenameCue", {
         sequence_id: 1,
@@ -75,6 +125,15 @@ async function run({ root, verify }) {
       }),
     );
     await step("save", () => command("ShowfileCommand", "SaveShowfile"));
+    if (revised) {
+      const after = await revision(dir);
+      if (before.head === after.head || before.id !== after.id)
+        throw Error("cue save must create a revision and reuse the track");
+      for (const path of [...Object.keys(reads), ...Object.keys(writes)]) {
+        if (path.includes("/assets/") || path.includes("/timeline-audio/"))
+          throw Error(`cue save touched media: ${path}`);
+      }
+    }
   } else {
     const raw = await step("read saved snapshot", () =>
       request("GET", "showfile.json"),
@@ -85,15 +144,17 @@ async function run({ root, verify }) {
     );
     if (cue?.identifiers.id !== 5)
       throw Error(`cue mismatch ${JSON.stringify(cue?.identifiers)}`);
-    const file = await (
-      await (
-        await (
+    const file = revised
+      ? (await revision(dir)).file
+      : await (
           await (
-            await dir.getDirectoryHandle(show)
-          ).getDirectoryHandle("timeline-audio")
-        ).getDirectoryHandle(audio.split("/")[1])
-      ).getFileHandle("lofi.mp3")
-    ).getFile();
+            await (
+              await (
+                await dir.getDirectoryHandle(show)
+              ).getDirectoryHandle("timeline-audio")
+            ).getDirectoryHandle(audio.split("/")[1])
+          ).getFileHandle("lofi.mp3")
+        ).getFile();
     if (
       file.size !== 16 << 20 ||
       !new Uint8Array(await file.arrayBuffer()).every((x) => x === 37)

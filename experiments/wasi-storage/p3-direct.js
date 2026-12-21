@@ -175,6 +175,7 @@ export function mount(root, io, tmp) {
     readViaStream(offset) {
       io.trace?.(`read ${this.path}`);
       const file = this.handle;
+      const path = this.path;
       const stream = new ReadableStream(
         {
           async start(controller) {
@@ -183,6 +184,7 @@ export function mount(root, io, tmp) {
             this.read = async () => {
               if (pos >= blob.size) return controller.close();
               const bytes = await blob.slice(pos, pos + 65536).arrayBuffer();
+              io.onRead?.(path, bytes.byteLength);
               pos += bytes.byteLength;
               controller.enqueue(new Uint8Array(bytes));
             };
