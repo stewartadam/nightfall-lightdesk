@@ -23,21 +23,15 @@ import {
   onMount,
   Show,
 } from "solid-js";
-import { consumeVisualizerQualityUrlOverride } from "../../../lib/feature-flags";
 import { getLogger } from "../../../lib/logger";
 import type { BasePanelComponentProps } from "../../../lib/panel-registry";
 import { createEffect } from "../../../lib/solid-compat";
 import { usePanelVisibility } from "../../../lib/use-panel-visibility";
 import { useWorkspaceActivity } from "../../../lib/workspace-activity";
 import { usePropertiesInspector } from "../../property-inspector";
-import {
-  visualizerEffectiveQuality,
-  visualizerQualityOverride,
-} from "../state/settings";
 
 const log = getLogger(import.meta.url);
 
-import { useStore } from "../../../lib/use-nanostore";
 import { VisualizerCanvas } from "../components/visualizer-canvas";
 import {
   VisualizerErrorBoundary,
@@ -56,51 +50,22 @@ import {
   unregisterVisualizerDebugApi,
 } from "../services/visualizer-debug-api-registry";
 import { createCameraHandoff } from "./camera-handoff";
-import {
-  captureCameraForRemount,
-  useRenderRecovery,
-} from "./use-render-recovery";
+import { useRenderRecovery } from "./use-render-recovery";
 
 interface VisualizerPanelProps extends BasePanelComponentProps {
   initialPanelId?: string;
 }
 
 const VisualizerPanel: Component<VisualizerPanelProps> = (props) => {
-  const override = consumeVisualizerQualityUrlOverride();
-  if (override) visualizerQualityOverride.set(override);
-  const quality = useStore(visualizerEffectiveQuality);
   log.trace("mounting");
   let visualizerApi: VisualizerCanvasApi | null = null;
   const [visualizerHandle, setVisualizerHandle] =
     createSignal<VisualizerCanvasApi>();
-  /** Quality the mounted renderer was built with; trails `quality` while the outgoing camera is captured. */
-  const [mountedQuality, setMountedQuality] = createSignal(quality());
   const cameraHandoff = createCameraHandoff();
   const recovery = useRenderRecovery({
     getApi: () => visualizerApi,
     cameraHandoff,
   });
-  /** Identifies the mounted canvas; a new value replaces it with a fresh renderer. */
-  const canvasMountKey = () => `${mountedQuality()}|${recovery.mountKey()}`;
-
-  /** Captures the outgoing renderer's camera pose, then remounts the canvas at the new quality. */
-  createEffect(
-    quality,
-    (next) => {
-      if (next === mountedQuality()) return;
-      const outgoing = visualizerApi;
-      void (async () => {
-        cameraHandoff.offer(
-          await captureCameraForRemount(outgoing, "quality change"),
-        );
-        // A newer quality change supersedes this one and performs its own remount.
-        if (quality() !== next) return;
-        recovery.resetRestarts();
-        setMountedQuality(next);
-      })();
-    },
-    { defer: true },
-  );
   let containerRef: HTMLDivElement | undefined;
   const panelId = props.initialPanelId ?? props.id;
   const visualizerContext = createVisualizerContextValue({ panelId });
@@ -197,7 +162,7 @@ const VisualizerPanel: Component<VisualizerPanelProps> = (props) => {
         <VisualizerErrorBoundary>
           <div class="min-h-0 flex-1">
             <Show
-              when={!recovery.failure() && canvasMountKey()}
+              when={!recovery.failure() && recovery.mountKey()}
               keyed
               fallback={
                 <VisualizerErrorFallback

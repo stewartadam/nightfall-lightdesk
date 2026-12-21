@@ -169,10 +169,6 @@ test.beforeEach(async ({ backendSlot, page }) => {
       window.sessionStorage.getItem("visualizer-render-owned-init") !== "true"
     ) {
       window.localStorage.clear();
-      window.localStorage.setItem(
-        "nightfall-visualizer-settings",
-        JSON.stringify({ qualityPreset: "high" }),
-      );
       window.sessionStorage.setItem("visualizer-render-owned-init", "true");
     }
     window.localStorage.setItem("nightfall.currentShowfileName", "default");
@@ -446,13 +442,6 @@ test(
   },
 );
 
-/** Visible labels of the Settings quality preset options, keyed by preset. */
-const QUALITY_PRESET_LABELS = {
-  low: "Low (faster)",
-  medium: "Medium",
-  high: "High (slower)",
-} as const;
-
 /** Opens the Settings dialog on its Visualizer tab and returns the dialog locator. */
 async function openVisualizerSettings(page: Page) {
   await page.keyboard.press("ControlOrMeta+,");
@@ -468,46 +457,6 @@ async function setDarkness(dialog: Locator, value: 0 | 100) {
   await slider.press(value === 0 ? "Home" : "End");
   await expect(slider).toHaveAttribute("aria-valuenow", value.toFixed(1));
 }
-
-/** Reads the quality preset the live main-thread renderer's optical context was built with, or undefined mid-rebuild. */
-async function renderedQualityPreset(page: Page) {
-  return page.evaluate(async () => {
-    const scene = (window as any).visualizerApi?.getScene?.();
-    if (!scene) return undefined;
-    const { getOpticalRenderContext } = (
-      await window.__nightfallHarness.load("visualizer")
-    ).opticalRenderContext;
-    return getOpticalRenderContext(scene)?.profile.preset;
-  });
-}
-
-/** A diagnostic URL quality shows in Settings, and re-picking the already-saved preset drops the override and renders that preset. */
-test("settings quality preset reflects and clears the URL override", async ({
-  page,
-}) => {
-  const pageErrors = collectPageErrors(page, { consoleErrors: false });
-  await page.goto(
-    "/?visualizer:offscreenCanvas=false&visualizer:beamQuality=low",
-  );
-  await waitForVisualizerReady(page);
-  await waitForMainThreadVisualizerApi(page);
-  await expect.poll(() => renderedQualityPreset(page)).toBe("low");
-  const dialog = await openVisualizerSettings(page);
-  const preset = dialog.getByRole("radiogroup", { name: "Quality preset" });
-  // The saved preset is High (see beforeEach); the control must show what renders.
-  await expect(
-    preset.getByRole("radio", { name: QUALITY_PRESET_LABELS.low }),
-  ).toBeChecked();
-  const high = preset.getByRole("radio", { name: QUALITY_PRESET_LABELS.high });
-  await high.click();
-  await expect(high).toBeChecked();
-  await dialog.screenshot({
-    path: test.info().outputPath("settings-quality-preset.png"),
-  });
-  await page.keyboard.press("Escape");
-  await expect.poll(() => renderedQualityPreset(page)).toBe("high");
-  expect(pageErrors).toEqual([]);
-});
 
 /**
  * Minimum mean-luma drop (0–255) between Darkness 0 and 100. The unlit stage fills most of
@@ -540,84 +489,7 @@ async function settledCanvasLuma(page: Page): Promise<number> {
 for (const worker of [false, true]) {
   const mode = worker ? "worker" : "main";
 
-  /** Switches the running renderer through every preset and checks the rebuilt renderer draws visible output. */
-  test(
-    `quality settings replace the ${mode} renderer live`,
-    { tag: GPU_TAG },
-    async ({ page }, testInfo) => {
-      const pageErrors = collectPageErrors(page, { consoleErrors: false });
-      await page.goto(`/?visualizer:offscreenCanvas=${worker}`);
-      await waitForVisualizerReady(page);
-      if (worker) await waitForWorkerVisualizerApi(page);
-      else await waitForMainThreadVisualizerApi(page);
-      const uid = await installRotatingWashBeamFixture(page);
-      await waitForFixtureStoreHydration(page);
-      await holdRotatingWashBeamImmediateOutput(page, uid);
-      for (const preset of ["medium", "low", "high"] as const) {
-        const previousApi = await page.evaluateHandle(
-          () => (window as any).visualizerApi,
-        );
-        const dialog = await openVisualizerSettings(page);
-        await dialog
-          .getByRole("radiogroup", { name: "Quality preset" })
-          .getByRole("radio", { name: QUALITY_PRESET_LABELS[preset] })
-          .click();
-        await expect
-          .poll(() =>
-            page.evaluate(
-              (previous) =>
-                Boolean((window as any).visualizerApi) &&
-                (window as any).visualizerApi !== previous,
-              previousApi,
-            ),
-          )
-          .toBe(true);
-        await previousApi.dispose();
-        await page.keyboard.press("Escape");
-        if (worker) await waitForWorkerVisualizerApi(page);
-        else {
-          await waitForMainThreadVisualizerApi(page);
-          await expect
-            .poll(() =>
-              page.evaluate(async () => {
-                const scene = (window as any).visualizerApi.getScene();
-                const { getOpticalRenderContext } = (
-                  await window.__nightfallHarness.load("visualizer")
-                ).opticalRenderContext;
-                const context = getOpticalRenderContext(scene);
-                return {
-                  quality: context?.profile.preset,
-                  cones: !!context?.scene.getObjectByName("EmitterBeams"),
-                  volumes: !!context?.scene.getObjectByName("EmitterVolumes"),
-                };
-              }),
-            )
-            .toEqual({
-              quality: preset,
-              cones: preset !== "high",
-              volumes: preset === "high",
-            });
-        }
-        await holdRotatingWashBeamImmediateOutput(page, uid);
-        await expectVisualizerFpsLabel(page);
-        const screenshot = await page.screenshot({
-          clip: await largestVisibleCanvasBox(page),
-        });
-        const range = pngLumaRange(screenshot);
-        if (range <= 5)
-          await testInfo.attach(`quality-${preset}.png`, {
-            body: screenshot,
-            contentType: "image/png",
-          });
-        expect(range, `${preset} preset draws visible output`).toBeGreaterThan(
-          5,
-        );
-      }
-      expect(pageErrors).toEqual([]);
-    },
-  );
-
-  /** Darkness re-renders the running renderer darker, and both it and the quality preset survive a reload. */
+  /** Darkness re-renders the running renderer darker and survives a reload. */
   test(
     `visualizer settings dim the ${mode} renderer and persist`,
     { tag: GPU_TAG },
@@ -629,10 +501,6 @@ for (const worker of [false, true]) {
       else await waitForMainThreadVisualizerApi(page);
       await expectVisualizerFpsLabel(page);
       let dialog = await openVisualizerSettings(page);
-      await dialog
-        .getByRole("radiogroup", { name: "Quality preset" })
-        .getByRole("radio", { name: QUALITY_PRESET_LABELS.medium })
-        .click();
       await setDarkness(dialog, 0);
       await page.keyboard.press("Escape");
       const bright = await settledCanvasLuma(page);
@@ -660,11 +528,6 @@ for (const worker of [false, true]) {
       await page.reload();
       await waitForVisualizerReady(page);
       dialog = await openVisualizerSettings(page);
-      await expect(
-        dialog
-          .getByRole("radiogroup", { name: "Quality preset" })
-          .getByRole("radio", { name: QUALITY_PRESET_LABELS.medium }),
-      ).toBeChecked();
       await expect(
         dialog.getByRole("slider", { name: "Darkness", exact: true }),
       ).toHaveAttribute("aria-valuenow", "100.0");
@@ -1069,194 +932,6 @@ test(
       });
   },
 );
-
-/** Compares the actual spot and wash rendering paths together under the Low preset. */
-test(
-  "low quality spot and wash comparison",
-  { tag: GPU_TAG },
-  async ({ page }, testInfo) => {
-    await page.goto(
-      "/?visualizer:offscreenCanvas=false&visualizer:beamQuality=low",
-    );
-    await waitForVisualizerReady(page);
-    await waitForMainThreadVisualizerApi(page);
-    const wash = await installRotatingWashBeamFixture(page);
-    const spot = await installMovingSpotFixture(page);
-    await page.evaluate(
-      ({ wash, spot }) => {
-        const stores = (window as any).appStores;
-        const fixtures = stores.fixtures.get();
-        stores.fixtures.set({
-          ...fixtures,
-          [wash]: {
-            ...fixtures[wash],
-            physical: {
-              beamType: "Wash",
-              beamAngle: 1,
-              fieldAngle: 1.2,
-              lumens: 12000,
-            },
-            placement: {
-              position: { x: -2, y: 1, z: 0 },
-              rotation: { x: 0, y: 0, z: 0 },
-            },
-          },
-          [spot]: {
-            ...fixtures[spot],
-            physical: {
-              beamType: "Spot",
-              beamAngle: 8,
-              fieldAngle: 15,
-              lumens: 8000,
-            },
-            placement: {
-              position: { x: 2, y: 1, z: 0 },
-              rotation: { x: 0, y: 0, z: 0 },
-            },
-          },
-        });
-        (window as any).visualizerApi.setCameraState({
-          position: { x: 9, y: 5, z: 14 },
-          target: { x: 0, y: -5, z: 0 },
-        });
-        (window as any).visualizerApi
-          .getScene()
-          .getObjectByName("StageFloor").visible = false;
-      },
-      { wash, spot },
-    );
-    await waitForFixtureStoreHydration(page);
-    await holdRotatingWashBeamImmediateOutput(page, wash);
-    await holdFixtureImmediateOutput(page, spot, {
-      Intensity: 255,
-      Tilt: 127,
-      Zoom: 127,
-      "Color Wheel": 0,
-    });
-    await expect
-      .poll(() =>
-        page.evaluate(async () => {
-          const scene = (window as any).visualizerApi.getScene();
-          const { getOpticalRenderContext } = (
-            await window.__nightfallHarness.load("visualizer")
-          ).opticalRenderContext;
-          const context = getOpticalRenderContext(scene)!;
-          return {
-            quality: context.profile.preset,
-            count: (context.scene.getObjectByName("EmitterBeams") as any)
-              ?.count,
-          };
-        }),
-      )
-      .toEqual({ quality: "low", count: 13 });
-    if (ALWAYS_ATTACH_ARTIFACTS)
-      await testInfo.attach("low-spot-wash.png", {
-        body: await page.screenshot({
-          clip: await largestVisibleCanvasBox(page),
-        }),
-        contentType: "image/png",
-      });
-    await holdRotatingWashBeamImmediateOutput(page, wash, 1);
-    await expect
-      .poll(() =>
-        page.evaluate(async () => {
-          const { getOpticalRenderContext } = (
-            await window.__nightfallHarness.load("visualizer")
-          ).opticalRenderContext;
-          return (
-            getOpticalRenderContext(
-              (window as any).visualizerApi.getScene(),
-            )!.scene.getObjectByName("EmitterBeams") as any
-          ).count;
-        }),
-      )
-      .toBe(2);
-    if (ALWAYS_ATTACH_ARTIFACTS)
-      await testInfo.attach("low-single-wash-emitter.png", {
-        body: await page.screenshot({
-          clip: await largestVisibleCanvasBox(page),
-        }),
-        contentType: "image/png",
-      });
-  },
-);
-
-/** Verifies low quality uses batched geometry beams without atmospheric integration. */
-test("generic wash beam low-quality setting uses geometry beams", {
-  tag: GPU_TAG,
-}, async ({ page }) => {
-  await page.goto("/");
-  await page.evaluate(() => {
-    window.localStorage.setItem(
-      "nightfall-feature-flags",
-      JSON.stringify({
-        features: {
-          visualizerOffscreenCanvas: false,
-          startupDraftRecovery: false,
-        },
-      }),
-    );
-  });
-  await page.goto("/?startup:draftRecovery=false&visualizer:beamQuality=low");
-
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          JSON.parse(
-            window.localStorage.getItem("nightfall-feature-flags") ?? "{}",
-          ).features?.visualizerOffscreenCanvas,
-      ),
-    )
-    .toBe(false);
-  await waitForVisualizerReady(page);
-  // The diagnostic URL quality applies to this session without being saved.
-  expect(
-    await page.evaluate(
-      () =>
-        JSON.parse(
-          window.localStorage.getItem("nightfall-visualizer-settings") ?? "{}",
-        ).qualityPreset,
-    ),
-  ).not.toBe("low");
-  await largestVisibleCanvasBox(page);
-  await expectVisualizerFpsLabel(page);
-  await waitForMainThreadVisualizerApi(page);
-  const fixtureUid = await installRotatingWashBeamFixture(page);
-  await waitForFixtureStoreHydration(page);
-  await holdRotatingWashBeamImmediateOutput(page, fixtureUid);
-  // Low draws every lit beam as one batched geometry instance and installs no
-  // optical surface lights, so no atmospheric volume can be linked to them.
-  await expect
-    .poll(() =>
-      page.evaluate(async () => {
-        const { getOpticalRenderContext } = (
-          await window.__nightfallHarness.load("visualizer")
-        ).opticalRenderContext;
-        const context = getOpticalRenderContext(
-          (window as any).visualizerApi.getScene(),
-        );
-        return {
-          quality: context?.profile.preset,
-          geometryBeamCount: (
-            context?.scene.getObjectByName("EmitterBeams") as any
-          )?.count,
-        };
-      }),
-    )
-    .toEqual({ quality: "low", geometryBeamCount: 12 });
-  await expect
-    .poll(() => rotatingWashBeamOpticalStats(page, fixtureUid))
-    .toEqual({
-      opticalBeamCount: 0,
-      atmosphericBeamCount: 0,
-      atmosphericDraws: 0,
-    });
-
-  const canvasBox = await largestVisibleCanvasBox(page);
-  const screenshot = await page.screenshot({ clip: canvasBox });
-  expect(pngLumaRange(screenshot)).toBeGreaterThan(5);
-});
 
 /** Verifies the owned Generic wash beam narrows as its zoom function moves to the narrowest angle (DMX 255 = 1°). */
 test("generic wash beam minimum zoom renders a focused beam", {
@@ -2356,7 +2031,7 @@ async function rotatingWashBeamOpticalStats(
       atmosphericDraws: 0,
     };
 
-    // Shadow keys link atmospheric instances to lights; presets without shadow maps leave them 0.
+    // Shadow keys link atmospheric instances to lights; 0 means the aperture has no shadow map.
     const lightIds = new Set<number>();
     scene.traverse((object: any) => {
       if (

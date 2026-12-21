@@ -8,7 +8,7 @@
 
 /**
  * Close-up frame rate and beam-toggle stalls of the Ayrton Argo 6 FX (the
- * 337-beam fixture behind develop PR #73) at High quality, in the native
+ * 337-beam fixture behind develop PR #73), in the native
  * visualizer on both renderer modes.
  *
  * Runs only with NIGHTFALL_GDTF_BENCH_DIR (the archive cannot be committed)
@@ -145,10 +145,10 @@ function litApertures(page: Page, uid: string): Promise<number> {
   }, uid);
 }
 
-/** Opens the show with the visualizer at High quality in the requested renderer mode. */
+/** Opens the show with the visualizer in the requested renderer mode. */
 async function openVisualizer(page: Page, worker: boolean): Promise<void> {
   await page.goto(
-    `/?startup:draftRecovery=false&visualizer:offscreenCanvas=${worker}&visualizer:beamQuality=high`,
+    `/?startup:draftRecovery=false&visualizer:offscreenCanvas=${worker}`,
   );
   await waitForDockviewApp(page);
   await page
@@ -173,8 +173,8 @@ async function openVisualizer(page: Page, worker: boolean): Promise<void> {
 for (const worker of [false, true]) {
   const mode = worker ? "worker" : "main-thread";
 
-  /** Measures close-up FPS and beam on/off stalls for the Argo 6 FX at High quality. */
-  test(`Argo 6 FX close-up at High quality (${mode})`, async ({
+  /** Measures close-up FPS and beam on/off stalls for the Argo 6 FX. */
+  test(`Argo 6 FX close-up (${mode})`, async ({
     backendSlot,
     page,
   }, testInfo) => {

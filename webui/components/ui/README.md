@@ -36,6 +36,7 @@ Every transient floating layer (popover, menu, picker, palette) dismisses throug
 The design lab's Dialogs panel puts a dropdown inside the task dialog to show the Escape order.
 
 The design lab's Menus panel shows a popover menu with described and checkable items.
+
 - The design lab's Menus panel demonstrates both wrappers, including checked, disabled, and destructive entries. Its button popover also exercises arbitrary interactive dropdown content.
 - `PrelineAdvancedSelect` renders its list through Preline, so its config applies the `nf-menu` and `nf-menu-item` classes (with the checkmark in the icon slot) instead of JSX. Its toggle takes the native select look from `styles/forms.css`.
 
@@ -153,7 +154,7 @@ Use `SegmentedControl` from `segmented-control` to pick one value from two to fi
 - Inside a `Toolbar` the group is a single toolbar stop on its checked option. Arrow keys still select within the group, but at either end they are left to the toolbar to move on to the neighboring control, and Home/End jump to the toolbar's ends.
 - In a `SettingsRow`, set `labelControl={false}`, pass `field.id` as `id` and `field.describedBy` as `aria-describedby`, and give the group the row's title as its `label`.
 
-The step FX editor, color picker, attribute sliders, diagnostics dialog and the visualizer quality preset use it. The design lab's Segmented controls panel shows each variant.
+The step FX editor, color picker, attribute sliders and diagnostics dialog use it. The design lab's Segmented controls panel shows each variant.
 
 ## Tables
 

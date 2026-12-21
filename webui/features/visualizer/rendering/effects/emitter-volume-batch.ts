@@ -10,17 +10,12 @@ import {
   abs,
   attribute,
   cameraPosition,
-  Discard,
   dot,
-  Fn,
   float,
-  If,
   normalize,
   normalWorld,
-  positionView,
   positionWorld,
   pow,
-  screenUV,
   smoothstep,
   uv,
 } from "three/tsl";
@@ -29,18 +24,14 @@ import {
   BoxGeometry,
   Color,
   ConeGeometry,
-  CustomBlending,
   DoubleSide,
   DynamicDrawUsage,
   InstancedInterleavedBuffer,
   InstancedMesh,
   InterleavedBufferAttribute,
   Matrix4,
-  MaxEquation,
   MeshBasicNodeMaterial,
-  type Node,
   type Object3D,
-  OneFactor,
   Quaternion,
   type Scene,
   SRGBColorSpace,
@@ -49,9 +40,9 @@ import {
 import type { EmitterColor } from "../geometry-builder";
 import {
   type BeamStyle,
-  type QualityProfile,
-  resolveQualityProfile,
-} from "../quality-profile";
+  type RenderProfile,
+  SCENE_RENDER_PROFILE,
+} from "../render-profile";
 import { parseApertureId } from "./aperture-id";
 import type { GoboStage } from "./emitter-optical-state";
 import {
@@ -73,7 +64,6 @@ const ATTRIBUTE_SIZES = {
   volumeForward: 3,
   volumeOptics: 4,
   volumeRadiance: 3,
-  volumeDrive: 3,
   volumeSecondary: 4,
   volumeShape: 3,
   volumePattern: 4,
@@ -108,8 +98,6 @@ export interface ApertureUpdate {
   focusDistance?: number;
 }
 
-/** Scales the schematic cone's DMX drive color into a legible, unexposed display color. */
-const SCHEMATIC_CONE_DRIVE_GAIN = 0.18;
 /** Scales area-normalized radiance on shaded cones to roughly match volumetric haze brightness. */
 const SHADED_CONE_RADIANCE_GAIN = 0.12;
 /** Distance, in meters, over which shaded cones lose three quarters of their brightness. */
@@ -121,62 +109,34 @@ const SHADED_CONE_FACING_FADE = 0.9;
 /** Peak opacity of shaded cone surfaces. */
 const SHADED_CONE_OPACITY = 0.6;
 
-/** Builds the cheap cone material used by presets that do not ray-march haze. */
-function createConeMaterial(
-  style: Exclude<BeamStyle, { kind: "volumetric" }>,
-  viewDepth: Node<"float"> | undefined,
-): MeshBasicNodeMaterial {
+/** Builds the shaded cone material used where haze is not ray-marched. */
+function createConeMaterial(): MeshBasicNodeMaterial {
   const material = new MeshBasicNodeMaterial({
     transparent: true,
     depthWrite: false,
-  });
-  if (style.kind === "schematic-cone") {
-    // A schematic union: overlapping apertures must not accumulate into haze.
-    material.blending = CustomBlending;
-    material.blendEquation = MaxEquation;
-    material.blendSrc = OneFactor;
-    material.blendDst = OneFactor;
-    material.colorNode = attribute<"vec3">("volumeDrive", "vec3").mul(
-      SCHEMATIC_CONE_DRIVE_GAIN,
-    );
-    material.opacityNode = float(1);
-  } else {
-    material.blending = AdditiveBlending;
-    material.colorNode = attribute<"vec3">("volumeRadiance", "vec3").mul(
-      SHADED_CONE_RADIANCE_GAIN,
-    );
-    const axial = float(1).sub(uv().y);
-    const distance = axial.mul(attribute<"vec3">("volumeShape", "vec3").y);
-    const facing = abs(
-      dot(normalize(cameraPosition.sub(positionWorld)), normalWorld),
-    );
-    const attenuation = pow(
-      float(SHADED_CONE_FALLOFF_DISTANCE).div(
-        distance.add(SHADED_CONE_FALLOFF_DISTANCE),
-      ),
-      2,
-    );
-    material.opacityNode = pow(uv().y, SHADED_CONE_AXIAL_EXPONENT)
-      .mul(smoothstep(0, SHADED_CONE_FACING_FADE, facing))
-      .mul(attenuation)
-      .mul(SHADED_CONE_OPACITY);
-    material.side = DoubleSide;
+    blending: AdditiveBlending,
+    side: DoubleSide,
     // Additive front/back faces can share one draw without transparency sorting.
-    material.forceSinglePass = true;
-  }
-  if (viewDepth) {
-    const opacity = material.opacityNode;
-    /** Clips cheap beams against the multisampled rig without multisampling beam overdraw. */
-    material.opacityNode = Fn(() => {
-      const opaqueDepth = float(viewDepth).context({
-        getUV: () => screenUV,
-      });
-      If(positionView.z.lessThan(opaqueDepth), () => {
-        Discard();
-      });
-      return opacity;
-    })();
-  }
+    forceSinglePass: true,
+  });
+  material.colorNode = attribute<"vec3">("volumeRadiance", "vec3").mul(
+    SHADED_CONE_RADIANCE_GAIN,
+  );
+  const axial = float(1).sub(uv().y);
+  const distance = axial.mul(attribute<"vec3">("volumeShape", "vec3").y);
+  const facing = abs(
+    dot(normalize(cameraPosition.sub(positionWorld)), normalWorld),
+  );
+  const attenuation = pow(
+    float(SHADED_CONE_FALLOFF_DISTANCE).div(
+      distance.add(SHADED_CONE_FALLOFF_DISTANCE),
+    ),
+    2,
+  );
+  material.opacityNode = pow(uv().y, SHADED_CONE_AXIAL_EXPONENT)
+    .mul(smoothstep(0, SHADED_CONE_FACING_FADE, facing))
+    .mul(attenuation)
+    .mul(SHADED_CONE_OPACITY);
   return material;
 }
 
@@ -189,7 +149,7 @@ export class EmitterVolumeBatch {
   private readonly material;
   private readonly volume;
   private readonly beamStyle: BeamStyle;
-  /** Mask atlas, present only when the quality profile projects gobos. */
+  /** Mask atlas, present only when the render profile projects gobos. */
   readonly goboAtlas?: GoboAtlas;
   private readonly ownsGoboAtlas: boolean;
   private mesh!: InstancedMesh;
@@ -229,21 +189,15 @@ export class EmitterVolumeBatch {
     intensity: 0,
   };
 
-  /**
-   * Capabilities of the pipeline drawing this batch; without a pipeline, the caller's
-   * fallback profile, else High.
-   */
-  readonly profile: QualityProfile;
+  /** How this batch draws its apertures. */
+  readonly profile: RenderProfile;
 
   /**
    * Allocates one scene-local batch drawn in the scene's atmospheric pass when a pipeline
-   * owns one, else directly in `scene` as `fallbackProfile` describes; capacity grows only
-   * when fixture topology changes.
+   * owns one, else directly in `scene`; capacity grows only when fixture topology changes.
    */
-  constructor(scene: Scene, fallbackProfile?: QualityProfile) {
+  constructor(scene: Scene, profile: RenderProfile = SCENE_RENDER_PROFILE) {
     const context = getOpticalRenderContext(scene);
-    const profile =
-      context?.profile ?? fallbackProfile ?? resolveQualityProfile("high");
     this.profile = profile;
     this.beamStyle = profile.beamStyle;
     this.goboAtlas = profile.gobos
@@ -251,7 +205,7 @@ export class EmitterVolumeBatch {
       : undefined;
     this.ownsGoboAtlas = !!this.goboAtlas && !context?.goboAtlas;
     this.surfaceScene = context?.surfaceScene;
-    this.shadows = profile.shadows ? context?.shadows : undefined;
+    this.shadows = context?.shadows;
     this.target = context?.scene ?? scene;
     if (this.beamStyle.kind === "volumetric") {
       this.volume = createEmitterVolumeMaterial({
@@ -262,7 +216,7 @@ export class EmitterVolumeBatch {
       });
       this.material = this.volume.material;
     } else {
-      this.material = createConeMaterial(this.beamStyle, context?.viewDepth);
+      this.material = createConeMaterial();
     }
     this.resize(256);
   }
@@ -492,12 +446,6 @@ export class EmitterVolumeBatch {
       color.red * intensity * (facet?.red ?? 1),
       color.green * intensity * (facet?.green ?? 1),
       color.blue * intensity * (facet?.blue ?? 1),
-    );
-    this.attributes.volumeDrive.setXYZ(
-      slot,
-      color.red * color.intensity,
-      color.green * color.intensity,
-      color.blue * color.intensity,
     );
     this.attributes.volumeSecondary.setXYZW(
       slot,

@@ -95,13 +95,12 @@ const STATIC_BENCH: BenchFixture[] = [
 
 /**
  * Opens a blank show with the main-thread visualizer so scene nodes are
- * inspectable, at High quality: the only preset that projects gobos, and the
- * one the body captures were baselined with.
+ * inspectable.
  */
 test.beforeEach(async ({ backendSlot, page }) => {
   await prepareFreshBackendShowfile(backendSlot.backendPort);
   await page.goto(
-    "/?startup:draftRecovery=false&visualizer:offscreenCanvas=false&visualizer:beamQuality=high",
+    "/?startup:draftRecovery=false&visualizer:offscreenCanvas=false",
   );
   await waitForDockviewApp(page);
   await page
@@ -901,7 +900,7 @@ test("MAC Viper gobo projects onto the floor", async ({
   // The worker renderer shares the beam code but not the inspectable scene,
   // so it is checked by capture only.
   await page.goto(
-    "/?startup:draftRecovery=false&visualizer:offscreenCanvas=true&visualizer:beamQuality=high",
+    "/?startup:draftRecovery=false&visualizer:offscreenCanvas=true",
   );
   await waitForDockviewApp(page);
   await page

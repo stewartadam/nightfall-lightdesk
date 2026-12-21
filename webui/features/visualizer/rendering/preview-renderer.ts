@@ -52,17 +52,10 @@ import {
   meshSwapGeneration,
   updateEmitterColors,
 } from "./geometry-builder";
-import { resolveQualityProfile } from "./quality-profile";
+import { PREVIEW_RENDER_PROFILE } from "./render-profile";
 import { applyVisualizerToneMapping } from "./tone-mapping";
 
 const log = getLogger(import.meta.url);
-
-/**
- * The preview renders straight to the canvas with no bloom pass, so it uses the Medium
- * preset: luminous faces at the unbloomed exposure and shaded cone beams drawn in the
- * preview scene itself, which need no atmospheric pass.
- */
-export const PREVIEW_QUALITY = resolveQualityProfile("medium");
 
 /** Fixture UID of the single previewed fixture, used to key its beam apertures. */
 const PREVIEW_FIXTURE_UID = "preview";
@@ -233,7 +226,9 @@ export function initPreviewRenderer(
   directionalLight.position.set(2, 3, 2);
   scene.add(directionalLight);
 
-  const beamUpdater = new BeamUpdater(new BeamManager(scene, PREVIEW_QUALITY));
+  const beamUpdater = new BeamUpdater(
+    new BeamManager(scene, PREVIEW_RENDER_PROFILE),
+  );
 
   const state: PreviewRendererState = {
     renderer,
@@ -288,14 +283,14 @@ export function setPreviewFixture(
           fixture.geometry,
           fixture.elements,
           fixture.beamType,
-          PREVIEW_QUALITY,
+          PREVIEW_RENDER_PROFILE,
           fixture.layout,
         )
       : buildFixtureWithoutGeometry(
           "preview",
           fixture.elements,
           fixture.beamType,
-          PREVIEW_QUALITY,
+          PREVIEW_RENDER_PROFILE,
           fixture.layout,
         );
 

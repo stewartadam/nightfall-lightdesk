@@ -17,7 +17,7 @@ import {
   Scene,
   Vector3,
 } from "three/webgpu";
-import { resolveQualityProfile } from "../quality-profile";
+import { PREVIEW_RENDER_PROFILE } from "../render-profile";
 import { apertureId } from "./aperture-id";
 import {
   emitterDistributionArea,
@@ -357,28 +357,20 @@ test("batch gobo diagnostics clear on blackout, fixture removal and disposal", (
   assert.equal(stacks.reducedStacks, 0);
 });
 
-/** Cone presets follow their pipeline's profile: no mask atlas, and cones with the profile's segment count. */
-test("cone profiles draw faceted cones without allocating a mask atlas", () => {
-  for (const preset of ["low", "medium"] as const) {
-    const profile = resolveQualityProfile(preset);
-    const { beamStyle } = profile;
-    if (beamStyle.kind === "volumetric")
-      assert.fail(`${preset} must draw cones`);
-    const scene = new Scene();
-    const context = createOpticalRenderContext(scene, float(-100), {
-      profile,
-    });
-    const batch = new EmitterVolumeBatch(scene);
-    assert.equal(batch.goboAtlas, undefined, preset);
-    const expected = new ConeGeometry(0.25, 1, beamStyle.segments, 1, true);
-    assert.equal(
-      draw(context.scene).geometry.getAttribute("position").count,
-      expected.getAttribute("position").count,
-      preset,
-    );
-    expected.dispose();
-    batch.dispose();
-  }
+/** The preview's cone profile allocates no mask atlas and draws cones with the profile's segment count. */
+test("the preview profile draws faceted cones without allocating a mask atlas", () => {
+  const { beamStyle } = PREVIEW_RENDER_PROFILE;
+  if (beamStyle.kind === "volumetric") assert.fail("preview must draw cones");
+  const scene = new Scene();
+  const batch = new EmitterVolumeBatch(scene, PREVIEW_RENDER_PROFILE);
+  assert.equal(batch.goboAtlas, undefined);
+  const expected = new ConeGeometry(0.25, 1, beamStyle.segments, 1, true);
+  assert.equal(
+    draw(scene).geometry.getAttribute("position").count,
+    expected.getAttribute("position").count,
+  );
+  expected.dispose();
+  batch.dispose();
 });
 
 /**

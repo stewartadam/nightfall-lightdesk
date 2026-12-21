@@ -25,7 +25,7 @@ import type {
 } from "../../../../types";
 import type { FixtureInstance } from "../../model/types";
 import { buildGeometryTree, disposeFixtureInstance } from "../geometry-builder";
-import type { QualityProfile } from "../quality-profile";
+import type { RenderProfile } from "../render-profile";
 import {
   buildSimpleLedBar,
   disposeLedBar,
@@ -101,7 +101,7 @@ export function detectRendererType(layout?: FixtureLayout): RendererType {
 }
 
 /**
- * Build a fixture instance using the appropriate renderer, applying the quality profile's
+ * Build a fixture instance using the appropriate renderer, applying the render profile's
  * emitter display gain to luminous faces.
  */
 export function buildFixtureWithRenderer(
@@ -109,7 +109,7 @@ export function buildFixtureWithRenderer(
   geometry: FixtureGeometry,
   elements: FixtureElement[],
   beamType: BeamType | undefined,
-  profile: QualityProfile,
+  profile: RenderProfile,
   layout?: FixtureLayout,
   physical?: FixturePhysical,
 ): ExtendedFixtureInstance {
@@ -189,7 +189,7 @@ export function buildFixtureWithRenderer(
 }
 
 /**
- * Build a fixture without GDTF geometry using element data, applying the quality profile's
+ * Build a fixture without GDTF geometry using element data, applying the render profile's
  * emitter display gain to luminous faces.
  * Returns null if no appropriate renderer is available.
  */
@@ -197,7 +197,7 @@ export function buildFixtureWithoutGeometry(
   fixtureUid: string,
   elements: FixtureElement[],
   beamType: BeamType | undefined,
-  profile: QualityProfile,
+  profile: RenderProfile,
   layout?: FixtureLayout,
   physical?: FixturePhysical,
 ): ExtendedFixtureInstance | null {

@@ -34,7 +34,6 @@ import {
 /** Opt-in until nightfall-lightdesk-ocx replaces the operator's show with owned data. */
 const enabled = process.env.NIGHTFALL_VISUALIZER_PLAYBACK_PERF === "1";
 const workerMode = process.env.NIGHTFALL_VISUALIZER_RENDER_MODE === "worker";
-const quality = process.env.NIGHTFALL_VISUALIZER_QUALITY ?? "high";
 const gpuTimingDisabled =
   process.env.NIGHTFALL_VISUALIZER_DISABLE_GPU_TIMING === "1";
 
@@ -178,7 +177,7 @@ async function openWorkload(page: Page): Promise<PlaybackTarget> {
   // `visualizer:framePacing` publishes frame-pacing diagnostics without attaching the
   // three.js Inspector, so the benchmark measures the production GPU timer path.
   await page.goto(
-    `/?e2e=1&startup:draftRecovery=false&visualizer:beamQuality=${quality}&visualizer:offscreenCanvas=${workerMode}&visualizer:framePacing=true`,
+    `/?e2e=1&startup:draftRecovery=false&visualizer:offscreenCanvas=${workerMode}&visualizer:framePacing=true`,
   );
   // Let the app-owned automatic open finish before the general readiness helper
   // can click the showfile picker and enqueue a second load of the same show.
@@ -613,7 +612,6 @@ test("default timeline 4 beat 47 visualizer playback benchmark", async ({
       const report = JSON.stringify({
         target,
         workerMode,
-        quality,
         washStress: process.env.NIGHTFALL_VISUALIZER_WASH_STRESS === "1",
         washZoom: process.env.NIGHTFALL_VISUALIZER_WASH_ZOOM ?? "0",
         gpuTimingDisabled,

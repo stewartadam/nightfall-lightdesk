@@ -7,14 +7,11 @@
  */
 
 import { Color, type Node, Scene } from "three/webgpu";
-import { type QualityProfile, resolveQualityProfile } from "../quality-profile";
 import type { GoboAtlas } from "./gobo-atlas";
 import type { OpticalShadowPool } from "./optical-shadow-pool";
 
 /** Scene-local resources the post-processing pipeline shares with emitter batches. */
 export interface OpticalRenderContext {
-  /** Capabilities the owning pipeline was built for; emitter batches draw to match it. */
-  profile: QualityProfile;
   /** Separate scene drawn by the atmospheric pass. */
   scene: Scene;
   /** View-space depth of the opaque scene, used to clip beams behind geometry. */
@@ -27,8 +24,6 @@ export interface OpticalRenderContext {
 
 /** Optional shared resources owned by the pipeline creating an optical render context. */
 export interface OpticalRenderContextOptions {
-  /** Pipeline capabilities; defaults to the High preset. */
-  profile?: QualityProfile;
   /** Routes surface lights into the rendered scene; the pipeline must install matching lighting. */
   surfaceLighting?: boolean;
   goboAtlas?: GoboAtlas;
@@ -47,7 +42,6 @@ export function createOpticalRenderContext(
   atmosphere.name = "AtmosphericEmitters";
   atmosphere.background = new Color(0);
   const context = {
-    profile: options.profile ?? resolveQualityProfile("high"),
     scene: atmosphere,
     viewDepth,
     surfaceScene: options.surfaceLighting ? scene : undefined,

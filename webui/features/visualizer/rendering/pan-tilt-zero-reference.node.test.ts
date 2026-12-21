@@ -65,7 +65,7 @@ import {
   updateStrobePanelColors,
 } from "./fixture-renderers/strobe-renderer";
 import { createGdtfJoints, updateGdtfJoints } from "./gdtf-joints";
-import { resolveQualityProfile } from "./quality-profile";
+import { SCENE_RENDER_PROFILE } from "./render-profile";
 import {
   applyStrobeShutterIntensity,
   extractElementDmxData,
@@ -75,9 +75,6 @@ import {
   strobeShutterFrequencyHz,
   strobeShutterOutputScale,
 } from "./visualizer-dmx";
-
-const HIGH = resolveQualityProfile("high");
-const LOW = resolveQualityProfile("low");
 
 /** Photometry of a 15°/30° built-in moving spot, as the backend sends it. */
 const SPOT_PHYSICAL: FixturePhysical = {
@@ -976,7 +973,7 @@ test("renderer registry prefers explicit Generic renderers over GDTF geometry", 
     geometry,
     controlFirstStrobeElements(),
     undefined,
-    HIGH,
+    SCENE_RENDER_PROFILE,
     FixtureLayout.StrobeMatrix,
   );
   assert.equal(matrix.rendererType, "strobe-panel");
@@ -988,7 +985,7 @@ test("renderer registry prefers explicit Generic renderers over GDTF geometry", 
     geometry,
     rgbStrobeBarElements(),
     undefined,
-    HIGH,
+    SCENE_RENDER_PROFILE,
     FixtureLayout.RgbStrobeBar,
   );
   assert.equal(bar.rendererType, "strobe-panel");
@@ -999,7 +996,7 @@ test("renderer registry prefers explicit Generic renderers over GDTF geometry", 
     geometry,
     rotatingWashBeamElements(),
     undefined,
-    HIGH,
+    SCENE_RENDER_PROFILE,
     FixtureLayout.RotatingWashBeam,
   );
   assert.equal(wash.rendererType, "rotating-wash-beam");
@@ -1010,7 +1007,7 @@ test("renderer registry prefers explicit Generic renderers over GDTF geometry", 
     geometry,
     [{ label: "Main", parameters: [] }],
     undefined,
-    HIGH,
+    SCENE_RENDER_PROFILE,
     FixtureLayout.MovingHead,
   );
   assert.equal(spot.rendererType, "moving-head");
@@ -1690,7 +1687,7 @@ test("moving heads publish resolved output to the shared atmospheric batch", () 
   const context = createOpticalRenderContext(scene, float(-100), {
     surfaceLighting: true,
   });
-  const manager = new FixtureManager(scene, HIGH);
+  const manager = new FixtureManager(scene);
   const beams = new BeamManager(scene);
   const updater = new BeamUpdater(beams);
   const fixture: RenderableFixture = {
@@ -1745,7 +1742,7 @@ test("moving heads publish resolved output to the shared atmospheric batch", () 
 test("built-in moving-head zoom maps across native optics in the shared batch", () => {
   const scene = new Scene();
   const context = createOpticalRenderContext(scene, float(-100), {});
-  const manager = new FixtureManager(scene, HIGH);
+  const manager = new FixtureManager(scene);
   const beams = new BeamManager(scene);
   const updater = new BeamUpdater(beams);
   const fixture: RenderableFixture = {
@@ -1768,7 +1765,7 @@ test("built-in moving-head zoom maps across native optics in the shared batch", 
   /** Publishes one frame at a normalized zoom and returns the field edge's full angle. */
   const edgeAt = (zoom: number | undefined) => {
     const colors = new Map([
-      ["Head", { red: 0.5, green: 0, blue: 0, intensity: 1, zoom }],
+      ["Head", { red: 0.5, green: 1, blue: 0, intensity: 1, zoom }],
     ]);
     updateMovingHeadColors(
       instance as ReturnType<typeof buildMovingHeadFixture>,
@@ -1782,8 +1779,12 @@ test("built-in moving-head zoom maps across native optics in the shared batch", 
   approx(edgeAt(0), 30);
   approx(edgeAt(0.5), 22.5);
   approx(edgeAt(1), 15);
-  const radiance = draw.geometry.getAttribute("volumeDrive");
-  approx(radiance.getX(0), new Color().setRGB(0.5, 0, 0, SRGBColorSpace).r);
+  // Full green carries the shared photometric scale, so the ratio isolates linearized red.
+  const radiance = draw.geometry.getAttribute("volumeRadiance");
+  approx(
+    radiance.getX(0) / radiance.getY(0),
+    new Color().setRGB(0.5, 0, 0, SRGBColorSpace).r,
+  );
   manager.syncFixtures([]);
   beams.dispose();
 });
@@ -1794,7 +1795,7 @@ test("moving-head layout preserves inherited optical controls", () => {
   const context = createOpticalRenderContext(scene, float(-100), {
     surfaceLighting: true,
   });
-  const manager = new FixtureManager(scene, HIGH);
+  const manager = new FixtureManager(scene);
   const beams = new BeamManager(scene);
   const updater = new BeamUpdater(beams);
   const geometry: FixtureGeometry = {
@@ -1931,7 +1932,7 @@ test("rotating wash routes each lens independently to shared atmosphere", () => 
   const context = createOpticalRenderContext(scene, float(-100), {
     surfaceLighting: true,
   });
-  const manager = new FixtureManager(scene, HIGH);
+  const manager = new FixtureManager(scene);
   const beams = new BeamManager(scene);
   const updater = new BeamUpdater(beams);
   const elements = rotatingWashBeamElements();
@@ -1983,7 +1984,7 @@ test("rotating wash routes each lens independently to shared atmosphere", () => 
 
 /** Source photometry overrides fallback values and rebuilds only when the physical definition changes. */
 test("fixture photometry reaches built-in moving heads and updates without changing placement", () => {
-  const manager = new FixtureManager(new Scene(), LOW);
+  const manager = new FixtureManager(new Scene());
   const physical = {
     beamType: BeamType.Spot,
     beamAngle: 8,
@@ -2029,7 +2030,7 @@ test("fixture photometry reaches built-in moving heads and updates without chang
 
 /** Ensures editing layout rebuilds a fixture once, while renaming preserves its renderer. */
 test("fixture manager rebuilds changed layouts and preserves renamed layouts", () => {
-  const manager = new FixtureManager(new Scene(), LOW);
+  const manager = new FixtureManager(new Scene());
   const fixture: RenderableFixture = {
     uid: "editable-layout",
     fixtureId: 1,

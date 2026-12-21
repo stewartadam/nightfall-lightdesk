@@ -38,7 +38,6 @@ import {
   UnsignedByteType,
   type WebGPURenderer,
 } from "three/webgpu";
-import { type QualityProfile, resolveQualityProfile } from "../quality-profile";
 import { GpuBudget, type GpuBudgetSample } from "./gpu-budget";
 import { createOpticalRenderContext } from "./optical-render-context";
 import { OpticalSurfaceLighting } from "./optical-surface-lighting";
@@ -120,12 +119,8 @@ export const defaultPostProcessingConfig: PostProcessingConfig = {
   activeSpanOutlineHiddenColor: "#9ca3af",
 };
 
-/** Atmosphere resolution used by profiles that do not adapt it to GPU headroom. */
-const FIXED_ATMOSPHERE_RESOLUTION_SCALE = 0.5;
-
 /** State for post-processing effects */
 export interface PostProcessingState {
-  profile: QualityProfile;
   renderer: WebGPURenderer;
   scene: Scene;
   camera: Camera;
@@ -135,16 +130,16 @@ export interface PostProcessingState {
   visibleOutlineProxies: Set<Object3D>;
   /** Every outline pass's live selection, re-read before each render so in-place edits take effect. */
   outlineSelections: Object3D[][];
-  /** Clustered optical surface shading, installed only when the profile lights surfaces. */
-  surfaceLighting?: OpticalSurfaceLighting;
+  /** Clustered optical surface shading for beams that light scene surfaces. */
+  surfaceLighting: OpticalSurfaceLighting;
   volumePass: ReturnType<typeof pass>;
   postProcessing: RenderPipeline;
   scenePass: ReturnType<typeof pass>;
   /** Display conversion and outline compositing precede FXAA edge filtering to preserve HDR coverage. */
-  displayPass?: ReturnType<typeof pass>;
-  displayMaterial?: NodeMaterial;
-  /** Present only when the quality profile blooms. */
-  bloomPass?: ReturnType<typeof bloom>;
+  displayPass: ReturnType<typeof pass>;
+  displayMaterial: NodeMaterial;
+  /** Spreads bright pixels into a glow. */
+  bloomPass: ReturnType<typeof bloom>;
   /** Renderer hooks replaced by this pipeline, restored when it is disposed. */
   replacedRendererHooks: {
     lighting: WebGPURenderer["lighting"];
@@ -254,15 +249,14 @@ function compositeOutline(
 }
 
 /**
- * Create the post-processing pipeline for a quality profile: the scene and atmosphere
- * passes, optional bloom and FXAA display conversion, and the selection outlines.
+ * Create the post-processing pipeline: the scene and atmosphere
+ * passes, bloom, the FXAA display conversion, and the selection outlines.
  */
 export function createPostProcessing(
   renderer: WebGPURenderer,
   scene: Scene,
   camera: Camera,
   options?: {
-    profile?: QualityProfile;
     selectedObjects?: Object3D[];
     editSelectionObjects?: Object3D[];
     programmerValueObjects?: Object3D[];
@@ -283,11 +277,8 @@ export function createPostProcessing(
       renderer.renderObject(...args);
     },
   );
-  const profile = options?.profile ?? resolveQualityProfile("high");
-  const surfaceLighting = profile.surfaceLighting
-    ? new OpticalSurfaceLighting(profile)
-    : undefined;
-  if (surfaceLighting) renderer.lighting = surfaceLighting;
+  const surfaceLighting = new OpticalSurfaceLighting();
+  renderer.lighting = surfaceLighting;
   const config = {
     ...defaultPostProcessingConfig,
     ...options?.configOverrides,
@@ -303,20 +294,22 @@ export function createPostProcessing(
     scene,
     scenePass.getViewZNode(),
     {
-      profile,
-      surfaceLighting: !!surfaceLighting,
-      goboAtlas: surfaceLighting?.goboAtlas,
-      shadows: surfaceLighting?.shadows,
+      surfaceLighting: true,
+      goboAtlas: surfaceLighting.goboAtlas,
+      shadows: surfaceLighting.shadows,
     },
   );
   const volumePass = pass(opticalContext.scene, camera, {
     samples: 0,
-  }).setResolutionScale(FIXED_ATMOSPHERE_RESOLUTION_SCALE);
+  });
   volumePass.getTexture("output").name = "atmosphere";
   const litColor = scenePassColor.add(volumePass.getTextureNode("output"));
-  const bloomPass = profile.bloom
-    ? createBloomPass(litColor, scenePassColor, volumePass, config)
-    : undefined;
+  const bloomPass = createBloomPass(
+    litColor,
+    scenePassColor,
+    volumePass,
+    config,
+  );
 
   // Create separate outline passes for programmer, edit, and active-span state.
   const outlinePass = outline(scene, camera, {
@@ -343,7 +336,7 @@ export function createPostProcessing(
   // configured outline colors reach the display unchanged by exposure or tone curves.
   const postProcessing = new RenderPipeline(renderer);
   const display = renderOutput(
-    litColor.add(bloomPass ?? float(0)),
+    litColor.add(bloomPass),
     renderer.toneMapping,
     renderer.outputColorSpace,
   );
@@ -383,28 +376,21 @@ export function createPostProcessing(
       strength,
     );
   }
-  const outlinedDisplay = vec4(outlined, display.a);
-  // The display transform is already applied above, on every preset.
+  // The display transform is already applied above.
   postProcessing.outputColorTransform = false;
-  postProcessing.outputNode = outlinedDisplay;
-  let displayPass: ReturnType<typeof pass> | undefined;
-  let displayMaterial: NodeMaterial | undefined;
-  if (profile.fxaa) {
-    displayMaterial = new NodeMaterial();
-    displayMaterial.fragmentNode = outlinedDisplay;
-    const quad = new QuadMesh(displayMaterial);
-    const displayScene = new Scene();
-    displayScene.add(quad);
-    displayPass = pass(displayScene, quad.camera, {
-      samples: 0,
-      type: UnsignedByteType,
-      depthBuffer: false,
-    });
-    postProcessing.outputNode = fxaa(displayPass.getTextureNode("output"));
-  }
+  const displayMaterial = new NodeMaterial();
+  displayMaterial.fragmentNode = vec4(outlined, display.a);
+  const quad = new QuadMesh(displayMaterial);
+  const displayScene = new Scene();
+  displayScene.add(quad);
+  const displayPass = pass(displayScene, quad.camera, {
+    samples: 0,
+    type: UnsignedByteType,
+    depthBuffer: false,
+  });
+  postProcessing.outputNode = fxaa(displayPass.getTextureNode("output"));
 
   const state: PostProcessingState = {
-    profile,
     renderer,
     scene,
     camera,
@@ -480,10 +466,10 @@ export function updateBloomConfig(
   state: PostProcessingState,
   config: Partial<PostProcessingConfig>,
 ): void {
-  if (state.bloomPass && config.bloomStrength !== undefined) {
+  if (config.bloomStrength !== undefined) {
     state.bloomPass.strength.value = config.bloomStrength;
   }
-  if (state.bloomPass && config.bloomRadius !== undefined) {
+  if (config.bloomRadius !== undefined) {
     state.bloomPass.radius.value = config.bloomRadius;
   }
   // Note: threshold is set at creation time and can't be updated dynamically
@@ -492,11 +478,11 @@ export function updateBloomConfig(
   Object.assign(state.config, config);
 }
 
-/** Allocates and compiles GPU work the profile needs before the first frame, such as shadow maps. */
+/** Allocates and compiles GPU work needed before the first frame, such as shadow maps. */
 export async function preparePostProcessing(
   state: PostProcessingState,
 ): Promise<void> {
-  await state.surfaceLighting?.shadows?.prepare(state.renderer);
+  await state.surfaceLighting.shadows.prepare(state.renderer);
 }
 
 /**
@@ -509,24 +495,19 @@ export function renderWithPostProcessing(
 ): void {
   const started = performance.now();
   const scale = state.gpuBudget.observe(gpu, started);
-  const atmosphereScale = state.profile.adaptiveAtmosphereResolution
-    ? scale
-    : FIXED_ATMOSPHERE_RESOLUTION_SCALE;
-  if (state.volumePass.getResolutionScale() !== atmosphereScale)
-    state.volumePass.setResolutionScale(atmosphereScale);
   // Preserve native-resolution geometry; only the soft effects trade pixels for GPU headroom.
-  if (state.bloomPass && state.bloomPass.getResolutionScale() !== scale)
+  if (state.volumePass.getResolutionScale() !== scale)
+    state.volumePass.setResolutionScale(scale);
+  if (state.bloomPass.getResolutionScale() !== scale)
     state.bloomPass.setResolutionScale(scale);
-  const shadows = state.surfaceLighting?.shadows;
-  if (shadows)
-    shadows.update(
-      state.renderer,
-      state.scene,
-      state.camera,
-      started,
-      state.gpuBudget.canRefreshShadows(updateMs, started),
-      state.gpuBudget.shadowRefreshIntervalMs,
-    );
+  state.surfaceLighting.shadows.update(
+    state.renderer,
+    state.scene,
+    state.camera,
+    started,
+    state.gpuBudget.canRefreshShadows(updateMs, started),
+    state.gpuBudget.shadowRefreshIntervalMs,
+  );
   // Selections are edited in place and fixtures rebuilt while selected, so proxies follow every frame.
   syncOutlineProxyVisibility(
     state.outlineSelections,
@@ -545,18 +526,18 @@ export function disposePostProcessing(
 ): void {
   if (!state) return;
   const { renderer, replacedRendererHooks } = state;
-  if (state.surfaceLighting && renderer.lighting === state.surfaceLighting)
+  if (renderer.lighting === state.surfaceLighting)
     renderer.lighting = replacedRendererHooks.lighting;
   renderer.setRenderObjectFunction(replacedRendererHooks.renderObjectFunction);
-  state.surfaceLighting?.dispose();
+  state.surfaceLighting.dispose();
   state.outlinePass.dispose();
   state.editSelectionOutlinePass.dispose();
   state.programmerValueOutlinePass.dispose();
   state.activeSpanOutlinePass.dispose();
-  state.bloomPass?.dispose();
+  state.bloomPass.dispose();
   state.volumePass.dispose();
   state.scenePass.dispose();
-  state.displayPass?.dispose();
-  state.displayMaterial?.dispose();
+  state.displayPass.dispose();
+  state.displayMaterial.dispose();
   state.postProcessing.dispose();
 }

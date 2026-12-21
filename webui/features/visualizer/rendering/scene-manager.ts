@@ -30,7 +30,6 @@ import {
 } from "./fixture-renderers";
 import { updateGdtfJoints } from "./gdtf-joints";
 import { type EmitterColor, updateEmitterColors } from "./geometry-builder";
-import type { QualityProfile } from "./quality-profile";
 import type {
   FixtureElementDmxMap,
   VisualizerScreenPoint,
@@ -90,9 +89,9 @@ export class SceneManager {
     FixtureColorState
   >();
 
-  /** Builds every scene subsystem with the renderer's resolved quality profile. */
-  constructor(scene: Scene, profile: QualityProfile) {
-    this.fixtureManager = new FixtureManager(scene, profile);
+  /** Builds every scene subsystem for the visualizer scene. */
+  constructor(scene: Scene) {
+    this.fixtureManager = new FixtureManager(scene);
     this.sceneObjectManager = new SceneObjectManager(scene);
     this.beamManager = new BeamManager(scene);
     this.beamUpdater = new BeamUpdater(this.beamManager);

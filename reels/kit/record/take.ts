@@ -57,7 +57,7 @@ export async function openDemo(page: Page, baseURL: string | undefined) {
   await page.addInitScript(installReelCursor);
   await page.addInitScript(installDamageJitter);
   await page.goto(
-    `/?engine=embedded-demo&startup:draftRecovery=false&e2e=1&visualizer:defaultPanel=false${qualityParam()}`,
+    `/?engine=embedded-demo&startup:draftRecovery=false&e2e=1&visualizer:defaultPanel=false`,
   );
   await waitForDockviewApp(page);
   await hideDiagnostics(page);
@@ -111,19 +111,6 @@ function installDamageJitter(): void {
 }
 
 /**
- * The visualizer quality override from `REELS_VISUALIZER_QUALITY` (low,
- * medium or high) as a URL parameter, or nothing to keep the app's default.
- * Machines without a GPU record with `low` so the 3D view keeps up with the
- * rest of the page.
- */
-function qualityParam(): string {
-  const quality = process.env.REELS_VISUALIZER_QUALITY;
-  return quality
-    ? `&visualizer:beamQuality=${encodeURIComponent(quality)}`
-    : "";
-}
-
-/**
  * Opens the app against the desktop backend Playwright started, with a fresh
  * empty show and the fake cursor installed. For features the browser demo
  * hides, such as GDTF Share and MVR import. Name such a reel's script
@@ -136,7 +123,7 @@ export async function openDesktop(
   await prepareFreshBackendShowfile(backendPort);
   await page.addInitScript(installReelCursor);
   await page.addInitScript(installDamageJitter);
-  await page.goto(`/?e2e=1&startup:draftRecovery=false${qualityParam()}`);
+  await page.goto(`/?e2e=1&startup:draftRecovery=false`);
   await waitForDockviewApp(page);
   await hideDiagnostics(page);
   await clearShow(page);

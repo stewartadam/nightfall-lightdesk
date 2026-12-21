@@ -44,15 +44,15 @@ type OverlapSceneSample = {
 };
 
 /**
- * Opens the sample showfile with the main-thread high-quality visualizer active.
+ * Opens the sample showfile with the main-thread visualizer active.
  */
-async function openSampleHighQualityVisualizer(page: Page): Promise<void> {
+async function openSampleVisualizer(page: Page): Promise<void> {
   await page.addInitScript(() => {
     window.localStorage.removeItem("nightfall-feature-flags");
   });
   await seedStartupShowfileName(page, "sample");
   await page.goto(
-    "/?e2e=1&startup:draftRecovery=false&visualizer:beamQuality=high&visualizer:offscreenCanvas=false",
+    "/?e2e=1&startup:draftRecovery=false&visualizer:offscreenCanvas=false",
   );
   await waitForDockviewApp(page, { showfileName: "sample" });
   await activateVisualizerPanel(page);
@@ -64,9 +64,6 @@ async function openSampleHighQualityVisualizer(page: Page): Promise<void> {
   await expect(page.locator(inputSelector)).toBeVisible({ timeout: 30_000 });
   await expect(page.locator(".fps-label")).toBeVisible({ timeout: 30_000 });
   await waitForSampleWashFixtures(page);
-  await expect
-    .poll(() => renderedQualityPreset(page), { timeout: 30_000 })
-    .toBe("high");
 }
 
 /** Activates the 3D Visualizer panel so its canvas and FPS overlay are rendered. */
@@ -139,7 +136,7 @@ async function submitCommand(page: Page, command: string): Promise<void> {
 }
 
 /**
- * Moves the camera close to the Generic fixture bases where high-quality beams overlap heavily.
+ * Moves the camera close to the Generic fixture bases where beams overlap heavily.
  */
 async function setBeamOverlapCamera(page: Page): Promise<void> {
   await page.evaluate(() => {
@@ -202,18 +199,6 @@ async function visibleBeamCount(page: Page): Promise<number> {
   }, OVERLAP_FIXTURE_IDS);
 }
 
-/** Reads the quality preset the live main-thread renderer's optical pipeline was built with. */
-async function renderedQualityPreset(page: Page): Promise<string | undefined> {
-  return page.evaluate(async () => {
-    const scene = (window as any).visualizerApi?.getScene?.();
-    if (!scene) return undefined;
-    const { getOpticalRenderContext } = (
-      await window.__nightfallHarness.load("visualizer")
-    ).opticalRenderContext;
-    return getOpticalRenderContext(scene)?.profile.preset;
-  });
-}
-
 /** Waits until the overlap command has produced the expected visible beam load. */
 async function waitForOverlapBeams(page: Page): Promise<void> {
   await expect
@@ -263,12 +248,12 @@ async function sampleOverlapScene(
 }
 
 /**
- * Verifies high-quality overlapping wash beams stay above the known low-FPS failure range.
+ * Verifies overlapping wash beams stay above the known low-FPS failure range.
  */
-test("high-quality Generic wash beam overlap view keeps acceptable FPS", async ({
+test("Generic wash beam overlap view keeps acceptable FPS", async ({
   page,
 }, testInfo) => {
-  await openSampleHighQualityVisualizer(page);
+  await openSampleVisualizer(page);
   await setBeamOverlapCamera(page);
   await page.waitForTimeout(VISUALIZER_SETTLE_MS);
   await submitCommand(page, OVERLAP_FIXTURE_COMMAND);

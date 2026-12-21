@@ -21,7 +21,7 @@ import {
   type ExtendedFixtureInstance,
 } from "./fixture-renderers";
 import { gdtfPlacementQuaternion } from "./geometry-builder";
-import type { QualityProfile } from "./quality-profile";
+import { SCENE_RENDER_PROFILE } from "./render-profile";
 
 const log = createLogger("visualizer:fixture-manager");
 
@@ -36,11 +36,8 @@ export class FixtureManager {
   /** Maps fixture UID -> ordered element labels (for strobe panel updates) */
   private elementLabelLists: Map<string, string[]> = new Map();
 
-  /** Builds fixtures into `scene` with the renderer's resolved quality profile. */
-  constructor(
-    private readonly scene: Scene,
-    private readonly profile: QualityProfile,
-  ) {}
+  /** Builds fixtures into the visualizer `scene`. */
+  constructor(private readonly scene: Scene) {}
 
   /**
    * Synchronize fixtures in the scene with the provided fixture data.
@@ -116,7 +113,7 @@ export class FixtureManager {
         fixture.geometry,
         fixture.elements,
         fixture.beamType,
-        this.profile,
+        SCENE_RENDER_PROFILE,
         fixture.layout,
         fixture.physical,
       );
@@ -126,7 +123,7 @@ export class FixtureManager {
         fixture.uid,
         fixture.elements,
         fixture.beamType,
-        this.profile,
+        SCENE_RENDER_PROFILE,
         fixture.layout,
         fixture.physical,
       );

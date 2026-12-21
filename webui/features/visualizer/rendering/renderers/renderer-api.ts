@@ -26,7 +26,6 @@ import type {
   RenderableFixture,
   RenderableSceneObject,
 } from "../../model/types";
-import type { VisualizerQualityPreset } from "../../state/settings";
 import type {
   SimulatedRenderFailureKind,
   VisualizerRenderFailureCallback,
@@ -96,8 +95,6 @@ export interface VisualizerInitConfig {
   diagnostics?: boolean;
   /** Initial camera pose; renderers fall back to the persisted camera state when absent. */
   initialCameraState?: CameraState;
-  /** Quality preset selected in Settings (or its session URL override), resolved to a profile at init. */
-  quality: VisualizerQualityPreset;
   /**
    * Failure to fake after a few frames, from the `visualizer:simulateFailure`
    * URL flag, so recovery can be tested without a broken GPU.

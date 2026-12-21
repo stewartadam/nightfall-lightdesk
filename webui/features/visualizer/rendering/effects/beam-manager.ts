@@ -16,7 +16,7 @@ import type { BeamOptics } from "../../../../types";
 import type { ExtendedFixtureInstance } from "../fixture-renderers";
 import type { EmitterColor } from "../geometry-builder";
 import { gdtfWheelMediaUrl } from "../mesh-loader";
-import type { QualityProfile } from "../quality-profile";
+import type { RenderProfile } from "../render-profile";
 import type { ApertureControls } from "./emitter-optical-state";
 import {
   emitterIrisScale,
@@ -28,7 +28,7 @@ import {
 import { EmitterVolumeBatch } from "./emitter-volume-batch";
 import type { GoboAtlasSlot } from "./gobo-atlas";
 
-/** Slot returned for gobo media the active quality profile never projects. */
+/** Slot returned for gobo media the render profile never projects. */
 const UNPROJECTED_GOBO: GoboAtlasSlot = { index: 0, status: "failed" };
 
 /**
@@ -43,10 +43,10 @@ export class BeamManager {
   >();
 
   /**
-   * Creates the scene's shared batch, which adopts the quality profile of the scene's pipeline,
-   * or `profile` for a scene rendered without one (such as the fixture preview).
+   * Creates the scene's shared batch, drawn as the visualizer draws beams unless `profile`
+   * says otherwise (as the fixture preview does).
    */
-  constructor(scene: Scene, profile?: QualityProfile) {
+  constructor(scene: Scene, profile?: RenderProfile) {
     this.volumeBatch = new EmitterVolumeBatch(scene, profile);
   }
 

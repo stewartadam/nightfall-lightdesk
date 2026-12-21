@@ -6,7 +6,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import type { VisualizerQualityPreset } from "../features/visualizer";
 import { getLogger } from "./logger";
 
 const log = getLogger(import.meta.url);
@@ -33,25 +32,6 @@ const DEFAULT_FEATURES: FeatureFlags = {
 /** Parses the legacy offscreen-canvas flag format from a URL parameter. */
 function parseVisualizerOffscreenCanvas(value: string): boolean {
   return value.trim().toLowerCase() === "true";
-}
-
-/** Parses the diagnostic visualizer quality URL parameter; unknown values select high. */
-function parseVisualizerQuality(value: string): VisualizerQualityPreset {
-  return value === "low" || value === "medium" ? value : "high";
-}
-
-let visualizerQualityUrlOverride: VisualizerQualityPreset | undefined;
-
-/**
- * Consumes the `visualizer:beamQuality` diagnostic URL override once. The
- * caller applies it without persisting, so saved Settings are untouched.
- */
-export function consumeVisualizerQualityUrlOverride():
-  | VisualizerQualityPreset
-  | undefined {
-  const quality = visualizerQualityUrlOverride;
-  visualizerQualityUrlOverride = undefined;
-  return quality;
 }
 
 let startupDraftRecoveryUrlOverride: boolean | undefined;
@@ -209,15 +189,6 @@ function parseFeatureFlagUrlParams(): boolean {
       changed = true;
     }
 
-    const beamQuality = params.get("visualizer:beamQuality");
-    if (beamQuality !== null) {
-      visualizerQualityUrlOverride = parseVisualizerQuality(beamQuality);
-      log.debug(
-        `URL param overrides visualizer quality=${visualizerQualityUrlOverride}`,
-      );
-      changed = true;
-    }
-
     const visualizerDefaultPanel = params.get("visualizer:defaultPanel");
     if (visualizerDefaultPanel !== null) {
       visualizerDefaultPanelUrlOverride = parseBooleanFeatureFlag(
@@ -253,7 +224,6 @@ function cleanFeatureFlagUrlParams(): void {
     const url = new URL(window.location.href);
     const params = url.searchParams;
     params.delete("visualizer:offscreenCanvas");
-    params.delete("visualizer:beamQuality");
     params.delete("visualizer:defaultPanel");
     params.delete("visualizer:inspector");
     params.delete("visualizer:framePacing");

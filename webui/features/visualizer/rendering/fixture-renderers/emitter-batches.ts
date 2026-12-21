@@ -22,7 +22,7 @@ export interface EmitterBatch {
 
 /**
  * Batches identical cells sharing a rigid parent while retaining individual selection proxies.
- * `displayGain` scales every instance color, letting presets without bloom tame HDR emitters.
+ * `displayGain` scales every instance color, letting renderers without bloom tame HDR emitters.
  */
 export function createEmitterBatches(
   parent: Group,

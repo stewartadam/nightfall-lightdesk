@@ -29,7 +29,6 @@ import { Dialog, DialogBody } from "../../components/ui/dialog";
 import { Input, NativeSelect } from "../../components/ui/form-controls";
 import { RangeSlider } from "../../components/ui/range-slider";
 import { SearchField } from "../../components/ui/search-field";
-import { SegmentedControl } from "../../components/ui/segmented-control";
 import { SettingsRow, SettingsSection } from "../../components/ui/settings-row";
 import {
   SettingsSearchGroup,
@@ -89,13 +88,10 @@ import { createBeatModelDownload } from "../beat-detection";
 import { GdtfShareSettings } from "../gdtf-share";
 import { KeybindingsSettings } from "../keybindings";
 import {
-  type QualityPreset,
-  setVisualizerQuality,
   type VisualizerCameraRotationMode,
   visualizerCameraRotationMode,
   visualizerDarkness,
   visualizerHighlightSelection,
-  visualizerQuality,
   visualizerShowOrbitTargetIndicator,
 } from "../visualizer";
 import { AppearanceSettings } from "./appearance-settings";
@@ -125,11 +121,6 @@ async function sendClampedIoSetting(
       log.warn(`Could not set the ${description}`, error),
     );
 }
-const QUALITY_OPTIONS: { value: QualityPreset; label: string }[] = [
-  { value: "low", label: "Low (faster)" },
-  { value: "medium", label: "Medium" },
-  { value: "high", label: "High (slower)" },
-];
 const ROTATION_MODE_OPTIONS: {
   value: VisualizerCameraRotationMode;
   label: string;
@@ -228,7 +219,6 @@ export function SettingsOverlay() {
   const highlightSelection = useStore(visualizerHighlightSelection);
   const rotationMode = useStore(visualizerCameraRotationMode);
   const showOrbitTargetIndicator = useStore(visualizerShowOrbitTargetIndicator);
-  const quality = useStore(visualizerQuality);
   const darkness = useStore(visualizerDarkness);
   const dismissed = useStore(dismissedPrompts);
   const [chosenTab, setActiveTab] = createSignal<SettingsTab>("general");
@@ -1176,30 +1166,6 @@ export function SettingsOverlay() {
                             enabled,
                           )
                         }
-                      />
-                    )}
-                  </SettingsRow>
-                  <SettingsRow
-                    label="Quality preset"
-                    labelControl={false}
-                    description={
-                      <span aria-live="polite">
-                        {quality() === "low"
-                          ? "Simple geometry beams without surface lighting, for maximum performance."
-                          : quality() === "medium"
-                            ? "Smoothly shaded beams and surface lighting, without fog or glow."
-                            : "Atmospheric beams, fog, glow, and optical effects."}
-                      </span>
-                    }
-                  >
-                    {(field) => (
-                      <SegmentedControl
-                        id={field.id}
-                        label="Quality preset"
-                        aria-describedby={field.describedBy}
-                        options={QUALITY_OPTIONS}
-                        value={quality()}
-                        onChange={setVisualizerQuality}
                       />
                     )}
                   </SettingsRow>
