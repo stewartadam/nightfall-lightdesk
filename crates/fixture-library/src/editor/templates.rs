@@ -57,7 +57,11 @@ fn body_xml(shape: BodyShape) -> &'static str {
 }
 
 /// Builds a fixture type with a body shape, one empty mode and no channels.
-fn fixture_type(name: &str, manufacturer: &str, shape: BodyShape) -> Result<FixtureType, String> {
+pub(super) fn fixture_type(
+    name: &str,
+    manufacturer: &str,
+    shape: BodyShape,
+) -> Result<FixtureType, String> {
     let root = match shape {
         BodyShape::Par | BodyShape::Bar => "Body",
         BodyShape::MovingHead => "Base",
