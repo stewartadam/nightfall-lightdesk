@@ -1,0 +1,16 @@
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+
+<!--
+  This Source Code Form is subject to the terms of the Mozilla Public
+  License, v. 2.0. If a copy of the MPL was not distributed with this
+  file, You can obtain one at https://mozilla.org/MPL/2.0/.
+-->
+
+<pre id="log"></pre><script type="module">
+const root="nightfall-test-"+crypto.randomUUID();const log=document.querySelector('#log');
+try{for (let round=1;round<=3;round++){
+ const w=new Worker('/worker.js',{type:'module'});
+ try{const r=await new Promise((ok,no)=>{w.onmessage=e=>ok(e.data);w.onerror=e=>no(e.message);w.postMessage(root)});
+ log.textContent+=JSON.stringify(r)+"\n";if(r.error)break;}finally{w.terminate();}
+}}catch(e){log.textContent+=String(e)}finally{await navigator.storage.getDirectory().then(d=>d.removeEntry(root,{recursive:true})).catch(()=>{});log.textContent+="Done"}
+</script>

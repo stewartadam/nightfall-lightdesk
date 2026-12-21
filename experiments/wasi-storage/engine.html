@@ -1,0 +1,28 @@
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+
+<!--
+  This Source Code Form is subject to the terms of the Mozilla Public
+  License, v. 2.0. If a copy of the MPL was not distributed with this
+  file, You can obtain one at https://mozilla.org/MPL/2.0/.
+-->
+
+<!doctype html><meta charset="utf-8"><title>Nightfall P3 engine integration</title>
+<pre id="log"></pre><script type="module">
+const root="nightfall-engine-"+crypto.randomUUID();
+const log=text=>document.querySelector("#log").textContent+=text+"\n";
+try{
+  for(const verify of [false,true]){
+    const worker=new Worker("./engine/worker.js",{type:"module"});
+    try{
+      await new Promise((resolve,reject)=>{
+        worker.onmessage=({data})=>data.done?resolve():data.error?reject(Error(data.error)):log(data.message);
+        worker.onerror=e=>reject(Error(e.message));
+        worker.postMessage({root,verify});
+        setTimeout(()=>reject(Error("timeout")),90000);
+      });
+    }finally{worker.terminate();}
+  }
+  log("PASS");
+}catch(e){log(String(e));}
+finally{await (await navigator.storage.getDirectory()).removeEntry(root,{recursive:true});log("Done");}
+</script>

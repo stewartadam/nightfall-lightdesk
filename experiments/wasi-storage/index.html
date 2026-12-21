@@ -1,0 +1,35 @@
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+
+<!--
+  This Source Code Form is subject to the terms of the Mozilla Public
+  License, v. 2.0. If a copy of the MPL was not distributed with this
+  file, You can obtain one at https://mozilla.org/MPL/2.0/.
+-->
+
+<!doctype html><meta charset="utf-8"><title>Nightfall WASI probe</title>
+<pre id="log"></pre><script type="module">
+const log = document.querySelector("#log");
+log.textContent = navigator.userAgent + "\nJSPI " + typeof WebAssembly.Suspending + "\n";
+const selected = new URLSearchParams(location.search).getAll("target");
+for (const target of ["minimal","p3","fixed","ordered","p3-direct","p1","direct"]) {
+  if (selected.length ? !selected.includes(target) : target === "ordered") continue;
+  const root = "nightfall-probe-" + crypto.randomUUID();
+  try {
+    for (const revision of [1,2,3]) {
+      const worker = new Worker("./worker.js",{type:"module"});
+      try {
+        const result = await new Promise((resolve,reject)=>{
+          worker.onmessage = e=>resolve(e.data);
+          worker.onerror = e=>reject(Error(e.message));
+          worker.postMessage({target,root,revision});
+          setTimeout(()=>reject(Error("timeout")),30000);
+        });
+        log.textContent += JSON.stringify(result)+"\n";
+        if (result.error) break;
+      } finally { worker.terminate(); }
+    }
+  } catch(e) { log.textContent += target+" "+e+"\n"; }
+  finally { await navigator.storage.getDirectory().then(d=>d.removeEntry(root,{recursive:true})).catch(()=>{}); }
+}
+log.textContent += "Done";
+</script>

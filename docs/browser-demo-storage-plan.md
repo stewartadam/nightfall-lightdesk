@@ -1,0 +1,152 @@
+# Browser demo storage unification plan
+
+Dec 10, 2026 · @Stewart Adam · Revised Dec 20, 2026 · Draft for discussion
+
+## Purpose and scope
+
+Nightfall’s browser build is a demo and a way to review pull requests. It cannot output DMX. Live show operation, hardware support and production playback guarantees are out of scope.
+
+Today a reviewer can open a PR preview and still be unable to test the change because the demo hides a menu, rejects a file operation or substitutes a built-in fixture catalog. Browser-only branches also let the preview diverge from desktop. The goal is for a reviewer to import a real GDTF, patch it, save the show, reload the preview and export a show that opens on desktop, using the ordinary Nightfall controls.
+
+**A passing preview should exercise the code the PR changes.** Share commands, validation, lifecycle decisions, file formats and UI. Isolate differences in how each host picks, persists and serves files. A preview can verify what gets saved and exported. Only native tests can verify desktop directory replacement, permissions, watchers and filesystem recovery.
+
+## Handoff · December 20, 2026
+
+Start on `codex/browser-storage-probes`. It branches from `codex/showfile-revision-storage` at `44607d47`, based on `develop` at `ef83996`. The storage commit can be reviewed independently. See `experiments/wasi-storage/README.md` for reproduction steps.
+
+The original local commit `dfe038d` was lost before publication. The recovered branch combines the earlier storage snapshot with reconstructed media handling. The full native run below was repeated after recovery. The storage probe passed again under Wasmtime. The original full engine numbers are historical measurements.
+
+| Evidence | Scope |
+| --- | --- |
+| Native suite | 3,921 passed, 13 skipped. Two Art-Net broadcast tests failed under sandbox network restrictions. Rerun with broadcast access. |
+| New history probe | The WASI P3 component passed seed, cue save and reopen under Wasmtime. Chromium launch was blocked locally. OPFS performance is unknown. |
+| Older full engine | The Chromium baseline copied 48 MiB during save. Its build still targets the old prototype. It cannot validate the new lifecycle. |
+
+**First Cloud task** — Run the history probe in Chromium. Then integrate the revised Rust lifecycle into the full engine experiment and replay the same cue edit with the same 16 MiB track. Record per-path bytes read and written, elapsed time, browser and tool versions for each phase. Require zero unchanged audio bytes written on cue-only save. Report snapshot and metadata costs separately. Reopen in a fresh worker, verify the cue and audio contents, then replace the track and recover the previous revision. Keep the previous preview route until the full workflow passes.
+
+WASI P3 with JSPI remains a candidate. Decide after measuring the full engine and testing interrupted publication, quota errors and browser support. Preserve the demo-only scope and use the shared Rust workflows for PR previews.
+
+## Proposed direction
+
+Use per-show revisions and immutable media in the shared Rust lifecycle. For the next browser integration, test a dedicated worker using WASI Preview 3, JSPI and a direct OPFS adapter. Keep a single browser store. Reconsider the host boundary if the supported preview browsers, build tools or failure handling make this impractical.
+
+Prefer the implementation that exercises more shared production behavior with fewer browser exceptions. Reject a repository design that requires a second implementation of save, import or fixture policy. Equally, avoid building a general-purpose transactional filesystem solely to preserve desktop system calls in a demo.
+
+## What the prototype established
+
+| PR | What it adds |
+| --- | --- |
+| [#677](https://github.com/stewartadam/nightfall-lightdesk/pull/677) | Engine built for `wasm32-wasip1`, OPFS folder `nightfall/` mounted as `/nightfall`, save, open, drafts and export, and a service worker that answers the showfile routes |
+| [#715](https://github.com/stewartadam/nightfall-lightdesk/pull/715) | New Showfile, empty or from the demo show |
+| [#716](https://github.com/stewartadam/nightfall-lightdesk/pull/716) | The desktop fixture library: GDTF and OFL upload, meshes and gobo images |
+
+The reset and download follow-up at `6d45278f` adds a storage summary and ZIP export. Use this stack as a behavioral reference. Keep working functionality and tests where they fit. Rebuild the parts that determine when data is safe, how much work a tick can trigger and which session owns a request.
+
+The following observations come from source review at that revision. Performance impact still needs measurement.
+
+| Observation | Consequence for the rebuild |
+| --- | --- |
+| `webui/lib/demo-opfs-storage.ts:105–115, 302–353` truncates existing files, rewrites moved files and flushes every open handle. | Preserve the last committed bytes and track changes as they happen. A shorter timer cannot make replacement safe. |
+| `webui/lib/engine-runtime-embedded.ts:104–105, 199–219, 239–253` skips ticks during flush and sends API responses before persistence finishes. | Separate engine completion from durable completion. Measure elapsed time between ticks, including skipped ticks. |
+| `webui/lib/demo-opfs-storage.ts:158–176` opens every file serially. | Measure startup against accumulated backups and fixtures. Check which consumers actually need synchronous path access. |
+| `crates/browser-runtime/src/api.rs:278–334` reads a whole resource before slicing a range. | Bound reads and transfers before enabling uploaded audio. |
+| `webui/public/demo-api-service-worker.js:71–80` can select an unrelated client. A missing current-show resource can also fall back to the bundle. | Bind requests to the correct session and show. Missing user assets must stay missing. |
+
+## What must be shared
+
+| Workflow | Shared behavior under test | Host-specific work |
+| --- | --- | --- |
+| New, Save, Save As, reopen | Command handlers, snapshot serialization, manifest, revision checks, dirty state and draft policy | Read and commit a stored revision |
+| Show import and export | Archive layout, validation, asset collection and path resolution | File selection, byte streams and download destination |
+| GDTF and OFL | Parsing, validation, duplicate handling, catalog updates and patching | Enumerate and store fixture sources, watch desktop folders |
+| Board images, meshes, gobos and audio | Resource identity, validation, missing-file behavior and export inclusion | Retrieve bytes, serve ranges and play browser audio |
+
+Audit the existing `hasDiskStorage()`, `BuiltInOnly`, audio-drop guards and missing routes against this table. Remove each demo shortcut when the shared flow works. Retain capability checks for actual host limitations. A browser adapter should never need to decide which fixtures are valid or which assets belong in an export.
+
+## What the storage experiments showed
+
+Two independent sources of write amplification showed up. Measurements below count bytes handed to storage APIs. They do not measure physical disk writes.
+
+| Experiment | Result | Implication |
+| --- | --- | --- |
+| Ordered Preview 3 shim | Creating 16 MiB generated about 2.47 GiB of writes. A one-byte change elsewhere wrote about 112 MiB. | Avoid flushing an in-memory filesystem tree. |
+| Direct OPFS adapter | The isolated one-byte edit wrote one byte. A real engine run saved and reopened a changed cue, preserved audio, imported a GDTF and verified a ZIP. | Keep direct file operations as the browser baseline. |
+| Previous Rust save lifecycle on the direct adapter | A 16 MiB track was copied into the replacement draft, staged save and backup. | Fix the shared lifecycle. Switching browser storage alone leaves 48 MiB of redundant writes. |
+
+The shim also returned an empty read immediately after a completed Rust write. The native Wasmtime control passed. Wait for stream completion before reopening, close handles before rename and keep an explicit session across component calls. Recheck these behaviors when changing tool versions.
+
+## Shared show storage
+
+A saved `.nightfall-show` directory travels with its retained history. Each show owns its files. Global deduplication would make moving and deleting shows depend on other shows.
+
+- `history.json` records ordered revision IDs and the staged draft. Publish it after the referenced files are complete. A revision ID is the SHA-256 digest of the manifest bytes.
+- `revisions/` stores immutable manifests. Each records the container version, showfile schema, application version, timestamp, sequence, compressed snapshot checksum and logical filenames mapped to asset IDs.
+- `snapshots/` and `assets/` store immutable objects by digest. Replacing audio under the same filename produces a new ID. A cue edit reuses the prior audio ID.
+- The root snapshot and discovery sidecar support existing discovery. The runtime keeps a separate editable draft directory for path-based consumers and undo. Cold opens resolve unchanged media through draft bindings to immutable objects. A local replacement takes precedence. Fixture and FX packages still need physical files for directory scanning.
+- Saving a legacy show takes one old-style backup during conversion. Existing external backup folders stay separate. Copy those separately if their history needs to move too.
+
+### Restore and retention
+
+Load the selected revision through the normal Rust parser and migration chain. Validate checksums and references before changing the working draft. Only a later explicit save creates a new saved revision. Historical snapshots stay byte-for-byte intact.
+
+If the engine cannot read an old schema, keep the revision available. The `recover` example in `nightfall-showfile-history` lists revision IDs and can extract the original compressed snapshot and media to a new standalone show directory. It requires no showfile deserializer. An unknown container version or an unreadable manifest must stop destructive cleanup.
+
+Count retention in prior saves, with zero meaning unlimited. Trace the saved head, retained revisions, staged draft and pinned assets before deleting objects. Active undo files remain in the separate working directory. Internal revisions share one failure domain with their show. Export an independent copy for protection against deletion or loss of the whole directory.
+
+### Validation before browser rollout
+
+The native tests cover a schema 19 demo with both audio tracks, unsupported-schema recovery, a damaged manifest, retention, undo pins and replacement audio at the same path. The runtime test changes a cue label with a 16 MiB track and checks that the media object remains unchanged. One Linux run recorded 5,335 bytes written by the test thread across draft and save. This is a small synthetic show. Repeat with the full demo in a browser.
+
+Measure the browser separately. Capture total reads, writes and time for open, cue edit, draft save, explicit save, restore, Save As and export. Reject a cue save that writes unchanged media. The normal save path now reuses unchanged media IDs. Verify that it avoids rereading the track in Chromium and that replacement under the same filename creates a new object.
+
+Inject write failures before and after index replacement, including quota exhaustion and interrupted draft installation. Check that the last published head can be recovered and that discovery agrees with it. Verify one writer per show and avoid depending on recursive directory moves for OPFS publication.
+
+
+## HTTP and media
+
+Keep the existing `demo-engine/api/…` URLs so images, Three.js, browser audio and ordinary fetch calls keep using the same interfaces as desktop.
+
+- Wait for service worker control and an engine handshake before dependent requests. Test first visit, hard reload, upgrade with an old tab open and unavailable service workers. Use a stable script URL and version the message protocol. Avoid taking over an incompatible live session.
+- Route by verified client or explicit session. Reject ambiguous requests. Pin resource reads to the intended show revision across seeks and show switches.
+- Share resource resolution and validation with desktop. Serve bounded OPFS file slices after authorization. Avoid whole-file buffers across the worker boundary, including uploads and ZIP downloads.
+- Test full responses, partial responses, invalid ranges, cancellation and missing files. Only the template may resolve bundled assets. A saved show’s desktop export must include everything needed for playback.
+
+Keep page-side timeline audio playback. Enable uploaded tracks once streaming and export pass. Support local GDTF and OFL uploads, fixture editing, meshes, gobos and board images. Track MVR and other missing routes explicitly. Gate unavailable features individually. Keep GDTF Share sign-in, hardware I/O, native FX modules, pairing and quit outside the demo.
+
+## Proposed demo experience after the core flows work
+
+- **First visit.** Open the published demo immediately. Treat its snapshot and assets as one read-only, versioned template. Editing creates a recoverable draft. The first Save asks for a name and creates an independent show.
+- **Return visit.** Offer the last show and draft recovery through the shared startup flow. A new release updates the template. Keep older template assets while drafts depend on them. A saved show must remain usable after the old bundle disappears.
+- **Reset demo.** Return to the latest template. Offer to save or discard unsaved edits first. Keep named shows, unrelated drafts and installed fixtures.
+- **Delete all local data.** Show counts and logical size, offer `nightfall-demo-files.zip`, and require a separate confirmation. Reconstruct the desktop directory layout, including drafts, fixtures and assets. Never include internal object IDs or database files. Hold the writer lock through deletion, report failures and make interrupted deletion resumable.
+- **Storage unavailable.** Explain whether another tab owns storage, the browser lacks a capability, or opening stored data failed. Offer a temporary session explicitly. Keep export available wherever feasible. Never overwrite an unreadable store with a fresh demo or label temporary changes as saved.
+
+Show “Saved in this browser” with an Export action. Request [persistent storage](https://developer.mozilla.org/en-US/docs/Web/API/StorageManager/persist) from the page after the first successful explicit save. Report the result separately from save success. Warn that clearing site data removes local work and browsers may evict it. Avoid promising a specific retention period. See [browser storage policies](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria) and [WebKit’s policy](https://webkit.org/?p=14403).
+
+## Delivery and validation
+
+1. **Establish a baseline.** Run the same user-facing tests against native and the WASI prototype. Record hidden actions, rejected commands and missing routes. Include a deployed PR preview to check base paths and service worker scope.
+2. **Test the revised layout in the browser.** Run the current Rust save path through the direct OPFS adapter. Capture per-path reads and writes and verify recovery on fresh workers. Keep the previous prototype until this passes.
+3. **Close preview gaps.** Enable the remaining shared file workflows incrementally. Remove the corresponding shortcuts and run each regression test on both targets. Keep desktop filesystem tests for details the browser cannot exercise.
+4. **Finish the demo experience.** Address template updates, recovery, storage messaging, reset and deletion separately. These should not hold up the core review workflow.
+
+### Acceptance scenarios
+
+Run common Playwright scenarios through the repository wrapper on native and embedded-demo targets. Keep assertions shared. Limit target-specific setup to host interactions such as file pickers and downloads. Verify the primary flow manually on an actual PR preview as well.
+
+| Scenario | Expected evidence |
+| --- | --- |
+| Upload a local GDTF, patch it and reload | The imported profile survives, the patch resolves and available meshes and gobos render. An invalid archive triggers shared validation. |
+| Edit a cue, save, reload and reopen | The saved change survives. A failed save reports failure and leaves the previous revision usable. |
+| Save As, then edit the copy | The original remains unchanged. A cue-only save avoids unnecessary media duplication. |
+| Export from preview and open on desktop, then reverse direction | Compare cue values, patch, fixture references and required assets. No bundled fallback masks missing files. |
+| Upload an image and audio, seek, save and export | Media resolves from the correct show and remains usable outside the preview. |
+| Open a fresh preview or hard reload | File routes work under the deployed base path without a second reload. A second tab cannot answer for the first. |
+
+Use an isolated browser profile or fresh origin for the transfer test. PR previews may have different origins. Cross-preview persistence is not a requirement.
+
+## Open questions
+
+- Can the browser adapter reliably replace a single index file and enforce one writer across tabs? How much media I/O remains on open and save?
+- Do existing deployed prototype stores contain work that needs an export or migration path? Leave them untouched until decided.
+- Should a second tab offer a temporary session or simply explain how to return to the writable tab?

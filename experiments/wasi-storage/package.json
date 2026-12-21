@@ -1,0 +1,15 @@
+{
+  "private": true,
+  "scripts": {
+    "build": "sh build.sh",
+    "serve": "python3 -m http.server 49386 --directory out --bind 127.0.0.1"
+  },
+  "dependencies": {
+    "@bytecodealliance/jco": "1.44.0",
+    "@bytecodealliance/preview1-shim": "0.0.1",
+    "@bytecodealliance/preview2-shim": "0.32.3",
+    "@bytecodealliance/preview3-shim": "0.15.1",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.4"
+  }
+}

@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: MPL-2.0
+
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+import { unzipSync } from "fflate";
+import { mount } from "./p3-direct";
+
+const log = (message) => self.postMessage({ message });
+console.error = (...args) => log(args.join(" ").slice(0, 450));
+const audio = "timeline-audio/098145c1934b4ed6b20078df6c6da180/lofi.mp3";
+const show = "nightfall-demo.nightfall-show";
+const folder = (dir, key) => dir.getDirectoryHandle(key, { create: true });
+async function seed(dir, path, data) {
+  const parts = path.split("/");
+  const name = parts.pop();
+  for (const part of parts) dir = await folder(dir, part);
+  const writer = await (
+    await dir.getFileHandle(name, { create: true })
+  ).createWritable();
+  await writer.write(data);
+  await writer.close();
+}
+async function run({ root, verify }) {
+  const base = await folder(await navigator.storage.getDirectory(), root);
+  const dir = await folder(base, "data");
+  if (!verify) {
+    const response = await fetch("./show.gz");
+    if (!response.ok) throw Error("missing demo");
+    await seed(dir, `${show}/showfile.json.gz`, await response.arrayBuffer());
+    await seed(dir, `${show}/${audio}`, new Uint8Array(16 << 20).fill(37));
+  }
+  let totals = {};
+  const drain = mount(
+    dir,
+    {
+      onWrite(path, n) {
+        const tag = path.endsWith(".mp3") ? path : "other";
+        totals[tag] = (totals[tag] ?? 0) + n;
+      },
+    },
+    await folder(base, "tmp"),
+  );
+  async function step(name, fn) {
+    totals = {};
+    log(name);
+    const result = await fn();
+    await drain();
+    log(JSON.stringify(totals));
+    return result;
+  }
+  const { runtime: engine } = await import("./out/engine/engine.js");
+  const session = await step(verify ? "reload" : "open", () => engine.boot());
+  const command = (module, type, data) =>
+    engine.command(
+      session,
+      JSON.stringify({ module, command: { type, data } }),
+    );
+  const request = (method, path, body = "") =>
+    engine.request(
+      session,
+      JSON.stringify({ method, path: `/api/showfiles/current/${path}` }),
+      new TextEncoder().encode(body),
+    );
+  if (!verify) {
+    await step("cue 1.1 to 1.5", () =>
+      command("CueCommand", "RenameCue", {
+        sequence_id: 1,
+        cue_id: 1,
+        new_sequence_id: 1,
+        new_cue_id: 5,
+      }),
+    );
+    await step("save", () => command("ShowfileCommand", "SaveShowfile"));
+  } else {
+    const raw = await step("read saved snapshot", () =>
+      request("GET", "showfile.json"),
+    );
+    const snapshot = JSON.parse(new TextDecoder().decode(raw));
+    const cue = snapshot.cues.find(
+      (c) => c.identifiers.uid === "34a3af80539c4ddc97d3c2e50606cbe3",
+    );
+    if (cue?.identifiers.id !== 5)
+      throw Error(`cue mismatch ${JSON.stringify(cue?.identifiers)}`);
+    const file = await (
+      await (
+        await (
+          await (
+            await dir.getDirectoryHandle(show)
+          ).getDirectoryHandle("timeline-audio")
+        ).getDirectoryHandle(audio.split("/")[1])
+      ).getFileHandle("lofi.mp3")
+    ).getFile();
+    if (
+      file.size !== 16 << 20 ||
+      !new Uint8Array(await file.arrayBuffer()).every((x) => x === 37)
+    )
+      throw Error("audio mismatch");
+    log("verified cue and 16 MiB media");
+    const gdtf = await fetch("./probe.gdtf");
+    if (!gdtf.ok) throw Error("missing GDTF");
+    const content = Array.from(new Uint8Array(await gdtf.arrayBuffer()));
+    await step("GDTF", () =>
+      command("FixtureLibraryCommand", "UploadFixture", {
+        filename: "probe.gdtf",
+        content,
+      }),
+    );
+    const zip = await step("export", () =>
+      request(
+        "POST",
+        "export",
+        JSON.stringify({ name: "tour", policy: "showfileReferences" }),
+      ),
+    );
+    const files = unzipSync(zip);
+    const media = files[`tour.nightfall-show/${audio}`];
+    if (media?.length !== 16 << 20 || !media.every((x) => x === 37))
+      throw Error(`bad exported media ${Object.keys(files)}`);
+    const exported = JSON.parse(
+      new TextDecoder().decode(files["tour.nightfall-show/showfile.json"]),
+    );
+    if (
+      !exported.cues.some(
+        (c) =>
+          c.identifiers.uid === cue.identifiers.uid && c.identifiers.id === 5,
+      )
+    )
+      throw Error("bad exported cue");
+    const fixture = await (
+      await (
+        await dir.getDirectoryHandle("fixtures")
+      ).getFileHandle("probe.gdtf")
+    ).getFile();
+    if (
+      fixture.size !== content.length ||
+      !new Uint8Array(await fixture.arrayBuffer()).every(
+        (x, i) => content[i] === x,
+      )
+    )
+      throw Error("GDTF mismatch");
+    log("verified uploaded GDTF, ZIP cue and media bytes");
+  }
+}
+self.onmessage = ({ data }) =>
+  run(data).then(
+    () => self.postMessage({ done: true }),
+    async (e) => {
+      await new Promise((r) => setTimeout(r, 10));
+      self.postMessage({
+        error:
+          String(e) +
+          " " +
+          JSON.stringify(e?.payload) +
+          " " +
+          e?.stack?.slice(0, 400),
+      });
+    },
+  );

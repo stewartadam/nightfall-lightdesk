@@ -1,0 +1,10 @@
+[package]
+name = "history-probe"
+edition = "2024"
+version = "0.0.0"
+publish = false
+
+[workspace]
+
+[dependencies]
+nightfall-showfile-history = { path = "../../../crates/showfile-history" }
