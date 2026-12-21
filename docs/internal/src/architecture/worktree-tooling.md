@@ -52,6 +52,16 @@ The `[aliases]` table adds `wt done`, which removes landed branches through `scr
 
 Claude Code doesn't read `wt.toml`. Its `WorktreeCreate` and `WorktreeRemove` hooks in `.claude/settings.json` run `scripts/claude-worktree-hook.mjs`, which calls `wt switch --create` and `wt remove`, so the same project hooks run for agent worktrees. The hook uses `scripts/worktree-create.mjs`, which checks out a branch that exists locally or on `origin` and creates any other name from `origin/HEAD`. The dashboard's create endpoint follows the same rules in `worktree-dashboard/src/worktree_ops.rs`, so a change to one needs the same change in the other.
 
+The hook is written in Node.js on purpose, and it doesn't call the Rust dashboard:
+
+- Node.js is already required in every checkout for pnpm, so the hook adds no tool to install. A shell script would need `jq` to read the JSON payload Claude Code sends on stdin.
+- Worktrunk's `--format json` output can sit between other lines and, since Worktrunk 0.82, spans several lines. Node.js parses it directly, where `jq` would fail on the extra lines.
+- `scripts/worktree-create.node.test.mjs` tests the create logic against a fake Git and Worktrunk. A shell version would need stub programs on `PATH` to get the same coverage.
+- The same script runs on macOS, Linux and Windows without depending on which shell is available.
+- The dashboard needs a Cargo build, which takes about 30 seconds on a fresh checkout and can fail. The hook runs before an agent's first worktree exists, so it must not wait on or depend on that build. The cost is the duplicated create rules described above.
+
+The `wt service` alias stays in Node.js for the same reason, so it runs in any worktree without building anything.
+
 ## How the dashboard tracks a service
 
 The dashboard knows a service in two ways:
