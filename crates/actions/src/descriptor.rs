@@ -8,6 +8,9 @@
 
 //! Serializable metadata describing bindable actions to automation surfaces and the UI.
 
+use std::borrow::Cow;
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 
 use crate::source::ControlBehavior;
@@ -93,30 +96,45 @@ pub enum ActionInputKind {
     Absolute,
 }
 
+/// Stable name of a kind of object that action arguments can address, such as `clip`.
+///
+/// The plugin that owns the objects defines the kind as a constant, registers the validator
+/// that checks its targets, and documents how a target is stored in the persisted arguments
+/// object, which is usually a UID string. The action framework treats the name as opaque.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[typeshare::typeshare(serialized_as = "String")]
+pub struct ActionObjectKind(Cow<'static, str>);
+
+impl ActionObjectKind {
+    /// Creates an object kind from its stable name, usable in constants.
+    pub const fn new(name: &'static str) -> Self {
+        Self(Cow::Borrowed(name))
+    }
+
+    /// Returns the stable name clients and target validators key on.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for ActionObjectKind {
+    /// Writes the stable name, as used in diagnostics.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
 /// Semantic kind of one persisted action argument, used to render pickers and capture targets.
 ///
 /// The kind also fixes how the value is stored under the parameter's name in the persisted
-/// arguments object: object references (`Clip`, `Master`, `Timeline`, `Cue`, `Macro`) are UID
-/// strings, `Fader` is a one-based fader index, `Panel` is a panel ID string, numeric kinds are
-/// JSON numbers, and `Text` is a string. Clients rely on this to build arguments generically.
+/// arguments object: an `Object` reference is stored as its kind's owner documents, numeric
+/// kinds are JSON numbers, and `Text` is a string.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[typeshare::typeshare]
 #[serde(tag = "type", content = "data")]
 pub enum ActionParameterKind {
-    /// A clip referenced by its persistent UID.
-    Clip,
-    /// A master referenced by its persistent UID.
-    Master,
-    /// A fader referenced by its one-based index.
-    Fader,
-    /// A timeline referenced by its persistent UID.
-    Timeline,
-    /// A cue referenced by its persistent UID.
-    Cue,
-    /// A macro referenced by its persistent UID.
-    Macro,
-    /// A UI panel referenced by its panel ID.
-    Panel,
+    /// An object of a kind registered by the plugin that owns it, such as a clip.
+    Object(ActionObjectKind),
     /// A whole number within an inclusive range.
     Integer {
         /// Smallest accepted value.

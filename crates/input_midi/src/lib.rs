@@ -756,8 +756,12 @@ mod tests {
     /// Extends the MIDI command app with a clip action, its target validator, and diagnostics.
     fn midi_diagnostics_app() -> App {
         use nightfall_actions::{
-            ActionAppExt, ActionDescriptor, ActionParameter, ActionParameterKind, ActionTargets,
+            ActionAppExt, ActionDescriptor, ActionObjectKind, ActionParameter, ActionParameterKind,
+            ActionTargets,
         };
+
+        /// Object kind of the test domain's clips.
+        const TEST_CLIP_KIND: ActionObjectKind = ActionObjectKind::new("clip");
 
         let mut app = midi_command_app();
         app.init_resource::<ActionTargets>();
@@ -765,14 +769,18 @@ mod tests {
         app.init_resource::<MidiMappingDiagnostics>();
         app.register_action::<serde::de::IgnoredAny, _>(
             ActionDescriptor::new("test.clip", "Test clip", "Tests").with_parameter(
-                ActionParameter::required("clip", "Clip", ActionParameterKind::Clip),
+                ActionParameter::required(
+                    "clip",
+                    "Clip",
+                    ActionParameterKind::Object(TEST_CLIP_KIND),
+                ),
             ),
             |_world, _arguments, _invocation| {
                 Ok(nightfall_actions::InvocationDispatch::succeeded())
             },
         )
         .register_action_target_validator::<uuid::Uuid, _>(
-            ActionParameterKind::Clip,
+            TEST_CLIP_KIND,
             |world, uid| {
                 if world.resource::<KnownClips>().0.contains(&uid) {
                     Ok(())

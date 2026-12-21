@@ -8,7 +8,7 @@
 
 //! Change tracking and diagnostics for the domain objects stored bindings address.
 //!
-//! Domains register read-only target validators per parameter kind on the
+//! Domains register read-only target validators per object kind on the
 //! [`crate::ActionRegistry`] and mark [`ActionTargets`] changed when the state those
 //! validators read changes. Binding surfaces recompute their diagnostics only when their
 //! bindings, the registry, or [`ActionTargets`] changed, never on every invocation.
@@ -92,9 +92,12 @@ mod tests {
 
     use super::*;
     use crate::{
-        ActionAppExt, ActionDescriptor, ActionParameter, ActionParameterKind, ActionReference,
-        ActionSurface, ActionsPlugin, InvocationDispatch,
+        ActionAppExt, ActionDescriptor, ActionObjectKind, ActionParameter, ActionParameterKind,
+        ActionReference, ActionSurface, ActionsPlugin, InvocationDispatch,
     };
+
+    /// Object kind of the test domain's clips.
+    const TEST_CLIP_KIND: ActionObjectKind = ActionObjectKind::new("clip");
 
     /// Clip UIDs the test domain knows about, standing in for domain storage.
     #[derive(Resource, Default)]
@@ -131,7 +134,7 @@ mod tests {
                 .with_parameter(ActionParameter::required(
                     "clip",
                     "Clip",
-                    ActionParameterKind::Clip,
+                    ActionParameterKind::Object(TEST_CLIP_KIND),
                 ))
                 .with_parameter(ActionParameter::optional(
                     "speed",
@@ -140,7 +143,7 @@ mod tests {
                 )),
             |_world, _arguments, _invocation| Ok(InvocationDispatch::succeeded()),
         )
-        .register_action_target_validator::<Uuid, _>(ActionParameterKind::Clip, |world, uid| {
+        .register_action_target_validator::<Uuid, _>(TEST_CLIP_KIND, |world, uid| {
             if world.resource::<KnownClips>().0.contains(&uid) {
                 Ok(())
             } else {
@@ -246,12 +249,12 @@ mod tests {
         );
     }
 
-    /// Verifies a second validator for the same parameter kind is refused.
+    /// Verifies a second validator for the same object kind is refused.
     #[test]
     #[should_panic(expected = "already registered")]
     fn duplicate_target_validator_panics() {
         let mut app = target_app();
-        app.register_action_target_validator::<Uuid, _>(ActionParameterKind::Clip, |_, _| Ok(()));
+        app.register_action_target_validator::<Uuid, _>(TEST_CLIP_KIND, |_, _| Ok(()));
     }
 
     /// Verifies diagnostics recompute only when bindings or their targets change.

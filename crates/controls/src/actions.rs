@@ -13,8 +13,8 @@ use std::collections::BTreeSet;
 use bevy_app::App;
 use bevy_ecs::prelude::{DetectChanges, Local, Res, World};
 use nightfall_actions::{
-    ActionAppExt, ActionDescriptor, ActionFeedback, ActionInputKind, ActionParameter,
-    ActionParameterKind, ActionReference, ActionSurface, InvocationError,
+    ActionAppExt, ActionDescriptor, ActionFeedback, ActionInputKind, ActionObjectKind,
+    ActionParameter, ActionParameterKind, ActionReference, ActionSurface, InvocationError,
 };
 use nightfall_engine::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -24,6 +24,12 @@ use crate::faders::{FaderCommand, FaderUpdate, Faders, master_contributes};
 use crate::masters::{
     Master, MasterCommand, MasterKind, MasterMode, MasterUpdate, clamp_master_level,
 };
+
+/// Object kind of master arguments, stored as the master's persistent UID string.
+pub const MASTER_OBJECT_KIND: ActionObjectKind = ActionObjectKind::new("master");
+
+/// Object kind of fader arguments, stored as the fader's one-based index in the bank.
+pub const FADER_OBJECT_KIND: ActionObjectKind = ActionObjectKind::new("fader");
 
 /// Stable action ID for driving a fader's level from external hardware input.
 pub const FADER_LEVEL_ACTION_ID: &str = "fader.level";
@@ -261,10 +267,10 @@ pub fn register_control_actions(app: &mut App) {
 /// Binding diagnostics are recomputed when the set of masters or the number of faders
 /// changes.
 fn register_control_target_validators(app: &mut App) {
-    app.register_action_target_validator::<Uuid, _>(ActionParameterKind::Master, |world, uid| {
+    app.register_action_target_validator::<Uuid, _>(MASTER_OBJECT_KIND, |world, uid| {
         resolve_master(world, uid).map(drop)
     })
-    .register_action_target_validator::<u32, _>(ActionParameterKind::Fader, validate_fader)
+    .register_action_target_validator::<u32, _>(FADER_OBJECT_KIND, validate_fader)
     .invalidate_action_targets_when(master_set_changed)
     .invalidate_action_targets_when(fader_count_changed);
 }
@@ -334,12 +340,20 @@ fn master_action_reference(action_id: &str, master: Uuid) -> ActionReference {
 
 /// Describes the fader argument shared by fader actions.
 fn fader_parameter() -> ActionParameter {
-    ActionParameter::required("fader_index", "Fader", ActionParameterKind::Fader)
+    ActionParameter::required(
+        "fader_index",
+        "Fader",
+        ActionParameterKind::Object(FADER_OBJECT_KIND),
+    )
 }
 
 /// Describes the master argument shared by master actions.
 fn master_parameter() -> ActionParameter {
-    ActionParameter::required("master", "Master", ActionParameterKind::Master)
+    ActionParameter::required(
+        "master",
+        "Master",
+        ActionParameterKind::Object(MASTER_OBJECT_KIND),
+    )
 }
 
 /// Resolves a persisted master UID to a copy of its current definition.

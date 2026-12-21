@@ -16,6 +16,7 @@ import {
   masters,
   timelines,
 } from "../../../state/appStores";
+import type * as types from "../../../types";
 import { type ActionTargetNames, normalizeActionUid } from "./action-catalog";
 
 /** Identifies one object that an action argument can reference. */
@@ -28,19 +29,35 @@ export interface ActionTargetOption {
   label: string;
 }
 
-/** Selectable targets for each object-reference parameter kind. */
-export interface ActionTargetOptions {
-  /** Clips in console ID order. */
-  clips: () => readonly ActionTargetOption[];
-  /** Masters in console ID order. */
-  masters: () => readonly ActionTargetOption[];
-  /** Timelines in console ID order. */
-  timelines: () => readonly ActionTargetOption[];
-  /** Cues in console ID order. */
-  cues: () => readonly ActionTargetOption[];
-  /** Macros in console ID order. */
-  macros: () => readonly ActionTargetOption[];
-}
+/**
+ * Returns the selectable objects of one object kind, in console ID order.
+ *
+ * Returns undefined for kinds this client cannot list, such as faders, which are typed as
+ * an index, or kinds registered by a backend plugin this client does not know.
+ */
+export type ActionTargetOptions = (
+  kind: types.ActionObjectKind,
+) => readonly ActionTargetOption[] | undefined;
+
+/** How an argument of one object kind stores the object it addresses. */
+export type ActionObjectAddressing = "uid" | "index";
+
+/** How this client lists and names the objects of one object kind. */
+type ObjectKindTargets =
+  | {
+      /** Objects stored as UID strings and chosen from a list. */
+      addressedBy: "uid";
+      /** Selectable objects in console ID order. */
+      options: ReadableAtom<ActionTargetOption[]>;
+      /** Display labels keyed by normalized UID. */
+      labels: ReadableAtom<ReadonlyMap<string, string>>;
+    }
+  | {
+      /** Objects stored as one-based indexes and typed as a number. */
+      addressedBy: "index";
+      /** Noun shown before the index, such as "Fader". */
+      noun: string;
+    };
 
 /** Converts store records with identifiers into sorted picker options. */
 function toOptions(
@@ -92,48 +109,70 @@ function targetOptionsStore<Value>(
   });
 }
 
-/** Indexes an option list store by UID for display-name lookups. */
-function labelsByUidStore(
-  options: ReadableAtom<ActionTargetOption[]>,
-): ReadableAtom<ReadonlyMap<string, string>> {
-  return computed(
+/**
+ * Builds the targets of a kind whose objects are stored by UID, listing and naming them
+ * from one backend store.
+ */
+function uidTargets<Value>(
+  source: ReadableAtom<Value>,
+  records: (value: Value) => Iterable<{
+    identifiers: { uid: string; id: number; label: string };
+  }>,
+): ObjectKindTargets {
+  const options = targetOptionsStore(source, records);
+  const labels = computed(
     options,
     (list) => new Map(list.map((option) => [option.uid, option.label])),
   );
+  return { addressedBy: "uid", options, labels };
 }
 
-const clipOptions = targetOptionsStore(clips, (value) =>
-  Object.values(value).map(([clip]) => clip),
-);
-const masterOptions = targetOptionsStore(masters, Object.values);
-const timelineOptions = targetOptionsStore(timelines, Object.values);
-const cueOptions = targetOptionsStore(cues, Object.values);
-const macroOptions = targetOptionsStore(macros, Object.values);
+/**
+ * Object kinds this client can pick and name, keyed by the name the owning backend plugin
+ * registers (for example `CLIP_OBJECT_KIND` in the clips crate).
+ *
+ * A kind missing here still works: pickers fall back to a text field and stored values are
+ * shown as they are.
+ */
+const objectKindTargets: Readonly<Record<string, ObjectKindTargets>> = {
+  clip: uidTargets(clips, (value) =>
+    Object.values(value).map(([clip]) => clip),
+  ),
+  master: uidTargets(masters, Object.values),
+  timeline: uidTargets(timelines, Object.values),
+  cue: uidTargets(cues, Object.values),
+  macro: uidTargets(macros, Object.values),
+  fader: { addressedBy: "index", noun: "Fader" },
+};
 
-const clipLabels = labelsByUidStore(clipOptions);
-const masterLabels = labelsByUidStore(masterOptions);
-const timelineLabels = labelsByUidStore(timelineOptions);
-const cueLabels = labelsByUidStore(cueOptions);
-const macroLabels = labelsByUidStore(macroOptions);
+/** Returns how arguments of an object kind store their object, if this client knows the kind. */
+export function actionObjectAddressing(
+  kind: types.ActionObjectKind,
+): ActionObjectAddressing | undefined {
+  return objectKindTargets[kind]?.addressedBy;
+}
 
-/** Builds name lookups that read each label map through the given accessor. */
+/**
+ * Builds a name lookup that reads each UID kind's label map through the given accessor.
+ *
+ * Index kinds are named by their noun and index, and unknown kinds by their raw value.
+ */
 function namesFrom(
   read: (
     labels: ReadableAtom<ReadonlyMap<string, string>>,
   ) => Accessor<ReadonlyMap<string, string>>,
 ): ActionTargetNames {
-  const clip = read(clipLabels);
-  const master = read(masterLabels);
-  const timeline = read(timelineLabels);
-  const cue = read(cueLabels);
-  const macro = read(macroLabels);
-  return {
-    clip: (uid) => clip().get(uid),
-    master: (uid) => master().get(uid),
-    timeline: (uid) => timeline().get(uid),
-    cue: (uid) => cue().get(uid),
-    macro: (uid) => macro().get(uid),
-    panel: () => undefined,
+  const labelReaders = new Map<string, Accessor<ReadonlyMap<string, string>>>();
+  for (const [kind, targets] of Object.entries(objectKindTargets)) {
+    if (targets.addressedBy === "uid") {
+      labelReaders.set(kind, read(targets.labels));
+    }
+  }
+  return (kind, value) => {
+    const targets = objectKindTargets[kind];
+    if (!targets) return String(value);
+    if (targets.addressedBy === "index") return `${targets.noun} ${value}`;
+    return labelReaders.get(kind)?.().get(normalizeActionUid(value));
   };
 }
 
@@ -154,16 +193,16 @@ export function actionTargetNamesSnapshot(): ActionTargetNames {
  * Tracks the objects action arguments can reference, reactive to backend stores.
  *
  * The option lists are derived once and shared by every consumer, so mounting many
- * consumers costs one subscription each instead of a copy of every clip and cue.
+ * consumers costs one subscription per listed kind instead of a copy of every clip and cue.
  */
 export function useActionTargetOptions(): ActionTargetOptions {
-  return {
-    clips: useShallowStore(clipOptions),
-    masters: useShallowStore(masterOptions),
-    timelines: useShallowStore(timelineOptions),
-    cues: useShallowStore(cueOptions),
-    macros: useShallowStore(macroOptions),
-  };
+  const readers = new Map<string, Accessor<readonly ActionTargetOption[]>>();
+  for (const [kind, targets] of Object.entries(objectKindTargets)) {
+    if (targets.addressedBy === "uid") {
+      readers.set(kind, useShallowStore(targets.options));
+    }
+  }
+  return (kind) => readers.get(kind)?.();
 }
 
 /**

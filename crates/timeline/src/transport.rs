@@ -11,11 +11,11 @@
 use bevy_app::App;
 use bevy_ecs::prelude::*;
 use nightfall_actions::{
-    ActionAppExt, ActionDescriptor, ActionParameter, ActionParameterKind, ActionReference,
-    ActionSurface, DESK_EVAL_ACTION_ID, DeskEvalActionArguments, InvocationError,
+    ActionAppExt, ActionDescriptor, ActionObjectKind, ActionParameter, ActionParameterKind,
+    ActionReference, ActionSurface, DESK_EVAL_ACTION_ID, DeskEvalActionArguments, InvocationError,
     register_eval_action,
 };
-use nightfall_cues::prelude::Cue;
+use nightfall_cues::actions::CUE_OBJECT_KIND;
 use nightfall_engine::prelude::*;
 use nightfall_playback_planner::{
     TimelineEvalActionPlan, TimelinePlaybackActionKind, TimelinePlaybackActionPlan,
@@ -165,6 +165,9 @@ fn transport_commands(
     Ok(commands)
 }
 
+/// Object kind of timeline arguments, stored as the timeline's persistent UID string.
+pub const TIMELINE_OBJECT_KIND: ActionObjectKind = ActionObjectKind::new("timeline");
+
 /// Stable action ID for starting timeline playback.
 pub const TIMELINE_PLAY_ACTION_ID: &str = "timeline.play";
 
@@ -189,11 +192,11 @@ pub fn timeline_transport_action(action_id: &str, timeline: Uuid) -> ActionRefer
         .expect("timeline action arguments should serialize")
 }
 
-/// Registers how stored bindings check that their timeline and cue targets exist.
+/// Registers how stored bindings check that the timeline they address exists.
 ///
-/// Binding diagnostics are recomputed when timeline or cue definitions change.
-fn register_timeline_target_validators(app: &mut App) {
-    app.register_action_target_validator::<Uuid, _>(ActionParameterKind::Timeline, |world, uid| {
+/// Binding diagnostics are recomputed when timeline definitions change.
+fn register_timeline_target_validator(app: &mut App) {
+    app.register_action_target_validator::<Uuid, _>(TIMELINE_OBJECT_KIND, |world, uid| {
         if world
             .get_resource::<DataProvider<Timeline>>()
             .is_some_and(|timelines| timelines.get(uid).is_ok())
@@ -206,26 +209,12 @@ fn register_timeline_target_validators(app: &mut App) {
         )
         .with_details(serde_json::json!({ "timeline": uid })))
     })
-    .register_action_target_validator::<Uuid, _>(ActionParameterKind::Cue, |world, uid| {
-        if world
-            .get_resource::<DataProvider<Cue>>()
-            .is_some_and(|cues| cues.get(uid).is_ok())
-        {
-            return Ok(());
-        }
-        Err(InvocationError::new(
-            "cue.not_found",
-            format!("Cue with UID {uid} does not exist"),
-        )
-        .with_details(serde_json::json!({ "cue": uid })))
-    })
-    .invalidate_action_targets_when(resource_exists_and_changed::<DataProvider<Timeline>>)
-    .invalidate_action_targets_when(resource_exists_and_changed::<DataProvider<Cue>>);
+    .invalidate_action_targets_when(resource_exists_and_changed::<DataProvider<Timeline>>);
 }
 
 /// Registers the bindable timeline transport actions and how the timeline replays desk eval.
 pub fn register_timeline_actions(app: &mut App) {
-    register_timeline_target_validators(app);
+    register_timeline_target_validator(app);
     register_fire_cue_action(app);
     register_desk_eval_timeline_plan(app);
     let transports: [(&str, &str, fn(u32) -> TimelineCommand); 3] = [
@@ -248,7 +237,11 @@ pub fn register_timeline_actions(app: &mut App) {
     for (action_id, label, command) in transports {
         app.register_command_action::<TimelineActionArguments, TimelineCommand, _>(
             ActionDescriptor::new(action_id, label, "Timeline").with_parameter(
-                ActionParameter::required("timeline", "Timeline", ActionParameterKind::Timeline),
+                ActionParameter::required(
+                    "timeline",
+                    "Timeline",
+                    ActionParameterKind::Object(TIMELINE_OBJECT_KIND),
+                ),
             ),
             move |world, arguments| {
                 let timeline_id = world
@@ -301,7 +294,7 @@ fn register_fire_cue_action(app: &mut App) {
             .with_parameter(ActionParameter::required(
                 "cue",
                 "Cue",
-                ActionParameterKind::Cue,
+                ActionParameterKind::Object(CUE_OBJECT_KIND),
             ))
             .with_surfaces([ActionSurface::Timeline]),
         |_world, _arguments, _invocation| {

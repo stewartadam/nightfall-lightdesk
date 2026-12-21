@@ -22,7 +22,7 @@ use nightfall_engine::prelude::{
 };
 use serde::de::DeserializeOwned;
 
-use crate::descriptor::{ActionDescriptor, ActionInputKind, ActionParameterKind};
+use crate::descriptor::{ActionDescriptor, ActionInputKind, ActionObjectKind};
 use crate::feedback::ActionFeedback;
 use crate::invocation::{ActionInput, ActionInvocation, InvocationDispatch, InvocationError};
 use crate::registry::ActionRegistry;
@@ -216,14 +216,14 @@ pub trait ActionAppExt {
         C: Send + Sync + 'static,
         F: Fn(A) -> Result<C, InvocationError> + Send + Sync + 'static;
 
-    /// Registers the read-only validator for arguments of one parameter kind.
+    /// Registers the read-only validator for arguments addressing one object kind.
     ///
     /// See [`ActionRegistry::register_target_validator`]. Pair it with
     /// [`Self::invalidate_action_targets_when`] so binding diagnostics follow the state the
     /// validator reads.
     fn register_action_target_validator<T, F>(
         &mut self,
-        kind: ActionParameterKind,
+        kind: ActionObjectKind,
         validator: F,
     ) -> &mut Self
     where
@@ -244,7 +244,7 @@ pub trait ActionAppExt {
 impl ActionAppExt for App {
     fn register_action_target_validator<T, F>(
         &mut self,
-        kind: ActionParameterKind,
+        kind: ActionObjectKind,
         validator: F,
     ) -> &mut Self
     where

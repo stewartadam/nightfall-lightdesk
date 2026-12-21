@@ -4862,6 +4862,7 @@ dependencies = [
  "minicbor-serde",
  "moonshine-kind",
  "nightfall",
+ "nightfall-actions",
  "nightfall-clips",
  "nightfall-cmd-parse",
  "nightfall-compositor",

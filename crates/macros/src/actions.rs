@@ -12,8 +12,8 @@ use bevy_app::App;
 use bevy_ecs::prelude::*;
 use nightfall::prelude::*;
 use nightfall_actions::{
-    ActionAppExt, ActionDescriptor, ActionFeedback, ActionParameter, ActionParameterKind,
-    ActionReference, InvocationError,
+    ActionAppExt, ActionDescriptor, ActionFeedback, ActionObjectKind, ActionParameter,
+    ActionParameterKind, ActionReference, InvocationError,
 };
 use nightfall_engine::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -21,6 +21,9 @@ use uuid::Uuid;
 
 use crate::command::MacroCommand;
 use crate::runner::MacroRuns;
+
+/// Object kind of macro arguments, stored as the macro's persistent UID string.
+pub const MACRO_OBJECT_KIND: ActionObjectKind = ActionObjectKind::new("macro");
 
 /// Stable action ID for running a macro's press body.
 pub const MACRO_START_ACTION_ID: &str = "macro.start";
@@ -64,7 +67,11 @@ fn macro_action_reference(action_id: &str, macro_uid: Uuid) -> ActionReference {
 
 /// Describes the macro argument every macro action takes.
 fn macro_parameter() -> ActionParameter {
-    ActionParameter::required("macro", "Macro", ActionParameterKind::Macro)
+    ActionParameter::required(
+        "macro",
+        "Macro",
+        ActionParameterKind::Object(MACRO_OBJECT_KIND),
+    )
 }
 
 /// Resolves a macro UID to the numeric ID its commands address.
@@ -103,7 +110,7 @@ fn running_feedback(
 /// body on press and the release body on release, while trigger surfaces such as the timeline
 /// only run the press body.
 pub fn register_macro_actions(app: &mut App) {
-    app.register_action_target_validator::<Uuid, _>(ActionParameterKind::Macro, |world, uid| {
+    app.register_action_target_validator::<Uuid, _>(MACRO_OBJECT_KIND, |world, uid| {
         resolve_macro_id(world, uid).map(drop)
     })
     .invalidate_action_targets_when(resource_exists_and_changed::<DataProvider<Macro>>);

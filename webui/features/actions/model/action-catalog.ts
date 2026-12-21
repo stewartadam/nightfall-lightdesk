@@ -8,21 +8,16 @@
 
 import * as types from "../../../types";
 
-/** Resolves display names for object references stored in action arguments. */
-export interface ActionTargetNames {
-  /** Returns a display name for a clip UID, when known. */
-  clip: (uid: string) => string | undefined;
-  /** Returns a display name for a master UID, when known. */
-  master: (uid: string) => string | undefined;
-  /** Returns a display name for a timeline UID, when known. */
-  timeline: (uid: string) => string | undefined;
-  /** Returns a display name for a cue UID, when known. */
-  cue: (uid: string) => string | undefined;
-  /** Returns a display name for a macro UID, when known. */
-  macro: (uid: string) => string | undefined;
-  /** Returns a display name for a panel ID, when known. */
-  panel: (id: string) => string | undefined;
-}
+/**
+ * Resolves the display name of the object an action argument addresses.
+ *
+ * Receives the argument's object kind and its stored value, and returns undefined when the
+ * object is unknown or the kind has no names in this client.
+ */
+export type ActionTargetNames = (
+  kind: types.ActionObjectKind,
+  value: unknown,
+) => string | undefined;
 
 /** Normalizes a UID so hyphenated and simple forms compare equal. */
 export function normalizeActionUid(uid: unknown): string {
@@ -116,20 +111,10 @@ export function formatArgument(
 ): string | undefined {
   if (value === undefined || value === null || value === "") return undefined;
   switch (parameter.kind.type) {
-    case "Clip":
-      return names.clip(normalizeActionUid(value)) ?? "Unknown clip";
-    case "Master":
-      return names.master(normalizeActionUid(value)) ?? "Unknown master";
-    case "Timeline":
-      return names.timeline(normalizeActionUid(value)) ?? "Unknown timeline";
-    case "Cue":
-      return names.cue(normalizeActionUid(value)) ?? "Unknown cue";
-    case "Macro":
-      return names.macro(normalizeActionUid(value)) ?? "Unknown macro";
-    case "Panel":
-      return names.panel(String(value)) ?? String(value);
-    case "Fader":
-      return `Fader ${value}`;
+    case "Object":
+      return (
+        names(parameter.kind.data, value) ?? `Unknown ${parameter.kind.data}`
+      );
     case "Integer":
     case "Number":
     case "Text":

@@ -10,14 +10,13 @@
 
 use std::any::{Any, TypeId};
 use std::collections::{BTreeMap, HashMap};
-use std::mem::{Discriminant, discriminant};
 
 use bevy_ecs::prelude::{Resource, World};
 use serde::de::DeserializeOwned;
 
 use crate::descriptor::{
-    ActionCatalogEntry, ActionDescriptor, ActionId, ActionInputKind, ActionParameter,
-    ActionParameterKind, ActionSurface,
+    ActionCatalogEntry, ActionDescriptor, ActionId, ActionInputKind, ActionObjectKind,
+    ActionParameter, ActionParameterKind, ActionSurface,
 };
 use crate::feedback::{ActionFeedback, FeedbackState};
 use crate::flash::{FLASH_LEVEL, FlashStates};
@@ -75,7 +74,7 @@ struct RegisteredAction {
 #[derive(Default, Resource)]
 pub struct ActionRegistry {
     actions: BTreeMap<ActionId, RegisteredAction>,
-    target_validators: HashMap<Discriminant<ActionParameterKind>, TargetValidator>,
+    target_validators: HashMap<ActionObjectKind, TargetValidator>,
 }
 
 /// Returns whether an action ID is reserved for actions hosted by connected clients.
@@ -602,32 +601,32 @@ impl ActionRegistry {
         (registered.check_arguments)(action)
     }
 
-    /// Registers the read-only validator that checks arguments of one parameter kind.
+    /// Registers the read-only validator that checks arguments addressing one object kind.
     ///
-    /// The owning domain of an object kind registers it once, such as clips for
-    /// [`ActionParameterKind::Clip`]. `validator` receives the decoded argument and reports
-    /// a structured failure, typically `*.not_found`, when the addressed object is missing.
+    /// The plugin that owns the objects registers it once, such as clips for its clip kind.
+    /// `validator` receives the decoded argument and reports a structured failure, typically
+    /// `*.not_found`, when the addressed object is missing.
     ///
     /// # Panics
     ///
     /// Panics when a validator is already registered for the kind.
-    pub fn register_target_validator<T, F>(&mut self, kind: ActionParameterKind, validator: F)
+    pub fn register_target_validator<T, F>(&mut self, kind: ActionObjectKind, validator: F)
     where
         T: DeserializeOwned + 'static,
         F: Fn(&World, T) -> Result<(), InvocationError> + Send + Sync + 'static,
     {
-        let key = discriminant(&kind);
         assert!(
-            !self.target_validators.contains_key(&key),
-            "a target validator for {kind:?} is already registered"
+            !self.target_validators.contains_key(&kind),
+            "a target validator for {kind} is already registered"
         );
+        let label = kind.clone();
         self.target_validators.insert(
-            key,
+            kind,
             Box::new(move |world, value| {
                 let target = serde_json::from_value::<T>(value.clone()).map_err(|error| {
                     InvocationError::new(
                         "action.invalid_arguments",
-                        format!("Invalid {kind:?} argument: {error}"),
+                        format!("Invalid {label} argument: {error}"),
                     )
                 })?;
                 validator(world, target)
@@ -637,9 +636,10 @@ impl ActionRegistry {
 
     /// Checks, without side effects, that every object a reference addresses exists.
     ///
-    /// Runs the validator registered for the kind of each present argument. Arguments whose
-    /// kind has no validator, and client-hosted `ui.*` actions, are accepted. This is an
-    /// on-demand check for stored bindings; live invocation resolves targets itself.
+    /// Runs the validator registered for the object kind of each present object argument.
+    /// Arguments of kinds without a validator, and client-hosted `ui.*` actions, are
+    /// accepted. This is an on-demand check for stored bindings; live invocation resolves
+    /// targets itself.
     pub fn validate_target(
         &self,
         world: &World,
@@ -653,7 +653,10 @@ impl ActionRegistry {
             let Some(value) = argument(action, &parameter.name) else {
                 continue;
             };
-            if let Some(validator) = self.target_validators.get(&discriminant(&parameter.kind)) {
+            let ActionParameterKind::Object(kind) = &parameter.kind else {
+                continue;
+            };
+            if let Some(validator) = self.target_validators.get(kind) {
                 validator(world, value)?;
             }
         }
