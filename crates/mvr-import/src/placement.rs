@@ -26,6 +26,24 @@ const AXIS_CHANGE: [[f64; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0
 /// How far an axis length may stray from 1 before the transform counts as scaled.
 const SCALE_TOLERANCE: f64 = 1e-3;
 
+/// Maps Nightfall XYZ Euler degrees and metres to MVR's column axes and millimetres.
+pub fn export_transform(position: [f32; 3], rotation: [f32; 3]) -> Transform {
+    let [x, y, z] = rotation.map(|angle| f64::from(angle).to_radians());
+    let (sx, cx) = x.sin_cos();
+    let (sy, cy) = y.sin_cos();
+    let (sz, cz) = z.sin_cos();
+    let rx = [[1., 0., 0.], [0., cx, -sx], [0., sx, cx]];
+    let ry = [[cy, 0., sy], [0., 1., 0.], [-sy, 0., cy]];
+    let rz = [[cz, -sz, 0.], [sz, cz, 0.], [0., 0., 1.]];
+    let local = multiply(&multiply(&rx, &ry), &rz);
+    let world = multiply(&multiply(&transpose(&AXIS_CHANGE), &local), &AXIS_CHANGE);
+    let [x, y, z] = position.map(|n| f64::from(n) * 1000.);
+    Transform {
+        axes: transpose(&world),
+        origin: [x, -z, y],
+    }
+}
+
 /// A converted placement and whether the source transform had to be adjusted.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConvertedPlacement {
@@ -179,6 +197,29 @@ fn clean_degrees(degrees: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Re-import gives the same pose even when gimbal lock changes the reported Euler angles.
+    #[test]
+    fn export_round_trip() {
+        for angles in [[12., -35., 89.], [180., 90., -22.], [0., 0., 0.]] {
+            let matrix = export_transform([1., 2., 3.], angles);
+            assert_eq!(matrix.origin, [1000., -3000., 2000.]);
+            let p = convert_transform(&matrix).placement;
+            let rebuilt = export_transform(
+                [p.position.x, p.position.y, p.position.z],
+                [p.rotation.x, p.rotation.y, p.rotation.z],
+            );
+            assert_eq!(matrix.origin, rebuilt.origin);
+            for (a, b) in matrix
+                .axes
+                .iter()
+                .flatten()
+                .zip(rebuilt.axes.iter().flatten())
+            {
+                assert!((a - b).abs() < 1e-6);
+            }
+        }
+    }
 
     /// Builds a transform from its local axes and origin in MVR notation.
     fn transform(axes: [[f64; 3]; 3], origin: [f64; 3]) -> Transform {

@@ -74,19 +74,19 @@ impl IngressCommand for RigImportCommand {}
 #[derive(SystemParam)]
 pub struct ShowState<'w> {
     /// Fixtures in the show.
-    fixtures: Res<'w, FixtureDataProviderExt>,
+    pub(crate) fixtures: Res<'w, FixtureDataProviderExt>,
     /// Output routes, which hold the console patch.
     output_routes: Res<'w, OutputRoutes>,
     /// Groups in the show.
     groups: Res<'w, DataProvider<Group>>,
     /// Objects that use each group, which keep it from being deleted.
     group_references: Res<'w, GroupReferenceIndex>,
-    scene_objects: Res<'w, SceneObjectDataProvider>,
+    pub(crate) scene_objects: Res<'w, SceneObjectDataProvider>,
 }
 
 impl ShowState<'_> {
     /// Reads the fixtures with their console patch, and the groups.
-    fn snapshot(&self) -> ShowFixtures {
+    pub(crate) fn snapshot(&self) -> ShowFixtures {
         let mut patches: std::collections::HashMap<Uuid, (Vec<RigPatch>, bool)> =
             std::collections::HashMap::new();
         for route in &self.output_routes.routes {
