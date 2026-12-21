@@ -6,15 +6,15 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-//! Reader for My Virtual Rig (MVR, DIN SPEC 15801) scene files.
+//! Reader and writer for My Virtual Rig (MVR, DIN SPEC 15801) scene files.
 //!
 //! An `.mvr` file is a zip archive holding `GeneralSceneDescription.xml` and every GDTF
 //! file, 3D model and texture the scene references. CAD and previsualization tools such as
 //! Vectorworks, Capture and grandMA3 export the lighting rig in this format: fixture types
 //! and modes, fixture IDs, DMX addresses and each object's position in the venue.
 //!
-//! This crate only reads the format. It knows nothing about Nightfall shows; turning a rig
-//! into fixtures, patch and placements is the importer's job.
+//! The format layer knows nothing about Nightfall shows. Use [`writer`] to package a
+//! flat scene with world transforms and referenced resources.
 //!
 //! # Example
 //!
@@ -44,6 +44,7 @@ pub mod scene;
 pub mod transform;
 pub mod values;
 pub mod walk;
+pub mod writer;
 
 #[cfg(test)]
 mod tests;
