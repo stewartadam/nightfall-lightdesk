@@ -6,7 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { crc32 } from "node:zlib";
 import type { GdtfShareFixture } from "../types";
@@ -23,6 +23,92 @@ const LX1_UUID = "0E2DC6B1-7C42-4B3F-9D0B-7D1C8C2F2A11";
 const LX2_UUID = "5B3E9A40-2D6C-4F1A-8E7B-3C9D0A1B2C3D";
 
 test.describe.configure({ timeout: 120_000 });
+
+/** Exercises the real review snapshot, group selection, download and saved preferences. */
+test("exports a partial MVR rig", async ({ backendSlot, page }) => {
+  await prepareFreshBackendShowfile(backendSlot.backendPort);
+  await page.goto("/?e2e=1");
+  await waitForDockviewApp(page);
+  const menu = page.locator("button[title='Menu']");
+  await menu.click();
+  await page.getByRole("button", { name: "Import Rig from MVR" }).click();
+  const source = page.getByRole("dialog", { name: "Import Rig from MVR" });
+  await source.getByTestId("rig-import-file").setInputFiles({
+    name: "test.mvr",
+    mimeType: "application/octet-stream",
+    buffer: washRig(),
+  });
+  await source
+    .getByLabel("Library fixture for Acme@Wash.gdtf")
+    .selectOption({ label: "Generic Moving Head RGBW" });
+  await expect(source.getByTestId("rig-import-summary")).toContainText(
+    "2 of 2 fixtures will be added",
+  );
+  await source.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(source).toBeHidden();
+  await expect.poll(() => groupNames(page)).toContain("LX 1");
+  const dialog = page.getByRole("dialog", { name: "Export Rig to MVR" });
+  /** Open a new snapshot from the same menu used for import. */
+  async function openExport() {
+    await menu.click();
+    await page.getByRole("button", { name: "Export Rig to MVR" }).click();
+    await expect(dialog.getByRole("tab", { name: "Overview" })).toBeVisible();
+  }
+  await openExport();
+  await page.screenshot({
+    path: test.info().outputPath("export-overview.png"),
+  });
+  await dialog.getByRole("tab", { name: /^Fixtures/ }).click();
+  const total = await dialog.getByRole("table").locator("tbody tr").count();
+  await dialog.getByLabel("Include all", { exact: true }).uncheck();
+  const group = dialog.getByLabel("Include LX 1", { exact: true });
+  await group.check();
+  await dialog.getByLabel(`Include ${SECOND_ID}`).uncheck();
+  await expect(group).toHaveJSProperty("indeterminate", true);
+  await expect(dialog.getByText(`1 of ${total} selected`)).toBeVisible();
+  await settleTabPanel(dialog);
+  await page.screenshot({
+    path: test.info().outputPath("export-fixtures.png"),
+  });
+  await dialog.getByRole("tab", { name: /^Fixture types/ }).click();
+  await settleTabPanel(dialog);
+  await page.screenshot({ path: test.info().outputPath("export-types.png") });
+  await dialog.getByRole("tab", { name: /^Scenery/ }).click();
+  await settleTabPanel(dialog);
+  await page.screenshot({ path: test.info().outputPath("export-scenery.png") });
+  await dialog.getByRole("tab", { name: /^Issues/ }).click();
+  await settleTabPanel(dialog);
+  await page.screenshot({ path: test.info().outputPath("export-issues.png") });
+  await dialog.getByRole("tab", { name: "Overview" }).click();
+  await dialog
+    .getByRole("checkbox", { name: "Scenery", exact: true })
+    .uncheck();
+  await dialog.getByLabel("Fixtures", { exact: true }).uncheck();
+  const submit = dialog.getByRole("button", {
+    name: "Export MVR",
+    exact: true,
+  });
+  await expect(submit).toBeDisabled();
+  await dialog.getByLabel("Fixtures", { exact: true }).check();
+  const pending = page.waitForEvent("download");
+  await submit.click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toMatch(/\.mvr$/);
+  await expect(dialog).toBeHidden();
+  await openExport();
+  await expect(dialog.getByText(`1 of ${total} selected`)).toBeVisible();
+  await dialog.getByRole("button", { name: "Reset to defaults" }).click();
+  await expect(dialog.getByText(`${total} of ${total} selected`)).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await menu.click();
+  await page.getByRole("button", { name: "Import Rig from MVR" }).click();
+  await source.getByTestId("rig-import-file").setInputFiles({
+    name: "export.mvr",
+    mimeType: "application/octet-stream",
+    buffer: await readFile(await download.path()),
+  });
+  await expect(source.getByRole("tab", { name: "Fixtures (1)" })).toBeVisible();
+});
 
 /**
  * Packs files into an uncompressed ZIP archive, which is all an MVR file needs to be readable.

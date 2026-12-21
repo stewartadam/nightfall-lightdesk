@@ -17,6 +17,7 @@ import { GraduationCapIcon } from "@squidlab/phosphor-solid/graduation-cap";
 import { InfoIcon } from "@squidlab/phosphor-solid/info";
 import { QuestionIcon } from "@squidlab/phosphor-solid/question";
 import { type JSX, Show } from "solid-js";
+import { openRigExport } from "../../../features/mvr-export";
 import { openRigImportDialog } from "../../../features/mvr-import";
 import { openWelcomeGuide } from "../../../features/welcome-guide";
 import { hasDiskStorage } from "../../../lib/disk-storage";
@@ -144,6 +145,9 @@ export default function AppMenu(props: {
         </DropdownMenuItem>
         <DropdownMenuItem icon={CloudArrowUpIcon} onClick={openRigImportDialog}>
           Import Rig from MVR
+        </DropdownMenuItem>
+        <DropdownMenuItem icon={FileArrowDownIcon} onClick={openRigExport}>
+          Export Rig to MVR
         </DropdownMenuItem>
         <DropdownMenuItem
           icon={FileArrowDownIcon}

@@ -211,6 +211,37 @@ pub(super) async fn export_diagnostics<R: Runtime>(
     .map_err(|error| error.to_string())?
 }
 
+/// Saves an MVR download through a user-selected native destination.
+#[tauri::command]
+pub(super) async fn save_mvr<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    window: WebviewWindow<R>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected binary MVR data".into());
+    };
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("Export Rig to MVR")
+        .set_file_name("Rig.mvr")
+        .add_filter("MVR rig", &["mvr"])
+        .save_file(move |path| {
+            let _ = sender.send(path);
+        });
+    let Some(destination) = receiver.await.map_err(|error| error.to_string())? else {
+        return Ok(false);
+    };
+    let destination = destination.into_path().map_err(|error| error.to_string())?;
+    tokio::fs::write(destination, bytes)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
 /// Resolve the application data directory and create it when it does not exist.
 pub(super) fn resolve_open_data_dir_path() -> Result<std::path::PathBuf, String> {
     let data_dir = nightfall::nightfall_data_dir()
@@ -1045,6 +1076,7 @@ pub fn run_tauri(log_config: LogConfig, mut runtime_config: RuntimeConfig) {
             set_view_menu,
             open_fixture_editor,
             export_diagnostics,
+            save_mvr,
             export_showfile,
             open_bug_report,
             collect_diagnostic_logs,
