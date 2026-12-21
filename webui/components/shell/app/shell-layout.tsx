@@ -17,6 +17,7 @@ import {
   MidiDeviceDetectedNotice,
 } from "../../../features/io";
 import { KeybindingController } from "../../../features/keybindings";
+import { RigExport } from "../../../features/mvr-export";
 import {
   RigImportCommand,
   RigImportDialog,
@@ -61,6 +62,7 @@ function ShellRuntime() {
       <SettingsCommand />
       <ExportShowfileCommand />
       <RigImportCommand />
+      <RigExport />
       <FeedbackCommands />
       <ReleaseHeldButtonsCommand />
       <LayoutCommands />
