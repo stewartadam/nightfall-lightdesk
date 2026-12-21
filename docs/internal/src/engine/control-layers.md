@@ -44,9 +44,14 @@ controls can drive it:
 - `Momentary`: reacts to both press and release.
 - `Absolute`: consumes a normalized value from a fader or knob.
 
-Parameter kinds (`Clip`, `Master`, `Fader`, `Timeline`, `Cue`, `Panel`,
-`Integer`, `Number`, `Text`) tell clients which picker to render and which UI
-target a click can capture.
+Parameter kinds (`Object`, `Integer`, `Number`, `Text`) tell clients which
+picker to render and which UI target a click can capture. An `Object` parameter
+names an `ActionObjectKind`, such as `clip` or `master`. The plugin that owns
+those objects defines the kind as a constant (`CLIP_OBJECT_KIND` in clips),
+documents how a target is stored (usually its UID string), and registers its
+target validator, so the actions crate knows no domain's object types. The Web
+UI lists and names the kinds it knows in `action-target-names.ts`, and falls
+back to a text field for any other kind.
 
 ### Surfaces
 
@@ -211,9 +216,10 @@ targets themselves):
   `Integer` and `Number` arguments lie in their declared range, and the arguments decode
   into the owning domain's typed argument struct.
 - `ActionRegistry::validate_target` checks that the objects the arguments address exist.
-  The domain that owns an object kind registers one read-only validator per
-  `ActionParameterKind` with `register_action_target_validator`: desk for `Clip` and
-  `Master`, timeline for `Timeline` and `Cue`. Kinds without a validator are accepted.
+  The plugin that owns an object kind registers one read-only validator per
+  `ActionObjectKind` with `register_action_target_validator`: clips for `clip`,
+  controls for `master` and `fader`, cues for `cue`, timeline for `timeline`, and
+  macros for `macro`. Kinds without a validator are accepted.
 - Domains call `invalidate_action_targets_when` with a cheap change-detection run
   condition over the state their validators read. It marks the `ActionTargets` resource
   changed in the `ActionTargetTracking` set, after command handling and before client

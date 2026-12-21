@@ -39,8 +39,8 @@ pub use binding_undo::{
 };
 pub use command::ActionCommand;
 pub use descriptor::{
-    ActionCatalogEntry, ActionDescriptor, ActionId, ActionInputKind, ActionParameter,
-    ActionParameterKind, ActionSurface,
+    ActionCatalogEntry, ActionDescriptor, ActionId, ActionInputKind, ActionObjectKind,
+    ActionParameter, ActionParameterKind, ActionSurface,
 };
 pub use eval::{
     DESK_EVAL_ACTION_ID, DeskEvalActionArguments, desk_eval_action, register_eval_action,

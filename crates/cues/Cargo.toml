@@ -12,6 +12,7 @@ enum-flags = "0.4.0"
 moonshine-kind.workspace = true
 partially.workspace = true
 nightfall = { path = "../common" }
+nightfall-actions = { path = "../actions" }
 nightfall-cmd-parse = { path = "../cmd-parse" }
 nightfall-compositor = { path = "../compositor" }
 nightfall-engine = { path = "../engine" }

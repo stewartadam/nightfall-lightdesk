@@ -32,8 +32,8 @@ pub mod websocket;
 pub mod prelude {
     pub use crate::MacrosPlugin;
     pub use crate::actions::{
-        MACRO_RELEASE_ACTION_ID, MACRO_START_ACTION_ID, MACRO_STOP_ACTION_ID, MacroActionArguments,
-        release_macro_action, start_macro_action, stop_macro_action,
+        MACRO_OBJECT_KIND, MACRO_RELEASE_ACTION_ID, MACRO_START_ACTION_ID, MACRO_STOP_ACTION_ID,
+        MacroActionArguments, release_macro_action, start_macro_action, stop_macro_action,
     };
     pub use crate::command::MacroCommand;
     pub use crate::runner::{MacroRunPhase, MacroRunStatus, MacroRuns};

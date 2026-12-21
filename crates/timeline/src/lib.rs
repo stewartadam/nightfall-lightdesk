@@ -82,9 +82,9 @@ pub mod prelude {
         TimelineStopBehavior, TimelineTriggerMode, Track, validate_timeline_action,
     };
     pub use crate::transport::{
-        TIMELINE_FIRE_CUE_ACTION_ID, TIMELINE_PAUSE_ACTION_ID, TIMELINE_PLAY_ACTION_ID,
-        TIMELINE_TOGGLE_PLAYBACK_ACTION_ID, TimelineActionArguments, TimelineFireCueArguments,
-        fire_cue_action, timeline_transport_action,
+        TIMELINE_FIRE_CUE_ACTION_ID, TIMELINE_OBJECT_KIND, TIMELINE_PAUSE_ACTION_ID,
+        TIMELINE_PLAY_ACTION_ID, TIMELINE_TOGGLE_PLAYBACK_ACTION_ID, TimelineActionArguments,
+        TimelineFireCueArguments, fire_cue_action, timeline_transport_action,
     };
     pub use crate::{TimelineCommand, TimelineOperation};
 }

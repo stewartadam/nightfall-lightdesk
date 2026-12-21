@@ -15,8 +15,8 @@ use bevy_app::App;
 use bevy_ecs::prelude::{Changed, Query, RemovedComponents, World};
 use nightfall::prelude::IdExpr;
 use nightfall_actions::{
-    ActionAppExt, ActionDescriptor, ActionFeedback, ActionId, ActionParameter, ActionParameterKind,
-    ActionReference, ActionRegistry, InvocationError,
+    ActionAppExt, ActionDescriptor, ActionFeedback, ActionId, ActionObjectKind, ActionParameter,
+    ActionParameterKind, ActionReference, ActionRegistry, InvocationError,
 };
 use nightfall_instances::InstanceControls;
 use nightfall_playback_planner::{
@@ -26,6 +26,9 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{Clip, ClipCommand, InstanceIndex, MaterializedClip};
+
+/// Object kind of clip arguments, stored as the clip's persistent UID string.
+pub const CLIP_OBJECT_KIND: ActionObjectKind = ActionObjectKind::new("clip");
 
 /// Stable action ID for starting a clip.
 pub const CLIP_START_ACTION_ID: &str = "clip.start";
@@ -140,7 +143,7 @@ pub fn register_clip_actions(app: &mut App) {
     if already_registered {
         return;
     }
-    app.register_action_target_validator::<Uuid, _>(ActionParameterKind::Clip, |world, uid| {
+    app.register_action_target_validator::<Uuid, _>(CLIP_OBJECT_KIND, |world, uid| {
         resolve_clip_id(world, uid).map(drop)
     })
     .invalidate_action_targets_when(clips_changed);
@@ -249,7 +252,11 @@ fn clips_changed(changed: Query<(), Changed<Clip>>, removed: RemovedComponents<C
 
 /// Describes the clip argument shared by clip actions.
 fn clip_parameter() -> ActionParameter {
-    ActionParameter::required("clip", "Clip", ActionParameterKind::Clip)
+    ActionParameter::required(
+        "clip",
+        "Clip",
+        ActionParameterKind::Object(CLIP_OBJECT_KIND),
+    )
 }
 
 /// Registers one clip lifecycle action lowering to its clip command and timeline plan.

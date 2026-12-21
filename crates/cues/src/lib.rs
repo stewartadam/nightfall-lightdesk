@@ -40,6 +40,7 @@ impl EngineOperation for CueLifecycleOperation {}
 
 mod object_lookup;
 
+pub mod actions;
 pub mod ast_conv;
 pub mod cue;
 pub mod data_provider_ext;
@@ -95,6 +96,7 @@ pub struct CuePlugin;
 impl Plugin for CuePlugin {
     fn build(&self, app: &mut App) {
         object_lookup::register_object_lookups(app);
+        actions::register_cue_target_validator(app);
 
         tracing::debug!("Registering CuePlugin");
         register_engine_operation::<CueOperation>(app);

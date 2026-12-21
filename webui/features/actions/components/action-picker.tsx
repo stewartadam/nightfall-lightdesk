@@ -22,6 +22,7 @@ import {
 } from "../model/action-catalog";
 import {
   type ActionTargetOption,
+  actionObjectAddressing,
   useActionTargetOptions,
 } from "../model/action-target-names";
 import { uiActionCatalogEntries } from "../model/ui-action-catalog";
@@ -157,50 +158,66 @@ export function ActionPicker(props: ActionPickerProps): JSX.Element {
     </NativeSelect>
   );
 
+  /** Renders a number field storing a JSON number, or nothing when cleared. */
+  const numberInput = (
+    parameter: types.ActionParameter,
+    range: { min: number; max?: number; step: number | "any" },
+  ) => (
+    <Input
+      density="compact"
+      type="number"
+      aria-label={parameter.label}
+      min={range.min}
+      max={range.max}
+      step={range.step}
+      value={String(draft()[parameter.name] ?? "")}
+      onChange={(event) => {
+        const raw = event.currentTarget.value;
+        setArgument(parameter.name, raw === "" ? undefined : Number(raw));
+      }}
+    />
+  );
+
+  /** Renders a free-form text field storing the typed string. */
+  const textInput = (parameter: types.ActionParameter) => (
+    <Input
+      density="compact"
+      aria-label={parameter.label}
+      value={String(draft()[parameter.name] ?? "")}
+      onChange={(event) =>
+        setArgument(parameter.name, event.currentTarget.value)
+      }
+    />
+  );
+
+  /**
+   * Renders the input for an object argument: a list for kinds addressed by UID, a number
+   * from 1 for kinds addressed by index, and a text field for kinds this client doesn't know.
+   */
+  const objectInput = (
+    parameter: types.ActionParameter,
+    kind: types.ActionObjectKind,
+  ) => {
+    const options = targets(kind);
+    if (options) return targetSelect(parameter, options);
+    if (actionObjectAddressing(kind) === "index") {
+      return numberInput(parameter, { min: 1, step: 1 });
+    }
+    return textInput(parameter);
+  };
+
   /** Renders the input matching one parameter's kind. */
   const parameterInput = (parameter: types.ActionParameter) => {
     const kind = parameter.kind;
     switch (kind.type) {
-      case "Clip":
-        return targetSelect(parameter, targets.clips());
-      case "Master":
-        return targetSelect(parameter, targets.masters());
-      case "Timeline":
-        return targetSelect(parameter, targets.timelines());
-      case "Cue":
-        return targetSelect(parameter, targets.cues());
-      case "Macro":
-        return targetSelect(parameter, targets.macros());
-      case "Fader":
+      case "Object":
+        return objectInput(parameter, kind.data);
       case "Integer":
+        return numberInput(parameter, { ...kind.data, step: 1 });
       case "Number":
-        return (
-          <Input
-            density="compact"
-            type="number"
-            aria-label={parameter.label}
-            min={kind.type === "Fader" ? 1 : kind.data.min}
-            max={kind.type === "Fader" ? undefined : kind.data.max}
-            step={kind.type === "Number" ? "any" : 1}
-            value={String(draft()[parameter.name] ?? "")}
-            onChange={(event) => {
-              const raw = event.currentTarget.value;
-              setArgument(parameter.name, raw === "" ? undefined : Number(raw));
-            }}
-          />
-        );
-      case "Panel":
+        return numberInput(parameter, { ...kind.data, step: "any" });
       case "Text":
-        return (
-          <Input
-            density="compact"
-            aria-label={parameter.label}
-            value={String(draft()[parameter.name] ?? "")}
-            onChange={(event) =>
-              setArgument(parameter.name, event.currentTarget.value)
-            }
-          />
-        );
+        return textInput(parameter);
     }
   };
 

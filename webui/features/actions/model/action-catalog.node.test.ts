@@ -17,6 +17,7 @@ import {
   buildActionReference,
   formatActionReference,
   hasRequiredArguments,
+  normalizeActionUid,
 } from "./action-catalog";
 
 /** Every action surface, the default set an action may be invoked from. */
@@ -50,12 +51,17 @@ const catalog = [
     {
       name: "fader_index",
       label: "Fader",
-      kind: { type: "Fader" },
+      kind: { type: "Object", data: "fader" },
       required: true,
     },
   ]),
   entry("clip.go", "Go clip", "trigger" as types.ActionInputKind, [
-    { name: "clip", label: "Clip", kind: { type: "Clip" }, required: true },
+    {
+      name: "clip",
+      label: "Clip",
+      kind: { type: "Object", data: "clip" },
+      required: true,
+    },
   ]),
   entry(
     "programmer.clear",
@@ -64,14 +70,12 @@ const catalog = [
   ),
 ];
 
-/** Name lookups resolving one known clip. */
-const names: ActionTargetNames = {
-  clip: (uid) => (uid === "abc123" ? "3: Intro" : undefined),
-  master: () => undefined,
-  timeline: () => undefined,
-  macro: () => undefined,
-  cue: () => undefined,
-  panel: () => undefined,
+/** Name lookups resolving one known clip and naming faders by index. */
+const names: ActionTargetNames = (kind, value) => {
+  if (kind === "clip") {
+    return normalizeActionUid(value) === "abc123" ? "3: Intro" : undefined;
+  }
+  return kind === "fader" ? `Fader ${value}` : undefined;
 };
 
 test("formatActionReference renders catalog labels with resolved arguments", () => {
@@ -90,6 +94,18 @@ test("formatActionReference renders catalog labels with resolved arguments", () 
       names,
     ),
     "Fader level: Fader 4",
+  );
+});
+
+/** Verifies an object argument the lookup cannot name is shown as unknown of its kind. */
+test("formatActionReference marks unresolved objects with their kind", () => {
+  assert.equal(
+    formatActionReference(
+      { id: "clip.go", arguments: { clip: "gone" } },
+      catalog,
+      names,
+    ),
+    "Go clip: Unknown clip",
   );
 });
 
