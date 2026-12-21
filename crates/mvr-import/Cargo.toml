@@ -19,6 +19,7 @@ nightfall-mvr = { path = "../mvr" }
 nightfall-object-library = { path = "../object-library" }
 nightfall-programming = { path = "../programming" }
 nightfall-scene-objects = { path = "../scene-objects" }
+nightfall-selection-runtime = { path = "../selection-runtime" }
 nightfall-websocket = { path = "../websocket" }
 serde.workspace = true
 tempfile.workspace = true

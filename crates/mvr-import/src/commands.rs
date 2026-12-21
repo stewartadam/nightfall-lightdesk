@@ -76,9 +76,9 @@ pub struct ShowState<'w> {
     /// Fixtures in the show.
     pub(crate) fixtures: Res<'w, FixtureDataProviderExt>,
     /// Output routes, which hold the console patch.
-    output_routes: Res<'w, OutputRoutes>,
+    pub(crate) output_routes: Res<'w, OutputRoutes>,
     /// Groups in the show.
-    groups: Res<'w, DataProvider<Group>>,
+    pub(crate) groups: Res<'w, DataProvider<Group>>,
     /// Objects that use each group, which keep it from being deleted.
     group_references: Res<'w, GroupReferenceIndex>,
     pub(crate) scene_objects: Res<'w, SceneObjectDataProvider>,
@@ -86,7 +86,7 @@ pub struct ShowState<'w> {
 
 impl ShowState<'_> {
     /// Reads the fixtures with their console patch, and the groups.
-    pub(crate) fn snapshot(&self) -> ShowFixtures {
+    fn snapshot(&self) -> ShowFixtures {
         let mut patches: std::collections::HashMap<Uuid, (Vec<RigPatch>, bool)> =
             std::collections::HashMap::new();
         for route in &self.output_routes.routes {
