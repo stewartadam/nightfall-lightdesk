@@ -147,7 +147,7 @@ static BUILTIN_FIXTURE_PROFILES: [BuiltinFixtureProfile; 11] = [
     ),
     builtin(
         "Moving Head RGBW",
-        "builtin:generic-moving-head-rgbw:v1",
+        moving_heads::MOVING_SPOT_ASSET_ETAG,
         &[mode("Spot", moving_heads::create_moving_spot)],
     ),
 ];
