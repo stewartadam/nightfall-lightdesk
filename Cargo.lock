@@ -5390,6 +5390,7 @@ dependencies = [
  "nightfall-object-library",
  "nightfall-programming",
  "nightfall-scene-objects",
+ "nightfall-selection-runtime",
  "nightfall-websocket",
  "nightfall-workspace-hack",
  "serde",

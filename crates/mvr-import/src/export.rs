@@ -38,7 +38,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 use uuid::Uuid;
 
-use crate::{commands::ShowState, placement::export_transform, plan::ShowFixtures};
+use crate::{commands::ShowState, placement::export_transform, rig::RigPatch};
 
 /// Snapshot requests are serviced only when a review is opened.
 #[derive(Resource)]
@@ -46,9 +46,24 @@ struct Requests(mpsc::Receiver<oneshot::Sender<Snapshot>>);
 
 /// Engine-owned data needed to prepare one export.
 struct Snapshot {
-    show: ShowFixtures,
+    groups: Vec<Group>,
+    patch: BTreeMap<Uuid, Patch>,
     fixtures: Vec<(Fixture, Option<(PathBuf, String)>)>,
     scenery: Vec<SceneObject>,
+}
+
+/// Resolved routes and any breaks that cannot be represented by a single address.
+#[derive(Default)]
+struct Patch {
+    routes: Vec<RigPatch>,
+    partial: bool,
+}
+
+/// Retain only data needed for the archive after generating fixture definitions.
+struct Light {
+    mode: String,
+    placement: nightfall_fixtures::prelude::FixturePlacement,
+    patch: Vec<RigPatch>,
 }
 
 type Sessions = Arc<Mutex<VecDeque<(Uuid, Arc<Plan>)>>>;
@@ -104,7 +119,7 @@ enum Asset {
 struct Plan {
     review: Review,
     assets: BTreeMap<String, Asset>,
-    show: ShowFixtures,
+    lights: BTreeMap<Uuid, Light>,
     scenery: Vec<SceneObject>,
 }
 
@@ -134,7 +149,12 @@ fn has_requests(queue: Res<Requests>) -> bool {
 }
 
 /// Copies only show state on the engine thread. Asset I/O runs on blocking workers.
-fn snapshot(mut queue: ResMut<Requests>, show: ShowState, library: Res<FixtureLibraryManager>) {
+fn snapshot(
+    mut queue: ResMut<Requests>,
+    show: ShowState,
+    library: Res<FixtureLibraryManager>,
+    resolver: nightfall_selection_runtime::SpatialSelectionResolver,
+) {
     if let Ok(reply) = queue.0.try_recv() {
         if reply.is_closed() {
             return;
@@ -162,8 +182,57 @@ fn snapshot(mut queue: ResMut<Requests>, show: ShowState, library: Res<FixtureLi
             .iter()
             .map(|entry| entry.value().clone())
             .collect();
+        let mut patch = BTreeMap::<Uuid, Patch>::new();
+        for ((uid, dmx_break), address) in
+            nightfall_fixtures::route_validation::console_break_addresses(
+                &show.output_routes,
+                &show.fixtures,
+            )
+        {
+            let item = patch.entry(uid).or_default();
+            if let Some(a) = address {
+                item.routes.push(RigPatch {
+                    dmx_break,
+                    universe: a.universe,
+                    address: a.address,
+                });
+            } else {
+                item.partial = true;
+            }
+        }
+        // Drop group storage guards before resolving expressions that can read other groups.
+        let mut sources: Vec<_> = show
+            .groups
+            .iter()
+            .map(|g| {
+                (
+                    g.identifiers.id,
+                    g.identifiers.label.clone(),
+                    g.selection.clone(),
+                )
+            })
+            .collect();
+        sources.sort_by_key(|g| g.0);
+        let groups = sources
+            .into_iter()
+            .map(|(_, name, selection)| {
+                let mut seen = HashSet::new();
+                Group {
+                    name,
+                    members: resolver
+                        .resolve(&selection)
+                        .into_value()
+                        .canonical
+                        .into_iter()
+                        .map(|r| r.fixture_uid)
+                        .filter(|uid| seen.insert(*uid))
+                        .collect(),
+                }
+            })
+            .collect();
         let _ = reply.send(Snapshot {
-            show: show.snapshot(),
+            groups,
+            patch,
             fixtures,
             scenery,
         });
@@ -241,16 +310,19 @@ impl Plan {
     /// Resolves the exact profile or prepares a generated fallback with a visible diagnostic.
     fn new(snapshot: Snapshot) -> Self {
         let Snapshot {
-            show,
+            groups,
+            mut patch,
             fixtures,
             scenery,
         } = snapshot;
         let mut assets = BTreeMap::new();
         let mut profiles = BTreeMap::new();
         let mut rows = Vec::new();
+        let mut lights = BTreeMap::new();
         for (f, source) in fixtures {
             let uid = f.identifiers.uid;
-            let item = &show.fixtures[&uid];
+            let mut item = patch.remove(&uid).unwrap_or_default();
+            item.routes.sort_by_key(|r| r.dmx_break);
             let name = if source.is_some() {
                 format!("{} {}", f.make, f.model)
             } else {
@@ -284,36 +356,34 @@ impl Plan {
                 error,
             });
             let patch = item
-                .patch
+                .routes
                 .iter()
                 .map(|p| format!("{}.{:03}", p.universe, p.address))
                 .collect();
-            let issue = item
-                .shared_patch
-                .then(|| "Shared routes cannot be exported as individual addresses".into());
+            let issue = item.partial.then(|| {
+                "A partial or unresolved route has no single DMX start and was omitted".into()
+            });
             rows.push(Row {
                 uid,
-                id: item.id,
-                name: item.label.clone(),
+                id: f.identifiers.id,
+                name: f.identifiers.label,
                 category: format!("{} {} · {}", f.make, f.model, f.mode),
                 profile: Some(spec),
                 patch,
                 issue,
             });
+            lights.insert(
+                uid,
+                Light {
+                    mode: f.mode,
+                    placement: f.placement,
+                    patch: item.routes,
+                },
+            );
         }
         rows.sort_by_key(|r| r.id);
         let mut objects: Vec<_> = scenery.iter().map(scenery::row).collect();
         objects.sort_by_key(|r| r.id);
-        let groups = show
-            .groups
-            .iter()
-            .filter_map(|g| {
-                Some(Group {
-                    name: g.label.clone(),
-                    members: g.members.clone()?,
-                })
-            })
-            .collect();
         let review = Review {
             session: Uuid::new_v4(),
             fixtures: rows,
@@ -324,7 +394,7 @@ impl Plan {
         Self {
             review,
             assets,
-            show,
+            lights,
             scenery,
         }
     }
@@ -336,7 +406,7 @@ impl Plan {
             if !options.fixtures.contains(&row.uid) {
                 continue;
             }
-            let f = &self.show.fixtures[&row.uid];
+            let f = &self.lights[&row.uid];
             let p = &f.placement.position;
             let r = &f.placement.rotation;
             let spec = row
@@ -369,7 +439,7 @@ impl Plan {
                 name: row.name.clone(),
                 matrix: export_transform([p.x, p.y, p.z], [r.x, r.y, r.z]),
                 kind: Kind::Fixture {
-                    id: f.id,
+                    id: row.id,
                     embed: !options.omit.contains(&spec),
                     spec,
                     mode: f.mode.clone(),
@@ -426,12 +496,11 @@ mod tests {
     use nightfall_mvr::prelude::MvrArchive;
 
     use super::*;
-    use crate::{plan::ShowFixture, rig::RigPatch};
 
     /// A partial export preserves patch and readable identity without needing an installed profile.
     #[test]
     fn exports_only_reviewed_members() {
-        let mut show = ShowFixtures::default();
+        let mut patch = BTreeMap::new();
         let mut fixtures = vec![];
         for id in 1..=2 {
             let uid = Uuid::from_u128(u128::from(id));
@@ -441,28 +510,23 @@ mod tests {
             f.make = "Acme".into();
             f.model = "Light".into();
             f.mode = "Basic".into();
-            show.fixtures.insert(
+            f.identifiers.label = format!("Light {id}");
+            patch.insert(
                 uid,
-                ShowFixture {
-                    id,
-                    label: format!("Light {id}"),
-                    make: f.make.clone(),
-                    model: f.model.clone(),
-                    mode: f.mode.clone(),
-                    placement: Default::default(),
-                    patch: vec![RigPatch {
+                Patch {
+                    routes: vec![RigPatch {
                         dmx_break: 2,
                         universe: 2,
                         address: 1,
                     }],
-                    shared_patch: false,
-                    rig_source: None,
+                    partial: false,
                 },
             );
             fixtures.push((f, None));
         }
         let plan = Plan::new(Snapshot {
-            show,
+            groups: vec![],
+            patch,
             fixtures,
             scenery: vec![SceneObject::new_truss(3, "FOH", Default::default())],
         });

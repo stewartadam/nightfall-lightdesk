@@ -569,6 +569,50 @@ fn place_route_fixtures(
     placed
 }
 
+/// Resolves one winning whole-fixture console address per UID and one-based break.
+/// A partial overlay cannot be represented by a single start address and is marked
+/// unavailable until superseded by a whole-break route.
+pub fn console_break_addresses(
+    routes: &OutputRoutes,
+    fixtures: &FixtureDataProviderExt,
+) -> HashMap<(Uuid, u16), Option<crate::routes::ConsoleDmxAddress>> {
+    let mut result = HashMap::new();
+    for route in output_routes_in_overlay_order(routes) {
+        let OutputTarget::Console { universe, address } = &route.target else {
+            continue;
+        };
+        let Some(selection) = route.source.fixture_selection() else {
+            continue;
+        };
+        let number = selection.dmx_break;
+        if selection.element.is_some() || selection.param.is_some() {
+            for uid in selection.uids {
+                result.insert((*uid, number), None);
+            }
+            continue;
+        }
+        for item in place_route_fixtures(&selection, *universe, *address, route.clone, fixtures) {
+            match item {
+                Ok(placed) => {
+                    result.insert(
+                        (placed.uid, number),
+                        Some(crate::routes::ConsoleDmxAddress {
+                            universe: placed.universe,
+                            address: placed.start as u16,
+                        }),
+                    );
+                }
+                Err(issue) => {
+                    for uid in issue.involved_fixtures {
+                        result.insert((uid, number), None);
+                    }
+                }
+            }
+        }
+    }
+    result
+}
+
 fn validate_input_transport_console_priorities(
     input_routes: &InputRoutes,
 ) -> Vec<RouteValidationIssue> {
@@ -1250,6 +1294,42 @@ mod tests {
             priority: 0,
             clone: false,
         }
+    }
+
+    /// Exporting a subset must still account for preceding fixtures in shared routes.
+    #[test]
+    fn console_break_addresses_follow_packing_and_priority() {
+        let mut provider = FixtureDataProviderExt::default();
+        let ids = add_fixtures_with_footprint(&mut provider, 3, 12);
+        let packed = fixture_route(
+            ids.clone(),
+            OutputTarget::Console {
+                universe: Some(DmxRange { start: 3, end: 4 }),
+                address: Some(7),
+            },
+        );
+        let mut higher = fixture_route(
+            vec![ids[0]],
+            OutputTarget::Console {
+                universe: Some(DmxRange::single(8)),
+                address: Some(24),
+            },
+        );
+        higher.priority = 1;
+        let addresses = console_break_addresses(
+            &OutputRoutes {
+                routes: vec![higher, packed],
+            },
+            &provider,
+        );
+        let points: Vec<_> = ids
+            .iter()
+            .map(|id| {
+                let a = addresses[&(*id, 1)].as_ref().unwrap();
+                (a.universe, a.address)
+            })
+            .collect();
+        assert_eq!(points, [(8, 24), (4, 7), (4, 19)]);
     }
 
     /// One route over a universe range whose fixtures add up to more than 65,535 channels

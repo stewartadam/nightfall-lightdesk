@@ -63,6 +63,13 @@ test("exports a partial MVR rig", async ({ backendSlot, page }) => {
   await dialog.getByLabel("Include all", { exact: true }).uncheck();
   const group = dialog.getByLabel("Include LX 1", { exact: true });
   await group.check();
+  await dialog.getByRole("button", { name: "Hide filters" }).click();
+  await expect(group).toBeHidden();
+  await dialog.getByRole("searchbox").fill("Wash right");
+  await expect(dialog.getByRole("table").locator("tbody tr")).toHaveCount(1);
+  await expect(dialog.getByText(`2 of ${total} selected`)).toBeVisible();
+  await dialog.getByRole("button", { name: "Clear filters" }).click();
+  await dialog.getByRole("button", { name: "Show filters" }).click();
   await dialog.getByLabel(`Include ${SECOND_ID}`).uncheck();
   await expect(group).toHaveJSProperty("indeterminate", true);
   await expect(dialog.getByText(`1 of ${total} selected`)).toBeVisible();
@@ -94,6 +101,7 @@ test("exports a partial MVR rig", async ({ backendSlot, page }) => {
   await submit.click();
   const download = await pending;
   expect(download.suggestedFilename()).toMatch(/\.mvr$/);
+  await download.saveAs(test.info().outputPath("partial.mvr"));
   await expect(dialog).toBeHidden();
   await openExport();
   await expect(dialog.getByText(`1 of ${total} selected`)).toBeVisible();
@@ -108,6 +116,11 @@ test("exports a partial MVR rig", async ({ backendSlot, page }) => {
     buffer: await readFile(await download.path()),
   });
   await expect(source.getByRole("tab", { name: "Fixtures (1)" })).toBeVisible();
+  await source.getByRole("tab", { name: "Fixtures (1)" }).click();
+  await expect(
+    source.getByRole("cell", { name: "200.1", exact: true }),
+  ).toBeVisible();
+  await expect(source.getByText("Wash left", { exact: true })).toBeVisible();
 });
 
 /**
