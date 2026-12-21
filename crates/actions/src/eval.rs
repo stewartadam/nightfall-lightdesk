@@ -11,7 +11,6 @@
 use bevy_app::App;
 use bevy_ecs::prelude::World;
 use nightfall_engine::prelude::EngineCommand;
-use nightfall_playback_planner::TimelineEvalActionPlan;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -42,10 +41,11 @@ pub fn desk_eval_action(command: impl Into<String>) -> ActionReference {
     .expect("desk eval action arguments should serialize")
 }
 
-/// Registers the eval action and the timeline plan that replays its command text.
+/// Registers the eval action.
 ///
-/// [`crate::ActionsPlugin`] calls this; focused apps without the plugin can call it directly.
-/// Registering it again does nothing, so such an app can still add the plugin afterwards.
+/// [`crate::ActionsPlugin`] calls this; plugins that extend the action, such as the timeline
+/// registering how it replays command text, and focused apps without the plugin can call it
+/// directly. Registering it again does nothing, so the plugin can still be added afterwards.
 pub fn register_eval_action(app: &mut App) {
     let already_registered = app
         .world()
@@ -63,15 +63,6 @@ pub fn register_eval_action(app: &mut App) {
                 ActionParameterKind::Text,
             )),
         invoke_desk_eval,
-    )
-    .register_action_capability::<DeskEvalActionArguments, TimelineEvalActionPlan, _>(
-        DESK_EVAL_ACTION_ID,
-        TimelineEvalActionPlan::CAPABILITY,
-        |arguments| {
-            Ok(TimelineEvalActionPlan {
-                command: arguments.command,
-            })
-        },
     );
 }
 

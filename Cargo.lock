@@ -4567,7 +4567,6 @@ dependencies = [
  "bevy_app",
  "bevy_ecs",
  "nightfall-engine",
- "nightfall-playback-planner",
  "nightfall-undo",
  "nightfall-workspace-hack",
  "serde",
