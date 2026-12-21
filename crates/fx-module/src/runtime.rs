@@ -217,13 +217,21 @@ impl<H: FxModuleHost + 'static> FxModuleInstance<H> {
         &mut self,
         input: &FxModuleRenderInput,
     ) -> Result<FxModuleLayer, FxModuleRuntimeError> {
-        self.store
-            .set_epoch_deadline(epoch_ticks(RENDER_TIME_LIMIT));
+        self.render_with_time_limit(input, RENDER_TIME_LIMIT)
+    }
+
+    /// Apply the same deadline to guest execution and timeout diagnostics.
+    fn render_with_time_limit(
+        &mut self,
+        input: &FxModuleRenderInput,
+        time_limit: Duration,
+    ) -> Result<FxModuleLayer, FxModuleRuntimeError> {
+        self.store.set_epoch_deadline(epoch_ticks(time_limit));
         let result = self
             .bindings
             .nightfall_fx_module_guest()
             .call_render(&mut self.store, &to_wit_render_input(input))
-            .map_err(|error| stopped_error("render", RENDER_TIME_LIMIT, error))?;
+            .map_err(|error| stopped_error("render", time_limit, error))?;
         let layer = result.map_err(from_wit_error)?;
         from_wit_fx_module_layer(layer)
     }
@@ -870,8 +878,8 @@ mod tests {
         assert!(message.contains("expected a WebAssembly component"));
     }
 
-    /// Instantiates the test guest in `mode` and returns the error from its first render.
-    fn first_render_error(mode: &str) -> FxModuleRuntimeError {
+    /// Initialize a guest and empty render input for testing resource limits.
+    fn limit_test_guest(mode: &str) -> (FxModuleInstance<NoopHost>, FxModuleRenderInput) {
         let component = FxModuleComponent::from_bytes(test_component_bytes()).unwrap();
         let mut instance = component.instantiate(NoopHost).unwrap();
         instance
@@ -882,15 +890,16 @@ mod tests {
                 random_seed: None,
             })
             .unwrap();
-        instance
-            .render(&crate::FxModuleRenderInput {
+        (
+            instance,
+            FxModuleRenderInput {
                 now_micros: 10,
                 delta_micros: 10,
                 elapsed_since_start_micros: 10,
                 selection: vec![],
                 selection_grid: crate::SelectedGrid::default(),
-            })
-            .expect_err("runaway guest render should be stopped")
+            },
+        )
     }
 
     /// A guest spinning forever in `render` is interrupted at the time limit with a fatal error,
@@ -898,7 +907,10 @@ mod tests {
     #[test]
     fn render_interrupts_guest_that_exceeds_time_limit() {
         let started = std::time::Instant::now();
-        let error = first_render_error("infinite-loop");
+        let (mut instance, input) = limit_test_guest("infinite-loop");
+        let error = instance
+            .render(&input)
+            .expect_err("runaway guest should be stopped");
 
         assert!(
             started.elapsed() < Duration::from_secs(10),
@@ -912,10 +924,20 @@ mod tests {
         assert_eq!(error.to_string(), "render exceeded its 100 ms time limit");
     }
 
-    /// A guest allocating without bound traps at the memory limit with a fatal error naming it.
+    /// Two retained 25 MiB chunks fit under the 64 MiB cap, but the third must trap.
     #[test]
     fn render_traps_guest_that_exceeds_memory_limit() {
-        let error = first_render_error("grow-memory");
+        let (mut instance, input) = limit_test_guest("grow-memory");
+        let time_limit = Duration::from_secs(1);
+        instance
+            .render_with_time_limit(&input, time_limit)
+            .expect("25 MiB should fit");
+        instance
+            .render_with_time_limit(&input, time_limit)
+            .expect("50 MiB should fit");
+        let error = instance
+            .render_with_time_limit(&input, time_limit)
+            .expect_err("75 MiB should exceed the memory limit");
 
         assert!(error.is_fatal(), "memory limit errors should be fatal");
         assert!(
