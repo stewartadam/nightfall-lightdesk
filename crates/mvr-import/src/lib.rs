@@ -20,6 +20,7 @@
 //!    `FixtureCommand::PatchRig` plus group stores, so one undo reverts the whole import.
 
 pub mod commands;
+mod export;
 pub mod geometry;
 pub mod http;
 pub mod placement;
@@ -61,6 +62,7 @@ impl Plugin for RigImportPlugin {
             "RigImportPlugin requires FixtureLibraryPlugin"
         );
         let sessions = RigImportSessions::default();
+        export::register(app);
         app.insert_resource(sessions.clone());
         app.init_resource::<commands::DeferredGroupStores>();
         if let Some(mut routes) = app
