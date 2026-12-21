@@ -32,8 +32,8 @@ struct State {
     delta_millis_mode: bool,
     /// Spins forever in `render`, to exercise the host's time limit.
     infinite_loop_mode: bool,
-    /// Allocates without bound in `render`, to exercise the host's memory limit.
-    grow_memory_mode: bool,
+    /// Retain one allocation per render so the host can observe which one traps.
+    memory_chunks: Option<Vec<Vec<u8>>>,
 }
 
 thread_local! {
@@ -53,7 +53,10 @@ impl Guest for TestGuest {
                 elapsed_millis_mode: input.config_json.contains("\"mode\":\"elapsed-millis\""),
                 delta_millis_mode: input.config_json.contains("\"mode\":\"delta-millis\""),
                 infinite_loop_mode: input.config_json.contains("\"mode\":\"infinite-loop\""),
-                grow_memory_mode: input.config_json.contains("\"mode\":\"grow-memory\""),
+                memory_chunks: input
+                    .config_json
+                    .contains("\"mode\":\"grow-memory\"")
+                    .then(Vec::new),
             });
         });
         Ok(())
@@ -61,9 +64,12 @@ impl Guest for TestGuest {
 
     fn render(input: RenderInput) -> Result<FxModuleLayer, FxModuleError> {
         let (infinite_loop_mode, grow_memory_mode) = STATE.with(|state| {
-            let state = state.borrow();
-            let state = state.as_ref().expect("guest state should be initialized");
-            (state.infinite_loop_mode, state.grow_memory_mode)
+            let mut state = state.borrow_mut();
+            let state = state.as_mut().expect("guest state should be initialized");
+            if let Some(chunks) = &mut state.memory_chunks {
+                chunks.push(vec![1u8; 25 << 20]);
+            }
+            (state.infinite_loop_mode, state.memory_chunks.is_some())
         });
         if infinite_loop_mode {
             loop {
@@ -71,10 +77,10 @@ impl Guest for TestGuest {
             }
         }
         if grow_memory_mode {
-            let mut chunks: Vec<Vec<u8>> = Vec::new();
-            loop {
-                chunks.push(std::hint::black_box(vec![1u8; 1 << 20]));
-            }
+            return Ok(FxModuleLayer {
+                absolute: vec![],
+                relative: vec![],
+            });
         }
 
         let target = input
