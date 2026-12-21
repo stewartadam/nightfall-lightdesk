@@ -191,27 +191,36 @@ The GDTF importer also adds relations that profiles leave implicit. A GDTF attri
 
 ### Profile fix-ups
 
-Profiles state the same attribute on different scales, such as hue as 0-1 or 0-360, and often leave a physical range at GDTF's unauthored default of 0 to 1. After either importer converts a mode, and for built-in profiles too, the library fixes up each element so that every attribute states its physical values on one scale. The console and the visualizer then read physical values as they stand, without guessing. The fix-ups are idempotent, and showfile schema 33 runs them on fixtures saved before it.
+A GDTF channel function may leave out `PhysicalFrom` and `PhysicalTo`, which GDTF then takes as 0 and 1. That default means nothing for many attributes, such as a color temperature of 0 to 1 Kelvin. The GDTF importer sees which ranges the file leaves out and gives those the attribute's usual range instead. The OFL importer does the same for capabilities without values in one unit. A range the file writes is kept as written, even 0 to 1.
+
+| Attribute | Range for a function that leaves it out |
+|-----------|-----------------------------------------|
+| `HSB_Hue` | 0 to 360 degrees |
+| `HSB_Saturation`, `HSB_Brightness`, `CIE_Brightness` | 0 to 100 percent |
+| `CTO`, `CTC`, `CTB` | 6500 to 3200 K (CTO), 10,000 to 2000 K (CTC), 6500 to 10,000 K (CTB) |
+| `Shutter(n)Strobe` and its pulse, random and effect variants | 1 to 20 Hz |
+| `Pan`, `Tilt` | ±270° pan, ±135° tilt |
+| `Iris` | 1 to 0, the aperture from open to closed |
+| `Zoom` | 10° to 40° |
+| Others | GDTF's 0 to 1 |
+
+After either importer converts a mode, and for built-in profiles too, the library fixes up each element so that every attribute states its physical values on one scale. The console and the visualizer then read physical values as they stand, without guessing. The fix-ups never guess from a range's size whether a profile wrote it, and they are idempotent.
 
 | Attribute | Physical values after the fix-up | What the fix-up does |
 |-----------|----------------------------------|----------------------|
-| `HSB_Hue` | Degrees, 0-360 | Scales a 0-1 range by 360. |
-| `HSB_Saturation`, `HSB_Brightness`, `CIE_Brightness` | Percent, 0-100 | Scales a 0-1 range by 100. |
 | `ColorAdd_*`, `ColorSub_*` | 0-1 | Divides a percent range by 100, and a wider one by its larger end. |
 | `CIE_X`, `CIE_Y` | Chromaticity, 0-1 | Divides a range beyond 1 by 10,000. |
-| `CTO`, `CTC`, `CTB` | Kelvin | Fills a 0-1 range with 6500 to 3200 K (CTO), 10,000 to 2000 K (CTC), or 6500 to 10,000 K (CTB), in the authored direction. |
-| `Shutter(n)Strobe` and its pulse, random and effect variants | Hertz | Fills a 0-1 range with 1 to 20 Hz. |
-| `Pan`, `Tilt` | Degrees | Fills a 0-1 range with ±270° pan or ±135° tilt. |
 | `Shutter(n)` | Transmission, 1 open, 0 closed | Keeps an authored constant. Otherwise each channel set without a constant gets 0 when its name contains "closed" and 1 if not, and the function does the same from its own name. |
-| `Iris` | Aperture, 1 open | Scales a range beyond 1 by its larger end, then turns a rising range, read as how far the iris has closed, into the aperture. A constant states the aperture. |
+
+Saved shows no longer record which ranges their profile left out. Showfile schema 33 runs the fix-ups on fixtures saved before it and, for those fixtures only, takes a varying range within 0-1 as left out: hue scales by 360 and percentages by 100, color temperature, strobe, pan and tilt fill in their usual range in the authored direction, and a rising iris range becomes the aperture.
 
 Three more fix-ups complete what profiles leave out:
 
 - A color parameter without functions, as built-in and OFL profiles have, gets one function over its whole DMX range.
 - A function named after its Nightfall attribute, such as `Red`, takes the GDTF name, such as `ColorAdd_R`. Cyan, magenta, and yellow are additive (`ColorAdd_C`) on an element that also has red, green, or blue, and subtractive filters (`ColorSub_C`) otherwise.
-- An additive function without a linked emitter takes the color that the file's attribute definition gives, or else the color GDTF's attribute list assigns. An indirect `ColorRGB_Red` function emits the red primary, and so on. A function without a unit takes its attribute's GDTF unit. Hue, percentage, color component and chromaticity functions always take it, since the fix-up puts their values in that unit.
+- An additive function without a linked emitter takes the color that the file's attribute definition gives, or else the color GDTF's attribute list assigns. An indirect `ColorRGB_Red` function emits the red primary, and so on. A function without a unit takes its attribute's GDTF unit. Hue, percentage, color component and chromaticity functions always take it.
 
-The 0-1 defaults for shutters, irises, and the CTC and CTB ranges are Nightfall's own, as GDTF gives those attributes no unit or range. The code is in `crates/fixture-model/src/profile_fixups.rs`, and the attribute table it reads, which the fixture editor also uses for new channels, is in `crates/fixture-model/src/gdtf_attributes.rs`.
+The shutter and iris readings and the CTC and CTB ranges are Nightfall's own, as GDTF gives those attributes no unit or range. The code is in `crates/fixture-model/src/profile_fixups.rs`, and the attribute table it reads, which the fixture editor also uses for new channels, is in `crates/fixture-model/src/gdtf_attributes.rs`.
 
 ### Editing fixture types
 

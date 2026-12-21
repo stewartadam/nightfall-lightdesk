@@ -554,6 +554,25 @@ fn edit_library_fixture_keeps_resources() {
     assert_eq!(copy.file_name, None);
 }
 
+/// A physical range the file leaves out shows as the range patching gives it, so saving
+/// the function keeps its meaning.
+#[test]
+fn unwritten_ranges_show_as_patched() {
+    let mut editor = EditorApp::with_library(|dir| {
+        GdtfBuilder::new("Acme", "Mover")
+            .geometry(GeometrySpec::generic("Body"))
+            .mode(ModeSpec::new("Basic", "Body").channel(ChannelSpec::new("Body", "Pan", &[1])))
+            .write_to(&dir.join("acme-mover.gdtf"));
+    });
+    let view = editor.open(DraftSource::Edit(FixtureLibraryEntry {
+        make: "Acme".to_string(),
+        model: "Mover".to_string(),
+        asset_etag: None,
+    }));
+    let pan = &view.modes[0].channels[0].logical_channels[0].functions[0];
+    assert_eq!((pan.physical_from, pan.physical_to), (-270.0, 270.0));
+}
+
 /// Missing fixtures and non-GDTF sources cannot be opened.
 #[test]
 fn open_rejects_missing_and_non_gdtf_sources() {

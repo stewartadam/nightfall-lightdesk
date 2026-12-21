@@ -114,7 +114,8 @@ debug = true
 collapsible_if = { level = "allow", priority = 0 }
 
 [patch.crates-io]
-# Fork of gdtf 0.3.0 with GDTF round-trip writing fixes (cpdt/gdtf-rs#6) and
-# zip 9, since crates.io gdtf requires zip ^8.6, which has security advisories
-# fixed only in zip 9 (GHSA-m665-v7pm-7grj and others).
-gdtf = { git = "https://github.com/stewartadam/gdtf-rs", rev = "c3259e4fde83c3c92f51a0b2aaed0f8cfd1570b1" }
+# Fork of gdtf 0.3.0 with GDTF round-trip writing fixes (cpdt/gdtf-rs#6),
+# channel function physical ranges kept as None when a file leaves them out,
+# and zip 9, since crates.io gdtf requires zip ^8.6, which has security
+# advisories fixed only in zip 9 (GHSA-m665-v7pm-7grj and others).
+gdtf = { git = "https://github.com/stewartadam/gdtf-rs", rev = "7467fa60f1c7cf58c9329ed20d7538cb1b4b91a2" }

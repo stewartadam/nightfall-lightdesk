@@ -33,5 +33,7 @@ pub mod prelude {
         ParameterFunctionSet, ParameterMetadata, PhysicalUnit, PrismFacet, ProfilePoint,
         RelationKind, WheelFamily, evaluate_profile,
     };
-    pub use crate::profile_fixups::fix_up_element;
+    pub use crate::profile_fixups::{
+        fix_up_element, fix_up_saved_element, unauthored_physical_range,
+    };
 }

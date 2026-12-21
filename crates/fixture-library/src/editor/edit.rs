@@ -409,8 +409,8 @@ fn add_channel(
     let function = &mut logical.channel_functions[0];
     function.name = Some(gdtf_name(&format!("{attribute} 1"))?);
     function.attribute = Node::new(vec![attribute_name]);
-    function.physical_from = physical_from;
-    function.physical_to = physical_to;
+    function.physical_from = Some(physical_from);
+    function.physical_to = Some(physical_to);
     if let Some(offset) = &mut channel.offset {
         offset.resize(usize::from(bytes.get()), 0);
     }
@@ -598,8 +598,8 @@ fn apply_function_fields(
     function.attribute = Node::new(vec![gdtf_name(&fields.attribute)?]);
     function.dmx_from = dmx_value(fields.dmx_from, bytes, "start")?;
     function.default = dmx_value(fields.default, bytes, "default")?;
-    function.physical_from = fields.physical_from;
-    function.physical_to = fields.physical_to;
+    function.physical_from = Some(fields.physical_from);
+    function.physical_to = Some(fields.physical_to);
     function.wheel = match &fields.wheel {
         Some(wheel) => {
             let name = gdtf_name(wheel)?;

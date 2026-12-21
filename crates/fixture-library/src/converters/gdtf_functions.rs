@@ -132,6 +132,19 @@ fn prism_facet(facet: &gdtf::wheel::PrismFacet) -> Option<PrismFacet> {
     })
 }
 
+/// Returns a channel function's physical range as the file states it.
+///
+/// An end the file leaves out takes the attribute's usual range rather than GDTF's 0 to 1,
+/// such as -270 to 270 degrees for `Pan`, so a range authored as 0 to 1 is told apart from
+/// one left out.
+pub(super) fn physical_range(function: &ChannelFunction) -> (f32, f32) {
+    let (from, to) = unauthored_physical_range(&function.attribute.to_string());
+    (
+        function.physical_from.map_or(from, |value| value as f32),
+        function.physical_to.map_or(to, |value| value as f32),
+    )
+}
+
 /// Returns the color of the emitter an additive function drives: the measured color of its
 /// linked emitter, else the color the file's definition of its attribute gives.
 ///
@@ -281,12 +294,9 @@ pub(super) fn channel_semantics(
                 .map_or(PhysicalUnit::None, |attribute| {
                     map_gdtf_physical_unit(attribute.physical_unit)
                 });
-            let optical = OpticalFunction::classify(
-                &attribute,
-                physical_unit,
-                function.physical_from as f32,
-                function.physical_to as f32,
-            );
+            let (physical_from, physical_to) = physical_range(function);
+            let optical =
+                OpticalFunction::classify(&attribute, physical_unit, physical_from, physical_to);
             ParameterFunction {
                 name: function
                     .name
@@ -296,8 +306,8 @@ pub(super) fn channel_semantics(
                 attribute,
                 dmx_from,
                 dmx_to,
-                physical_from: function.physical_from as f32,
-                physical_to: function.physical_to as f32,
+                physical_from,
+                physical_to,
                 physical_unit,
                 wheel: function.wheel.as_ref().map(|wheel| wheel.to_string()),
                 optical,
@@ -410,6 +420,26 @@ mod tests {
         assert_eq!((spin.dmx_from, spin.dmx_to), (128, 255));
         assert_eq!((spin.physical_from, spin.physical_to), (-100.0, 100.0));
         assert_eq!(gobo.function_at(200).unwrap().attribute, "Gobo1PosRotate");
+    }
+
+    /// Verifies a range the file leaves out takes the attribute's usual range, and a written
+    /// range is kept even when it is 0 to 1 or -1 to 1.
+    #[test]
+    fn unwritten_ranges_take_attribute_defaults_and_written_ranges_stay() {
+        let range = |function: FunctionSpec| {
+            let parameter = parameter(ChannelSpec::new("Base", "Pan", &[1]).function(function));
+            let function = &parameter.functions[0];
+            (function.physical_from, function.physical_to)
+        };
+        assert_eq!(range(FunctionSpec::new("Pan")), (-270.0, 270.0));
+        assert_eq!(
+            range(FunctionSpec::new("Pan").physical(0.0, 1.0)),
+            (0.0, 1.0)
+        );
+        assert_eq!(
+            range(FunctionSpec::new("Pan").physical(-1.0, 1.0)),
+            (-1.0, 1.0)
+        );
     }
 
     /// Verifies defaults and highlight are read at the channel's resolution.

@@ -344,7 +344,7 @@ fn gdtf_position_physical_range(
         return None;
     }
 
-    Some((function.physical_from as f32, function.physical_to as f32))
+    Some(super::gdtf_functions::physical_range(function))
 }
 
 /// Map GDTF attribute name to nightfall Attribute

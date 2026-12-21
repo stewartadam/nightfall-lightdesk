@@ -345,10 +345,11 @@ fn split_half_and_scrolling_slots_convert() {
     assert!(magenta.x > 0.3 && magenta.y < 0.2, "{magenta:?}");
 }
 
-/// Verifies ends written in different units give an unauthored range, and that Pan
+/// Verifies ends written in different units leave the range out, so it takes the
+/// attribute's usual range or GDTF's 0 to 1, and that Pan
 /// and Tilt only state physical values in degrees.
 #[test]
-fn mixed_units_and_percentage_positions_stay_unauthored() {
+fn mixed_units_and_percentage_positions_take_default_ranges() {
     let parameters = parameters();
     assert_eq!(
         summary(&parameters[6]),
@@ -357,7 +358,7 @@ fn mixed_units_and_percentage_positions_stay_unauthored() {
     assert_eq!(parameters[7].attribute, Attribute::Pan);
     assert_eq!(
         summary(&parameters[7]),
-        [("Pan", 0, 255, 0.0, 1.0, PhysicalUnit::None)]
+        [("Pan", 0, 255, -270.0, 270.0, PhysicalUnit::None)]
     );
 }
 
