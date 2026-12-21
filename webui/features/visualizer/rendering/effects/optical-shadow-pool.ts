@@ -7,6 +7,7 @@
  */
 
 import {
+  bool,
   clamp,
   Fn,
   float,
@@ -209,6 +210,16 @@ export class OpticalShadowPool {
   hasValidMap(source: OpticalShadowSource): boolean {
     return this.slots.some(
       (slot) => slot.source === source && slot.key.value > 0,
+    );
+  }
+
+  /** Builds a shader test for whether an emitter's key currently has a shadow map to sample. */
+  covers(shadowKey: Node<"float">): Node<"bool"> {
+    const key = round(shadowKey);
+    return this.slots.reduce<Node<"bool">>(
+      (covered, slot) =>
+        covered.or(slot.key.greaterThan(0).and(key.equal(slot.key))),
+      bool(false),
     );
   }
 

@@ -8,6 +8,7 @@
 
 import {
   abs,
+  atan,
   attribute,
   cameraPosition,
   cameraViewMatrix,
@@ -18,6 +19,7 @@ import {
   float,
   fract,
   If,
+  int,
   Loop,
   max,
   min,
@@ -30,6 +32,7 @@ import {
   select,
   sign,
   smoothstep,
+  tan,
   uniform,
   vec2,
   vec3,
@@ -48,6 +51,13 @@ import type { OpticalShadowPool } from "./optical-shadow-pool";
 
 /** Samples along each view ray through the aperture's frustum; bounds per-fragment cost. */
 const RAY_MARCH_STEPS = 12;
+/** Samples along view rays through apertures with a gobo or a shadow map. */
+const DETAILED_RAY_MARCH_STEPS = 24;
+/**
+ * Smallest distance, in meters, between a view ray and the aperture that equiangular sampling
+ * spreads its steps around; rays through the aperture itself would otherwise put every step on it.
+ */
+const MIN_EQUIANGULAR_SEPARATION = 0.05;
 /** Single-scattering coefficient of the uniform stage haze, per meter. */
 const HAZE_SCATTERING = 0.045;
 /** Display exposure that strengthens scattering without changing beam spread or source flux. */
@@ -189,13 +199,45 @@ export function createEmitterVolumeMaterial(
     If(leave.lessThanEqual(enter), () => {
       Discard();
     });
-    const stepLength = leave.sub(enter).div(RAY_MARCH_STEPS);
+    // Equiangular sampling (Kulla and Fajardo, "Importance Sampling Techniques for Path
+    // Tracing in Participating Media"): steps spaced evenly in the angle seen from the
+    // aperture crowd where light falls off fastest and cross a gobo's pattern at an even
+    // pitch, so the near beam and the gobo bars stop banding at the same sample count.
+    const closest = dot(localOrigin, localRay).negate();
+    const separation = max(
+      localOrigin.add(localRay.mul(closest)).length(),
+      max(optics.z, MIN_EQUIANGULAR_SEPARATION),
+    );
+    const angleEnter = atan(enter.sub(closest).div(separation));
+    const angleSpan = atan(leave.sub(closest).div(separation)).sub(angleEnter);
     const integral = vec3(0).toVar();
     // Offsetting each pixel's samples by a different fraction of a step turns the bands a
     // fixed sample spacing draws across gobos and shadows into fine grain.
     const jitter = interleavedGradientNoise(screenCoordinate.xy);
-    Loop(RAY_MARCH_STEPS, ({ i }) => {
-      const t = enter.add(float(i).add(jitter).mul(stepLength));
+    // Gobo bars and shadow edges cross the ray far more often than a smooth beam's falloff,
+    // so only apertures carrying them pay for the extra steps.
+    const patterned = abs(pattern.x).greaterThan(0.5);
+    const detailed = options.shadows
+      ? patterned.or(options.shadows.covers(inputs.sourceId))
+      : patterned;
+    const steps = select(
+      detailed,
+      int(DETAILED_RAY_MARCH_STEPS),
+      int(RAY_MARCH_STEPS),
+    );
+    const angleStep = angleSpan.div(float(steps));
+    Loop({ start: int(0), end: steps, type: "int" }, ({ i }) => {
+      const angle = angleEnter.add(
+        float(i as Node<"int">)
+          .add(jitter)
+          .mul(angleStep),
+      );
+      const along = separation.mul(tan(angle));
+      const t = closest.add(along);
+      // Length of ray this sample stands for: the inverse of its sampling density.
+      const stepLength = angleStep
+        .mul(separation.mul(separation).add(along.mul(along)))
+        .div(separation);
       const worldPoint = cameraPosition.add(ray.mul(t));
       const point = localOrigin.add(localRay.mul(t));
       // Light crosses the haze from the aperture to the sample, then from the sample to the camera.
