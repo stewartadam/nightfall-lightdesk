@@ -19,10 +19,10 @@ The original local commit `dfe038d` was lost before publication. The recovered b
 | Evidence | Scope |
 | --- | --- |
 | Native suite | 3,921 passed, 13 skipped. Two Art-Net broadcast tests failed under sandbox network restrictions. Rerun with broadcast access. |
-| New history probe | The WASI P3 component passed seed, cue save and reopen under Wasmtime. Chromium launch was blocked locally. OPFS performance is unknown. |
+| New history probe | The original component passed under Wasmtime. Chromium passed with the P3 publication order described below. The synthetic cue save read 1,646 bytes and wrote 689 bytes. |
 | Older full engine | The Chromium baseline copied 48 MiB during save. Its build still targets the old prototype. It cannot validate the new lifecycle. |
 
-**First Cloud task** — Run the history probe in Chromium. Then integrate the revised Rust lifecycle into the full engine experiment and replay the same cue edit with the same 16 MiB track. Record per-path bytes read and written, elapsed time, browser and tool versions for each phase. Require zero unchanged audio bytes written on cue-only save. Report snapshot and metadata costs separately. Reopen in a fresh worker, verify the cue and audio contents, then replace the track and recover the previous revision. Keep the previous preview route until the full workflow passes.
+**Next experiment** — Integrate the revised Rust lifecycle into the full engine experiment and replay the same cue edit with the same 16 MiB track. Record per-path bytes read and written, elapsed time, browser and tool versions for each phase. Require zero unchanged audio bytes written on cue-only save. Report snapshot and metadata costs separately. Reopen in a fresh worker, verify the cue and audio contents, then replace the track and recover the previous revision. Keep the previous preview route until the full workflow passes.
 
 WASI P3 with JSPI remains a candidate. Decide after measuring the full engine and testing interrupted publication, quota errors and browser support. Preserve the demo-only scope and use the shared Rust workflows for PR previews.
 
@@ -74,6 +74,40 @@ Two independent sources of write amplification showed up. Measurements below cou
 | Previous Rust save lifecycle on the direct adapter | A 16 MiB track was copied into the replacement draft, staged save and backup. | Fix the shared lifecycle. Switching browser storage alone leaves 48 MiB of redundant writes. |
 
 The shim also returned an empty read immediately after a completed Rust write. The native Wasmtime control passed. Wait for stream completion before reopening, close handles before rename and keep an explicit session across component calls. Recheck these behaviors when changing tool versions.
+
+## Publishing a temporary file on WASI P3
+
+The direct OPFS host consumes each WASI write stream until end of stream, then awaits
+`FileSystemWritableFileStream.close()`. Rust can keep that stream open across writes.
+Calling `sync_all()` on the active writer deadlocked in Chromium after the first
+60 bytes of the history index. The host waited for the stream to end while Rust
+waited for sync to return before dropping the writer. A pause between chunks gives
+the adapter no reliable indication that the guest has finished writing.
+
+Keep this compatibility rule in [the history publication helper](../crates/showfile-history/src/lib.rs).
+It applies to assets, snapshots, revision manifests and the index.
+
+1. Flush the temporary file. On native and other non-P3 targets, sync the writer before closing it.
+2. Convert the file to a temporary path. This drops the writer while retaining cleanup on failure.
+3. On `wasm32-wasip3`, reopen that path for writing without creating, truncating or writing any bytes. The [direct host](../experiments/wasi-storage/p3-direct.js) waits for the pending write on that path, including OPFS close. Call `sync_all()` on this fresh handle and drop it before rename.
+4. Persist the temporary path only after success. Keep the host's wait for pending writes before rename. The probe assumes a single writer and sequential operations. A global drain can block on another open stream.
+
+The extra open is a workaround for this guest and host combination. Recheck it
+when changing the Rust target, jco or host. Never replace the wait with a timer or
+acknowledge sync while the OPFS write is pending. A successful close and fresh-worker
+read demonstrate visibility. Power-loss durability and interrupted index replacement
+still require separate tests.
+
+The [Chromium regression test](../experiments/wasi-storage/history/check.spec.mjs)
+checks OPFS close completion, sync completion and rename request in order for each
+temporary path. With Chromium 160.0.8195.19, Rust nightly 2026-12-08, jco 1.44.0
+and preview3-shim 0.15.1, three fresh workers measured these logical payload bytes.
+
+| Synthetic history operation | Read | Written |
+| --- | ---: | ---: |
+| Seed with a 16 MiB track | 671 | 16,777,832 |
+| Save a changed cue | 1,646 | 689 |
+| Reopen and verify | 16,778,020 | 0 |
 
 ## Shared show storage
 

@@ -8,8 +8,15 @@
 
 import { mount } from "../p3-direct.js";
 
+/** Run one history phase and record ordering independently for each temporary file. */
 self.onmessage = async ({ data }) => {
   const io = { written: 0, read: 0 };
+  const publications = new Map();
+  /** Keep the actual event sequence so missing sync calls cannot pass silently. */
+  io.onPublication = (event, path) => {
+    if (!publications.has(path)) publications.set(path, []);
+    publications.get(path).push(event);
+  };
   const messages = [];
   const trace = (s) => {
     messages.push(s);
@@ -34,7 +41,11 @@ self.onmessage = async ({ data }) => {
     const drain = mount(root, io);
     await (await import("./guest/guest.js")).run.run();
     await drain();
-    postMessage({ written: io.written, read: io.read });
+    postMessage({
+      written: io.written,
+      read: io.read,
+      publications: Object.fromEntries(publications),
+    });
   } catch (e) {
     await new Promise((r) => setTimeout(r, 50));
     postMessage({ error: String(e), messages });

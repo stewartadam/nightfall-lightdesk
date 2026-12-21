@@ -9,6 +9,7 @@
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 
+/** Require every published file to finish closing and syncing before rename. */
 test("OPFS history", async ({ page }) => {
   await page.route("http://localhost/**", (route) =>
     route.fulfill({
@@ -26,8 +27,17 @@ test("OPFS history", async ({ page }) => {
     .split("\n")
     .slice(0, -1)
     .map((x) => JSON.parse(x));
-  expect(rows).toHaveLength(3);
   for (const row of rows) expect(row.error).toBeUndefined();
+  expect(rows).toHaveLength(3);
+  for (const row of rows.slice(0, 2)) {
+    const files = Object.entries(row.publications);
+    expect(files.length).toBeGreaterThan(0);
+    for (const [file, events] of files) {
+      expect(events, file).toEqual(["close", "sync", "rename"]);
+    }
+  }
+  expect(rows[2].publications).toEqual({});
+  expect(rows[2].written).toBe(0);
   expect(rows[0].written).toBeGreaterThanOrEqual(16777216);
   expect(rows[1].written).toBeGreaterThan(0);
   expect(rows[1].written).toBeLessThan(100000);

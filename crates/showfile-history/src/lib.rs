@@ -117,11 +117,17 @@ fn regular(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Synchronize the completed temporary file before replacing its destination.
 fn publish(mut file: NamedTempFile, path: &Path) -> io::Result<()> {
     file.flush()?;
+    #[cfg(not(all(target_os = "wasi", target_env = "p3")))]
     file.as_file().sync_all()?;
-    // Release the write handle before rename, including on OPFS.
-    file.into_temp_path().persist(path).map_err(|e| e.error)
+    let temp = file.into_temp_path();
+    // The P3 host waits for stream EOF at sync. Dropping the writer sends EOF,
+    // then reopening waits for OPFS close without starting another write stream.
+    #[cfg(all(target_os = "wasi", target_env = "p3"))]
+    File::options().write(true).open(&temp)?.sync_all()?;
+    temp.persist(path).map_err(|e| e.error)
 }
 
 fn write_file(path: &Path, bytes: &[u8]) -> io::Result<()> {

@@ -61,8 +61,10 @@ export function mount(root, io, tmp) {
     async getType() {
       return (await this.stat()).type;
     }
+    /** Wait for OPFS close. The guest must release its stream writer first. */
     async sync() {
       await pending.get(this.path);
+      io.onPublication?.("sync", this.path);
     }
     async syncData() {
       await this.sync();
@@ -162,6 +164,7 @@ export function mount(root, io, tmp) {
           io.onWrite?.(this.path, chunk.length);
         }
         await stream.close();
+        io.onPublication?.("close", this.path);
         io.trace?.(`closed ${this.path}`);
         return ok;
       } catch (e) {
@@ -228,6 +231,7 @@ export function mount(root, io, tmp) {
       await this.unlinkFileAt(name);
     }
     async renameAt(from, dest, to) {
+      io.onPublication?.("rename", `${this.path}/${from}`);
       io.trace?.(`rename ${from} to ${to}`);
       await drain();
       try {
