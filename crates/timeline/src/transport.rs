@@ -12,11 +12,14 @@ use bevy_app::App;
 use bevy_ecs::prelude::*;
 use nightfall_actions::{
     ActionAppExt, ActionDescriptor, ActionParameter, ActionParameterKind, ActionReference,
-    ActionSurface, InvocationError,
+    ActionSurface, DESK_EVAL_ACTION_ID, DeskEvalActionArguments, InvocationError,
+    register_eval_action,
 };
 use nightfall_cues::prelude::Cue;
 use nightfall_engine::prelude::*;
-use nightfall_playback_planner::{TimelinePlaybackActionKind, TimelinePlaybackActionPlan};
+use nightfall_playback_planner::{
+    TimelineEvalActionPlan, TimelinePlaybackActionKind, TimelinePlaybackActionPlan,
+};
 use nightfall_timecode::TimecodeCommand;
 use nightfall_timecode::prelude::{Timecode, TimecodeGenerator};
 use serde::{Deserialize, Serialize};
@@ -220,10 +223,11 @@ fn register_timeline_target_validators(app: &mut App) {
     .invalidate_action_targets_when(resource_exists_and_changed::<DataProvider<Cue>>);
 }
 
-/// Registers the bindable timeline transport actions.
+/// Registers the bindable timeline transport actions and how the timeline replays desk eval.
 pub fn register_timeline_actions(app: &mut App) {
     register_timeline_target_validators(app);
     register_fire_cue_action(app);
+    register_desk_eval_timeline_plan(app);
     let transports: [(&str, &str, fn(u32) -> TimelineCommand); 3] = [
         (
             TIMELINE_PLAY_ACTION_ID,
@@ -314,6 +318,24 @@ fn register_fire_cue_action(app: &mut App) {
             Ok(TimelinePlaybackActionPlan {
                 owner_uid: arguments.cue,
                 kind: TimelinePlaybackActionKind::FireCue,
+            })
+        },
+    );
+}
+
+/// Registers how timeline playback replays the desk eval action.
+///
+/// Command text cannot be planned ahead, so the timeline replays it live when the action
+/// fires and skips it when seeking. Registers the eval action first when no app plugin has,
+/// so the capability has an action to attach to whichever plugin is added first.
+pub fn register_desk_eval_timeline_plan(app: &mut App) {
+    register_eval_action(app);
+    app.register_action_capability::<DeskEvalActionArguments, TimelineEvalActionPlan, _>(
+        DESK_EVAL_ACTION_ID,
+        TimelineEvalActionPlan::CAPABILITY,
+        |arguments| {
+            Ok(TimelineEvalActionPlan {
+                command: arguments.command,
             })
         },
     );
