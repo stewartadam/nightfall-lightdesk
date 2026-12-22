@@ -541,6 +541,7 @@ pub(super) fn unblock_tracked_values(
 
 /// Applies a block or unblock operation to the cue or cue part target.
 pub(super) fn apply_block_operation_to_cue(
+    sequence_id: u32,
     cue: &mut Cue,
     part_id: Option<u32>,
     tracked: &TrackedCueValues,
@@ -555,7 +556,7 @@ pub(super) fn apply_block_operation_to_cue(
                 .parts
                 .iter_mut()
                 .find(|part| part.identifiers.id == part_id)
-                .ok_or_else(|| format!("Cue {} part {} not found", cue.identifiers.id, part_id))?
+                .ok_or_else(|| format!("Cue {}.{}p{} not found", sequence_id, cue.identifiers.id, part_id))?
                 .instructions
         }
         None => &mut cue.instructions,
@@ -656,6 +657,7 @@ pub(super) fn handle_block_cue_command(
         selection_resolver,
     );
     if let Err(message) = apply_block_operation_to_cue(
+        sequence_id,
         &mut cue,
         part_id,
         &tracked,
