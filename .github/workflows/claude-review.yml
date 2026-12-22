@@ -1,9 +1,10 @@
 name: Claude mergeability review
 
 # Claude reviews ready PRs against .github/claude-review.md and clears small, low-risk ones for
-# auto-merge, which then merges only after the required checks pass. A PR in a stack can be cleared
-# as low risk but never auto-merges: merging a higher PR would also land the PRs below it, and
-# GitHub refuses auto-merge for every PR in a stack.
+# auto-merge, which then merges only after the required checks pass. Only PRs into develop outside
+# any stack auto-merge. A PR into another branch, such as a PR higher in a stack or one built on
+# another PR's branch, can be cleared as low risk but is merged by hand, and GitHub refuses
+# auto-merge for every PR in a stack.
 # pull_request_target runs this file, the rubric and the policy script from the default branch, so
 # a PR cannot change the rules it is judged by. PR code is only ever read as data: Claude gets read-only file tools and no shell.
 # Maintainers can also rerun the review by commenting `/review` on a PR, or `/review skip-policy`
@@ -18,11 +19,11 @@ on:
 permissions: {}
 
 # A maintainer's /review comment shares its PR's group, so the newest request or push wins. Every
-# other comment, and every PR edit that keeps its base, gets a group of its own, so it never
-# cancels a review.
+# other comment, and every PR edit except a retarget away from develop, gets a group of its own, so
+# it never cancels a review.
 concurrency:
   group: >-
-    claude-review-${{ ((github.event.action != 'edited' || github.event.changes.base) &&
+    claude-review-${{ ((github.event.action != 'edited' || github.event.changes.base.ref.from == 'develop') &&
     github.event.pull_request.number) || (
     github.event.issue.pull_request && startsWith(github.event.comment.body, '/review') &&
     contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
@@ -57,8 +58,8 @@ jobs:
           skip_ci: true
           skip_reviews: true
       # A maintainer asked, so the author checks of the automatic review do not apply; the PR must
-      # still come from this repository without no-auto-merge and target develop, directly or
-      # through the PRs below it in a stack.
+      # still come from this repository without no-auto-merge. Any base works; only PRs into
+      # develop can auto-merge.
       - id: start
         name: Check the PR and open a check run
         if: steps.command.outputs.continue == 'true'
@@ -84,13 +85,8 @@ jobs:
             *) refuse "use \`/review\`, or \`/review skip-policy\` to waive the size and path check." ;;
           esac
           pr="$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER")"
-          # A PR higher in a stack targets the branch of the PR below it; the stack's base says
-          # where the whole stack lands.
           why="$(jq -r --arg repo "$GH_REPO" '
-            (.stack != null and .stack.base.ref != .base.ref) as $higher
-            | (if $higher then .stack.base.ref else .base.ref end) as $target
-            | if $target != "develop" then "it targets \($target), not develop."
-            elif .head.repo.full_name != $repo then "it comes from a fork."
+            if .head.repo.full_name != $repo then "it comes from a fork."
             elif any(.labels[]; .name == "no-auto-merge") then "it has the no-auto-merge label."
             else empty end' <<< "$pr")"
           [[ -z "$why" ]] || refuse "$why"
@@ -108,14 +104,15 @@ jobs:
 
   revoke:
     name: Turn off a stale auto-merge
-    # A push, reopen, retarget or return to draft invalidates an earlier clearance before CI can
-    # merge it, and a requested review replaces it.
+    # A push, reopen, retarget away from develop or return to draft invalidates an earlier clearance
+    # before CI can merge it, and a requested review replaces it. A PR retargeted onto develop keeps
+    # its clearance: it never auto-merges, and its base usually changes because the PR below merged.
     needs: command
     if: >-
       !cancelled() && (
         (contains(github.event.pull_request.labels.*.name, 'low-risk') &&
         (contains(fromJSON('["synchronize","reopened","converted_to_draft"]'), github.event.action) ||
-        (github.event.action == 'edited' && github.event.changes.base))) ||
+        (github.event.action == 'edited' && github.event.changes.base.ref.from == 'develop'))) ||
         (contains(github.event.issue.labels.*.name, 'low-risk') && needs.command.outputs.number != '')
       )
     runs-on: ubuntu-latest
@@ -158,22 +155,18 @@ jobs:
 
   metadata:
     name: Acquire PR metadata and review policy
-    # Only ready, same-repository PRs into develop, directly or through a stack, from people with
-    # write access. Bots (Dependabot cannot read the token anyway) and PRs labelled no-auto-merge
-    # are skipped. A PR higher in a stack is reviewed when it becomes ready and again once it
-    # targets develop, but not on its pushes, so a restack does not review every PR in the stack.
-    # Edits run only when they change the base. An accepted /review comment has already checked
-    # its PR.
+    # Only ready, same-repository PRs from people with write access, into any branch. Bots
+    # (Dependabot cannot read the token anyway) and PRs labelled no-auto-merge are skipped. A PR
+    # into a branch other than develop, such as one higher in a stack, is reviewed when it becomes
+    # ready or reopens, but not on its pushes or when it is retargeted, so a restack does not review
+    # every PR in the stack. An accepted /review comment has already checked its PR.
     needs: command
     if: >-
       !cancelled() && (needs.command.outputs.sha != '' || (
         github.event_name == 'pull_request_target' &&
-        github.event.action != 'converted_to_draft' &&
-        (github.event.action != 'edited' || github.event.changes.base) &&
+        !contains(fromJSON('["converted_to_draft","edited"]'), github.event.action) &&
         (github.event.action != 'synchronize' || github.event.pull_request.base.ref == 'develop') &&
         !github.event.pull_request.draft &&
-        (github.event.pull_request.base.ref == 'develop' ||
-        github.event.pull_request.stack.base.ref == 'develop') &&
         github.event.pull_request.head.repo.full_name == github.repository &&
         github.event.pull_request.user.type == 'User' &&
         contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) &&
@@ -373,11 +366,13 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           marker='<!-- claude-mergeability-review -->'
-          # A newer push or retarget has its own run; never label or merge a head this run did not
-          # review against the base it reviewed it on.
+          # A newer push or a retarget away from develop has its own run; never label or merge a head
+          # this run did not review. A PR reviewed against another branch only ever earns the label,
+          # so its verdict still stands if its base changes during the review.
           pr="$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER")"
-          state="$(jq -r '"\(.head.sha) \(.state) \(.draft) \(.base.ref)"' <<< "$pr")"
-          if [[ "$state" != "$HEAD_SHA open false $BASE_REF" ]]; then
+          state="$(jq -r '"\(.head.sha) \(.state) \(.draft)"' <<< "$pr")"
+          if [[ "$state" != "$HEAD_SHA open false" ||
+            ("$BASE_REF" == develop && "$(jq -r .base.ref <<< "$pr")" != develop) ]]; then
             echo "::notice::PR moved on since this review ($state); leaving it to the newer run."
             printf '%s\n' 'conclusion=skipped' 'title=The PR changed during the review' >> "$GITHUB_OUTPUT"
             exit 0
@@ -386,12 +381,14 @@ jobs:
             echo "::error::Could not withdraw the earlier auto-merge; not posting a new verdict."
             exit 1
           fi
-          # Only a PR outside any stack auto-merges. A PR higher in a stack builds on the PRs below
-          # it, and merging it would land them too; GitHub refuses auto-merge for every PR in a
-          # stack, the lowest included. A clearance only labels a stacked PR low risk.
-          stack_role="$(jq -r '
-            if .base.ref != "develop" then "higher" elif .stack != null then "lowest" else "" end' <<< "$pr")"
-          stacked="$(jq -n --arg role "$stack_role" '$role != ""')"
+          # Only a PR reviewed against develop and outside any stack auto-merges. A PR into another
+          # branch, higher in a stack or not, is merged by hand when it is ready; GitHub refuses
+          # auto-merge for every PR in a stack, the lowest included. A clearance only labels these
+          # PRs low risk.
+          merge_role="$(jq -r --arg base "$BASE_REF" '
+            if $base != "develop" then (if .stack != null then "higher" else "side" end)
+            elif .stack != null then "lowest" else "" end' <<< "$pr")"
+          manual="$(jq -n --arg role "$merge_role" '$role != ""')"
 
           # Every path that is not a successful policy pass plus a successful auto-merge verdict
           # ends in needs-human with the reasons that apply.
@@ -442,13 +439,15 @@ jobs:
           fi
 
           status=""
-          if [[ "$(jq -r .verdict <<< "$verdict")" == auto-merge && "$stacked" == true ]]; then
+          if [[ "$(jq -r .verdict <<< "$verdict")" == auto-merge && "$manual" == true ]]; then
             gh label create low-risk --color 0E8A16 \
               --description 'Cleared as low risk by the Claude mergeability review' \
               2> /dev/null || true
             gh api --method POST "repos/$GH_REPO/issues/$PR_NUMBER/labels" -f 'labels[]=low-risk' > /dev/null
-            if [[ "$stack_role" == higher ]]; then
+            if [[ "$merge_role" == higher ]]; then
               status="It builds on other PRs in a stack, so it does not auto-merge: merge it with its stack."
+            elif [[ "$merge_role" == side ]]; then
+              status="It targets \`$BASE_REF\`, not \`develop\`, so it does not auto-merge: merge it by hand when it is ready."
             else
               status="It is the lowest PR of a stack, and GitHub does not auto-merge stacked PRs: merge it by hand."
             fi
@@ -475,9 +474,9 @@ jobs:
           # Workflow-made verdicts carry plain reasons. Claude verdicts carry one entry per check,
           # listed with failed checks first.
           body="$(jq -r --arg marker "$marker" --arg sha "${HEAD_SHA:0:7}" --arg status "$status" \
-            --argjson stacked "$stacked" '
+            --argjson manual "$manual" '
             (if .verdict != "auto-merge" then "### Claude review: needs a human"
-             elif $stacked then "### Claude review: low risk"
+             elif $manual then "### Claude review: low risk"
              else "### Claude review: ready to auto-merge" end) as $title
             | {scope: "Auto-merge scope", bugs: "Bugs", risk: "Risk", tests: "Tests",
                showfile: "Showfile compatibility", docs: "Docs", description: "Description", "release-notes": "Release notes",
@@ -502,9 +501,9 @@ jobs:
             gh api --method POST "repos/$GH_REPO/issues/$PR_NUMBER/comments" -f body="$body" > /dev/null
           fi
           jq -r '"Verdict: \(.verdict)"' <<< "$verdict" >> "$GITHUB_STEP_SUMMARY"
-          jq -r --argjson stacked "$stacked" '
+          jq -r --argjson manual "$manual" '
             if .verdict != "auto-merge" then "conclusion=neutral\ntitle=Needs a human"
-            elif $stacked then "conclusion=success\ntitle=Low risk, in a stack so no auto-merge"
+            elif $manual then "conclusion=success\ntitle=Low risk, merge by hand"
             else "conclusion=success\ntitle=Ready to auto-merge" end' <<< "$verdict" >> "$GITHUB_OUTPUT"
           exit "${failed:-0}"
 
