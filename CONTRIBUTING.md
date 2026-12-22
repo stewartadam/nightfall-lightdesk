@@ -155,7 +155,7 @@ pnpm run wasm --dev
 cargo build --tests --locked
 ```
 
-`wasm` builds both WASM packages. Day-to-day, the dev server only needs the
+`wasm` builds both WASM packages with the pinned wasm-pack from `pnpm run setup:tools`. Day-to-day, the dev server only needs the
 bridge (`pnpm run wasm:bridge --dev`), which is what the post-merge hook,
 worktree setup and the dashboard's `wasm` service rebuild. Build the embedded
 demo engine with `pnpm run wasm:demo --dev`
