@@ -434,9 +434,7 @@ pub(in crate::parser) fn slot_requires_followup_value(
     }
     if slot == SlotId::ClipAction {
         return fx_speed_requires_followup(fills, decimal_value_prefix, is_complete_decimal_value)
-            || fills.last().is_some_and(|item| {
-                token_id_for_text(item.surface.as_str()) == Some(TokenId::Goto)
-            });
+            || clip_goto_requires_followup(fills);
     }
     if slot == SlotId::FxAction {
         return fx_speed_requires_followup(fills, decimal_value_prefix, is_complete_decimal_value);
@@ -510,4 +508,21 @@ pub(in crate::parser) fn slot_requires_followup_value(
         &last.normalized_value,
         Some(NormalizedFilledValue::Keyword(token)) if spec.offers.tokens.contains(token)
     )
+}
+
+/// Returns whether a clip action still waits for its goto target: after `goto`, which takes a
+/// cue number or `step`, and after `goto step`, which takes a step number.
+fn clip_goto_requires_followup(fills: &[&ConsumedSemanticItem]) -> bool {
+    let token_at = |back: usize| {
+        fills
+            .len()
+            .checked_sub(back)
+            .and_then(|index| fills.get(index))
+            .and_then(|item| token_id_for_text(item.surface.as_str()))
+    };
+    match token_at(1) {
+        Some(TokenId::Goto) => true,
+        Some(TokenId::Step) => token_at(2) == Some(TokenId::Goto),
+        _ => false,
+    }
 }

@@ -396,7 +396,7 @@ fn recorded_actions_from_clip_action(
             push_recorded_jumps(
                 &mut actions,
                 clip_id,
-                GotoCue::Position(*position),
+                GotoCue::Step(*position),
                 clip_lookup,
                 cues,
             );
@@ -444,7 +444,7 @@ impl RecordingCueResolver<'_> {
         let cue_uid = match target {
             GotoCue::Uid(uid) => sequence.step_position(uid).map(|_| uid),
             GotoCue::Number(number) => sequence.cue_numbered(number, self.cues?),
-            GotoCue::Position(position) => sequence.cue_at_position(position),
+            GotoCue::Step(position) => sequence.cue_at_position(position),
         }?;
         let number = self
             .cues

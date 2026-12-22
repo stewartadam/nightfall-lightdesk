@@ -945,7 +945,7 @@ fn goto_clip_queues_start_then_goto_when_not_running() {
     app.world_mut()
         .write_message(clip_action(ClipCommand::GotoClip {
             clip_id: IdExpr::Single(clip_id),
-            cue: nightfall_clips::GotoCue::Position(2),
+            cue: nightfall_clips::GotoCue::Step(2),
             timing: None,
         }));
 
@@ -1407,7 +1407,7 @@ fn start_then_goto_then_go_in_same_tick_advances_from_goto_position() {
     app.world_mut()
         .write_message(clip_action(ClipCommand::GotoClip {
             clip_id: IdExpr::Single(clip_id),
-            cue: nightfall_clips::GotoCue::Position(2),
+            cue: nightfall_clips::GotoCue::Step(2),
             timing: None,
         }));
     app.world_mut()

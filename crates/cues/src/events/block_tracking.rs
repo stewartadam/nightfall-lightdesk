@@ -556,7 +556,12 @@ pub(super) fn apply_block_operation_to_cue(
                 .parts
                 .iter_mut()
                 .find(|part| part.identifiers.id == part_id)
-                .ok_or_else(|| format!("Cue {}.{}p{} not found", sequence_id, cue.identifiers.id, part_id))?
+                .ok_or_else(|| {
+                    format!(
+                        "Cue {}.{}p{} not found",
+                        sequence_id, cue.identifiers.id, part_id
+                    )
+                })?
                 .instructions
         }
         None => &mut cue.instructions,

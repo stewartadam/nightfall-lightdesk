@@ -23,12 +23,14 @@ store cue 1.2
 store cue 1.2 /merge
 clip 1 start
 clip 1 go
+clip 1 goto 5
+clip 1 goto step 3
 clip 1 stop
 macro 3 start
 macro 3 stop
 ```
 
-Create the sequence and configure the clip's source in their panels first. Cue `1.2` belongs to sequence `1`; clip `1` is a separate object with its own ID.
+Create the sequence and configure the clip's source in their panels first. Cue `1.2` belongs to sequence `1`; clip `1` is a separate object with its own ID. `clip 1 goto 5` jumps to cue 5 of the clip's sequence; `clip 1 goto step 3` jumps to whichever cue is third in the list.
 
 The dot separates a parent from its child, so `3.2` is cue 2 of sequence 3. A `p` marks a [cue part](cues.md#cue-parts), so `3.2p1` is part 1 of that cue. Part 0 is the cue itself. `store cue 3.2p` stores into the cue's next free part. Cue numbers are whole numbers, so `1.5` always means cue 5 of sequence 1. `macro 3 start` runs the commands of [macro](panels/macros.md) 3 in order. See [Storing and recalling looks](stores.md) for overwrite modes.
 

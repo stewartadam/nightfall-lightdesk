@@ -74,15 +74,21 @@ pub(super) fn parse_clip_action(
 
     if action.kind == LexerTokenKind::Number {
         let keyword_index = tokens.len().checked_sub(2)?;
-        let keyword = tokens.get(keyword_index)?;
-        let keyword_name = canonical_word(keyword, AliasCanonicalizationContext::default())?;
-        return match keyword_name.as_str() {
-            canonical if canonical == canonical_token_text(TokenId::Goto) => Some((
-                keyword_index,
-                PlaybackActionAst::Goto(action.text.parse().ok()?),
-            )),
-            _ => None,
+        let keyword_is = |index: usize, token_id: TokenId| {
+            tokens.get(index).is_some_and(|token| {
+                canonical_word(token, AliasCanonicalizationContext::default())
+                    .is_some_and(|word| word.as_str() == canonical_token_text(token_id))
+            })
         };
+        let value = action.text.parse().ok()?;
+        if keyword_is(keyword_index, TokenId::Goto) {
+            return Some((keyword_index, PlaybackActionAst::Goto(value)));
+        }
+        let goto_index = keyword_index.checked_sub(1)?;
+        if keyword_is(keyword_index, TokenId::Step) && keyword_is(goto_index, TokenId::Goto) {
+            return Some((goto_index, PlaybackActionAst::GotoStep(value)));
+        }
+        return None;
     }
 
     let action_name = canonical_word(action, action_alias_context())?;

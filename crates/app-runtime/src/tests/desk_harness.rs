@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 use bevy_app::App;
 use bevy_ecs::message::Messages;
 use nightfall_engine::prelude::{
-    CommandId, CommandOrigin, CommandOutcome, CommandResult, CommandTracker, EngineCommand,
-    IngressCommand, PayloadEnvelope, PendingCommandBuffer, ReplyTarget, UndoId,
+    CommandId, CommandOrigin, CommandOutcome, CommandRerun, CommandResult, CommandTracker,
+    EngineCommand, IngressCommand, PayloadEnvelope, PendingCommandBuffer, ReplyTarget, UndoId,
 };
 use nightfall_undo::prelude::UndoManager;
 
@@ -30,9 +30,16 @@ pub(super) struct DeskHarness {
 
 impl DeskHarness {
     /// Builds a sample-data world with an empty undo history.
+    ///
+    /// The command rerun budget is raised so a command and its follow-up work settle within
+    /// one update even in slow debug builds, as they do in a release build.
     pub(super) fn new() -> Self {
+        let mut app = sample_app();
+        app.world_mut()
+            .resource_mut::<CommandRerun>()
+            .set_budget(Duration::from_secs(5));
         Self {
-            app: sample_app(),
+            app,
             results: Vec::new(),
         }
     }

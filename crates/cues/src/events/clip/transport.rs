@@ -333,7 +333,7 @@ fn goto_position(
     clip: &Clip,
     cue: GotoCue,
 ) -> Option<u32> {
-    if let GotoCue::Position(position) = cue {
+    if let GotoCue::Step(position) = cue {
         return Some(position);
     }
     let operation = PositionedOperation::Goto;
@@ -357,7 +357,7 @@ fn goto_position(
         GotoCue::Number(number) => sequence
             .cue_numbered(number, cue_data_provider)
             .and_then(|cue_uid| sequence.step_position(cue_uid)),
-        GotoCue::Position(position) => Some(position),
+        GotoCue::Step(position) => Some(position),
     };
     if position.is_none() {
         tracing::warn!(

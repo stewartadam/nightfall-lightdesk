@@ -309,6 +309,7 @@ pub(in crate::parser) fn consume_slot<'i>(
             decimal_value_prefix,
             is_complete_decimal_value,
         )
+        .or_else(|| clip_goto_step_fill(slot.slot, &slot_fills, token))
         .or_else(|| filled_value_for_slot(slot.slot, token))?
     } else if slot_id == SlotId::TempoAction && existing_fills > 0 {
         filled_value_for_tempo_followup(slot.slot, &slot_fills, token)?
@@ -449,4 +450,24 @@ pub(in crate::parser) fn selection_slot_surface(
         previous_end = Some(end);
     }
     result
+}
+
+/// Fills the `step` keyword of `goto step N`, which a clip action accepts only straight after
+/// `goto`, so `step` is not offered as an action of its own.
+fn clip_goto_step_fill(
+    slot: SlotId,
+    fills: &[&ConsumedSemanticItem],
+    token: &LexerToken,
+) -> Option<(FilledValue, Option<NormalizedFilledValue>)> {
+    let follows_goto = fills
+        .last()
+        .is_some_and(|item| token_id_for_text(item.surface.as_str()) == Some(TokenId::Goto));
+    (slot == SlotId::ClipAction
+        && follows_goto
+        && token_id_for_text(token.text.as_str()) == Some(TokenId::Step))
+    .then(|| {
+        let value = FilledValue::Token(TokenId::Step);
+        let normalized = normalized_value_for_fill(slot, &value, &token.text);
+        (value, normalized)
+    })
 }

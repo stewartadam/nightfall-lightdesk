@@ -156,6 +156,19 @@ fn test_clip_goto_position_one() {
     }
 }
 
+/// Verifies `goto step N` names a step position rather than a cue number.
+#[test]
+fn test_clip_goto_step_command() {
+    let command_ast = generate_ast("clip 1 goto step 3").expect("Failed to parse goto step");
+
+    match command_ast {
+        CommandAst::Clip(clip_cmd) => {
+            assert_eq!(clip_cmd.action, PlaybackActionAst::GotoStep(3));
+        }
+        other => panic!("Expected Clip command, got {:?}", other),
+    }
+}
+
 /// Verifies clip speed commands parse as playback speed actions.
 #[test]
 fn test_clip_speed_command() {
