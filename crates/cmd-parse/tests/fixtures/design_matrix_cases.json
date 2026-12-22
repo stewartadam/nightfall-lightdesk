@@ -746,14 +746,30 @@
       }
     },
     {
-      "name": "User must provide cue number.",
+      "name": "User must provide cue number or step.",
       "input": "clip 1 goto",
       "response": {
         "parse": {
           "status": "error"
         },
         "completion_groups": ["clip/action"],
-        "candidates": ["0..9", "goto"],
+        "candidates": ["0..9", "goto", "step"],
+        "current_breadcrumb": "Clip > Action",
+        "breadcrumb": {
+          "state": "current_clause_path",
+          "path": ["clip", "clip_action"]
+        }
+      }
+    },
+    {
+      "name": "User must provide step number.",
+      "input": "clip 1 goto step ",
+      "response": {
+        "parse": {
+          "status": "error"
+        },
+        "completion_groups": ["clip/action"],
+        "candidates": ["0..9"],
         "current_breadcrumb": "Clip > Action",
         "breadcrumb": {
           "state": "current_clause_path",

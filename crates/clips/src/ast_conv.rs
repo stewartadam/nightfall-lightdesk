@@ -107,6 +107,11 @@ fn convert_playback(
             cue: GotoCue::Number(*number),
             timing: None,
         },
+        ast::PlaybackActionAst::GotoStep(step) => ClipCommand::GotoClip {
+            clip_id: id_expr,
+            cue: GotoCue::Step(*step),
+            timing: None,
+        },
     };
     Ok(vec![Box::new(command)])
 }

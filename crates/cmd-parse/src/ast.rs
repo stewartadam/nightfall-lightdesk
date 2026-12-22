@@ -497,7 +497,10 @@ pub enum PlaybackActionAst {
     Off,
     Go,
     Back,
+    /// Jump to the cue with this number.
     Goto(u32),
+    /// Jump to the cue at this one-based step of the sequence, whatever its number.
+    GotoStep(u32),
     Speed(f32),
 }
 
