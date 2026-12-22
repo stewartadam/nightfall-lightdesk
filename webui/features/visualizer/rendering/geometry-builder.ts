@@ -44,6 +44,7 @@ import { EMITTER_RADIANCE } from "./emitter-radiance";
 import {
   createEmitterBatches,
   type EmitterBatch,
+  filterRegularRow,
   updateEmitterBatches,
 } from "./fixture-renderers/emitter-batches";
 import { createGdtfJoints, type GdtfJoint } from "./gdtf-joints";
@@ -219,12 +220,14 @@ function emitterShapeKey(mesh: Mesh): string {
  *
  * Emitters are grouped by the joint that moves them, or the fixture root, and by shape. A
  * group of one keeps drawing its own mesh. Batched meshes stay in the tree, hidden, as the
- * selection outline targets for their elements.
+ * selection outline targets for their elements. A batch forming an even row of box faces
+ * emits through a prefiltered surface scaled by `displayGain`, so dense rows don't alias.
  */
 function batchEmitters(
   root: Object3D,
   emitters: ReadonlyMap<string, EmitterData>,
   joints: readonly GdtfJoint[],
+  displayGain: number,
 ): EmitterBatch[] {
   const jointNodes = new Set(joints.map((joint) => joint.node));
   const groups = new Map<Object3D, Map<string, Mesh[]>>();
@@ -240,6 +243,7 @@ function batchEmitters(
     const sets = [...byShape.values()].filter((meshes) => meshes.length > 1);
     batches.push(...createEmitterBatches(anchor, sets));
   }
+  for (const batch of batches) filterRegularRow(batch, displayGain);
   return batches;
 }
 
@@ -415,7 +419,7 @@ export function buildGeometryTree(
     nodeObjects,
     emitters,
     joints,
-    emitterBatches: batchEmitters(group, emitters, joints),
+    emitterBatches: batchEmitters(group, emitters, joints, displayGain),
     emitterDisplayGain: displayGain,
   };
 }
@@ -505,6 +509,8 @@ export function updateEmitterColors(
  * Dispose the all resources in a fixture instance.
  */
 export function disposeFixtureInstance(instance: FixtureInstance): void {
+  for (const batch of instance.emitterBatches ?? [])
+    batch.filteredRow?.dispose();
   instance.group.traverse((child) => {
     if (child instanceof Mesh) {
       child.geometry?.dispose();

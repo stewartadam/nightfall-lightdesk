@@ -10,15 +10,25 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { InstancedMesh, Matrix4, Vector3 } from "three/webgpu";
+import {
+  InstancedMesh,
+  Matrix4,
+  type MeshBasicMaterial,
+  Vector3,
+} from "three/webgpu";
 import {
   AxisType,
   type FixtureGeometry,
   type GeometryNode,
   GeometryType,
+  PrimitiveType,
 } from "../../../types";
 import { EMITTER_RADIANCE } from "./emitter-radiance";
-import { buildGeometryTree, updateEmitterColors } from "./geometry-builder";
+import {
+  buildGeometryTree,
+  disposeFixtureInstance,
+  updateEmitterColors,
+} from "./geometry-builder";
 
 /** Builds a geometry node at `x` metres along the bar, with its links filled in by `tree`. */
 function node(
@@ -108,6 +118,47 @@ test("pixel colors reach the batch at emitter radiance", () => {
     Array.from(colors.slice(3, 6)),
     [0.25 * EMITTER_RADIANCE * 0.5, 0, 0].map(Math.fround),
   );
+});
+
+/** Returns a bar of `count` box pixels 0.1 m apart, each 0.05 m wide. */
+function boxPixelBar(count: number): FixtureGeometry {
+  const geometry = pixelBar(count);
+  for (const entry of geometry.nodes) {
+    if (entry.geometryType !== GeometryType.Beam) continue;
+    entry.model = {
+      name: "Cell",
+      primitiveType: PrimitiveType.Cube,
+      length: 0.05,
+      width: 0.02,
+      height: 0.03,
+    };
+  }
+  return geometry;
+}
+
+/** An even row of box pixels emits through one prefiltered surface; its cells stay dark. */
+test("an even row of box pixels emits through a filtered row", () => {
+  const instance = buildGeometryTree("bar", boxPixelBar(8), [], 0.5);
+  const [batch] = instance.emitterBatches ?? [];
+  assert.ok(batch?.filteredRow, "expected a filtered row");
+  assert.ok(instance.group.getObjectByName("FilteredEmitterRow"));
+  const cellMaterial = batch.mesh.material as MeshBasicMaterial;
+  assert.deepEqual(cellMaterial.color.toArray(), [0, 0, 0]);
+  assert.deepEqual(
+    batch.filteredRow.mesh.material.color.toArray(),
+    [0.5, 0.5, 0.5],
+  );
+  disposeFixtureInstance(instance);
+});
+
+/** Cells that don't form one even row, like a grid, keep emitting from their own faces. */
+test("pixels off a single even row are not filtered", () => {
+  const geometry = boxPixelBar(4);
+  geometry.nodes[2].transform.elements[13] = 0.1;
+  const instance = buildGeometryTree("grid", geometry);
+  const [batch] = instance.emitterBatches ?? [];
+  assert.equal(batch.filteredRow, undefined);
+  assert.equal(instance.group.getObjectByName("FilteredEmitterRow"), undefined);
 });
 
 /** Pixels under different joints move apart, so each keeps drawing its own mesh. */
