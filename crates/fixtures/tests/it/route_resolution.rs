@@ -299,7 +299,7 @@ fn spawn_moving_spot_probe_fixture(world: &mut World, uid: Uuid) -> MovingSpotPr
             Attribute::Tilt => probe.tilt = parameter_entity,
             Attribute::Pan => probe.pan = parameter_entity,
             Attribute::Intensity => probe.intensity = parameter_entity,
-            Attribute::Custom { label } if label == "Pan/Tilt Speed" => {
+            Attribute::Custom { label } if label == "PositionMSpeed" => {
                 probe.pan_tilt_speed = parameter_entity;
             }
             Attribute::Custom { label } if label == "Ring Speed" => {

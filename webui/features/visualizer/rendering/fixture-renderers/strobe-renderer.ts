@@ -31,6 +31,7 @@ import type { FixtureElement } from "../../../../types";
 import { excludeFromSelection } from "../../model/selection-exclusion";
 import type { EmitterData, FixtureInstance } from "../../model/types";
 import { EMITTER_RADIANCE } from "../emitter-radiance";
+import { fixturePositionSpeed } from "../gdtf-joints";
 import {
   createEmitterBatches,
   type EmitterBatch,
@@ -68,7 +69,6 @@ const RGB_STROBE_BAR_EMITTER_DEPTH = 0.006;
 const STROBE_TILT_RANGE_DEGREES = 270;
 const STROBE_TILT_UP_REFERENCE_DEGREES = -90;
 const DEFAULT_TILT_SPEED_DEG_PER_SEC = 180;
-const MAX_TILT_SPEED_DEG_PER_SEC = 720;
 
 /**
  * Strobe panel specific data stored on the fixture instance.
@@ -614,7 +614,7 @@ export function updateStrobePanelColors(
       intensity: number;
       white?: number;
       tilt?: number;
-      tiltSpeed?: number;
+      positionSpeed?: number;
     }
   >,
 ): void {
@@ -664,7 +664,6 @@ export function updateStrobePanelColors(
   const controlLabel = controlElementLabel ?? elementLabels[CONTROL_OFFSET];
   const controlDmx = controlLabel ? elementColors.get(controlLabel) : undefined;
   const tilt = controlDmx?.tilt ?? DEFAULT_DMX.tilt;
-  const rotationSpeedDmx = elementColors.get("Rotation Speed");
 
   // Apply tilt rotation
   const tiltDegrees =
@@ -679,13 +678,7 @@ export function updateStrobePanelColors(
 
   if (deltaSeconds > 0) {
     const speed =
-      rotationSpeedDmx?.tiltSpeed === undefined
-        ? DEFAULT_TILT_SPEED_DEG_PER_SEC
-        : MathUtils.lerp(
-            DEFAULT_TILT_SPEED_DEG_PER_SEC,
-            MAX_TILT_SPEED_DEG_PER_SEC,
-            MathUtils.clamp(rotationSpeedDmx.tiltSpeed, 0, 1),
-          );
+      fixturePositionSpeed(elementColors) ?? DEFAULT_TILT_SPEED_DEG_PER_SEC;
     const maxStep = MathUtils.degToRad(speed * deltaSeconds);
     const tiltDelta = data.targetTilt - data.currentTilt;
     data.currentTilt += MathUtils.clamp(tiltDelta, -maxStep, maxStep);

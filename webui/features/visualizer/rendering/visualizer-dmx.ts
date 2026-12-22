@@ -16,6 +16,7 @@ import {
   type CieColor,
   type FixtureElement,
   ParameterValuePolarity,
+  PhysicalUnit,
 } from "../../../types";
 import {
   attributeOutputKey,
@@ -59,13 +60,13 @@ export interface VisualizerDmx {
   zoomDegrees?: number;
   /** Iris aperture as a fraction of the open beam, when the element has an iris. */
   iris?: number;
-  tiltSpeed: number;
+  /** Pan and tilt movement speed in degrees per second, when the profile states one. */
+  positionSpeed?: number;
   strobeShutter: number;
   /** Strobe frequency in hertz from the profile, while a strobe function is active. */
   strobeHz?: number;
 }
 
-const DEFAULT_TILT_SPEED_NORMALIZED = 3 / 13;
 const DEFAULT_PAN_RANGE_DEG = 540;
 const DEFAULT_TILT_RANGE_DEG = 270;
 
@@ -106,11 +107,8 @@ function statesAngles(channel: EvaluatedChannel): boolean {
   );
 }
 
-const TILT_SPEED_LABELS = new Set([
-  "Tilt Speed",
-  "Pan/Tilt Speed",
-  "Rotation Speed",
-]);
+/** GDTF attribute of a channel that sets how fast pan and tilt move. */
+const POSITION_SPEED_ATTRIBUTE = "PositionMSpeed";
 
 /** Reusable DMX object pool to avoid allocations in hot path */
 const dmxPool: VisualizerDmx[] = [];
@@ -135,7 +133,6 @@ function getDmxFromPool(): VisualizerDmx {
       uv: 0,
       panRotation: 0,
       tiltRotation: 0,
-      tiltSpeed: DEFAULT_TILT_SPEED_NORMALIZED,
       strobeShutter: 0,
     });
   }
@@ -156,7 +153,7 @@ function getDmxFromPool(): VisualizerDmx {
   dmx.panRotation = 0;
   dmx.tiltRotation = 0;
   dmx.zoom = undefined;
-  dmx.tiltSpeed = DEFAULT_TILT_SPEED_NORMALIZED;
+  dmx.positionSpeed = undefined;
   dmx.strobeShutter = 0;
   dmx.zoomDegrees = undefined;
   return dmx;
@@ -382,16 +379,20 @@ function visualizerDmxFromChannels(
       dmx[movement] = channel.physical;
       continue;
     }
+    // GDTF leaves the movement speed unitless; only a profile stating degrees per second is
+    // read, since the speed scale of any other varies by fixture.
+    if (
+      channel.function?.attribute === POSITION_SPEED_ATTRIBUTE &&
+      channel.function.physical_unit === PhysicalUnit.AngularSpeed
+    ) {
+      dmx.positionSpeed = channel.physical;
+      continue;
+    }
     if (movement && statesAngles(channel)) {
       dmx[movement] = channel.physical;
     }
 
-    if (attrType === "Custom") {
-      if (TILT_SPEED_LABELS.has(param.attribute.data.label)) {
-        dmx.tiltSpeed = normalized;
-      }
-      continue;
-    }
+    if (attrType === "Custom") continue;
     if (!prop) continue;
     if (prop === "intensity") {
       hasIntensity = true;
@@ -568,7 +569,9 @@ function elementDmxData(
   elementDmx.frost = dmx.frost;
   elementDmx.prism = dmx.prism;
   elementDmx.uv = dmx.uv;
-  elementDmx.tiltSpeed = dmx.tiltSpeed;
+  if (dmx.positionSpeed !== undefined) {
+    elementDmx.positionSpeed = dmx.positionSpeed;
+  }
   if (elementDmx.StrobeShutter !== undefined) {
     elementDmx.strobeShutter = dmx.strobeShutter;
   }

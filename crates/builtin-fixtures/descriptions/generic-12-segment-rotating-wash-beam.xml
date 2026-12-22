@@ -34,7 +34,7 @@
 <Attribute Name="Reset Light" Pretty="Reset Light" Feature="Control.Control" PhysicalUnit="None"/>
 <Attribute Name="StrobeRate" Pretty="StrobeRate" Feature="Control.Control" PhysicalUnit="None"/>
 <Attribute Name="Tilt" Pretty="Tilt" Feature="Control.Control" PhysicalUnit="Angle"/>
-<Attribute Name="Tilt Speed" Pretty="Tilt Speed" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="PositionMSpeed" Pretty="Pos MSpeed" Feature="Control.Control" PhysicalUnit="AngularSpeed"/>
 <Attribute Name="Zoom" Pretty="Zoom" Feature="Control.Control" PhysicalUnit="Angle"/>
 </Attributes>
 </AttributeDefinitions>
@@ -129,8 +129,8 @@
 </LogicalChannel>
 </DMXChannel>
 <DMXChannel DMXBreak="1" Offset="3" Highlight="None" Geometry="Control">
-<LogicalChannel Attribute="Tilt Speed" Snap="No" Master="None">
-<ChannelFunction Name="Tilt Speed" Attribute="Tilt Speed" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+<LogicalChannel Attribute="PositionMSpeed" Snap="No" Master="None">
+<ChannelFunction Name="PositionMSpeed" Attribute="PositionMSpeed" DMXFrom="0/1" Default="0/1" PhysicalFrom="180" PhysicalTo="720"/>
 </LogicalChannel>
 </DMXChannel>
 <DMXChannel DMXBreak="1" Offset="4" Highlight="None" Geometry="Control">

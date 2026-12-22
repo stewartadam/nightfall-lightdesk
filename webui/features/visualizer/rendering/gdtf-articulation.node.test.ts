@@ -306,6 +306,38 @@ test("joint speed limiting follows the injected clock", () => {
   assert.ok(Math.abs(MathUtils.radToDeg(tiltJoint.currentRad[0]) - 90) < 1e-6);
 });
 
+/**
+ * Verifies joints move at the fixture's position speed, whichever element carries it, and at
+ * 180 degrees per second when the profile states none.
+ */
+test("joints move at the fixture's position speed", () => {
+  /** Returns the tilt reached a quarter second after aiming 90 degrees away. */
+  const tiltAfterQuarterSecond = (speedElement?: [string, number]) => {
+    const instance = buildGeometryTree("fixture", movingHead());
+    const joints = instance.joints ?? [];
+    const tiltJoint = joints.find((joint) =>
+      joint.axes.includes(AxisType.Tilt),
+    );
+    assert.ok(tiltJoint);
+    const inputs = (degrees: number) => {
+      const map = new Map<string, JointInput>([
+        ["Head", { tiltDegrees: degrees }],
+      ]);
+      if (speedElement) {
+        const [element, positionSpeed] = speedElement;
+        map.set(element, { ...map.get(element), positionSpeed });
+      }
+      return map;
+    };
+    updateGdtfJoints(joints, inputs(0), 1000);
+    updateGdtfJoints(joints, inputs(90), 1250);
+    return MathUtils.radToDeg(tiltJoint.currentRad[0]);
+  };
+  assert.ok(Math.abs(tiltAfterQuarterSecond() - 45) < 1e-6);
+  assert.ok(Math.abs(tiltAfterQuarterSecond(["Speed", 360]) - 90) < 1e-6);
+  assert.ok(Math.abs(tiltAfterQuarterSecond(["Head", 200]) - 50) < 1e-6);
+});
+
 /** Verifies physical angles win over the normalized fallback range. */
 test("joints follow physical degrees before normalized values", () => {
   const instance = pose(movingHead(), {

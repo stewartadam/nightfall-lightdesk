@@ -11,7 +11,7 @@
 <Attribute Name="ColorAdd_R" Pretty="ColorAdd_R" Feature="Control.Control" PhysicalUnit="ColorComponent"/>
 <Attribute Name="Dimmer" Pretty="Dimmer" Feature="Control.Control" PhysicalUnit="None"/>
 <Attribute Name="Reset" Pretty="Reset" Feature="Control.Control" PhysicalUnit="None"/>
-<Attribute Name="Rotation Speed" Pretty="Rotation Speed" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="PositionMSpeed" Pretty="Pos MSpeed" Feature="Control.Control" PhysicalUnit="AngularSpeed"/>
 <Attribute Name="Strobe Duration" Pretty="Strobe Duration" Feature="Control.Control" PhysicalUnit="None"/>
 <Attribute Name="StrobeRate" Pretty="StrobeRate" Feature="Control.Control" PhysicalUnit="None"/>
 <Attribute Name="Tilt" Pretty="Tilt" Feature="Control.Control" PhysicalUnit="Angle"/>
@@ -186,8 +186,8 @@
 </LogicalChannel>
 </DMXChannel>
 <DMXChannel DMXBreak="1" Offset="3" Highlight="None" Geometry="Rotation Speed">
-<LogicalChannel Attribute="Rotation Speed" Snap="No" Master="None">
-<ChannelFunction Name="Rotation Speed" Attribute="Rotation Speed" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+<LogicalChannel Attribute="PositionMSpeed" Snap="No" Master="None">
+<ChannelFunction Name="PositionMSpeed" Attribute="PositionMSpeed" DMXFrom="0/1" Default="0/1" PhysicalFrom="180" PhysicalTo="720"/>
 </LogicalChannel>
 </DMXChannel>
 <DMXChannel DMXBreak="1" Offset="4" Highlight="None" Geometry="Reset">
@@ -2496,8 +2496,8 @@
 </LogicalChannel>
 </DMXChannel>
 <DMXChannel DMXBreak="1" Offset="3" Highlight="None" Geometry="Rotation Speed">
-<LogicalChannel Attribute="Rotation Speed" Snap="No" Master="None">
-<ChannelFunction Name="Rotation Speed" Attribute="Rotation Speed" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+<LogicalChannel Attribute="PositionMSpeed" Snap="No" Master="None">
+<ChannelFunction Name="PositionMSpeed" Attribute="PositionMSpeed" DMXFrom="0/1" Default="0/1" PhysicalFrom="180" PhysicalTo="720"/>
 </LogicalChannel>
 </DMXChannel>
 <DMXChannel DMXBreak="1" Offset="4" Highlight="None" Geometry="Reset">
@@ -4826,8 +4826,8 @@
 </LogicalChannel>
 </DMXChannel>
 <DMXChannel DMXBreak="1" Offset="3" Highlight="None" Geometry="Rotation Speed">
-<LogicalChannel Attribute="Rotation Speed" Snap="No" Master="None">
-<ChannelFunction Name="Rotation Speed" Attribute="Rotation Speed" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+<LogicalChannel Attribute="PositionMSpeed" Snap="No" Master="None">
+<ChannelFunction Name="PositionMSpeed" Attribute="PositionMSpeed" DMXFrom="0/1" Default="0/1" PhysicalFrom="180" PhysicalTo="720"/>
 </LogicalChannel>
 </DMXChannel>
 <DMXChannel DMXBreak="1" Offset="4" Highlight="None" Geometry="Reset">
