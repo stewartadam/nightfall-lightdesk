@@ -47,14 +47,15 @@ function parameter(
   };
 }
 
-/** Builds a custom-attribute parameter with one whole-range function. */
+/** Builds a custom-attribute parameter with one whole-range function in `physical_unit`. */
 function custom(
   attribute: string,
   physical_from: number,
   physical_to: number,
+  physical_unit?: PhysicalUnit,
 ): ParameterMetadata {
   return parameter({ type: "Custom", data: { label: attribute } }, [
-    fn(attribute, 0, 255, { physical_from, physical_to }),
+    fn(attribute, 0, 255, { physical_from, physical_to, physical_unit }),
   ]);
 }
 
@@ -112,6 +113,16 @@ test("color temperature correction tints a white lamp", () => {
   assert.ok(warm.red > 0.9 && warm.blue < 0.6, `2700 K is warm: ${warm.blue}`);
 });
 
+/** Verifies a CCT channel stated in Kelvin sets the lamp's color temperature like CTC. */
+test("a Kelvin CCT channel sets color temperature", () => {
+  resetDmxPool();
+  const element = lamp(custom("CCT", 10000, 2700));
+  const warm = extractVisualizerDmx({ Intensity: 255, CCT: 255 }, element);
+  assert.ok(warm.red > 0.9 && warm.blue < 0.6, `2700 K is warm: ${warm.blue}`);
+  const cool = extractVisualizerDmx({ Intensity: 255, CCT: 0 }, element);
+  assert.ok(cool.blue > cool.red, "10000 K is cool");
+});
+
 /** Verifies HSB channels define the color on their authored scales. */
 test("HSB channels define the source color", () => {
   resetDmxPool();
@@ -163,7 +174,7 @@ test("brightness and CMY amounts use their authored physical range", () => {
   const hsb = lamp(
     custom("HSB_Hue", 0, 360),
     custom("HSB_Saturation", 0, 100),
-    custom("HSB_Brightness", 25, 100),
+    custom("HSB_Brightness", 25, 100, PhysicalUnit.Percent),
   );
   const dim = extractVisualizerDmx(
     { Intensity: 255, HSB_Hue: 0, HSB_Saturation: 255, HSB_Brightness: 0 },
@@ -302,17 +313,26 @@ test("iris and zoom use physical values", () => {
 });
 
 /**
- * Verifies functions left at GDTF's 0-1 default physical range keep their
- * conventional meaning: the iris is open at DMX 0, and an open shutter
- * passes light from its first DMX value.
+ * Verifies the iris aperture and shutter transmission that the engine's
+ * fix-ups state for functions authored at GDTF's 0-1 default are read as
+ * they stand: the iris is open at DMX 0, and an open shutter passes light
+ * from its first DMX value.
  */
-test("default physical ranges keep iris open and shutters passing light", () => {
+test("fixed-up iris and shutter ranges keep iris open and shutters passing light", () => {
   resetDmxPool();
   const element = lamp(
-    custom("Iris", 0, 1),
+    custom("Iris", 1, 0),
     parameter({ type: "StrobeShutter" }, [
-      fn("Shutter1", 0, 31, { name: "Closed" }),
-      fn("Shutter1", 32, 255, { name: "Open" }),
+      fn("Shutter1", 0, 31, {
+        name: "Closed",
+        physical_from: 0,
+        physical_to: 0,
+      }),
+      fn("Shutter1", 32, 255, {
+        name: "Open",
+        physical_from: 1,
+        physical_to: 1,
+      }),
     ]),
   );
   const open = extractVisualizerDmx(

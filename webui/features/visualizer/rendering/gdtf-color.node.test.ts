@@ -21,7 +21,18 @@ import {
   ParameterValuePolarity,
 } from "../../../types";
 import { loadFixtureEvaluation } from "./channel-evaluation";
-import { extractVisualizerDmx, resetDmxPool } from "./visualizer-dmx";
+import { fixedUpElement } from "./fixed-up-profiles.test-support";
+import {
+  extractVisualizerDmx as extractRawVisualizerDmx,
+  resetDmxPool,
+} from "./visualizer-dmx";
+
+/** Extracts visualizer values after fixing up colors as the engine does on patch. */
+const extractVisualizerDmx: typeof extractRawVisualizerDmx = (
+  output,
+  element,
+  fixtureIntensity,
+) => extractRawVisualizerDmx(output, fixedUpElement(element), fixtureIntensity);
 
 before(() => loadFixtureEvaluation());
 
@@ -179,7 +190,10 @@ test("additive emitters at zero stay dark behind a wheel", () => {
   near(dark.blue, 0, "dark blue");
 });
 
-/** Verifies a profile shutter strobes only inside strobe functions, with rate from their range. */
+/**
+ * Verifies a profile shutter strobes only inside strobe functions, at the frequency their
+ * physical range states, and stays steady in plain shutter functions or at 0 Hz.
+ */
 test("shutter functions strobe only in strobe ranges", () => {
   resetDmxPool();
   const element: FixtureElement = {
@@ -187,41 +201,40 @@ test("shutter functions strobe only in strobe ranges", () => {
     parameters: [
       parameter({ type: "Intensity" }),
       parameter({ type: "StrobeShutter" }, [
-        fn("Shutter1", { dmx_from: 0, dmx_to: 49 }),
-        fn("Shutter1Strobe", { dmx_from: 50, dmx_to: 200 }),
-        fn("Shutter1", { dmx_from: 201, dmx_to: 255 }),
+        fn("Shutter1", { dmx_from: 0, dmx_to: 49, physical_from: 1 }),
+        fn("Shutter1Strobe", {
+          dmx_from: 50,
+          dmx_to: 200,
+          physical_from: 1,
+          physical_to: 20,
+        }),
+        fn("Shutter1", { dmx_from: 201, dmx_to: 255, physical_from: 1 }),
       ]),
     ],
   };
-  /** Returns the extracted strobe rate at a raw shutter DMX value. */
+  /** Returns the extracted strobe state at a raw shutter DMX value. */
   const strobeAt = (value: number) =>
-    extractVisualizerDmx({ Intensity: 255, StrobeShutter: value }, element)
-      .strobeShutter;
-  assert.equal(strobeAt(30), 0);
-  assert.equal(strobeAt(230), 0);
-  assert.ok(strobeAt(50) > 0);
-  near(strobeAt(125), 0.5, "mid strobe rate");
-  near(strobeAt(200), 1, "fastest strobe rate");
+    extractVisualizerDmx({ Intensity: 255, StrobeShutter: value }, element);
+  assert.equal(strobeAt(30).strobeShutter, 0);
+  assert.equal(strobeAt(230).strobeShutter, 0);
+  assert.equal(strobeAt(50).strobeShutter, 1);
+  near(strobeAt(50).strobeHz ?? 0, 1, "slowest strobe");
+  near(strobeAt(200).strobeHz ?? 0, 20, "fastest strobe");
 
   resetDmxPool();
-  const descending: FixtureElement = {
+  const stopped: FixtureElement = {
     label: "Head",
     parameters: [
       parameter({ type: "Intensity" }),
       parameter({ type: "StrobeShutter" }, [
-        fn("Shutter1Strobe", {
-          dmx_from: 0,
-          dmx_to: 255,
-          physical_from: 20,
-          physical_to: 1,
-        }),
+        fn("Shutter1Strobe", { physical_from: 0, physical_to: 0 }),
       ]),
     ],
   };
-  near(
-    extractVisualizerDmx({ Intensity: 255, StrobeShutter: 0 }, descending)
+  assert.equal(
+    extractVisualizerDmx({ Intensity: 255, StrobeShutter: 128 }, stopped)
       .strobeShutter,
-    1,
-    "fast-to-slow range starts fastest",
+    0,
+    "a 0 Hz strobe stays steady",
   );
 });
