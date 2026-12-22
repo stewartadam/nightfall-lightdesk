@@ -32,17 +32,26 @@ use crate::parameter::{ParameterFunction, ParameterFunctionSet, ParameterMetadat
 const UNIT_SPAN: f32 = 1.0;
 /// GDTF's physical range for a channel function that leaves its range out.
 const GDTF_UNAUTHORED_RANGE: (f32, f32) = (0.0, 1.0);
+/// GDTF attribute whose unauthored range stays 0 to 1 so the fixture's beam angles drive it.
+const ZOOM_ATTRIBUTE: &str = "Zoom";
 
 /// Returns the physical range a function of GDTF attribute `attribute` has when its profile
 /// leaves the range out.
 ///
 /// That is the attribute's usual range from the GDTF attribute table, such as -270 to 270
 /// degrees for `Pan` or 6500 to 3200 Kelvin for `CTO`. Attributes without a usual range keep
-/// GDTF's own default of 0 to 1. Importers call this only for ranges a profile leaves out,
-/// so a range authored as 0 to 1 stays as written.
+/// GDTF's own default of 0 to 1. `Zoom` keeps 0 to 1 too: the table's 10 to 40 degrees is a
+/// generic lens, while a 0 to 1 zoom lets the visualizer sweep the fixture's own beam and
+/// field angles. Importers call this only for ranges a profile leaves out, so a range
+/// authored as 0 to 1 stays as written.
 pub fn unauthored_physical_range(attribute: &str) -> (f32, f32) {
     match gdtf_attribute(attribute) {
-        Some(definition) if definition.physical.0 != definition.physical.1 => definition.physical,
+        Some(definition)
+            if definition.physical.0 != definition.physical.1
+                && definition.name != ZOOM_ATTRIBUTE =>
+        {
+            definition.physical
+        }
         _ => GDTF_UNAUTHORED_RANGE,
     }
 }

@@ -97,9 +97,11 @@ fn patching_keeps_small_authored_ranges() {
 }
 
 /// Verifies the range importers give an unauthored function: the attribute's usual range,
-/// numbered instances included, else GDTF's 0 to 1.
+/// numbered instances included, else GDTF's 0 to 1. Zoom keeps 0 to 1 so the visualizer
+/// sweeps the fixture's own beam and field angles instead of a generic 10 to 40 degrees.
 #[test]
 fn unauthored_ranges_come_from_the_attribute_table() {
+    assert_eq!(unauthored_physical_range("Zoom"), (0.0, 1.0));
     assert_eq!(unauthored_physical_range("Pan"), (-270.0, 270.0));
     assert_eq!(unauthored_physical_range("CTO"), (6500.0, 3200.0));
     assert_eq!(unauthored_physical_range("Shutter2Strobe"), (1.0, 20.0));

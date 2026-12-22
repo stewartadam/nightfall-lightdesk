@@ -442,6 +442,17 @@ mod tests {
         );
     }
 
+    /// Verifies a zoom that leaves its range out stays 0 to 1 and is not an optical zoom in
+    /// degrees, so the visualizer sweeps the fixture's own beam and field angles instead.
+    #[test]
+    fn unwritten_zoom_range_defers_to_beam_angles() {
+        let zoom =
+            parameter(ChannelSpec::new("Base", "Zoom", &[1]).function(FunctionSpec::new("Zoom")));
+        let function = &zoom.functions[0];
+        assert_eq!((function.physical_from, function.physical_to), (0.0, 1.0));
+        assert!(function.optical.is_none());
+    }
+
     /// Verifies defaults and highlight are read at the channel's resolution.
     #[test]
     fn default_and_highlight_use_channel_resolution() {

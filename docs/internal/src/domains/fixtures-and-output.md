@@ -201,8 +201,9 @@ A GDTF channel function may leave out `PhysicalFrom` and `PhysicalTo`, which GDT
 | `Shutter(n)Strobe` and its pulse, random and effect variants | 1 to 20 Hz |
 | `Pan`, `Tilt` | ±270° pan, ±135° tilt |
 | `Iris` | 1 to 0, the aperture from open to closed |
-| `Zoom` | 10° to 40° |
-| Others | GDTF's 0 to 1 |
+| Others, `Zoom` included | GDTF's 0 to 1 |
+
+`Zoom` keeps 0 to 1 although the attribute table gives 10° to 40°: the visualizer maps a 0 to 1 zoom onto the fixture's own beam and field angles, which describe its lens better than a generic range.
 
 After either importer converts a mode, and for built-in profiles too, the library fixes up each element so that every attribute states its physical values on one scale. The console and the visualizer then read physical values as they stand, without guessing. The fix-ups never guess from a range's size whether a profile wrote it, and they are idempotent.
 
