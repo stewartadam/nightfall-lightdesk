@@ -24,15 +24,18 @@ Run from the repository root after the history setup above. The build needs the
 prototype commit, the parent of `44607d47` and the demo snapshot in Git LFS.
 
 ```sh
-(cd experiments/wasi-storage && sh build-engine.sh --release --revised)
-pnpm run test:webui-playwright --target embedded-demo --vite-mode preview --config ./experiments/wasi-storage/engine.config.mjs --repeat-each=3
+rustup target add --toolchain nightly-2026-12-08 wasm32-wasip1 wasm32-wasip3
+(cd experiments/wasi-storage && sh build-engine.sh --release --revised && sh build-engine.sh --release --revised --p1)
+pnpm run test:webui-playwright --target embedded-demo --vite-mode preview --config ./experiments/wasi-storage/engine.config.mjs --grep comparison --repeat-each=3
 ```
 
 Omit `--release` for an unoptimized build. The build adapts the current
 checkout's lifecycle changes since the parent of `44607d47` to the prototype's
 separate storage crate. It preserves the prototype's WASI staging names and
 public entry points. Rebuild after changes. Both modes write to the same
-ignored output directory.
+ignored output directory. Build P3 first and use the same profile for both.
+For the Phase 2c directory cache experiment, build only P3 and use
+`--grep "p3 cue saves"` in place of `--grep comparison`.
 
 The first worker converts a standalone show to revision storage. It seeds the
 same 16 MiB synthetic track as the baseline plus a one-byte placeholder for the
@@ -49,13 +52,20 @@ pending writes and logical bytes by guest path. Temporary writes appear under
 their original names. Direct fixture setup and independent verification reads
 fall outside guest counters. These measurements exclude browser-internal copies.
 
-The memory control keeps the same engine, JSPI imports and P3 stream adapter.
+The memory control keeps each engine's JSPI imports and stream adapter.
 It uses the memory driver from `native-file-system-adapter` and emulates file
 move with a Blob write and unlink. The fixture copy is outside the timer.
 Only the OPFS run tests persistence across workers.
 
-Each repetition runs first without directory caching and then with `?cache`
-enabled on a fresh fixture. `directoryHandle` counts parent lookups sent to the
+The comparison runs three cached hosts on separate fresh fixtures per repetition.
+`host=p3` uses jco and the WIT session. `host=p1` uses the prototype buffer
+exports with Blob reads and writable streams. `host=p1-sync` uses the same P1
+binary with worker-only synchronous OPFS access handles. This last variant skips
+the memory control because the memory driver has no such handles. Directory
+operations still use JSPI. Each command waits for its matching successful
+result in `command.rs`. All hosts exclude instantiation from the open timer.
+
+The additional P3 control disables `?cache`. `directoryHandle` counts parent lookups sent to the
 backend and `directoryHit` counts reused parents. The history probe checks
 invalidation separately in a scratch directory outside the guest trace.
 
@@ -68,6 +78,33 @@ work after the command returns. `calls` counts selected adapter operations
 (including internal opens) and JSPI imports. `waits` sums milliseconds per
 operation. JSPI promise lifetimes include host work and can overlap other waits.
 They do not isolate the cost of suspension. Never add these values to stage times.
+
+### Phase 3 release measurements
+
+Chromium 160.0.8195.19 on Linux passed all nine release runs. Each repetition
+ran the rows in order. Times are milliseconds, with medians except for the
+three individual OPFS saves. Open refers to an existing revision after conversion.
+
+| Host | Open | OPFS saves | Save median | Memory save | Reload | ZIP export |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| P3 streams | 7,884 | 1,726 / 1,831 / 1,989 | 1,831 | 1,440 | 8,039 | 18,140 |
+| P1 streams | 4,457 | 1,770 / 1,733 / 1,543 | 1,733 | 1,143 | 5,247 | 15,331 |
+| P1 synchronous handles | 4,623 | 2,116 / 1,535 / 1,434 | 1,535 | — | 4,646 | 11,063 |
+
+All cue saves read about 680 KB and wrote about 2.03 MB without touching the
+unchanged track. Each run verified publication order, fresh-worker reload,
+GDTF upload and the exported cue and audio. The P1 ZIP response closes the
+temporary writer before opening the archive for reading. The initial P1 runs
+failed export until this change.
+
+The P3 rerun reused the Phase 2c release guest with the command loop inline.
+P1 compiled the same loop from the extracted module. The worker and shared
+path operations were rebuilt for both. Compare hosts within this run because
+the P3 control itself was faster than in Phase 2c. Fixed order, three samples
+and overlapping save ranges limit conclusions about save speed. Both P1 hosts
+consistently opened and reloaded faster. Synchronous handles reduced the
+observed JSPI promises during export from 7,328 on P1 streams to 90, with
+the same P1 binary. These counts include I/O and cannot isolate JSPI overhead.
 
 ### Phase 2c release measurements
 

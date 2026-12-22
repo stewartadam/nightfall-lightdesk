@@ -9,8 +9,6 @@
 //! Small typed reactor around the original engine entry points for the P3 experiment.
 use std::cell::RefCell;
 
-use serde_json::{Value, json};
-
 use super::{BrowserEngine, DemoShowSource};
 
 wit_bindgen::generate!({
@@ -49,30 +47,7 @@ impl Guest for Reactor {
 
     /// Return stage timings only after the matching command has succeeded.
     fn command(handle: SessionBorrow<'_>, envelope: String) -> Result<String, String> {
-        nightfall_showfile_storage::probe_mark("dispatch");
-        let mut engine = handle.get::<State>().0.borrow_mut();
-        let id = uuid::Uuid::new_v4();
-        let mut value: Value = serde_json::from_str(&envelope).map_err(|e| e.to_string())?;
-        value["command_id"] = json!(id);
-        engine.enqueue_command_core(serde_json::from_value(value).map_err(|e| e.to_string())?)?;
-        for _ in 0..8 {
-            engine.tick_core(16.0);
-            nightfall_showfile_storage::probe_mark("drain output");
-            for frame in engine.drain_output_core() {
-                let Ok(event) = minicbor_serde::from_slice::<Value>(&frame[1..]) else {
-                    continue;
-                };
-                if event["type"] == "CommandResult"
-                    && event["data"]["command_id"] == id.simple().to_string()
-                {
-                    if event["data"]["outcome"]["type"] == "Succeeded" {
-                        return Ok(nightfall_showfile_storage::probe_finish());
-                    }
-                    return Err(event.to_string());
-                }
-            }
-        }
-        Err("command timed out".into())
+        super::probe_command::run(&mut handle.get::<State>().0.borrow_mut(), &envelope)
     }
 
     /// Exercise the same API handlers used by the demo worker.

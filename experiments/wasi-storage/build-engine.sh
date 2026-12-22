@@ -12,14 +12,20 @@ if [ "${1:-}" = --release ]; then
   profile=release
   shift
 fi
+wasi=wasip3
 case "$*" in
   "") revised=false ;;
   --revised) revised=true ;;
-  *) echo "Usage: sh build-engine.sh [--release] [--revised]" >&2; exit 2 ;;
+  "--revised --p1") revised=true; wasi=wasip1 ;;
+  *) echo "Usage: sh build-engine.sh [--release] [--revised [--p1]]" >&2; exit 2 ;;
 esac
+if [ "$wasi" = wasip1 ] && [ ! -f out/engine/engine.js ]; then
+  echo "Build the revised P3 engine with the same profile first" >&2
+  exit 2
+fi
 here=$(pwd)
 original=6d45278fe68b8823e94fcf6206c179ae05b2fdb1
-project=$(mktemp -d "${TMPDIR:-/tmp}/nightfall-p3.XXXXXXXX")
+project=$(mktemp -d "${TMPDIR:-/tmp}/nightfall-$wasi.XXXXXXXX")
 echo "Building in $project"
 git -C ../.. archive "$original" -o "$project/source.tar"
 tar -xf "$project/source.tar" -C "$project"
@@ -34,19 +40,25 @@ fi
   node "$here/prepare-baseline.mjs" "$@"
   node "$here/profile-engine.mjs" "$@"
   cp "$here/engine.rs" crates/browser-runtime/src/engine.rs
+  cp "$here/command.rs" crates/browser-runtime/src/probe_command.rs
   export RUSTUP_TOOLCHAIN=nightly-2026-12-08
   export CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0
   if [ "$profile" = release ]; then
-    cargo build --target wasm32-wasip3 -p nightfall-browser-runtime --release
+    cargo build --target "wasm32-$wasi" -p nightfall-browser-runtime --release
   else
-    cargo build --target wasm32-wasip3 -p nightfall-browser-runtime \
+    cargo build --target "wasm32-$wasi" -p nightfall-browser-runtime \
       --config 'profile.dev.package."*".opt-level=0' --config 'profile.dev.opt-level=0'
   fi
 )
 target=$(cd "$project" && cargo metadata --format-version 1 --no-deps | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).target_directory")
-node_modules/.bin/jco transpile "$target/wasm32-wasip3/$profile/nightfall_browser_runtime.wasm" \
-  -o out/engine --name engine --async-mode jspi --async-wasi-imports \
-  --no-nodejs-compat --quiet --async-exports nightfall:probe/runtime#boot nightfall:probe/runtime#command nightfall:probe/runtime#request
+wasm="$target/wasm32-$wasi/$profile/nightfall_browser_runtime.wasm"
+if [ "$wasi" = wasip1 ]; then
+  cp "$wasm" out/engine/p1.wasm
+else
+  node_modules/.bin/jco transpile "$wasm" \
+    -o out/engine --name engine --async-mode jspi --async-wasi-imports \
+    --no-nodejs-compat --quiet --async-exports nightfall:probe/runtime#boot nightfall:probe/runtime#command nightfall:probe/runtime#request
+fi
 cp "$project/webui/public/nightfall-demo.nightfall-show/showfile.json.gz" out/engine/show.gz
 cp "${CARGO_HOME:-$HOME/.cargo}"/git/checkouts/gdtf-rs-*/*c3259e4*/Generic@RGBW8@test.gdtf out/engine/probe.gdtf
 cp engine.html out/

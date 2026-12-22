@@ -7,6 +7,7 @@
  */
 
 import { gunzipSync, unzipSync } from "fflate";
+import { loadP1 } from "./p1-engine";
 import { mount } from "./p3-direct";
 
 const log = (message) => self.postMessage({ message });
@@ -117,8 +118,9 @@ async function moveInMemory(src, from, dst, to) {
   await src.removeEntry(from);
 }
 
-/** Observe jco's suspending imports in this worker without changing the returned promise. */
-async function loadEngine(sample) {
+/** Observe both hosts' suspending imports without changing the returned promise. */
+async function loadEngine(host, dir, io, tmp) {
+  const { sample } = io;
   const Original = WebAssembly.Suspending;
   WebAssembly.Suspending = new Proxy(Original, {
     /** Wrap each generated import when the component is instantiated. */
@@ -137,14 +139,18 @@ async function loadEngine(sample) {
     },
   });
   try {
-    return (await import("./out/engine/engine.js")).runtime;
+    if (host === "p1" || host === "p1-sync")
+      return await loadP1(dir, io, tmp, host === "p1-sync");
+    if (host !== "p3") throw Error("Unknown WASI host");
+    const drain = mount(dir, io, tmp);
+    return { drain, engine: (await import("./out/engine/engine.js")).runtime };
   } finally {
     WebAssembly.Suspending = Original;
   }
 }
 
 /** Separate one-time conversion from edits to an existing revision-backed show. */
-async function run({ root, phase, cacheDirectories }) {
+async function run({ root, phase, host, cacheDirectories }) {
   const revised = import.meta.revised;
   if (!revised && phase === "convert") return;
   const verify = phase === "verify";
@@ -169,17 +175,25 @@ async function run({ root, phase, cacheDirectories }) {
   let writes = {};
   let calls = {};
   let waits = {};
+  let publications = {};
   /** Count host operations and accumulate potentially overlapping waits. */
   function sample(operation, ms = 0) {
     calls[operation] = (calls[operation] ?? 0) + 1;
     if (ms) waits[operation] = (waits[operation] ?? 0) + ms;
   }
-  const drain = mount(
+  const { engine, drain } = await loadEngine(
+    host,
     dir,
     {
       moveFile: memory ? moveInMemory : undefined,
       cacheDirectories,
       sample,
+      /** Track stream or descriptor completion before moving each temporary file. */
+      onPublication(event, path) {
+        if (!path.includes("/.tmp")) return;
+        publications[path] ??= [];
+        publications[path].push(event);
+      },
       /** Count guest payload bytes independently from the verification reads. */
       onRead(path, n) {
         reads[path] = (reads[path] ?? 0) + n;
@@ -197,6 +211,7 @@ async function run({ root, phase, cacheDirectories }) {
     writes = {};
     calls = {};
     waits = {};
+    publications = {};
     log(name);
     const start = performance.now();
     const result = await fn();
@@ -206,6 +221,7 @@ async function run({ root, phase, cacheDirectories }) {
     log(
       JSON.stringify({
         phase,
+        host,
         name,
         profile: import.meta.profile,
         cacheDirectories,
@@ -213,6 +229,7 @@ async function run({ root, phase, cacheDirectories }) {
         drainMs: end - returned,
         calls,
         waits,
+        publications,
         stages: typeof result === "string" ? JSON.parse(result) : undefined,
         reads,
         writes,
@@ -220,7 +237,6 @@ async function run({ root, phase, cacheDirectories }) {
     );
     return result;
   }
-  const engine = await loadEngine(sample);
   const session = await step(verify ? "reload" : "open", () => engine.boot());
   const command = (module, type, data) =>
     engine.command(

@@ -24,13 +24,21 @@ The original local commit `dfe038d` was lost before publication. The recovered b
 
 The [release probe](../experiments/wasi-storage/README.md#phase-2c-release-measurements) saved a changed cue without touching the 16 MiB track. Reusing the hash, gzip payload and directory handles reduced median OPFS save time from 5.65 s to 2.67 s on the same host. The in-memory control retained P3 and JSPI and took 2.02 s with these changes. Fresh workers reopened and exported the saved cue and media. The earlier debug build took 39.28 s for the OPFS save.
 
-**Next experiment** — Compare direct P1 and P3 hosts with the same revised save, integrity checks and release settings. Track replacement and recovery of the previous revision still need a browser test.
+The [Phase 3 comparison](../experiments/wasi-storage/README.md#phase-3-release-measurements)
+passed all nine Chromium runs. P1 with synchronous OPFS handles reloaded in
+4.65 s and exported in 11.06 s at the median, compared with 8.04 s and
+18.14 s on P3. Cue save ranges overlapped. Both P1 variants retained the
+prototype ABI and avoided the P3 reopen step for history publication.
 
-WASI P3 with JSPI remains a candidate. Decide after measuring the full engine and testing interrupted publication, quota errors and browser support. Preserve the demo-only scope and use the shared Rust workflows for PR previews.
+**Next experiment** — Replace a track and interrupt publication before and
+after index replacement. Check recovery in a fresh worker, quota errors and
+exclusive handle release. Verify browser support before committing to a host.
+All three hosts used JSPI and OPFS. A bridge without JSPI and IndexedDB remain
+untested in this comparison.
 
 ## Proposed direction
 
-Use per-show revisions and immutable media in the shared Rust lifecycle. For the next browser integration, test a dedicated worker using WASI Preview 3, JSPI and a direct OPFS adapter. Keep a single browser store. Reconsider the host boundary if the supported preview browsers, build tools or failure handling make this impractical.
+Use per-show revisions and immutable media in the shared Rust lifecycle. For the next browser integration, test a dedicated worker using WASI Preview 1, JSPI for asynchronous operations and synchronous OPFS file handles. Keep a single browser store. Reconsider the host boundary if the supported preview browsers, build tools or failure handling make this impractical.
 
 Prefer the implementation that exercises more shared production behavior with fewer browser exceptions. Reject a repository design that requires a second implementation of save, import or fixture policy. Equally, avoid building a general-purpose transactional filesystem solely to preserve desktop system calls in a demo.
 
@@ -91,14 +99,14 @@ the revision. Write the same bytes to the working draft, immutable object and
 discovery copy with their own metadata and publication steps. Single-use
 autosaves and exports still stream directly to their temporary files.
 
-The optional direct P3 cache stores successful parent lookups by parent handle
+The shared directory cache stores successful parent lookups by parent handle
 and child name. It never caches file contents or missing entries. Clear it
 after removal, after any rename attempt including a partial recursive move,
 and when the host drains the command. This assumes a single sequential writer.
 Another tab changing the directory tree during a command would violate that
 assumption. Keep the write completion checks independent of directory reuse.
 
-## Publishing a temporary file on WASI P3
+## Publishing a temporary file on WASI
 
 The guest can request directory creation relative to an already open directory
 using `.`. When normalization leaves no child name, return WASI `exist` for
@@ -120,7 +128,28 @@ It applies to assets, snapshots, revision manifests and the index.
 3. On `wasm32-wasip3`, reopen that path for writing without creating, truncating or writing any bytes. The [direct host](../experiments/wasi-storage/p3-direct.js) waits for the pending write on that path, including OPFS close. Call `sync_all()` on this fresh handle and drop it before rename.
 4. Persist the temporary path only after success. Keep the host's wait for pending writes before rename. The probe assumes a single writer and sequential operations. A global drain can block on another open stream.
 
-The extra open is a workaround for this guest and host combination. Recheck it
+On `wasm32-wasip1`, Rust can call `sync_all()` on the original temporary file.
+Each `fd_write` completes before the guest resumes. The [direct P1 probe](../experiments/wasi-storage/direct.js)
+implements `fd_sync` by awaiting writable stream close or by flushing a worker's
+synchronous access handle. The guest must finish writing before sync because
+the stream variant consumes the writer. Then drop the descriptor to release
+the access handle's exclusive lock before `path_rename`. The P1 probe supports
+this sequential workload only. A descriptor that receives more writes after
+sync would need to reopen its stream while preserving the position and bytes.
+
+The prototype ZIP response opens the finished archive by path. In the P1
+build, pass `file.into_temp_path()` to `std::fs::read` so the writer closes
+before the second open and the temporary name survives through the read.
+Keeping the original descriptor open caused Chromium to reject a second access
+handle and prevented stream cleanup. Preserve this order when integrating the
+probe into the browser runtime.
+
+Draft and discovery writes outside the history publisher can omit explicit
+sync. Close still has to complete before the move. P1 waits in `fd_close` and
+P3 drains outstanding writes inside the rename operation. These order checks
+test visibility to subsequent operations, without establishing crash durability.
+
+The extra P3 open is a workaround for this guest and host combination. Recheck it
 when changing the Rust target, jco or host. Never replace the wait with a timer or
 acknowledge sync while the OPFS write is pending. A successful close and fresh-worker
 read demonstrate visibility. Power-loss durability and interrupted index replacement

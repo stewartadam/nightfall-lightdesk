@@ -12,19 +12,24 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { expect, test } from "@playwright/test";
 
-for (const cacheDirectories of [false, true]) {
+for (const [host, cacheDirectories] of [
+  ["p3", false],
+  ["p3", true],
+  ["p1", true],
+  ["p1-sync", true],
+]) {
   const mode = cacheDirectories ? "cached" : "uncached";
-  /** Compare both host configurations using the same generated engine and fresh workers. */
-  test(`cue saves with ${mode} directory handles`, async ({
+  /** Compare the same stored show across WASI hosts in fresh workers. */
+  test(`${cacheDirectories ? "comparison" : "control"} ${host} cue saves with ${mode} directory handles`, async ({
     page,
     browser,
   }, testInfo) => {
-    await checkEngine(page, browser, testInfo, cacheDirectories);
+    await checkEngine(page, browser, testInfo, host, cacheDirectories);
   });
 }
 
 /** Exercise the revised engine in separate conversion, edit and verification workers. */
-async function checkEngine(page, browser, testInfo, cacheDirectories) {
+async function checkEngine(page, browser, testInfo, host, cacheDirectories) {
   const out = path.join(import.meta.dirname, "out");
   /** Stream WASM directly instead of copying it through the test protocol. */
   const server = createServer(async (request, response) => {
@@ -56,8 +61,10 @@ async function checkEngine(page, browser, testInfo, cacheDirectories) {
   const log = page.locator("#log");
   try {
     const url = new URL(
-      `http://127.0.0.1:${server.address().port}/engine.html?memory`,
+      `http://127.0.0.1:${server.address().port}/engine.html?host=${host}`,
     );
+    const memory = host !== "p1-sync";
+    if (memory) url.searchParams.set("memory", "1");
     if (cacheDirectories) url.searchParams.set("cache", "1");
     await page.goto(url.href);
     await expect(log).toContainText("Done", { timeout: 560000 });
@@ -72,9 +79,9 @@ async function checkEngine(page, browser, testInfo, cacheDirectories) {
     expect([...steps.keys()]).toEqual([
       "convert/open",
       "convert/convert",
-      "memory/open",
-      "memory/cue 1.1 to 1.5",
-      "memory/save",
+      ...(memory
+        ? ["memory/open", "memory/cue 1.1 to 1.5", "memory/save"]
+        : []),
       "edit/open",
       "edit/cue 1.1 to 1.5",
       "edit/save",
@@ -83,8 +90,34 @@ async function checkEngine(page, browser, testInfo, cacheDirectories) {
       "verify/GDTF",
       "verify/export",
     ]);
-    for (const backend of ["memory", "edit"]) {
+    for (const backend of memory ? ["memory", "edit"] : ["edit"]) {
       const save = steps.get(`${backend}/save`);
+      expect(save.host).toBe(host);
+      const published = Object.entries(save.publications).filter(([, events]) =>
+        events.includes("rename"),
+      );
+      // Snapshot, revision, staged index and final index use history's sync barrier.
+      expect(
+        published.filter(([, events]) => events.includes("sync")),
+      ).toHaveLength(4);
+      expect(published).toHaveLength(7);
+      for (const [file, events] of published) {
+        if (!events.includes("sync")) {
+          expect(events, file).toEqual(["close", "rename"]);
+          continue;
+        }
+        expect(events, file).toEqual(
+          host === "p3"
+            ? ["close", "sync", "rename"]
+            : ["sync", "close", "rename"],
+        );
+      }
+      expect(
+        save.calls[host === "p1-sync" ? "accessHandle" : "createWritable"],
+      ).toBeGreaterThan(0);
+      expect(
+        Object.values(save.writes).reduce((sum, n) => sum + n, 0),
+      ).toBeLessThan(3 << 20);
       expect(save.calls.write).toBeGreaterThan(0);
       expect(save.calls.read).toBeGreaterThan(0);
       expect(save.calls.jspiPromise).toBeGreaterThan(0);

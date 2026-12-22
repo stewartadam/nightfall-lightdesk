@@ -25,11 +25,44 @@ function substitute(path, before, after) {
     throw new Error(`Unexpected source in ${path}`);
   writeFileSync(path, source.replace(before, after));
 }
-substitute("crates/browser-runtime/src/lib.rs", "mod abi;", "mod engine;");
+const p1 = process.argv.includes("--p1");
+substitute(
+  "crates/browser-runtime/src/lib.rs",
+  "mod abi;",
+  p1 ? "mod abi;\nmod probe_command;" : "mod engine;\nmod probe_command;",
+);
+if (p1) {
+  // Release the OPFS writer before reading the ZIP through a second descriptor.
+  substitute(
+    "crates/browser-runtime/src/api.rs",
+    "std::fs::read(file.path())",
+    "std::fs::read(file.into_temp_path())",
+  );
+  const abi = "crates/browser-runtime/src/abi.rs";
+  substitute(abi, '"/nightfall"', '"/data"');
+  substitute(
+    abi,
+    "ENGINE.with(|engine| *engine.borrow_mut() = Some(created));",
+    `created.drain_output_core();
+            let _ = nightfall_showfile_storage::probe_finish();
+            ENGINE.with(|engine| *engine.borrow_mut() = Some(created));`,
+  );
+  substitute(
+    abi,
+    `let envelope = serde_json::from_slice(bytes)
+            .map_err(|error| format!("Invalid command envelope: {error}"))?;
+        engine.enqueue_command_core(envelope)`,
+    `let envelope = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
+        set_result(super::probe_command::run(engine, envelope)?.into_bytes());
+        Ok(())`,
+  );
+}
 substitute(
   "crates/browser-runtime/Cargo.toml",
   "[dependencies]",
-  '[dependencies]\nwit-bindgen = "=0.63.0"\nminicbor-serde.workspace = true',
+  p1
+    ? "[dependencies]\nminicbor-serde.workspace = true"
+    : '[dependencies]\nwit-bindgen = "=0.63.0"\nminicbor-serde.workspace = true',
 );
 const storage = "crates/showfile-storage/src";
 if (process.argv.includes("--revised")) {

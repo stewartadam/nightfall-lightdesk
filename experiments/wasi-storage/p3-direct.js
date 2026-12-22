@@ -8,23 +8,15 @@
 
 import { preopens, types } from "@bytecodealliance/preview3-shim/filesystem";
 
+import { operations } from "./paths";
+
 const ok = { tag: "ok", val: undefined };
 
 /** Minimal P3 filesystem for this trusted test only. One worker hosts one guest. */
 export function mount(root, io, tmp) {
-  /** Time individual host waits without including guest work between stream chunks. */
-  function timed(operation, promise) {
-    if (!io.sample) return promise;
-    const start = performance.now();
-    /** Observe settlement without delaying the guest or swallowing errors. */
-    const done = () => io.sample(operation, performance.now() - start);
-    Promise.resolve(promise).then(done, done);
-    return promise;
-  }
+  const { timed, directories, parent, move } = operations(io);
   const pending = new Map();
   const drain = async () => Promise.all([...pending.values()]);
-  // Keys are parent handles, so the same relative path in /tmp and /data cannot alias.
-  const directories = new Map();
   function translate(e) {
     const tag = {
       NotFoundError: "no-entry",
@@ -33,46 +25,6 @@ export function mount(root, io, tmp) {
     }[e.name];
     if (tag) throw { tag };
     throw e;
-  }
-  /** Cache only successful parent lookups during one sequential guest operation. */
-  async function parent(directory, path) {
-    const parts = path.split("/").filter((p) => p && p !== ".");
-    if (parts.includes("..")) throw { tag: "not-permitted" };
-    const name = parts.pop();
-    for (const part of parts) {
-      const children = directories.get(directory);
-      const cached = children?.get(part);
-      if (cached) {
-        io.sample?.("directoryHit");
-        directory = cached;
-        continue;
-      }
-      const child = await timed(
-        "directoryHandle",
-        directory.getDirectoryHandle(part),
-      );
-      if (io.cacheDirectories) {
-        if (children) children.set(part, child);
-        else directories.set(directory, new Map([[part, child]]));
-      }
-      directory = child;
-    }
-    return [directory, name];
-  }
-  async function move(src, from, dst, to) {
-    let source;
-    try {
-      source = await src.getDirectoryHandle(from);
-    } catch (e) {
-      if (e.name !== "TypeMismatchError") throw e;
-      if (io.moveFile) return io.moveFile(src, from, dst, to);
-      return (await src.getFileHandle(from)).move(dst, to);
-    }
-    const folder = await dst.getDirectoryHandle(to, { create: true });
-    const names = [];
-    for await (const key of source.keys()) names.push(key);
-    for (const key of names) await move(source, key, folder, key);
-    await src.removeEntry(from);
   }
   const ids = new Map();
   class FileDescriptor extends types.Descriptor {
@@ -277,12 +229,12 @@ export function mount(root, io, tmp) {
       await this.unlinkFileAt(name);
     }
     async renameAt(from, dest, to) {
-      io.onPublication?.("rename", `${this.path}/${from}`);
       io.trace?.(`rename ${from} to ${to}`);
       await timed("renameDrain", drain());
       try {
         const [src, key] = await parent(this.handle, from);
         const [dst, target] = await parent(dest.handle, to);
+        io.onPublication?.("rename", `${this.path}/${from}`);
         await timed("move", move(src, key, dst, target));
       } catch (e) {
         translate(e);

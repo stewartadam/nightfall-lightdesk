@@ -6,11 +6,12 @@
   file, You can obtain one at https://mozilla.org/MPL/2.0/.
 -->
 
-<!doctype html><meta charset="utf-8"><title>Nightfall P3 engine integration</title>
+<!doctype html><meta charset="utf-8"><title>Nightfall WASI engine integration</title>
 <pre id="log"></pre><script type="module">
 const root="nightfall-engine-"+crypto.randomUUID();
 const log=text=>document.querySelector("#log").textContent+=text+"\n";
 try{
+  const host = new URL(location.href).searchParams.get("host") ?? "p3";
   const control = new URL(location.href).searchParams.has("memory");
   const cacheDirectories = new URL(location.href).searchParams.has("cache");
   for(const phase of ["convert",...(control ? ["memory"] : []),"edit","verify"]){
@@ -19,7 +20,7 @@ try{
       await new Promise((resolve,reject)=>{
         worker.onmessage=({data})=>data.done?resolve():data.error?reject(Error(data.error)):log(data.message);
         worker.onerror=e=>reject(Error(e.message));
-        worker.postMessage({root,phase,cacheDirectories});
+        worker.postMessage({root,phase,host,cacheDirectories});
         setTimeout(()=>reject(Error("timeout in "+phase)),180000);
       });
     }finally{worker.terminate();}
