@@ -184,8 +184,8 @@ none executes PR code. The steps are gated by
 ## Claude mergeability review
 
 `claude-review.yml` lets small, low-risk PRs merge without waiting for a maintainer. When a
-same-repository PR into `develop`, directly or through the PRs below it in a stack, from someone
-with write access is opened ready or marked ready for review, or gets new commits while ready:
+same-repository PR from someone with write access is opened ready or marked ready for review, or a
+PR into `develop` gets new commits while ready:
 
 1. A size and path check (`scripts/merge-policy.mjs`) blocks auto-merge for PRs over 20 files or
    800 changed lines (not counting lockfiles and other generated files), PRs changing binary files,
@@ -207,16 +207,17 @@ with write access is opened ready or marked ready for review, or gets new commit
 3. The verdict is posted as one comment that later runs update, listing each check as passed or
    failed with a note. On "ready to auto-merge", the PR gets the `low-risk` label and GitHub
    auto-merge, so it merges only once the required checks pass. A reported bug or a failed check
-   overrides an auto-merge verdict. A PR higher in a stack is reviewed on its own diff against the
-   PR below it, and a clearance only gives it the `low-risk` label: it never auto-merges, because
-   merging it would also land the unmerged PRs it builds on. It is reviewed when it becomes ready
-   and again once it targets `develop` after the PRs below it merge, but not on its pushes, so a
-   restack does not review every PR in the stack. The lowest PR of a stack targets `develop` and
+   overrides an auto-merge verdict. Only PRs into `develop` auto-merge. A PR into any other
+   branch, such as one higher in a stack or one built on another PR's branch, is reviewed on its
+   own diff against that branch, and a clearance only gives it the `low-risk` label for a
+   maintainer to merge by hand. It is reviewed when it becomes ready or reopens, but not on its
+   pushes or when it is retargeted, so a restack does not review every PR in the stack. Once it
+   targets `develop`, its next push is reviewed like any other. The lowest PR of a stack targets `develop` and
    is reviewed like any other PR, but GitHub refuses auto-merge for any PR in a stack, so a
    clearance only gives it the `low-risk` label too.
 
-Pushing to a cleared PR, reopening it, changing its base or converting it to draft disables its
-auto-merge and removes the label before any new review starts. The review comment keeps its
+Pushing to a cleared PR, reopening it, moving its base away from `develop` or converting it to
+draft disables its auto-merge and removes the label before any new review starts. The review comment keeps its
 content and gains a line naming the commit it reviewed. This keys off the label:
 removing the label by hand leaves auto-merge on, so disable auto-merge itself to stop a merge. To keep a PR out of the review entirely, add the
 `no-auto-merge` label before marking it ready. Drafts and bot PRs are never reviewed on their own.
@@ -227,9 +228,9 @@ check that links to the run and ends with the verdict, while the verdict comment
 `/review skip-policy` waives the size and path check for that commit: the "Auto-merge scope" check
 passes with a note naming who waived it, so a PR Claude clears gets auto-merge. The waiver lasts
 until the next push, whose automatic review applies the check again. Requested reviews work on bot
-PRs too, but never on drafts, fork PRs, PRs into other branches or PRs labelled `no-auto-merge`;
-the workflow says why in a comment instead. On a PR in a stack, `/review skip-policy` can
-earn the `low-risk` label but still never auto-merge. A request on a cleared PR first
+PRs too, but never on drafts, fork PRs or PRs labelled `no-auto-merge`; the workflow says why in a
+comment instead. On a PR in a stack or into a branch other than `develop`, `/review skip-policy`
+can earn the `low-risk` label but still never auto-merge. A request on a cleared PR first
 withdraws its auto-merge, and a newer request or push cancels a running one.
 
 The workflow runs on `pull_request_target`, so the workflow, the rubric and the policy script
