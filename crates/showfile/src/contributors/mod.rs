@@ -132,6 +132,7 @@ fn apply_save_contribution(
         }
         ShowfileContribution::FixturesPatch(contribution) => {
             snapshot.fixtures = contribution.fixtures.into_owned();
+            snapshot.fixture_geometries = contribution.fixture_geometries.into_owned();
             snapshot.routes = contribution.routes.into_owned();
             #[cfg(feature = "midi")]
             {
@@ -201,6 +202,7 @@ fn load_contribution_for_domain(
         ShowfileLoadDomain::FixturesPatch => {
             ShowfileContribution::FixturesPatch(fixtures_patch::FixturesPatchSnapshot {
                 fixtures: Cow::Borrowed(&snapshot.fixtures),
+                fixture_geometries: Cow::Borrowed(&snapshot.fixture_geometries),
                 color_path_defaults: Cow::Borrowed(&snapshot.color_path_defaults),
                 routes: Cow::Borrowed(&snapshot.routes),
                 #[cfg(feature = "midi")]

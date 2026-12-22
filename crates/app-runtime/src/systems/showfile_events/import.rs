@@ -77,6 +77,27 @@ pub(super) fn resolve_import_showfile_path(
     Ok(showfile_root.join(path))
 }
 
+/// Keeps the current show's saved geometry for each fixture type and adds the incoming
+/// show's for types the current one lacks.
+///
+/// A fixture type's geometry depends only on its library revision, so the two shows agree
+/// on any type both saved. Geometry of types no fixture uses is dropped on the next save.
+fn merge_fixture_geometries(
+    current: Vec<nightfall_showfile::SavedFixtureGeometry>,
+    incoming: Vec<nightfall_showfile::SavedFixtureGeometry>,
+) -> Vec<nightfall_showfile::SavedFixtureGeometry> {
+    let mut merged = current;
+    for geometry in incoming {
+        if !merged
+            .iter()
+            .any(|known| known.fixture_type == geometry.fixture_type)
+        {
+            merged.push(geometry);
+        }
+    }
+    merged
+}
+
 /// Merge two showfile snapshots according to per-object-type import policies.
 pub(super) fn merge_showfile_snapshots(
     current: ShowfileSnapshot,
@@ -114,6 +135,10 @@ pub(super) fn merge_showfile_snapshots(
             incoming.fixtures,
             options.fixtures,
         )?,
+        fixture_geometries: merge_fixture_geometries(
+            current.fixture_geometries,
+            incoming.fixture_geometries,
+        ),
         variables: merge_variables(current.variables, incoming.variables, options.variables),
         faders: merge_single(current.faders, incoming.faders, options.settings),
         settings: merge_single(current.settings, incoming.settings, options.settings),

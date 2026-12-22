@@ -306,15 +306,16 @@ pub fn broadcast_fixture_command(broadcaster: &ClientEventSink, command: &Fixtur
 pub(crate) struct FixturesFeed<'w> {
     fixture_data_provider: Res<'w, FixtureDataProviderExt>,
     geometry_provider: Option<Res<'w, crate::geometry::GeometryProviderResource>>,
+    show_geometries: Res<'w, crate::geometry::ShowFixtureGeometries>,
 }
 
 impl ClientFeed for FixturesFeed<'static> {
-    /// Publishes every fixture definition, then the geometries of those that have one.
+    /// Publishes every fixture definition, then the geometries of those that have one: the
+    /// geometry the show saved for the fixture's type, or else the library's.
     fn publish(feed: &FixturesFeed<'_>, sink: &ClientEventSink) {
         send_fixtures(&feed.fixture_data_provider, sink, |fixture| {
-            feed.geometry_provider
-                .as_ref()
-                .and_then(|provider| provider.get_geometry(fixture))
+            feed.show_geometries
+                .geometry_to_draw(fixture, feed.geometry_provider.as_deref())
         });
     }
 }

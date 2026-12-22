@@ -44,6 +44,17 @@ pub struct RoutesSnapshot {
     pub disabled: Vec<DisabledRoute>,
 }
 
+/// Geometry tree a show saved for one fixture type, without the machine-specific location of
+/// its source archive.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SavedFixtureGeometry {
+    /// Fixture type the geometry belongs to.
+    #[serde(flatten)]
+    pub fixture_type: FixtureTypeKey,
+    /// Parsed geometry tree.
+    pub geometry: FixtureGeometry,
+}
+
 /// Versioned, serialized representation of all data stored in a showfile.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ShowfileSnapshot {
@@ -53,6 +64,14 @@ pub struct ShowfileSnapshot {
     /// Patched fixtures, saved as each fixture type once plus every fixture's own settings.
     #[serde(with = "crate::stored_fixtures")]
     pub fixtures: Vec<Fixture>,
+    /// 3D geometry trees of the patched fixture types, one per type, so the visualizer draws
+    /// a show the same whether or not the library still has its source revision.
+    #[serde(
+        default,
+        rename = "fixtureGeometries",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub fixture_geometries: Vec<SavedFixtureGeometry>,
     /// Showfile-scoped global variables.
     pub variables: BTreeMap<String, VariableValue>,
     /// Settings sections saved with the show, keyed by section.

@@ -67,8 +67,8 @@ impl bevy_app::Plugin for ShowfilePlugin {
     }
 }
 pub use snapshot::{
-    RoutesSnapshot, ShowfileMetadata, ShowfileSnapshot, current_showfile_metadata,
-    validate_showfile_asset_versions,
+    RoutesSnapshot, SavedFixtureGeometry, ShowfileMetadata, ShowfileSnapshot,
+    current_showfile_metadata, validate_showfile_asset_versions,
 };
 pub use world::{ShowfileSaveState, snapshot_from_save_state, snapshot_from_world};
 
@@ -138,6 +138,64 @@ mod tests {
         let json = serialize_showfile_snapshot_json(&snapshot).expect("serialize snapshot");
         let parsed = parse_showfile_snapshot_json(&json, "current").expect("parse snapshot");
         assert_eq!(serialize_showfile_snapshot_json(&parsed).unwrap(), json);
+    }
+
+    /// Verifies a save records each fixture type's library geometry once, without the archive
+    /// location, and that opening the show restores it as the show's own geometry.
+    #[test]
+    fn fixture_geometry_is_saved_once_per_type_and_restored() {
+        use bevy_ecs::prelude::World;
+        use nightfall_fixtures::prelude::*;
+
+        /// Library stand-in that knows one geometry for every fixture.
+        struct Library;
+        impl GeometryProvider for Library {
+            /// Returns a one-root geometry read from a machine-specific archive path.
+            fn get_geometry(&self, _fixture: &Fixture) -> Option<FixtureGeometry> {
+                Some(FixtureGeometry {
+                    roots: vec![0],
+                    gdtf_path: Some("/library/spot.gdtf".into()),
+                    ..Default::default()
+                })
+            }
+        }
+
+        let mut world = World::new();
+        initialize_showfile_resources(&mut world);
+        world.insert_resource(GeometryProviderResource::new(Library));
+        for id in [1, 2] {
+            let fixture = Fixture {
+                identifiers: nightfall::prelude::Identifiers {
+                    id,
+                    uid: uuid::Uuid::new_v4(),
+                    label: String::new(),
+                },
+                make: "Acme".into(),
+                model: "Spot".into(),
+                mode: "Standard".into(),
+                ..Default::default()
+            };
+            world
+                .resource_mut::<FixtureDataProviderExt>()
+                .inner
+                .add(fixture)
+                .unwrap();
+        }
+
+        let snapshot = snapshot_from_world(&mut world).unwrap();
+        assert_eq!(snapshot.fixture_geometries.len(), 1);
+        assert_eq!(snapshot.fixture_geometries[0].geometry.gdtf_path, None);
+
+        let json = serialize_showfile_snapshot_json(&snapshot).unwrap();
+        let parsed = parse_showfile_snapshot_json(&json, "geometry").unwrap();
+        let mut opened = World::new();
+        initialize_showfile_resources(&mut opened);
+        apply_showfile_snapshot_to_world(&mut opened, parsed).unwrap();
+        let key = FixtureTypeKey::of(&snapshot.fixtures[0]);
+        assert_eq!(
+            opened.resource::<ShowFixtureGeometries>().get(&key),
+            Some(&snapshot.fixture_geometries[0].geometry)
+        );
     }
 
     /// Preserve clip, master, and empty faders with their button modes through JSON, and replace
