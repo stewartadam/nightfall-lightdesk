@@ -26,6 +26,8 @@ The Sequence Editor's tracking preview helps distinguish values stored in the cu
 
 A cue may have multiple parts so different subsets of fixtures or attributes can use different timing. Expand the cue's parts in Sequence Editor, select a part, and open its part editor. A part uses its cue's timing, tracking and lookahead unless you override them for that part. A part's tracking decides whether the values that part sets carry into later cues. Review conflict indicators when more than one part addresses the same fixture attribute.
 
+Commands and editor titles write a part with a `p` after the cue number. For example, `store cue 3.2p1` stores into part 1 of cue 2 in sequence 3.
+
 ## Setup and release
 
 Sequences have setup and release programming as well as numbered cues. Setup prepares the sequence; release controls how its contribution leaves output. Stopping a clip may therefore involve a release transition rather than an instant change. Use Status Display to distinguish playing and releasing instances.

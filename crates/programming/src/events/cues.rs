@@ -362,7 +362,7 @@ pub fn handle_cue_events(
                         &mut responder,
                         correlation_id,
                         format!(
-                            "Cue {}.{} part {} must exist for {:?} store mode",
+                            "Cue {}.{}p{} must exist for {:?} store mode",
                             sequence_id, resolved_cue_id, resolved_part_id, mode
                         ),
                     );
@@ -454,7 +454,7 @@ pub fn handle_cue_events(
                 part_id,
                 select,
             } => {
-                tracing::debug!("Recalling cue {}.{} part {}", sequence_id, cue_id, part_id);
+                tracing::debug!("Recalling cue {}.{}p{}", sequence_id, cue_id, part_id);
                 let recallable_cue = recallable_cue_by_sequence_id(
                     &cue_data_provider,
                     &sequence_data_provider,
@@ -526,7 +526,7 @@ pub fn handle_cue_events(
                         }
 
                         tracing::trace!(
-                            "Recalled {} instructions from cue {}.{} part {}",
+                            "Recalled {} instructions from cue {}.{}p{}",
                             part.instructions.len(),
                             sequence_id,
                             cue_id,
@@ -536,7 +536,7 @@ pub fn handle_cue_events(
                     }
                     None => {
                         let error_msg =
-                            format!("Cue {}.{} part {} not found", sequence_id, cue_id, part_id);
+                            format!("Cue {}.{}p{} not found", sequence_id, cue_id, part_id);
                         tracing::warn!("{}", error_msg);
                         write_command_error(
                             &mut responder,
