@@ -19,7 +19,7 @@ use std::sync::OnceLock;
 use bevy_app::{App, Plugin};
 use nightfall_engine::protocol::dispatch_ast::register_converter;
 use nightfall_fixtures::library::commands::AvailableFixtureInfo;
-use nightfall_fixtures::prelude::{Fixture, FixtureGeometry, FixtureLayout};
+use nightfall_fixtures::prelude::{Fixture, FixtureGeometry, FixtureLayout, GeometryProvider};
 use nightfall_gdtf_import::{GdtfSource, convert_gdtf_mode};
 
 pub mod ast_conv;
@@ -171,13 +171,17 @@ impl BuiltinFixtureProfile {
         Some(fixture)
     }
 
-    /// Returns the geometry tree of one mode, or `None` for a mode the type doesn't offer.
+    /// Returns the geometry tree of one mode, tagged with this type's revision, or `None` for
+    /// a mode the type doesn't offer.
     pub fn geometry(&self, mode: &str) -> Option<FixtureGeometry> {
-        self.modes()
+        let mut geometry = self
+            .modes()
             .iter()
             .find(|offered| offered.name == mode)?
             .geometry
-            .clone()
+            .clone()?;
+        geometry.gdtf_revision = Some(self.asset_etag.to_string());
+        Some(geometry)
     }
 }
 
@@ -288,6 +292,26 @@ pub fn find_builtin_fixture_profile(
     BUILTIN_FIXTURE_PROFILES
         .iter()
         .find(|profile| profile.make == make && profile.model == model)
+}
+
+/// Supplies the geometry of patched built-in fixtures in runtimes without a fixture library.
+///
+/// Answers only for a fixture patched from the current revision of a built-in type, or one
+/// with no recorded revision, so an older revision is never drawn with newer geometry.
+pub struct BuiltinGeometryProvider;
+
+impl GeometryProvider for BuiltinGeometryProvider {
+    /// Returns the built-in type's geometry for the fixture's mode.
+    fn get_geometry(&self, fixture: &Fixture) -> Option<FixtureGeometry> {
+        find_builtin_fixture_profile(&fixture.make, &fixture.model)
+            .filter(|profile| {
+                fixture
+                    .library_asset_etag
+                    .as_deref()
+                    .is_none_or(|revision| revision == profile.asset_etag)
+            })?
+            .geometry(&fixture.mode)
+    }
 }
 
 /// A retired built-in model that is now one mode of another built-in type.

@@ -691,10 +691,12 @@ mod tests {
             let mode = profile
                 .default_mode()
                 .expect("built-in fixture should expose a mode");
-            let fixture = library
+            let mut fixture = library
                 .create_fixture(&profile.make, &profile.model, &mode, 1)
                 .expect("built-in fixture should instantiate")
                 .0;
+            // Unrevisioned, so a partly applied update would show as a recorded revision.
+            fixture.library_asset_etag = None;
             (profile.make.clone(), profile.model.clone(), mode, fixture)
         };
         app.world_mut()

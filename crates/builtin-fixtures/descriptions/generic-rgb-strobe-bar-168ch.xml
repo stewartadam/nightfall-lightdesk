@@ -34,81 +34,84 @@
 </DMXProfiles>
 </PhysicalDescriptions>
 <Models>
+<Model Name="Housing" Length="1" Width="0.0762" Height="0.0762" PrimitiveType="Cube"/>
+<Model Name="RGB Segment" Length="0.033299" Width="0.01332" Height="0.006" PrimitiveType="Cube"/>
+<Model Name="White Segment" Length="0.033299" Width="0.00666" Height="0.006" PrimitiveType="Cube"/>
 </Models>
 <Geometries>
-<Geometry Name="Body" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}">
-<Geometry Name="White Segment 1" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="White Segment 2" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="White Segment 3" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="White Segment 4" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="White Segment 5" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="White Segment 6" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="White Segment 7" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="White Segment 8" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="White Segment 9" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="White Segment 10" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="White Segment 11" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="White Segment 12" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="White Segment 13" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="White Segment 14" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="White Segment 15" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="White Segment 16" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="White Segment 17" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="White Segment 18" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="White Segment 19" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="White Segment 20" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="White Segment 21" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="White Segment 22" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="White Segment 23" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="White Segment 24" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 1" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 2" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 3" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 4" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 5" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 6" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 7" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 8" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 9" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 10" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 11" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 12" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 13" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 14" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 15" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 16" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 17" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 18" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 19" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 20" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 21" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 22" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 23" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Top RGB Segment 24" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 1" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 2" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 3" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 4" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 5" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 6" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 7" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 8" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 9" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 10" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 11" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 12" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 13" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 14" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 15" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 16" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 17" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 18" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 19" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 20" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 21" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 22" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 23" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Bottom RGB Segment 24" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
+<Geometry Name="Body" Model="Housing" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}">
+<Beam Name="Top RGB Segment 1" Model="RGB Segment" Position="{1,0,0,-0.466996}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Top RGB Segment 2" Model="RGB Segment" Position="{1,0,0,-0.426387}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Top RGB Segment 3" Model="RGB Segment" Position="{1,0,0,-0.385779}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Top RGB Segment 4" Model="RGB Segment" Position="{1,0,0,-0.345171}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Top RGB Segment 5" Model="RGB Segment" Position="{1,0,0,-0.304562}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Top RGB Segment 6" Model="RGB Segment" Position="{1,0,0,-0.263954}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Top RGB Segment 7" Model="RGB Segment" Position="{1,0,0,-0.223346}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Top RGB Segment 8" Model="RGB Segment" Position="{1,0,0,-0.182737}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Top RGB Segment 9" Model="RGB Segment" Position="{1,0,0,-0.142129}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Top RGB Segment 10" Model="RGB Segment" Position="{1,0,0,-0.101521}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Top RGB Segment 11" Model="RGB Segment" Position="{1,0,0,-0.060912}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Top RGB Segment 12" Model="RGB Segment" Position="{1,0,0,-0.020304}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Top RGB Segment 13" Model="RGB Segment" Position="{1,0,0,0.020304}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Top RGB Segment 14" Model="RGB Segment" Position="{1,0,0,0.060913}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Top RGB Segment 15" Model="RGB Segment" Position="{1,0,0,0.101521}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Top RGB Segment 16" Model="RGB Segment" Position="{1,0,0,0.142129}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Top RGB Segment 17" Model="RGB Segment" Position="{1,0,0,0.182738}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Top RGB Segment 18" Model="RGB Segment" Position="{1,0,0,0.223346}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Top RGB Segment 19" Model="RGB Segment" Position="{1,0,0,0.263954}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Top RGB Segment 20" Model="RGB Segment" Position="{1,0,0,0.304563}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Top RGB Segment 21" Model="RGB Segment" Position="{1,0,0,0.345171}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Top RGB Segment 22" Model="RGB Segment" Position="{1,0,0,0.385779}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Top RGB Segment 23" Model="RGB Segment" Position="{1,0,0,0.426388}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Top RGB Segment 24" Model="RGB Segment" Position="{1,0,0,0.466996}{0,0,-1,-0.0411}{0,1,0,0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 1" Model="White Segment" Position="{1,0,0,-0.466996}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 2" Model="White Segment" Position="{1,0,0,-0.426387}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 3" Model="White Segment" Position="{1,0,0,-0.385779}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 4" Model="White Segment" Position="{1,0,0,-0.345171}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 5" Model="White Segment" Position="{1,0,0,-0.304562}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 6" Model="White Segment" Position="{1,0,0,-0.263954}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 7" Model="White Segment" Position="{1,0,0,-0.223346}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 8" Model="White Segment" Position="{1,0,0,-0.182737}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 9" Model="White Segment" Position="{1,0,0,-0.142129}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 10" Model="White Segment" Position="{1,0,0,-0.101521}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 11" Model="White Segment" Position="{1,0,0,-0.060912}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 12" Model="White Segment" Position="{1,0,0,-0.020304}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 13" Model="White Segment" Position="{1,0,0,0.020304}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 14" Model="White Segment" Position="{1,0,0,0.060913}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 15" Model="White Segment" Position="{1,0,0,0.101521}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 16" Model="White Segment" Position="{1,0,0,0.142129}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 17" Model="White Segment" Position="{1,0,0,0.182738}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 18" Model="White Segment" Position="{1,0,0,0.223346}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 19" Model="White Segment" Position="{1,0,0,0.263954}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 20" Model="White Segment" Position="{1,0,0,0.304563}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 21" Model="White Segment" Position="{1,0,0,0.345171}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 22" Model="White Segment" Position="{1,0,0,0.385779}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 23" Model="White Segment" Position="{1,0,0,0.426388}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="White Segment 24" Model="White Segment" Position="{1,0,0,0.466996}{0,0,-1,-0.0411}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 1" Model="RGB Segment" Position="{1,0,0,-0.466996}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 2" Model="RGB Segment" Position="{1,0,0,-0.426387}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 3" Model="RGB Segment" Position="{1,0,0,-0.385779}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 4" Model="RGB Segment" Position="{1,0,0,-0.345171}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 5" Model="RGB Segment" Position="{1,0,0,-0.304562}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 6" Model="RGB Segment" Position="{1,0,0,-0.263954}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 7" Model="RGB Segment" Position="{1,0,0,-0.223346}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 8" Model="RGB Segment" Position="{1,0,0,-0.182737}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 9" Model="RGB Segment" Position="{1,0,0,-0.142129}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 10" Model="RGB Segment" Position="{1,0,0,-0.101521}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 11" Model="RGB Segment" Position="{1,0,0,-0.060912}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 12" Model="RGB Segment" Position="{1,0,0,-0.020304}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 13" Model="RGB Segment" Position="{1,0,0,0.020304}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 14" Model="RGB Segment" Position="{1,0,0,0.060913}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 15" Model="RGB Segment" Position="{1,0,0,0.101521}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 16" Model="RGB Segment" Position="{1,0,0,0.142129}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 17" Model="RGB Segment" Position="{1,0,0,0.182738}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 18" Model="RGB Segment" Position="{1,0,0,0.223346}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 19" Model="RGB Segment" Position="{1,0,0,0.263954}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 20" Model="RGB Segment" Position="{1,0,0,0.304563}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 21" Model="RGB Segment" Position="{1,0,0,0.345171}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 22" Model="RGB Segment" Position="{1,0,0,0.385779}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 23" Model="RGB Segment" Position="{1,0,0,0.426388}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
+<Beam Name="Bottom RGB Segment 24" Model="RGB Segment" Position="{1,0,0,0.466996}{0,0,-1,-0.0411}{0,1,0,-0.01874}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.00666"/>
 </Geometry>
 </Geometries>
 <DMXModes>

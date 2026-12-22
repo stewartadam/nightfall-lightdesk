@@ -358,7 +358,7 @@ impl FixtureLibraryManager {
     /// Create a fixture instance from the default revision in the library.
     ///
     /// Returns a tuple of user-configurable `Fixture` data and optionally
-    /// runtime-derived geometry (for GDTF sources).
+    /// runtime-derived geometry (for GDTF and built-in sources).
     pub fn create_fixture(
         &self,
         make: &str,
@@ -390,7 +390,9 @@ impl FixtureLibraryManager {
             }
         })?;
         if matches!(profile.source, FixtureSource::BuiltIn { .. }) {
-            return Self::convert_profile(profile, make, model, mode, id);
+            let (mut fixture, geometry) = Self::convert_profile(profile, make, model, mode, id)?;
+            fixture.library_asset_etag = Some(profile.revision.clone());
+            return Ok((fixture, geometry));
         }
 
         let (mut fixture, geometry) = match &*self.conversions.get(profile, mode) {
@@ -449,8 +451,9 @@ impl FixtureLibraryManager {
                 }
 
                 nightfall_builtin_fixtures::find_builtin_fixture_profile(make, model)
-                    .and_then(|builtin| builtin.create_fixture(id, mode))
-                    .map(|fixture| (fixture, None))
+                    .and_then(|builtin| {
+                        Some((builtin.create_fixture(id, mode)?, builtin.geometry(mode)))
+                    })
                     .ok_or_else(|| FixtureLibraryError::NotFound {
                         make: make.to_string(),
                         model: model.to_string(),
@@ -533,7 +536,13 @@ impl FixtureLibraryManager {
                 .and_then(|converted| converted.geometry.clone())
                 .map(|geometry| with_revision(geometry, profile)),
             FixtureSource::Ofl(_) => None, // OFL doesn't have geometry
-            FixtureSource::BuiltIn { .. } => None,
+            FixtureSource::BuiltIn { .. } => {
+                nightfall_builtin_fixtures::find_builtin_fixture_profile(
+                    &profile.make,
+                    &profile.model,
+                )?
+                .geometry(mode)
+            }
         }
     }
 
@@ -892,6 +901,19 @@ mod revision_tests {
             );
             assert_eq!(manager.geometry_for_fixture(&fixture), geometry);
         }
+    }
+
+    /// Verifies built-in fixtures are patched with their type's geometry, tagged with the
+    /// built-in revision so the show keeps it, and that patched built-ins find it again.
+    #[test]
+    fn builtin_fixtures_come_with_their_geometry() {
+        let (_dir, manager) = library(&[]);
+        let (fixture, geometry) = manager
+            .create_fixture("Generic", "100-segment LED Bar", "RGB", 1)
+            .unwrap();
+        let geometry = geometry.expect("built-in should have geometry");
+        assert_eq!(geometry.gdtf_revision, fixture.library_asset_etag);
+        assert_eq!(manager.geometry_for_fixture(&fixture), Some(geometry));
     }
 
     /// Verifies patching fixes up the profile: a CTO channel left at GDTF's 0-1 default range

@@ -39,128 +39,138 @@
 </DMXProfiles>
 </PhysicalDescriptions>
 <Models>
+<Model Name="Base" Length="0.695" Width="0.12" Height="0.05" PrimitiveType="Cube"/>
+<Model Name="Arm" Length="0.07" Width="0.12" Height="0.415" PrimitiveType="Cube"/>
+<Model Name="Face" Length="0.535" Width="0.01" Height="0.235" PrimitiveType="Cube"/>
+<Model Name="Pixel" Length="0.022531" Width="0.022531" Height="0.015" PrimitiveType="Cube"/>
+<Model Name="Tube" Length="0.01905" Width="0.012" Height="0.02" PrimitiveType="Cube"/>
 </Models>
 <Geometries>
 <Geometry Name="Body" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}">
-<Geometry Name="Tilt Axis" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
+<Geometry Name="Base" Model="Base" Position="{1,0,0,0}{0,-1,0,-0.02}{0,0,-1,0}{0,0,0,1}"/>
+<Geometry Name="Left Arm" Model="Arm" Position="{1,0,0,-0.3125}{0,-1,0,-0.02}{0,0,-1,-0.2075}{0,0,0,1}"/>
+<Geometry Name="Right Arm" Model="Arm" Position="{1,0,0,0.3125}{0,-1,0,-0.02}{0,0,-1,-0.2075}{0,0,0,1}"/>
+<Axis Name="Tilt Axis" Position="{1,0,0,0}{0,0.707107,-0.707107,0}{0,0.707107,0.707107,-0.415}{0,0,0,1}">
+<Geometry Name="Face" Model="Face" Position="{1,0,0,0}{0,1,0,-0.01}{0,0,1,0}{0,0,0,1}"/>
+<Beam Name="RGB Pixel 1" Model="Pixel" Position="{1,0,0,-0.241406}{0,0,-1,-0.015}{0,1,0,0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 2" Model="Pixel" Position="{1,0,0,-0.209219}{0,0,-1,-0.015}{0,1,0,0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 3" Model="Pixel" Position="{1,0,0,-0.177031}{0,0,-1,-0.015}{0,1,0,0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 4" Model="Pixel" Position="{1,0,0,-0.144844}{0,0,-1,-0.015}{0,1,0,0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 5" Model="Pixel" Position="{1,0,0,-0.112656}{0,0,-1,-0.015}{0,1,0,0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 6" Model="Pixel" Position="{1,0,0,-0.080469}{0,0,-1,-0.015}{0,1,0,0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 7" Model="Pixel" Position="{1,0,0,-0.048281}{0,0,-1,-0.015}{0,1,0,0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 8" Model="Pixel" Position="{1,0,0,-0.016094}{0,0,-1,-0.015}{0,1,0,0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 9" Model="Pixel" Position="{1,0,0,0.016094}{0,0,-1,-0.015}{0,1,0,0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 10" Model="Pixel" Position="{1,0,0,0.048281}{0,0,-1,-0.015}{0,1,0,0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 11" Model="Pixel" Position="{1,0,0,0.080469}{0,0,-1,-0.015}{0,1,0,0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 12" Model="Pixel" Position="{1,0,0,0.112656}{0,0,-1,-0.015}{0,1,0,0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 13" Model="Pixel" Position="{1,0,0,0.144844}{0,0,-1,-0.015}{0,1,0,0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 14" Model="Pixel" Position="{1,0,0,0.177031}{0,0,-1,-0.015}{0,1,0,0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 15" Model="Pixel" Position="{1,0,0,0.209219}{0,0,-1,-0.015}{0,1,0,0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 16" Model="Pixel" Position="{1,0,0,0.241406}{0,0,-1,-0.015}{0,1,0,0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 17" Model="Pixel" Position="{1,0,0,-0.241406}{0,0,-1,-0.015}{0,1,0,0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 18" Model="Pixel" Position="{1,0,0,-0.209219}{0,0,-1,-0.015}{0,1,0,0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 19" Model="Pixel" Position="{1,0,0,-0.177031}{0,0,-1,-0.015}{0,1,0,0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 20" Model="Pixel" Position="{1,0,0,-0.144844}{0,0,-1,-0.015}{0,1,0,0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 21" Model="Pixel" Position="{1,0,0,-0.112656}{0,0,-1,-0.015}{0,1,0,0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 22" Model="Pixel" Position="{1,0,0,-0.080469}{0,0,-1,-0.015}{0,1,0,0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 23" Model="Pixel" Position="{1,0,0,-0.048281}{0,0,-1,-0.015}{0,1,0,0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 24" Model="Pixel" Position="{1,0,0,-0.016094}{0,0,-1,-0.015}{0,1,0,0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 25" Model="Pixel" Position="{1,0,0,0.016094}{0,0,-1,-0.015}{0,1,0,0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 26" Model="Pixel" Position="{1,0,0,0.048281}{0,0,-1,-0.015}{0,1,0,0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 27" Model="Pixel" Position="{1,0,0,0.080469}{0,0,-1,-0.015}{0,1,0,0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 28" Model="Pixel" Position="{1,0,0,0.112656}{0,0,-1,-0.015}{0,1,0,0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 29" Model="Pixel" Position="{1,0,0,0.144844}{0,0,-1,-0.015}{0,1,0,0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 30" Model="Pixel" Position="{1,0,0,0.177031}{0,0,-1,-0.015}{0,1,0,0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 31" Model="Pixel" Position="{1,0,0,0.209219}{0,0,-1,-0.015}{0,1,0,0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 32" Model="Pixel" Position="{1,0,0,0.241406}{0,0,-1,-0.015}{0,1,0,0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 33" Model="Pixel" Position="{1,0,0,-0.241406}{0,0,-1,-0.015}{0,1,0,0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 34" Model="Pixel" Position="{1,0,0,-0.209219}{0,0,-1,-0.015}{0,1,0,0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 35" Model="Pixel" Position="{1,0,0,-0.177031}{0,0,-1,-0.015}{0,1,0,0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 36" Model="Pixel" Position="{1,0,0,-0.144844}{0,0,-1,-0.015}{0,1,0,0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 37" Model="Pixel" Position="{1,0,0,-0.112656}{0,0,-1,-0.015}{0,1,0,0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 38" Model="Pixel" Position="{1,0,0,-0.080469}{0,0,-1,-0.015}{0,1,0,0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 39" Model="Pixel" Position="{1,0,0,-0.048281}{0,0,-1,-0.015}{0,1,0,0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 40" Model="Pixel" Position="{1,0,0,-0.016094}{0,0,-1,-0.015}{0,1,0,0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 41" Model="Pixel" Position="{1,0,0,0.016094}{0,0,-1,-0.015}{0,1,0,0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 42" Model="Pixel" Position="{1,0,0,0.048281}{0,0,-1,-0.015}{0,1,0,0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 43" Model="Pixel" Position="{1,0,0,0.080469}{0,0,-1,-0.015}{0,1,0,0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 44" Model="Pixel" Position="{1,0,0,0.112656}{0,0,-1,-0.015}{0,1,0,0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 45" Model="Pixel" Position="{1,0,0,0.144844}{0,0,-1,-0.015}{0,1,0,0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 46" Model="Pixel" Position="{1,0,0,0.177031}{0,0,-1,-0.015}{0,1,0,0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 47" Model="Pixel" Position="{1,0,0,0.209219}{0,0,-1,-0.015}{0,1,0,0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 48" Model="Pixel" Position="{1,0,0,0.241406}{0,0,-1,-0.015}{0,1,0,0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 49" Model="Pixel" Position="{1,0,0,-0.241406}{0,0,-1,-0.015}{0,1,0,-0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 50" Model="Pixel" Position="{1,0,0,-0.209219}{0,0,-1,-0.015}{0,1,0,-0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 51" Model="Pixel" Position="{1,0,0,-0.177031}{0,0,-1,-0.015}{0,1,0,-0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 52" Model="Pixel" Position="{1,0,0,-0.144844}{0,0,-1,-0.015}{0,1,0,-0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 53" Model="Pixel" Position="{1,0,0,-0.112656}{0,0,-1,-0.015}{0,1,0,-0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 54" Model="Pixel" Position="{1,0,0,-0.080469}{0,0,-1,-0.015}{0,1,0,-0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 55" Model="Pixel" Position="{1,0,0,-0.048281}{0,0,-1,-0.015}{0,1,0,-0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 56" Model="Pixel" Position="{1,0,0,-0.016094}{0,0,-1,-0.015}{0,1,0,-0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 57" Model="Pixel" Position="{1,0,0,0.016094}{0,0,-1,-0.015}{0,1,0,-0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 58" Model="Pixel" Position="{1,0,0,0.048281}{0,0,-1,-0.015}{0,1,0,-0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 59" Model="Pixel" Position="{1,0,0,0.080469}{0,0,-1,-0.015}{0,1,0,-0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 60" Model="Pixel" Position="{1,0,0,0.112656}{0,0,-1,-0.015}{0,1,0,-0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 61" Model="Pixel" Position="{1,0,0,0.144844}{0,0,-1,-0.015}{0,1,0,-0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 62" Model="Pixel" Position="{1,0,0,0.177031}{0,0,-1,-0.015}{0,1,0,-0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 63" Model="Pixel" Position="{1,0,0,0.209219}{0,0,-1,-0.015}{0,1,0,-0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 64" Model="Pixel" Position="{1,0,0,0.241406}{0,0,-1,-0.015}{0,1,0,-0.0311}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 65" Model="Pixel" Position="{1,0,0,-0.241406}{0,0,-1,-0.015}{0,1,0,-0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 66" Model="Pixel" Position="{1,0,0,-0.209219}{0,0,-1,-0.015}{0,1,0,-0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 67" Model="Pixel" Position="{1,0,0,-0.177031}{0,0,-1,-0.015}{0,1,0,-0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 68" Model="Pixel" Position="{1,0,0,-0.144844}{0,0,-1,-0.015}{0,1,0,-0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 69" Model="Pixel" Position="{1,0,0,-0.112656}{0,0,-1,-0.015}{0,1,0,-0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 70" Model="Pixel" Position="{1,0,0,-0.080469}{0,0,-1,-0.015}{0,1,0,-0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 71" Model="Pixel" Position="{1,0,0,-0.048281}{0,0,-1,-0.015}{0,1,0,-0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 72" Model="Pixel" Position="{1,0,0,-0.016094}{0,0,-1,-0.015}{0,1,0,-0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 73" Model="Pixel" Position="{1,0,0,0.016094}{0,0,-1,-0.015}{0,1,0,-0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 74" Model="Pixel" Position="{1,0,0,0.048281}{0,0,-1,-0.015}{0,1,0,-0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 75" Model="Pixel" Position="{1,0,0,0.080469}{0,0,-1,-0.015}{0,1,0,-0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 76" Model="Pixel" Position="{1,0,0,0.112656}{0,0,-1,-0.015}{0,1,0,-0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 77" Model="Pixel" Position="{1,0,0,0.144844}{0,0,-1,-0.015}{0,1,0,-0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 78" Model="Pixel" Position="{1,0,0,0.177031}{0,0,-1,-0.015}{0,1,0,-0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 79" Model="Pixel" Position="{1,0,0,0.209219}{0,0,-1,-0.015}{0,1,0,-0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 80" Model="Pixel" Position="{1,0,0,0.241406}{0,0,-1,-0.015}{0,1,0,-0.0633}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 81" Model="Pixel" Position="{1,0,0,-0.241406}{0,0,-1,-0.015}{0,1,0,-0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 82" Model="Pixel" Position="{1,0,0,-0.209219}{0,0,-1,-0.015}{0,1,0,-0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 83" Model="Pixel" Position="{1,0,0,-0.177031}{0,0,-1,-0.015}{0,1,0,-0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 84" Model="Pixel" Position="{1,0,0,-0.144844}{0,0,-1,-0.015}{0,1,0,-0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 85" Model="Pixel" Position="{1,0,0,-0.112656}{0,0,-1,-0.015}{0,1,0,-0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 86" Model="Pixel" Position="{1,0,0,-0.080469}{0,0,-1,-0.015}{0,1,0,-0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 87" Model="Pixel" Position="{1,0,0,-0.048281}{0,0,-1,-0.015}{0,1,0,-0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 88" Model="Pixel" Position="{1,0,0,-0.016094}{0,0,-1,-0.015}{0,1,0,-0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 89" Model="Pixel" Position="{1,0,0,0.016094}{0,0,-1,-0.015}{0,1,0,-0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 90" Model="Pixel" Position="{1,0,0,0.048281}{0,0,-1,-0.015}{0,1,0,-0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 91" Model="Pixel" Position="{1,0,0,0.080469}{0,0,-1,-0.015}{0,1,0,-0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 92" Model="Pixel" Position="{1,0,0,0.112656}{0,0,-1,-0.015}{0,1,0,-0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 93" Model="Pixel" Position="{1,0,0,0.144844}{0,0,-1,-0.015}{0,1,0,-0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 94" Model="Pixel" Position="{1,0,0,0.177031}{0,0,-1,-0.015}{0,1,0,-0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 95" Model="Pixel" Position="{1,0,0,0.209219}{0,0,-1,-0.015}{0,1,0,-0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="RGB Pixel 96" Model="Pixel" Position="{1,0,0,0.241406}{0,0,-1,-0.015}{0,1,0,-0.0955}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.011266"/>
+<Beam Name="Strobe Dimmer 1" Model="Tube" Position="{1,0,0,-0.237975}{0,0,-1,-0.0325}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.006"/>
+<Beam Name="Strobe Dimmer 2" Model="Tube" Position="{1,0,0,-0.212925}{0,0,-1,-0.0325}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.006"/>
+<Beam Name="Strobe Dimmer 3" Model="Tube" Position="{1,0,0,-0.187875}{0,0,-1,-0.0325}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.006"/>
+<Beam Name="Strobe Dimmer 4" Model="Tube" Position="{1,0,0,-0.162825}{0,0,-1,-0.0325}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.006"/>
+<Beam Name="Strobe Dimmer 5" Model="Tube" Position="{1,0,0,-0.137775}{0,0,-1,-0.0325}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.006"/>
+<Beam Name="Strobe Dimmer 6" Model="Tube" Position="{1,0,0,-0.112725}{0,0,-1,-0.0325}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.006"/>
+<Beam Name="Strobe Dimmer 7" Model="Tube" Position="{1,0,0,-0.087675}{0,0,-1,-0.0325}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.006"/>
+<Beam Name="Strobe Dimmer 8" Model="Tube" Position="{1,0,0,-0.062625}{0,0,-1,-0.0325}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.006"/>
+<Beam Name="Strobe Dimmer 9" Model="Tube" Position="{1,0,0,-0.037575}{0,0,-1,-0.0325}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.006"/>
+<Beam Name="Strobe Dimmer 10" Model="Tube" Position="{1,0,0,-0.012525}{0,0,-1,-0.0325}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.006"/>
+<Beam Name="Strobe Dimmer 11" Model="Tube" Position="{1,0,0,0.012525}{0,0,-1,-0.0325}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.006"/>
+<Beam Name="Strobe Dimmer 12" Model="Tube" Position="{1,0,0,0.037575}{0,0,-1,-0.0325}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.006"/>
+<Beam Name="Strobe Dimmer 13" Model="Tube" Position="{1,0,0,0.062625}{0,0,-1,-0.0325}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.006"/>
+<Beam Name="Strobe Dimmer 14" Model="Tube" Position="{1,0,0,0.087675}{0,0,-1,-0.0325}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.006"/>
+<Beam Name="Strobe Dimmer 15" Model="Tube" Position="{1,0,0,0.112725}{0,0,-1,-0.0325}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.006"/>
+<Beam Name="Strobe Dimmer 16" Model="Tube" Position="{1,0,0,0.137775}{0,0,-1,-0.0325}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.006"/>
+<Beam Name="Strobe Dimmer 17" Model="Tube" Position="{1,0,0,0.162825}{0,0,-1,-0.0325}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.006"/>
+<Beam Name="Strobe Dimmer 18" Model="Tube" Position="{1,0,0,0.187875}{0,0,-1,-0.0325}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.006"/>
+<Beam Name="Strobe Dimmer 19" Model="Tube" Position="{1,0,0,0.212925}{0,0,-1,-0.0325}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.006"/>
+<Beam Name="Strobe Dimmer 20" Model="Tube" Position="{1,0,0,0.237975}{0,0,-1,-0.0325}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.006"/>
+</Axis>
 <Geometry Name="Rotation Speed" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
 <Geometry Name="Reset" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Strobe Dimmer 1" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Strobe Dimmer 2" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Strobe Dimmer 3" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Strobe Dimmer 4" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Strobe Dimmer 5" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Strobe Dimmer 6" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Strobe Dimmer 7" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Strobe Dimmer 8" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Strobe Dimmer 9" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Strobe Dimmer 10" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Strobe Dimmer 11" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Strobe Dimmer 12" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Strobe Dimmer 13" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Strobe Dimmer 14" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Strobe Dimmer 15" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Strobe Dimmer 16" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 1" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 2" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 3" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 4" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 5" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 6" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 7" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 8" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 9" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 10" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 11" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 12" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 13" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 14" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 15" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 16" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 17" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 18" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 19" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 20" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 21" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 22" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 23" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 24" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 25" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 26" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 27" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 28" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 29" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 30" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 31" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 32" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 33" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 34" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 35" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 36" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 37" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 38" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 39" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 40" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 41" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 42" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 43" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 44" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 45" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 46" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 47" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 48" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 49" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 50" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 51" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 52" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 53" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 54" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 55" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 56" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 57" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 58" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 59" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 60" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 61" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 62" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 63" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 64" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 65" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 66" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 67" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 68" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 69" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 70" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 71" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 72" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 73" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 74" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 75" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 76" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 77" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 78" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 79" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 80" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 81" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 82" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 83" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 84" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 85" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 86" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 87" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 88" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 89" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 90" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 91" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 92" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 93" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 94" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 95" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="RGB Pixel 96" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Strobe Dimmer 17" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Strobe Dimmer 18" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Strobe Dimmer 19" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Strobe Dimmer 20" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
 <Geometry Name="White Strobe" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
 <Geometry Name="White Strobe Duration" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
 <Geometry Name="RGB Strobe" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>

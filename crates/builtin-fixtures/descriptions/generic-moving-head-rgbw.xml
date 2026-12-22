@@ -32,7 +32,7 @@
 </Models>
 <Geometries>
 <Geometry Name="Body" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}">
-<Beam Name="Head" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Spot" BeamAngle="28" FieldAngle="42" LuminousFlux="1150" ColorTemperature="6500" BeamRadius="0.05"/>
+<Beam Name="Head" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Spot" BeamAngle="28" FieldAngle="42" LuminousFlux="1150" ColorTemperature="6500" BeamRadius="0.06"/>
 </Geometry>
 </Geometries>
 <DMXModes>

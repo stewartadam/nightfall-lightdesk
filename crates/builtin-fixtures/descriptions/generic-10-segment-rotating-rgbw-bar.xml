@@ -38,20 +38,35 @@
 </DMXProfiles>
 </PhysicalDescriptions>
 <Models>
+<Model Name="Base Rail" Length="1" Width="0.23" Height="0.055" PrimitiveType="Cube"/>
+<Model Name="Pivot Support" Length="0.08" Width="0.15" Height="0.2735" PrimitiveType="Cube"/>
+<Model Name="Pivot Boss" Length="0.19" Width="0.19" Height="0.09" PrimitiveType="Cylinder"/>
+<Model Name="Housing" Length="0.922" Width="0.267" Height="0.215" PrimitiveType="Cube"/>
+<Model Name="End Cap" Length="0.05" Width="0.2937" Height="0.1935" PrimitiveType="Cube"/>
+<Model Name="Lens" Length="0.068" Width="0.068" Height="0.018" PrimitiveType="Cylinder"/>
 </Models>
 <Geometries>
 <Geometry Name="Body" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}">
-<Beam Name="Control" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
-<Beam Name="Beam 1" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
-<Beam Name="Beam 2" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
-<Beam Name="Beam 3" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
-<Beam Name="Beam 4" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
-<Beam Name="Beam 5" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
-<Beam Name="Beam 6" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
-<Beam Name="Beam 7" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
-<Beam Name="Beam 8" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
-<Beam Name="Beam 9" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
-<Beam Name="Beam 10" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Geometry Name="Base" Model="Base Rail" Position="{1,0,0,0}{0,1,0,0}{0,0,1,-0.246}{0,0,0,1}"/>
+<Geometry Name="Left Pivot Support" Model="Pivot Support" Position="{1,0,0,-0.46}{0,1,0,0}{0,0,1,-0.13675}{0,0,0,1}"/>
+<Geometry Name="Left Pivot Boss" Model="Pivot Boss" Position="{0,0,1,-0.46}{0,1,0,0}{-1,0,0,0}{0,0,0,1}"/>
+<Geometry Name="Right Pivot Support" Model="Pivot Support" Position="{1,0,0,0.46}{0,1,0,0}{0,0,1,-0.13675}{0,0,0,1}"/>
+<Geometry Name="Right Pivot Boss" Model="Pivot Boss" Position="{0,0,1,0.46}{0,1,0,0}{-1,0,0,0}{0,0,0,1}"/>
+<Axis Name="Control" Position="{1,0,0,0}{0,-0.707107,0.707107,0}{0,-0.707107,-0.707107,0}{0,0,0,1}">
+<Geometry Name="Housing" Model="Housing" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
+<Geometry Name="Left End Cap" Model="End Cap" Position="{1,0,0,-0.496}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
+<Geometry Name="Right End Cap" Model="End Cap" Position="{1,0,0,0.496}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
+<Beam Name="Beam 1" Model="Lens" Position="{1,0,0,-0.4149}{0,0,-1,-0.1395}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.034"/>
+<Beam Name="Beam 2" Model="Lens" Position="{1,0,0,-0.3227}{0,0,-1,-0.1395}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.034"/>
+<Beam Name="Beam 3" Model="Lens" Position="{1,0,0,-0.2305}{0,0,-1,-0.1395}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.034"/>
+<Beam Name="Beam 4" Model="Lens" Position="{1,0,0,-0.1383}{0,0,-1,-0.1395}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.034"/>
+<Beam Name="Beam 5" Model="Lens" Position="{1,0,0,-0.0461}{0,0,-1,-0.1395}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.034"/>
+<Beam Name="Beam 6" Model="Lens" Position="{1,0,0,0.0461}{0,0,-1,-0.1395}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.034"/>
+<Beam Name="Beam 7" Model="Lens" Position="{1,0,0,0.1383}{0,0,-1,-0.1395}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.034"/>
+<Beam Name="Beam 8" Model="Lens" Position="{1,0,0,0.2305}{0,0,-1,-0.1395}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.034"/>
+<Beam Name="Beam 9" Model="Lens" Position="{1,0,0,0.3227}{0,0,-1,-0.1395}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.034"/>
+<Beam Name="Beam 10" Model="Lens" Position="{1,0,0,0.4149}{0,0,-1,-0.1395}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.034"/>
+</Axis>
 </Geometry>
 </Geometries>
 <DMXModes>

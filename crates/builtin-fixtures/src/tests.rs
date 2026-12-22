@@ -13,7 +13,7 @@ use std::collections::HashSet;
 use nightfall_dmx::DmxValueResolution;
 use nightfall_dmx::prelude::{Attribute, ParameterUnit};
 use nightfall_fixture_model::prelude::{MergeStrategy, PhysicalUnit};
-use nightfall_fixtures::prelude::Fixture;
+use nightfall_fixtures::prelude::{Fixture, GeometryType};
 
 use super::*;
 
@@ -621,4 +621,117 @@ fn pan_and_tilt_rest_at_center() {
         }
     }
     assert_eq!(checked, 9);
+}
+
+/// Returns each node's position in the fixture's frame, composing the column-major transforms
+/// from the root down.
+fn node_positions(geometry: &FixtureGeometry) -> Vec<[f32; 3]> {
+    /// Multiplies two column-major 4x4 matrices.
+    fn multiply(a: &[f32; 16], b: &[f32; 16]) -> [f32; 16] {
+        let mut out = [0.0; 16];
+        for column in 0..4 {
+            for row in 0..4 {
+                out[column * 4 + row] = (0..4).map(|k| a[k * 4 + row] * b[column * 4 + k]).sum();
+            }
+        }
+        out
+    }
+    let mut world: Vec<[f32; 16]> = Vec::with_capacity(geometry.nodes.len());
+    for node in &geometry.nodes {
+        // Parents precede their children in the flattened tree.
+        let local = node.transform.elements;
+        world.push(match usize::try_from(node.parent_index) {
+            Ok(parent) => multiply(&world[parent], &local),
+            Err(_) => local,
+        });
+    }
+    world.iter().map(|m| [m[12], m[13], m[14]]).collect()
+}
+
+/// Verifies every built-in except the moving heads has a drawn body and draws each element
+/// that sets a color with a shaped beam, no two beams in one place, so the visualizer can draw them
+/// from their geometry alone.
+#[test]
+fn emitting_elements_are_drawn_by_placed_beams() {
+    for profile in builtin_fixture_profiles() {
+        if profile.layout == FixtureLayout::MovingHead {
+            continue;
+        }
+        for mode in profile.mode_names() {
+            let context = format!("{} {mode}", profile.model);
+            let fixture = profile
+                .create_fixture(1, &mode)
+                .expect("mode should instantiate");
+            let geometry = profile.geometry(&mode).expect("mode should have geometry");
+            assert!(
+                geometry.nodes.iter().any(|node| {
+                    node.geometry_type != GeometryType::Beam && node.model.is_some()
+                }),
+                "{context} should have a drawn body"
+            );
+            let positions = node_positions(&geometry);
+            let beams: Vec<_> = geometry
+                .nodes
+                .iter()
+                .zip(&positions)
+                .filter(|(node, _)| {
+                    node.geometry_type == GeometryType::Beam && node.controlled_element.is_some()
+                })
+                .collect();
+            for element in &fixture.elements {
+                // Master dimmers light other elements' beams; color is what a beam shows.
+                let emits = element.parameters.iter().any(|parameter| {
+                    matches!(
+                        parameter.attribute,
+                        Attribute::Red | Attribute::Green | Attribute::Blue | Attribute::White
+                    )
+                });
+                if emits {
+                    assert!(
+                        beams.iter().any(|(node, _)| {
+                            node.controlled_element.as_deref() == Some(element.label.as_str())
+                                && node.model.is_some()
+                        }),
+                        "{context}: {} should light a beam with a model",
+                        element.label
+                    );
+                }
+            }
+            for (index, (node, position)) in beams.iter().enumerate() {
+                for (other, other_position) in &beams[index + 1..] {
+                    let distance = position
+                        .iter()
+                        .zip(other_position.iter())
+                        .map(|(a, b)| (a - b).powi(2))
+                        .sum::<f32>()
+                        .sqrt();
+                    assert!(
+                        distance > 0.001,
+                        "{context}: {} and {} share a place",
+                        node.name,
+                        other.name
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Verifies the built-in geometry provider draws fixtures of the current revision, or with
+/// no recorded revision, and refuses fixtures patched from another revision.
+#[test]
+fn geometry_provider_answers_only_for_the_current_revision() {
+    let profile = find_builtin_fixture_profile("Generic", "100-segment LED Bar")
+        .expect("LED bar should be cataloged");
+    let mut fixture = profile.create_fixture(1, "RGB").expect("RGB mode");
+    let geometry = BuiltinGeometryProvider
+        .get_geometry(&fixture)
+        .expect("current revision should have geometry");
+    assert_eq!(geometry.gdtf_revision.as_deref(), Some(profile.asset_etag));
+
+    fixture.library_asset_etag = None;
+    assert!(BuiltinGeometryProvider.get_geometry(&fixture).is_some());
+
+    fixture.library_asset_etag = Some("builtin:generic-100-segment-led-bar:v1".to_string());
+    assert!(BuiltinGeometryProvider.get_geometry(&fixture).is_none());
 }

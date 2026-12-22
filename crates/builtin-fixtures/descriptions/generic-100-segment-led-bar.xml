@@ -34,109 +34,111 @@
 </DMXProfiles>
 </PhysicalDescriptions>
 <Models>
+<Model Name="Housing" Length="1.04" Width="0.04" Height="0.06" PrimitiveType="Cube"/>
+<Model Name="Cell" Length="0.006" Width="0.02" Height="0.03" PrimitiveType="Cube"/>
 </Models>
 <Geometries>
-<Geometry Name="Body" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}">
-<Geometry Name="Segment 1" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 2" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 3" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 4" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 5" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 6" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 7" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 8" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 9" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 10" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 11" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 12" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 13" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 14" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 15" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 16" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 17" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 18" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 19" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 20" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 21" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 22" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 23" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 24" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 25" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 26" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 27" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 28" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 29" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 30" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 31" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 32" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 33" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 34" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 35" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 36" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 37" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 38" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 39" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 40" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 41" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 42" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 43" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 44" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 45" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 46" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 47" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 48" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 49" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 50" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 51" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 52" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 53" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 54" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 55" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 56" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 57" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 58" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 59" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 60" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 61" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 62" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 63" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 64" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 65" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 66" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 67" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 68" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 69" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 70" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 71" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 72" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 73" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 74" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 75" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 76" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 77" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 78" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 79" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 80" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 81" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 82" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 83" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 84" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 85" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 86" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 87" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 88" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 89" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 90" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 91" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 92" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 93" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 94" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 95" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 96" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 97" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 98" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 99" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Segment 100" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
+<Geometry Name="Body" Model="Housing" Position="{1,0,0,0}{0,1,0,0}{0,0,1,-0.03}{0,0,0,1}">
+<Beam Name="Segment 1" Model="Cell" Position="{1,0,0,-0.495}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 2" Model="Cell" Position="{1,0,0,-0.485}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 3" Model="Cell" Position="{1,0,0,-0.475}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 4" Model="Cell" Position="{1,0,0,-0.465}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 5" Model="Cell" Position="{1,0,0,-0.455}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 6" Model="Cell" Position="{1,0,0,-0.445}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 7" Model="Cell" Position="{1,0,0,-0.435}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 8" Model="Cell" Position="{1,0,0,-0.425}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 9" Model="Cell" Position="{1,0,0,-0.415}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 10" Model="Cell" Position="{1,0,0,-0.405}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 11" Model="Cell" Position="{1,0,0,-0.395}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 12" Model="Cell" Position="{1,0,0,-0.385}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 13" Model="Cell" Position="{1,0,0,-0.375}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 14" Model="Cell" Position="{1,0,0,-0.365}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 15" Model="Cell" Position="{1,0,0,-0.355}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 16" Model="Cell" Position="{1,0,0,-0.345}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 17" Model="Cell" Position="{1,0,0,-0.335}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 18" Model="Cell" Position="{1,0,0,-0.325}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 19" Model="Cell" Position="{1,0,0,-0.315}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 20" Model="Cell" Position="{1,0,0,-0.305}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 21" Model="Cell" Position="{1,0,0,-0.295}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 22" Model="Cell" Position="{1,0,0,-0.285}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 23" Model="Cell" Position="{1,0,0,-0.275}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 24" Model="Cell" Position="{1,0,0,-0.265}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 25" Model="Cell" Position="{1,0,0,-0.255}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 26" Model="Cell" Position="{1,0,0,-0.245}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 27" Model="Cell" Position="{1,0,0,-0.235}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 28" Model="Cell" Position="{1,0,0,-0.225}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 29" Model="Cell" Position="{1,0,0,-0.215}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 30" Model="Cell" Position="{1,0,0,-0.205}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 31" Model="Cell" Position="{1,0,0,-0.195}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 32" Model="Cell" Position="{1,0,0,-0.185}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 33" Model="Cell" Position="{1,0,0,-0.175}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 34" Model="Cell" Position="{1,0,0,-0.165}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 35" Model="Cell" Position="{1,0,0,-0.155}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 36" Model="Cell" Position="{1,0,0,-0.145}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 37" Model="Cell" Position="{1,0,0,-0.135}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 38" Model="Cell" Position="{1,0,0,-0.125}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 39" Model="Cell" Position="{1,0,0,-0.115}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 40" Model="Cell" Position="{1,0,0,-0.105}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 41" Model="Cell" Position="{1,0,0,-0.095}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 42" Model="Cell" Position="{1,0,0,-0.085}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 43" Model="Cell" Position="{1,0,0,-0.075}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 44" Model="Cell" Position="{1,0,0,-0.065}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 45" Model="Cell" Position="{1,0,0,-0.055}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 46" Model="Cell" Position="{1,0,0,-0.045}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 47" Model="Cell" Position="{1,0,0,-0.035}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 48" Model="Cell" Position="{1,0,0,-0.025}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 49" Model="Cell" Position="{1,0,0,-0.015}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 50" Model="Cell" Position="{1,0,0,-0.005}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 51" Model="Cell" Position="{1,0,0,0.005}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 52" Model="Cell" Position="{1,0,0,0.015}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 53" Model="Cell" Position="{1,0,0,0.025}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 54" Model="Cell" Position="{1,0,0,0.035}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 55" Model="Cell" Position="{1,0,0,0.045}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 56" Model="Cell" Position="{1,0,0,0.055}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 57" Model="Cell" Position="{1,0,0,0.065}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 58" Model="Cell" Position="{1,0,0,0.075}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 59" Model="Cell" Position="{1,0,0,0.085}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 60" Model="Cell" Position="{1,0,0,0.095}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 61" Model="Cell" Position="{1,0,0,0.105}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 62" Model="Cell" Position="{1,0,0,0.115}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 63" Model="Cell" Position="{1,0,0,0.125}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 64" Model="Cell" Position="{1,0,0,0.135}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 65" Model="Cell" Position="{1,0,0,0.145}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 66" Model="Cell" Position="{1,0,0,0.155}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 67" Model="Cell" Position="{1,0,0,0.165}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 68" Model="Cell" Position="{1,0,0,0.175}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 69" Model="Cell" Position="{1,0,0,0.185}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 70" Model="Cell" Position="{1,0,0,0.195}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 71" Model="Cell" Position="{1,0,0,0.205}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 72" Model="Cell" Position="{1,0,0,0.215}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 73" Model="Cell" Position="{1,0,0,0.225}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 74" Model="Cell" Position="{1,0,0,0.235}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 75" Model="Cell" Position="{1,0,0,0.245}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 76" Model="Cell" Position="{1,0,0,0.255}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 77" Model="Cell" Position="{1,0,0,0.265}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 78" Model="Cell" Position="{1,0,0,0.275}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 79" Model="Cell" Position="{1,0,0,0.285}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 80" Model="Cell" Position="{1,0,0,0.295}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 81" Model="Cell" Position="{1,0,0,0.305}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 82" Model="Cell" Position="{1,0,0,0.315}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 83" Model="Cell" Position="{1,0,0,0.325}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 84" Model="Cell" Position="{1,0,0,0.335}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 85" Model="Cell" Position="{1,0,0,0.345}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 86" Model="Cell" Position="{1,0,0,0.355}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 87" Model="Cell" Position="{1,0,0,0.365}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 88" Model="Cell" Position="{1,0,0,0.375}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 89" Model="Cell" Position="{1,0,0,0.385}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 90" Model="Cell" Position="{1,0,0,0.395}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 91" Model="Cell" Position="{1,0,0,0.405}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 92" Model="Cell" Position="{1,0,0,0.415}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 93" Model="Cell" Position="{1,0,0,0.425}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 94" Model="Cell" Position="{1,0,0,0.435}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 95" Model="Cell" Position="{1,0,0,0.445}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 96" Model="Cell" Position="{1,0,0,0.455}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 97" Model="Cell" Position="{1,0,0,0.465}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 98" Model="Cell" Position="{1,0,0,0.475}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 99" Model="Cell" Position="{1,0,0,0.485}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
+<Beam Name="Segment 100" Model="Cell" Position="{1,0,0,0.495}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.003"/>
 </Geometry>
 </Geometries>
 <DMXModes>

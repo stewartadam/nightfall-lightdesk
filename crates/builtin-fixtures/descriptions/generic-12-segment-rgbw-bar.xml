@@ -36,21 +36,23 @@
 </DMXProfiles>
 </PhysicalDescriptions>
 <Models>
+<Model Name="Housing" Length="1.04" Width="0.04" Height="0.06" PrimitiveType="Cube"/>
+<Model Name="Cell" Length="0.05" Width="0.02" Height="0.03" PrimitiveType="Cube"/>
 </Models>
 <Geometries>
-<Geometry Name="Body" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}">
-<Geometry Name="Pixel 1" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 2" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 3" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 4" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 5" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 6" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 7" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 8" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 9" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 10" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 11" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 12" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
+<Geometry Name="Body" Model="Housing" Position="{1,0,0,0}{0,1,0,0}{0,0,1,-0.03}{0,0,0,1}">
+<Beam Name="Pixel 1" Model="Cell" Position="{1,0,0,-0.458333}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.015"/>
+<Beam Name="Pixel 2" Model="Cell" Position="{1,0,0,-0.375}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.015"/>
+<Beam Name="Pixel 3" Model="Cell" Position="{1,0,0,-0.291667}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.015"/>
+<Beam Name="Pixel 4" Model="Cell" Position="{1,0,0,-0.208333}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.015"/>
+<Beam Name="Pixel 5" Model="Cell" Position="{1,0,0,-0.125}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.015"/>
+<Beam Name="Pixel 6" Model="Cell" Position="{1,0,0,-0.041667}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.015"/>
+<Beam Name="Pixel 7" Model="Cell" Position="{1,0,0,0.041667}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.015"/>
+<Beam Name="Pixel 8" Model="Cell" Position="{1,0,0,0.125}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.015"/>
+<Beam Name="Pixel 9" Model="Cell" Position="{1,0,0,0.208333}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.015"/>
+<Beam Name="Pixel 10" Model="Cell" Position="{1,0,0,0.291667}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.015"/>
+<Beam Name="Pixel 11" Model="Cell" Position="{1,0,0,0.375}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.015"/>
+<Beam Name="Pixel 12" Model="Cell" Position="{1,0,0,0.458333}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.015"/>
 </Geometry>
 </Geometries>
 <DMXModes>
@@ -411,37 +413,37 @@
 </DMXMode>
 <DMXMode Name="Single" Geometry="Body">
 <DMXChannels>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Pixel 1">
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Body">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
 <ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="1" Highlight="None" Geometry="Pixel 1">
+<DMXChannel DMXBreak="1" Offset="1" Highlight="None" Geometry="Body">
 <LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
 <ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="2" Highlight="None" Geometry="Pixel 1">
+<DMXChannel DMXBreak="1" Offset="2" Highlight="None" Geometry="Body">
 <LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
 <ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="3" Highlight="None" Geometry="Pixel 1">
+<DMXChannel DMXBreak="1" Offset="3" Highlight="None" Geometry="Body">
 <LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
 <ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="4" Highlight="None" Geometry="Pixel 1">
+<DMXChannel DMXBreak="1" Offset="4" Highlight="None" Geometry="Body">
 <LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
 <ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
 </LogicalChannel>
 </DMXChannel>
 </DMXChannels>
 <Relations>
-<Relation Name="Relation 0" Master="Pixel 1_Dimmer" Follower="Pixel 1_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
-<Relation Name="Relation 1" Master="Pixel 1_Dimmer" Follower="Pixel 1_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
-<Relation Name="Relation 2" Master="Pixel 1_Dimmer" Follower="Pixel 1_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
-<Relation Name="Relation 3" Master="Pixel 1_Dimmer" Follower="Pixel 1_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 0" Master="Body_Dimmer" Follower="Body_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 1" Master="Body_Dimmer" Follower="Body_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 2" Master="Body_Dimmer" Follower="Body_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 3" Master="Body_Dimmer" Follower="Body_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
 </Relations>
 <FTMacros/>
 </DMXMode>
