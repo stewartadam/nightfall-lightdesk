@@ -49,7 +49,7 @@ Because every `app.update()` in a test renders, tests don't exercise input-only 
 A few crates export helpers for other crates' tests behind a `test-support` Cargo feature. Enable the feature on the dependency in your crate's `[dev-dependencies]`, never in normal dependencies. The following helpers exist today:
 
 - `nightfall_fixtures::testing` patches many synthetic fixtures into a world, with parameter lists modeled on a moving-head spot and an LED fixture with a virtual dimmer. Benchmarks and the fixtures crate's own unit tests use it.
-- `nightfall_fixture_library::testing` builds GDTF archives in memory, checks structural invariants, and decodes DMX with an independent reference decoder.
+- `nightfall_gdtf_import::testing` builds GDTF archives in memory, checks structural invariants, and decodes DMX with an independent reference decoder.
 
 Helpers that only one crate needs stay private to that crate. The compositor's `test_support` module, for example, defines a minimal `TestParameter` component, and the FX crate keeps step FX definitions for its event tests in `events/test_support.rs`.
 
