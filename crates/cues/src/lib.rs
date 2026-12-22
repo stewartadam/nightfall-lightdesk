@@ -46,6 +46,7 @@ pub mod cue;
 pub mod data_provider_ext;
 pub mod duration;
 pub mod events;
+pub mod goto_follows;
 pub mod lookahead_projection;
 pub mod materialized_cue;
 pub mod materialized_sequence;
@@ -76,6 +77,7 @@ pub mod prelude {
         MaterializedSequenceReconstructionHandle, spawn_reconstructed_sequence_for_clip,
         spawn_released_reconstructed_sequence_for_clip,
     };
+    pub use crate::goto_follows::{CueSettings, CueSettingsCommand, GotoCueFollows};
     pub use crate::lookahead_projection::{
         project_authored_sequence_lookahead, sequence_lookahead_projection_request,
     };
@@ -97,6 +99,7 @@ impl Plugin for CuePlugin {
     fn build(&self, app: &mut App) {
         object_lookup::register_object_lookups(app);
         actions::register_cue_target_validator(app);
+        goto_follows::register(app);
 
         tracing::debug!("Registering CuePlugin");
         register_engine_operation::<CueOperation>(app);

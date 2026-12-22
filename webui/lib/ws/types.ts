@@ -102,6 +102,7 @@ export type AnyCommand =
   | types.EngineCommand
   | types.ExternalControlCommand
   | types.ClipCommand
+  | types.CueSettingsCommand
   | flowTypes.FlowCommand
   | types.FixtureCommand
   | types.FxCommand

@@ -10,7 +10,8 @@
 
 use bevy_ecs::prelude::*;
 use nightfall_actions::{
-    ActionInputKind, ActionReference, BindingStore, InvocationError, SourceSignal,
+    ActionBindingStore, ActionInputKind, ActionReference, BindingStore, InvocationError,
+    SourceSignal,
 };
 use uuid::Uuid;
 
@@ -103,6 +104,21 @@ impl OscMappings {
                 same_criteria(control, mapping) && mapping_matches_event(mapping, event)
             })
             .collect()
+    }
+}
+
+impl ActionBindingStore for OscMappings {
+    /// Returns the action the mapping invokes.
+    fn binding_action(binding: &OscMapping) -> &ActionReference {
+        &binding.action
+    }
+
+    /// Returns a copy of the mapping that invokes `action` instead.
+    fn with_action(binding: &OscMapping, action: ActionReference) -> OscMapping {
+        OscMapping {
+            action,
+            ..binding.clone()
+        }
     }
 }
 

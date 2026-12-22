@@ -9,7 +9,7 @@
 //! MIDI mapping storage and lookup
 
 use bevy_ecs::prelude::*;
-use nightfall_actions::{ActionInputKind, ActionReference, BindingStore};
+use nightfall_actions::{ActionBindingStore, ActionInputKind, ActionReference, BindingStore};
 use uuid::Uuid;
 
 use crate::command::{MidiMapping, MidiSource};
@@ -109,6 +109,21 @@ impl MidiMappings {
     /// Returns whether any mapping is bound to a control on device `device`.
     pub fn maps_device(&self, device: Uuid) -> bool {
         self.mappings.iter().any(|mapping| mapping.device == device)
+    }
+}
+
+impl ActionBindingStore for MidiMappings {
+    /// Returns the action the mapping invokes.
+    fn binding_action(binding: &MidiMapping) -> &ActionReference {
+        &binding.action
+    }
+
+    /// Returns a copy of the mapping that invokes `action` instead.
+    fn with_action(binding: &MidiMapping, action: ActionReference) -> MidiMapping {
+        MidiMapping {
+            action,
+            ..binding.clone()
+        }
     }
 }
 

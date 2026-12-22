@@ -34,6 +34,7 @@ mod creation;
 mod crud;
 mod editing;
 mod recording_mutations;
+mod retarget;
 mod runtime;
 #[cfg(test)]
 mod tests;
@@ -50,6 +51,7 @@ pub(crate) use contracts::{TimelineActionsChanged, TimelinePlayheadJumped};
 use creation::{TimelineTimecodeStoreMode, remove_timeline_creation, store_timeline_creation};
 #[cfg(test)]
 use crud::apply_stored_timeline_to_materialized;
+pub(crate) use retarget::register as register_timeline_retarget;
 pub use runtime::handle_timeline_events;
 pub use timecode_lifecycle::handle_timecode_events;
 

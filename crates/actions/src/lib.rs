@@ -23,6 +23,7 @@ mod invocation;
 mod lowering;
 mod mapping_mode;
 mod registry;
+mod retarget;
 mod source;
 mod targets;
 pub mod websocket;
@@ -64,6 +65,9 @@ use nightfall_engine::prelude::{
     register_ingress_command,
 };
 pub use registry::{ActionRegistry, CLIENT_ACTION_PREFIX, is_client_action};
+pub use retarget::{
+    ActionBindingStore, ActionRetargetPlanners, ActionRewrite, register_binding_retarget,
+};
 pub use source::{
     BindingTarget, ControlBehavior, ControlHolds, EdgeKey, SourceEdgeStates, SourceSignal,
     dispatch_forgotten_releases,
