@@ -15,7 +15,7 @@ use bevy_ecs::world::CommandQueue;
 use nightfall_dmx::DmxValueResolution;
 use nightfall_dmx::prelude::{Attribute, ParameterUnit, ParameterValue};
 use nightfall_engine::prelude::CommandError;
-use nightfall_fixture_model::prelude::PhysicalUnit;
+use nightfall_fixture_model::prelude::{ParameterMetadata, PhysicalUnit};
 
 use super::catalog::{
     BUILTIN_SOURCE_FORMAT, builtin_fixture_profiles, find_builtin_fixture_profile,
@@ -397,6 +397,54 @@ fn moving_spot_normalization_replaces_retired_photometry_only() {
     (physical.beam_angle, physical.field_angle, physical.lumens) = (8.0, 12.0, 20000.0);
     normalize_fixture_profile(&mut previous);
     assert_eq!(previous.physical, created.physical);
+}
+
+/// Returns a built-in moving spot's shutter parameter.
+fn moving_spot_shutter(fixture: &mut Fixture) -> &mut ParameterMetadata {
+    fixture.elements[0]
+        .parameters
+        .iter_mut()
+        .find(|parameter| parameter.attribute == Attribute::StrobeShutter)
+        .expect("moving spot should have a shutter")
+}
+
+/// Verifies the built-in 16-channel moving spot's shutter states open at DMX 0 and a 1 to 20 Hz strobe
+/// above it, and that a spot saved before the shutter had functions gets them on load while
+/// a shutter that already has functions is left alone.
+#[test]
+fn spot_16ch_shutter_states_open_and_strobe_functions() {
+    let mut created = moving_heads::create_moving_spot_16ch(1, "Generic", "Moving Head Spot 16ch");
+    let functions = moving_spot_shutter(&mut created).functions.clone();
+    let summary: Vec<_> = functions
+        .iter()
+        .map(|function| {
+            (
+                function.attribute.as_str(),
+                function.dmx_from,
+                function.dmx_to,
+                function.physical_from,
+                function.physical_to,
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        vec![
+            ("Shutter1", 0, 0, 1.0, 1.0),
+            ("Shutter1Strobe", 1, 255, 1.0, 20.0)
+        ]
+    );
+
+    let mut stored = created.clone();
+    stored.library_asset_etag = Some(moving_heads::SPOT_16CH_ASSET_ETAG.to_string());
+    moving_spot_shutter(&mut stored).functions.clear();
+    normalize_fixture_profile(&mut stored);
+    assert_eq!(moving_spot_shutter(&mut stored).functions, functions);
+
+    let mut edited = stored.clone();
+    moving_spot_shutter(&mut edited).functions.truncate(1);
+    normalize_fixture_profile(&mut edited);
+    assert_eq!(moving_spot_shutter(&mut edited).functions.len(), 1);
 }
 
 /// Verifies normalization restores the wash's zoom function and physical optics on persisted

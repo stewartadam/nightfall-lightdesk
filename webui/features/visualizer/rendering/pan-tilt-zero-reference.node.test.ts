@@ -73,7 +73,6 @@ import {
   extractFixtureDmxData as extractRawFixtureDmxData,
   extractVisualizerDmx as extractRawVisualizerDmx,
   fixtureIntensityValueFromOutputs,
-  strobeShutterFrequencyHz,
   strobeShutterOutputScale,
 } from "./visualizer-dmx";
 
@@ -1325,7 +1324,10 @@ test("generic wash beam zero tilt speed uses moving-head baseline", () => {
   approx(fastTilt, targetTilt);
 });
 
-/** Verifies StrobeShutter normalizes into the visualizer DMX aliases. */
+/**
+ * Verifies StrobeShutter keeps its raw alias, and that a shutter channel whose profile
+ * gives it no functions never strobes, since nothing states a frequency.
+ */
 test("extract element dmx exposes strobe shutter alias", () => {
   const dmx = extractElementDmxData(
     { StrobeShutter: 128 },
@@ -1333,7 +1335,7 @@ test("extract element dmx exposes strobe shutter alias", () => {
   );
 
   approx(dmx.StrobeShutter, 128 / 255);
-  approx(dmx.strobeShutter, 128 / 255);
+  assert.equal(dmx.strobeShutter, 0);
 });
 
 /** Verifies white-only emitters inherit a sibling virtual dimmer. */
@@ -1390,23 +1392,20 @@ test("extract element dmx omits strobe shutter alias without shutter output", ()
   assert.equal(dmx.strobeShutter, undefined);
 });
 
-/** Verifies normalized StrobeShutter values map to the visualizer frequency range. */
-test("strobe shutter frequency maps one to twenty hertz", () => {
-  approx(strobeShutterFrequencyHz(0), 1);
-  approx(strobeShutterFrequencyHz(0.5), 10.5);
-  approx(strobeShutterFrequencyHz(1), 20);
-});
-
-/** Verifies strobe shutter intensity gating is deterministic at a render time. */
+/**
+ * Verifies strobe shutter intensity gating is deterministic at a render time, at the
+ * profile's frequency, and stays steady when no frequency is stated.
+ */
 test("strobe shutter gates output intensity by phase", () => {
-  const frequency = strobeShutterFrequencyHz(0.5);
+  const frequency = 10;
   const offPhaseSeconds = 0.5 / frequency + 0.001;
 
-  approx(strobeShutterOutputScale(undefined, offPhaseSeconds), 1);
-  approx(strobeShutterOutputScale(0, offPhaseSeconds), 1);
-  approx(strobeShutterOutputScale(0.5, 0), 1);
-  approx(strobeShutterOutputScale(0.5, offPhaseSeconds), 0);
-  approx(applyStrobeShutterIntensity(0.8, 0.5, offPhaseSeconds), 0);
+  approx(strobeShutterOutputScale(undefined, offPhaseSeconds, frequency), 1);
+  approx(strobeShutterOutputScale(0, offPhaseSeconds, frequency), 1);
+  approx(strobeShutterOutputScale(1, offPhaseSeconds), 1);
+  approx(strobeShutterOutputScale(1, 0, frequency), 1);
+  approx(strobeShutterOutputScale(1, offPhaseSeconds, frequency), 0);
+  approx(applyStrobeShutterIntensity(0.8, 1, offPhaseSeconds, frequency), 0);
 });
 
 /** Verifies strobe matrix tilt direction and emitter transforms stay in sync. */

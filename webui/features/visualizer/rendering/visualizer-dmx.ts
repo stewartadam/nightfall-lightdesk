@@ -65,8 +65,6 @@ export interface VisualizerDmx {
   strobeHz?: number;
 }
 
-export const STROBE_SHUTTER_MIN_HZ = 1;
-export const STROBE_SHUTTER_MAX_HZ = 20;
 const DEFAULT_TILT_SPEED_NORMALIZED = 3 / 13;
 const DEFAULT_PAN_RANGE_DEG = 540;
 const DEFAULT_TILT_RANGE_DEG = 270;
@@ -249,31 +247,24 @@ function profileStrobes(channel: EvaluatedChannel): boolean {
   );
 }
 
-/** Converts a normalized strobe shutter value into the visualizer strobe frequency. */
-export function strobeShutterFrequencyHz(strobeShutter: number): number {
-  const normalized = Math.min(1, Math.max(0, strobeShutter));
-  return (
-    STROBE_SHUTTER_MIN_HZ +
-    (STROBE_SHUTTER_MAX_HZ - STROBE_SHUTTER_MIN_HZ) * normalized
-  );
-}
-
 /**
- * Returns the on/off intensity scale for a strobe shutter at a render time.
- * `strobeHz`, when the profile states the frequency, replaces the
- * visualizer's 1-20 Hz mapping of the normalized rate.
+ * Returns the on/off intensity scale for a strobe shutter at a render time: a square
+ * wave at the profile's `strobeHz` while a strobe function is active, else steady.
  */
 export function strobeShutterOutputScale(
   strobeShutter: number | undefined,
   timeSeconds: number,
   strobeHz?: number,
 ): number {
-  if (strobeShutter === undefined || strobeShutter <= 0) {
+  if (
+    strobeShutter === undefined ||
+    strobeShutter <= 0 ||
+    strobeHz === undefined
+  ) {
     return 1;
   }
 
-  const frequencyHz = strobeHz ?? strobeShutterFrequencyHz(strobeShutter);
-  const phase = (timeSeconds * frequencyHz) % 1;
+  const phase = (timeSeconds * strobeHz) % 1;
   return phase < 0.5 ? 1 : 0;
 }
 
@@ -380,7 +371,7 @@ function visualizerDmxFromChannels(
       filterBlue *= filter.b * transmission;
       hasFilter = true;
     }
-    if (prop === "strobeShutter" && channel.function) {
+    if (prop === "strobeShutter") {
       dmx.strobeShutter = profileStrobes(channel) ? 1 : 0;
       continue;
     }

@@ -25,6 +25,9 @@ pub(super) fn normalize_fixture_profile(fixture: &mut Fixture) {
     if fixture.library_asset_etag.as_deref() == Some(MOVING_SPOT_ASSET_ETAG) {
         normalize_moving_spot_optics(fixture);
     }
+    if fixture.library_asset_etag.as_deref() == Some(SPOT_16CH_ASSET_ETAG) {
+        normalize_spot_16ch_shutter(fixture);
+    }
     if matches!(
         fixture.layout,
         Some(FixtureLayout::RotatingWashBeam | FixtureLayout::LinearWashBar)
@@ -291,6 +294,8 @@ fn rotating_wash_zoom_function() -> ParameterFunction {
 
 /// Library revision recorded on fixtures patched from the built-in moving spot.
 pub(super) const MOVING_SPOT_ASSET_ETAG: &str = "builtin:generic-moving-head-rgbw:v1";
+/// Library fingerprint the built-in 16-channel moving spot stores on patched fixtures.
+pub(super) const SPOT_16CH_ASSET_ETAG: &str = "builtin:generic-moving-head-spot-16ch:v1";
 // The built-in moving spot mimics a compact 60 W RGBW LED beam/spot, the Robe Spikie:
 // 4°-28° zoom, 110 mm lens and 1,150 lm (Robe's integrating-sphere figure). With a 1.5×
 // field the visualizer's distribution gives about 10,400 lx at 5 m fully zoomed in, against
@@ -307,6 +312,11 @@ const MOVING_SPOT_FIELD_DEGREES: f32 = 42.0;
 const MOVING_SPOT_ZOOM_NARROW_DEGREES: f32 = 4.0;
 /// Total luminous flux of the built-in moving spot, in lumens.
 const MOVING_SPOT_LUMENS: f32 = 1150.0;
+/// Highest DMX value of the 16-channel spot shutter's open range. Only DMX 0 is open, so every value a
+/// show wrote before the channel had functions strobes at the rate it always rendered.
+const SPOT_16CH_SHUTTER_OPEN_TO: u32 = 0;
+/// Strobe frequency at the slow and fast ends of the 16-channel spot shutter's strobe range, in Hz.
+const SPOT_16CH_STROBE_HZ: (f32, f32) = (1.0, 20.0);
 /// Beam angle, field angle and lumens of earlier built-in moving spot photometry; shows that
 /// still carry one of these exactly get the current photometry on load.
 const RETIRED_MOVING_SPOT_PHOTOMETRY: [(f32, f32, f32); 2] =
@@ -345,6 +355,48 @@ fn normalize_moving_spot_optics(fixture: &mut Fixture) {
     }) {
         zoom.functions = vec![moving_spot_zoom_function()];
     }
+}
+
+/// Gives a persisted built-in 16-channel moving spot whose shutter channel predates its functions the
+/// shipped open and strobe functions. A shutter that already has functions is left as is.
+fn normalize_spot_16ch_shutter(fixture: &mut Fixture) {
+    if let Some(shutter) = fixture.elements.first_mut().and_then(|head| {
+        head.parameters
+            .iter_mut()
+            .find(|parameter| parameter.attribute == Attribute::StrobeShutter)
+    }) && shutter.functions.is_empty()
+    {
+        shutter.functions = spot_16ch_shutter_functions();
+    }
+}
+
+/// Describes the 16-channel moving spot's shutter channel: open at the bottom of its range, then a
+/// strobe from slow to fast across the rest.
+///
+/// The open range keeps DMX 0 steady, as every show written before the channel had
+/// functions expects, and the strobe spans the 1 to 20 Hz of GDTF's `Shutter1Strobe`.
+fn spot_16ch_shutter_functions() -> Vec<ParameterFunction> {
+    vec![
+        ParameterFunction {
+            name: "Open".to_owned(),
+            attribute: "Shutter1".to_owned(),
+            dmx_from: 0,
+            dmx_to: SPOT_16CH_SHUTTER_OPEN_TO,
+            physical_from: 1.0,
+            physical_to: 1.0,
+            ..Default::default()
+        },
+        ParameterFunction {
+            name: "Strobe".to_owned(),
+            attribute: "Shutter1Strobe".to_owned(),
+            dmx_from: SPOT_16CH_SHUTTER_OPEN_TO + 1,
+            dmx_to: 255,
+            physical_from: SPOT_16CH_STROBE_HZ.0,
+            physical_to: SPOT_16CH_STROBE_HZ.1,
+            physical_unit: PhysicalUnit::Frequency,
+            ..Default::default()
+        },
+    ]
 }
 
 /// Describes the moving spot's zoom channel as one angular function over its whole DMX range.
@@ -433,6 +485,7 @@ pub(super) fn create_moving_spot_16ch(id: u32, make: &str, model: &str) -> Fixtu
         false,
     );
     strobe_shutter.is_snap = true;
+    strobe_shutter.functions = spot_16ch_shutter_functions();
 
     let mut color_wheel = custom_parameter("Color Wheel");
     color_wheel.is_snap = true;

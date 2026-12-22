@@ -25,7 +25,8 @@ import { extractFixtureDmxData, resetDmxPool } from "./visualizer-dmx";
 
 /**
  * Provides independently controllable red and shutter channels with
- * normalized physical ranges, fixed up as the engine patches them.
+ * normalized physical ranges, fixed up as the engine patches them. The shutter
+ * is one 1 to 20 Hz strobe function, so any level above 0 strobes.
  */
 function element(label = "Cell"): FixtureElement {
   return fixedUpElement({
@@ -41,6 +42,19 @@ function element(label = "Cell"): FixtureElement {
       resolution: DmxValueResolution.Coarse,
       scaled_by_intensity_masters: false,
       value_polarity: ParameterValuePolarity.Unsigned,
+      functions:
+        type === "StrobeShutter"
+          ? [
+              {
+                name: "Strobe",
+                attribute: "Shutter1Strobe",
+                dmx_from: 0,
+                dmx_to: 255,
+                physical_from: 1,
+                physical_to: 20,
+              },
+            ]
+          : undefined,
     })),
   });
 }

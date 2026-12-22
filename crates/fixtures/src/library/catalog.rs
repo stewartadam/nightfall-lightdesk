@@ -148,7 +148,7 @@ static BUILTIN_FIXTURE_PROFILES: [BuiltinFixtureProfile; 11] = [
     ),
     builtin(
         "Moving Head Spot 16ch",
-        "builtin:generic-moving-head-spot-16ch:v1",
+        moving_heads::SPOT_16CH_ASSET_ETAG,
         &[mode("Spot", moving_heads::create_moving_spot_16ch)],
     ),
     builtin(
