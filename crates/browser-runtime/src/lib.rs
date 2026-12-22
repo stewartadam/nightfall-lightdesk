@@ -456,7 +456,10 @@ mod tests {
         let showfile: Value =
             serde_json::from_str(test_showfile_json()).expect("demo showfile should be JSON");
         let showfile_len = |key: &str| showfile[key].as_array().map(Vec::len);
-        assert_eq!(Some(fixtures.len()), showfile_len("fixtures"));
+        assert_eq!(
+            Some(fixtures.len()),
+            showfile["fixtures"]["patch"].as_array().map(Vec::len)
+        );
         let timelines = messages
             .iter()
             .find(|message| message["type"] == "TimelineDefinitions")
