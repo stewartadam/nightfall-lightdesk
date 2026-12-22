@@ -50,7 +50,8 @@ pub struct ShowfileSnapshot {
     /// Schema and application version metadata.
     #[serde(default)]
     pub metadata: ShowfileMetadata,
-    /// Patched fixture definitions including embedded parameter profiles.
+    /// Patched fixtures, saved as each fixture type once plus every fixture's own settings.
+    #[serde(with = "crate::stored_fixtures")]
     pub fixtures: Vec<Fixture>,
     /// Showfile-scoped global variables.
     pub variables: BTreeMap<String, VariableValue>,

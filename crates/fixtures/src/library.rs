@@ -32,6 +32,11 @@ mod tests;
 use crate::prelude::Fixture;
 
 /// Updates known built-in fixture profiles that may have been persisted before profile fixes.
+///
+/// Built-in fixtures get these fixes when they are created, and shows saved before schema 35
+/// get them once when they are migrated. Loading a show never applies them, since a show
+/// keeps the fixture types it saved, so a fix added here reaches existing shows only through
+/// a showfile migration of its own.
 pub fn normalize_fixture_profile(fixture: &mut Fixture) {
     moving_heads::normalize_fixture_profile(fixture);
 }

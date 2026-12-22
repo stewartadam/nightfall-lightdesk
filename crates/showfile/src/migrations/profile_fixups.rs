@@ -148,7 +148,8 @@ mod tests {
         let mut showfile = crate::migrations::demo_showfile();
         let version = showfile["metadata"]["showfileVersion"].as_u64().unwrap() as u32;
         crate::migrations::migrate_showfile_json(&mut showfile, version).unwrap();
-        let reds: Vec<&serde_json::Value> = showfile["fixtures"]
+        let fixtures = crate::migrations::whole_fixtures(&showfile);
+        let reds: Vec<&serde_json::Value> = fixtures
             .as_array()
             .unwrap()
             .iter()

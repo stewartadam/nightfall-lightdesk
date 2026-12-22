@@ -528,13 +528,15 @@ mod tests {
         );
 
         let saved: Value = serde_json::from_str(&saved).unwrap();
+        let mut whole = saved.clone();
+        whole["fixtures"] = crate::migrations::whole_fixtures(&saved);
         let color_types: Vec<Value> = VIRTUAL_DIMMER_TARGETS
             .iter()
             .map(|attribute| to_value(attribute).unwrap())
             .collect();
         let mut new_dimmers = 0;
         let mut linked_colors = 0;
-        for (index, element) in elements(&saved) {
+        for (index, element) in elements(&whole) {
             let virtual_dimmers: Vec<&Value> = parameters(element)
                 .filter(|parameter| parameter["dmx_slots"]["type"] == json!("Virtual"))
                 .collect();

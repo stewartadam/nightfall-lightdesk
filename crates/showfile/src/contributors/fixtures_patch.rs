@@ -11,7 +11,6 @@ use std::borrow::Cow;
 use bevy_ecs::prelude::Commands;
 use nightfall::prelude::*;
 use nightfall_fixtures::library::instantiate::add_fixture_parameters;
-use nightfall_fixtures::library::normalize_fixture_profile;
 use nightfall_fixtures::prelude::*;
 #[cfg(feature = "midi")]
 use nightfall_input_midi::prelude::*;
@@ -138,10 +137,8 @@ impl<'a> FixturesPatchLoadContributor<'a> {
         contribution: &FixturesPatchSnapshot<'_>,
         commands: &mut Commands,
     ) {
-        for stored_fixture in contribution.fixtures.iter() {
-            let mut fixture = stored_fixture.clone();
-            normalize_fixture_profile(&mut fixture);
-            add_fixture_parameters(commands, self.fixture_data_provider, &fixture);
+        for fixture in contribution.fixtures.iter() {
+            add_fixture_parameters(commands, self.fixture_data_provider, fixture);
         }
     }
 }
@@ -167,9 +164,7 @@ impl ShowfileLoadContributor for FixturesPatchLoadContributor<'_> {
 
         match phase {
             ShowfileLoadPhase::ImportDefs => {
-                for stored_fixture in contribution.fixtures.iter() {
-                    let mut fixture = stored_fixture.clone();
-                    normalize_fixture_profile(&mut fixture);
+                for fixture in contribution.fixtures.iter() {
                     if let Err(error) = self.fixture_data_provider.inner.add(fixture.clone()) {
                         tracing::warn!("Failed to load fixture from showfile: {}", error);
                     }
