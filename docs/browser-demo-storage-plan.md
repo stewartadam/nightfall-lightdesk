@@ -1,6 +1,6 @@
 # Browser demo storage unification plan
 
-Dec 10, 2026 · @Stewart Adam · Revised Dec 20, 2026 · Draft for discussion
+Dec 10, 2026 · @Stewart Adam · Revised Dec 22, 2026 · Draft for discussion
 
 ## Purpose and scope
 
@@ -10,7 +10,7 @@ Today a reviewer can open a PR preview and still be unable to test the change be
 
 **A passing preview should exercise the code the PR changes.** Share commands, validation, lifecycle decisions, file formats and UI. Isolate differences in how each host picks, persists and serves files. A preview can verify what gets saved and exported. Only native tests can verify desktop directory replacement, permissions, watchers and filesystem recovery.
 
-## Handoff · December 20, 2026
+## Handoff · December 22, 2026
 
 Start on `codex/browser-storage-probes`. It branches from `codex/showfile-revision-storage` at `44607d47`, based on `develop` at `ef83996`. The storage commit can be reviewed independently. See `experiments/wasi-storage/README.md` for reproduction steps.
 
@@ -24,11 +24,47 @@ The original local commit `dfe038d` was lost before publication. The recovered b
 
 The [release probe](../experiments/wasi-storage/README.md#phase-2c-release-measurements) saved a changed cue without touching the 16 MiB track. Reusing the hash, gzip payload and directory handles reduced median OPFS save time from 5.65 s to 2.67 s on the same host. The in-memory control retained P3 and JSPI and took 2.02 s with these changes. Fresh workers reopened and exported the saved cue and media. The earlier debug build took 39.28 s for the OPFS save.
 
-The [Phase 3 comparison](../experiments/wasi-storage/README.md#phase-3-release-measurements)
-passed all nine Chromium runs. P1 with synchronous OPFS handles reloaded in
-4.65 s and exported in 11.06 s at the median, compared with 8.04 s and
-18.14 s on P3. Cue save ranges overlapped. Both P1 variants retained the
-prototype ABI and avoided the P3 reopen step for history publication.
+### Phase 3 host comparison
+
+All nine [release runs](../experiments/wasi-storage/README.md#phase-3-release-measurements)
+passed on Linux with Chromium 160.0.8195.19. Each host opened a converted show,
+edited a cue, saved, reloaded in a fresh worker, uploaded a GDTF and exported a
+ZIP. Every cue save read about 680 KB and wrote 2.03 MB without touching the
+unchanged 16 MiB track. The tests verified publication order and the saved and
+exported cue and media.
+
+Median milliseconds across three runs per host, excluding module instantiation.
+The memory driver lacks synchronous access handles.
+
+| Host | Open | Cue edit | OPFS save | Memory save | Reload | ZIP export |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| P3 streams | 7,884 | 594 | 1,831 | 1,440 | 8,039 | 18,140 |
+| P1 streams | 4,457 | 364 | 1,733 | 1,143 | 5,247 | 15,331 |
+| P1 synchronous handles | 4,623 | 441 | 1,535 | — | 4,646 | 11,063 |
+
+All three use JSPI to let Wasm suspend while JavaScript awaits a promise.
+Both stream hosts use asynchronous Blob reads and OPFS writable streams.
+P1 exposes buffer operations through `fd_read` and `fd_write`. P3 passes
+streams through jco's generated component bindings and the adapter transfers
+up to 64 KiB per chunk. P1 synchronous handles perform file reads, writes and
+flushes directly in the worker. Directory lookups and handle acquisition
+still use JSPI.
+
+**What explains the gap?** With the same P1 binary, synchronous handles cut
+median export time by 4.27 s and observed JSPI promises from 7,328 to 90.
+That comparison changes the file API as well as suspension frequency. P3
+streams took another 2.81 s over P1 streams despite observing only 1,417
+promises. Even the cue edit, with zero payload I/O or observed JSPI promises,
+was slower on P3. Promise counts alone cannot explain the difference.
+Save ranges overlapped. Fixed run order, the reused Phase 2c P3 guest and
+three samples per host limit attribution.
+
+**How to test parity.** First compare warmed, repeated edits without I/O to
+isolate guest and binding costs from storage. Then back P3 streams with
+worker-only synchronous access handles, preserving the publication order
+below. Alternate host order and profile CPU time in guest code, generated
+bindings and chunk copies. This would show how much of the gap can be closed
+while retaining P3. The current traces cannot establish parity.
 
 **Next experiment** — Replace a track and interrupt publication before and
 after index replacement. Check recovery in a fresh worker, quota errors and
