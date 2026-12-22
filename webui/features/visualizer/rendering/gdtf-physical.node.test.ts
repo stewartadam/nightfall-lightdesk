@@ -113,6 +113,16 @@ test("color temperature correction tints a white lamp", () => {
   assert.ok(warm.red > 0.9 && warm.blue < 0.6, `2700 K is warm: ${warm.blue}`);
 });
 
+/** Verifies a CCT channel stated in Kelvin sets the lamp's color temperature like CTC. */
+test("a Kelvin CCT channel sets color temperature", () => {
+  resetDmxPool();
+  const element = lamp(custom("CCT", 10000, 2700));
+  const warm = extractVisualizerDmx({ Intensity: 255, CCT: 255 }, element);
+  assert.ok(warm.red > 0.9 && warm.blue < 0.6, `2700 K is warm: ${warm.blue}`);
+  const cool = extractVisualizerDmx({ Intensity: 255, CCT: 0 }, element);
+  assert.ok(cool.blue > cool.red, "10000 K is cool");
+});
+
 /** Verifies HSB channels define the color on their authored scales. */
 test("HSB channels define the source color", () => {
   resetDmxPool();

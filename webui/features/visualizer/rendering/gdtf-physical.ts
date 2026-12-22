@@ -129,6 +129,7 @@ export function collectPhysical(
     case "CTO":
     case "CTC":
     case "CTB":
+    case "CCT":
       if (physical >= MIN_KELVIN) state.kelvin = physical;
       return true;
     case "HSB_Hue":
