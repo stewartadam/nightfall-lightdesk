@@ -20,7 +20,7 @@ try{
       await new Promise((resolve,reject)=>{
         worker.onmessage=({data})=>data.done?resolve():data.error?reject(Error(data.error)):log(data.message);
         worker.onerror=e=>reject(Error(e.message));
-        worker.postMessage({root,phase,host,cacheDirectories});
+        worker.postMessage({root,phase,host,cacheDirectories,parity:new URL(location.href).searchParams.has("parity")});
         setTimeout(()=>reject(Error("timeout in "+phase)),180000);
       });
     }finally{worker.terminate();}

@@ -7,25 +7,82 @@
  */
 
 import { createReadStream } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { expect, test } from "@playwright/test";
 
-for (const [host, cacheDirectories] of [
-  ["p3", false],
-  ["p3", true],
-  ["p1", true],
-  ["p1-sync", true],
-]) {
+const parity = process.env.WASI_PARITY === "1";
+const matrix = parity
+  ? [
+      ["p3-sync", true],
+      ["p1-sync", true],
+      ["p3", true],
+      ["p1", true],
+    ]
+  : [
+      ["p3", false],
+      ["p3", true],
+      ["p1", true],
+      ["p1-sync", true],
+    ];
+if (parity && process.env.WASI_REVERSE === "1") matrix.reverse();
+for (const [host, cacheDirectories] of matrix) {
   const mode = cacheDirectories ? "cached" : "uncached";
   /** Compare the same stored show across WASI hosts in fresh workers. */
   test(`${cacheDirectories ? "comparison" : "control"} ${host} cue saves with ${mode} directory handles`, async ({
     page,
     browser,
   }, testInfo) => {
-    await checkEngine(page, browser, testInfo, host, cacheDirectories);
+    const stop =
+      process.env.WASI_PROFILE === "1" && (await profile(browser, testInfo));
+    try {
+      await checkEngine(page, browser, testInfo, host, cacheDirectories);
+    } finally {
+      if (stop) await stop();
+    }
   });
+}
+
+/** Sample worker stacks in a separate run so profiling does not affect reported times. */
+async function profile(browser, testInfo) {
+  const session = await browser.newBrowserCDPSession();
+  const events = [];
+  session.on("Tracing.dataCollected", ({ value }) => {
+    for (const event of value) {
+      if (
+        event.name.startsWith("probe-") ||
+        event.name === "Profile" ||
+        event.name === "ProfileChunk"
+      )
+        events.push(event);
+    }
+  });
+  await session.send("Tracing.start", {
+    categories: "-*,disabled-by-default-v8.cpu_profiler,blink.user_timing",
+    transferMode: "ReportEvents",
+    options: "record-continuously",
+  });
+  /** Save only CPU samples and matching benchmark marks for offline analysis. */
+  return async () => {
+    const done = new Promise((resolve) =>
+      session.once("Tracing.tracingComplete", resolve),
+    );
+    await session.send("Tracing.end");
+    await done;
+    await session.detach();
+    const file = testInfo.outputPath("worker-profile.json");
+    await writeFile(file, JSON.stringify({ traceEvents: events }));
+    await testInfo.attach("worker-profile", {
+      path: file,
+      contentType: "application/json",
+    });
+    expect(events.some((e) => e.name === "ProfileChunk")).toBeTruthy();
+    expect(
+      events.some((e) => e.name === "probe-end/verify/export"),
+    ).toBeTruthy();
+  };
 }
 
 /** Exercise the revised engine in separate conversion, edit and verification workers. */
@@ -63,7 +120,8 @@ async function checkEngine(page, browser, testInfo, host, cacheDirectories) {
     const url = new URL(
       `http://127.0.0.1:${server.address().port}/engine.html?host=${host}`,
     );
-    const memory = host !== "p1-sync";
+    const memory = !parity && host !== "p1-sync";
+    if (parity) url.searchParams.set("parity", "1");
     if (memory) url.searchParams.set("memory", "1");
     if (cacheDirectories) url.searchParams.set("cache", "1");
     await page.goto(url.href);
@@ -89,6 +147,9 @@ async function checkEngine(page, browser, testInfo, host, cacheDirectories) {
       "verify/read saved snapshot",
       "verify/GDTF",
       "verify/export",
+      ...(parity
+        ? Array.from({ length: 14 }, (_, i) => `verify/repeat ${i}`)
+        : []),
     ]);
     for (const backend of memory ? ["memory", "edit"] : ["edit"]) {
       const save = steps.get(`${backend}/save`);
@@ -107,13 +168,13 @@ async function checkEngine(page, browser, testInfo, host, cacheDirectories) {
           continue;
         }
         expect(events, file).toEqual(
-          host === "p3"
+          host.startsWith("p3")
             ? ["close", "sync", "rename"]
             : ["sync", "close", "rename"],
         );
       }
       expect(
-        save.calls[host === "p1-sync" ? "accessHandle" : "createWritable"],
+        save.calls[host.endsWith("-sync") ? "accessHandle" : "createWritable"],
       ).toBeGreaterThan(0);
       expect(
         Object.values(save.writes).reduce((sum, n) => sum + n, 0),

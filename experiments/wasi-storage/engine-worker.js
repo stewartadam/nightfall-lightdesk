@@ -141,7 +141,7 @@ async function loadEngine(host, dir, io, tmp) {
   try {
     if (host === "p1" || host === "p1-sync")
       return await loadP1(dir, io, tmp, host === "p1-sync");
-    if (host !== "p3") throw Error("Unknown WASI host");
+    if (host !== "p3" && host !== "p3-sync") throw Error("Unknown WASI host");
     const drain = mount(dir, io, tmp);
     return { drain, engine: (await import("./out/engine/engine.js")).runtime };
   } finally {
@@ -150,7 +150,7 @@ async function loadEngine(host, dir, io, tmp) {
 }
 
 /** Separate one-time conversion from edits to an existing revision-backed show. */
-async function run({ root, phase, host, cacheDirectories }) {
+async function run({ root, phase, host, cacheDirectories, parity }) {
   const revised = import.meta.revised;
   if (!revised && phase === "convert") return;
   const verify = phase === "verify";
@@ -186,6 +186,7 @@ async function run({ root, phase, host, cacheDirectories }) {
     dir,
     {
       moveFile: memory ? moveInMemory : undefined,
+      syncHandles: host === "p3-sync",
       cacheDirectories,
       sample,
       /** Track stream or descriptor completion before moving each temporary file. */
@@ -213,11 +214,13 @@ async function run({ root, phase, host, cacheDirectories }) {
     waits = {};
     publications = {};
     log(name);
+    performance.mark(`probe-start/${phase}/${name}`);
     const start = performance.now();
     const result = await fn();
     const returned = performance.now();
     await drain();
     const end = performance.now();
+    performance.mark(`probe-end/${phase}/${name}`);
     log(
       JSON.stringify({
         phase,
@@ -336,6 +339,26 @@ async function run({ root, phase, host, cacheDirectories }) {
     )
       throw Error("GDTF mismatch");
     log("verified uploaded GDTF, ZIP cue and media bytes");
+    if (parity) {
+      // Alternate back to the saved ID after every pair. Exclude the first four edits.
+      for (let i = 0; i < 14; i++) {
+        await step(`repeat ${i}`, () =>
+          command("CueCommand", "RenameCue", {
+            sequence_id: 1,
+            cue_id: i % 2 ? 1 : 5,
+            new_sequence_id: 1,
+            new_cue_id: i % 2 ? 5 : 1,
+          }),
+        );
+        if (
+          i >= 4 &&
+          (Object.keys(reads).length ||
+            Object.keys(writes).length ||
+            calls.jspiPromise)
+        )
+          throw Error("Repeated edit touched storage or suspended");
+      }
+    }
   }
 }
 self.onmessage = ({ data }) =>

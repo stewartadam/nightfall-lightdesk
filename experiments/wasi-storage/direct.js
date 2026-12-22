@@ -110,7 +110,9 @@ export async function instantiateP1(root, io, tmp, sync = true) {
         if (file && sync) {
           entry.handle = await timed(
             "accessHandle",
-            file.createSyncAccessHandle(),
+            file.createSyncAccessHandle({
+              mode: rights & 64n ? "readwrite" : "read-only",
+            }),
           );
           if (oflags & 8) entry.handle.truncate(0);
         } else if (file && rights & 64n) {

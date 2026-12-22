@@ -79,6 +79,35 @@ work after the command returns. `calls` counts selected adapter operations
 operation. JSPI promise lifetimes include host work and can overlap other waits.
 They do not isolate the cost of suspension. Never add these values to stage times.
 
+### Phase 3 parity and profiling
+
+Use the same two release builds as above. From the repository root run the
+four hosts once in each order, then profile only the synchronous variants.
+
+```sh
+export WASI_PARITY=1
+WASI_REVERSE=1 pnpm run test:webui-playwright --target embedded-demo --vite-mode preview --config ./experiments/wasi-storage/engine.config.mjs
+pnpm run test:webui-playwright --target embedded-demo --vite-mode preview --config ./experiments/wasi-storage/engine.config.mjs
+WASI_PROFILE=1 pnpm run test:webui-playwright --target embedded-demo --vite-mode preview --config ./experiments/wasi-storage/engine.config.mjs --grep sync
+node experiments/wasi-storage/summarize-profile.mjs experiments/wasi-storage/test-results/*sync*/worker-profile.json
+unset WASI_PARITY
+```
+
+Parity mode skips the memory control for every host. After the ZIP check,
+alternate cue 1.5 and 1.1 in the verification worker. Discard repeats 0–3
+because the first tick can still process the GDTF upload. Repeats 4–13
+must have no payload reads or writes and no observed JSPI promises. Take the
+median of those ten `ms` values per worker. Use the unprofiled runs for timing.
+
+Chromium profiling adds a `worker-profile` trace attachment per test.
+The summary matches worker marks to V8 profile IDs and counts sampled leaf
+frames, including idle and unattributed program samples. Inspect source
+locations against the same generated worker bundle. Counts are not durations.
+`chunkCopy` times only the P3 adapter's conversion of outgoing guest chunks
+to typed arrays. It excludes copies within generated bindings and OPFS.
+See the [plan](../../docs/browser-demo-storage-plan.md#phase-3-parity-results)
+for results and limits.
+
 ### Phase 3 release measurements
 
 Chromium 160.0.8195.19 on Linux passed all nine release runs. Each repetition

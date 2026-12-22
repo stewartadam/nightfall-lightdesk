@@ -59,12 +59,53 @@ was slower on P3. Promise counts alone cannot explain the difference.
 Save ranges overlapped. Fixed run order, the reused Phase 2c P3 guest and
 three samples per host limit attribution.
 
-**How to test parity.** First compare warmed, repeated edits without I/O to
-isolate guest and binding costs from storage. Then back P3 streams with
-worker-only synchronous access handles, preserving the publication order
-below. Alternate host order and profile CPU time in guest code, generated
-bindings and chunk copies. This would show how much of the gap can be closed
-while retaining P3. The current traces cannot establish parity.
+### Phase 3 parity results
+
+The [follow-up probe](../experiments/wasi-storage/README.md#phase-3-parity-and-profiling)
+kept both release binaries and added synchronous OPFS handles behind P3's
+component streams. All eight unprofiled Chromium tests passed. Milliseconds
+below show the first and second runs separately. Run one followed table
+order and run two reversed it. Each warmed edit result is the median of ten
+cue renumbers after four warm-ups. None of the 80 measured edits transferred
+file bytes or produced an observed JSPI promise.
+
+| Host | Open | Warm edit | Save | Reload | ZIP export |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| P1 streams | 5,294 / 5,000 | 353 / 485 | 1,723 / 1,524 | 5,858 / 4,819 | 16,986 / 15,436 |
+| P3 streams | 8,135 / 8,153 | 721 / 537 | 1,790 / 1,854 | 8,019 / 7,789 | 18,757 / 18,608 |
+| P1 sync | 4,447 / 5,978 | 356 / 331 | 1,529 / 1,259 | 5,689 / 4,387 | 15,220 / 10,060 |
+| P3 sync | 6,711 / 6,447 | 582 / 511 | 2,227 / 1,898 | 6,079 / 5,980 | 12,510 / 11,015 |
+
+**Synchronous handles narrowed the gap on bulk I/O.** P3 export improved by
+6.25–7.59 s and beat P1 sync once. P3 used 1,026 reads per export against
+6,525 for P1. P3 sync retained 1,449 observed JSPI promises because the
+component still exchanges streams. P1 sync had 90. P3 sync saves were slower
+than P3 streams in both runs. Two samples per host cannot establish equivalence.
+
+**Warmed edits still favor P1.** Two separate CPU profiling runs passed, one
+per synchronous host. During the ten P3 edits, 34,587 of 35,665 leaf samples
+were Wasm. Of those, 4,535 landed in jco's small context-slot module. Its
+`get0` and `set0` exports supply the P3 core's stack-pointer imports in this
+build. This accounts for about 13% of all P3 edit samples. Both hosts also
+showed allocation and cue materialization work. These samples identify a
+cost outside storage but cannot explain the whole gap or predict the benefit
+of removing a call.
+
+**Export has a separate cost.** P3's generated managed-buffer `write` and
+queue `drainInto` routines accounted for 5,493 of 52,389 export samples.
+Both have paths that push individual elements into arrays. The probe's own
+typed-array conversion took only 106–143 ms per unprofiled P3 sync export.
+Profile counts include idle and unattributed samples. They cannot be added
+to elapsed waits. If pursuing P3 further, benchmark a toolchain that reduces
+stack-pointer calls and uses bulk byte transfers against these same controls.
+Keep P1 sync as the current baseline.
+
+**Handle lifetime.** Both synchronous adapters request `read-only` handles
+for reads. The first edit after fixture upload exposed conflicting exclusive
+reader locks on P1. Writers retain exclusive access. P3 flushes and closes
+its writer at stream EOF before the history sync barrier. Its reader releases
+the shared lock on the final chunk, cancellation or failure. Check shared
+read support on other browsers before relying on this behavior.
 
 **Next experiment** — Replace a track and interrupt publication before and
 after index replacement. Check recovery in a fresh worker, quota errors and

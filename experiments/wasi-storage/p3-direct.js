@@ -131,7 +131,32 @@ export function mount(root, io, tmp) {
       pending.set(this.path, write);
       return write;
     }
+    /** Keep the component stream protocol identical across both OPFS transports. */
     async write(data, offset) {
+      if (io.syncHandles) {
+        const handle = await timed(
+          "accessHandle",
+          this.handle.createSyncAccessHandle(),
+        );
+        try {
+          if (this.flags.truncate) handle.truncate(0);
+          this.flags.truncate = false;
+          let at = Number(offset);
+          for await (const chunk of this.chunks(data)) {
+            const start = performance.now();
+            const n = handle.write(chunk, { at });
+            io.sample("write", performance.now() - start);
+            if (n !== chunk.length) throw Error("Short OPFS write");
+            io.onWrite(this.path, n);
+            at += n;
+          }
+          handle.flush();
+        } finally {
+          handle.close();
+        }
+        io.onPublication("close", this.path);
+        return ok;
+      }
       const stream = await timed(
         "createWritable",
         this.handle.createWritable({
@@ -141,14 +166,7 @@ export function mount(root, io, tmp) {
       this.flags.truncate = false;
       try {
         await stream.seek(Number(offset));
-        for (;;) {
-          const result = await timed("guestChunk", data.read({ count: 65536 }));
-          if (result == null || result.done) break;
-          const value = result.value ?? result;
-          const chunk =
-            typeof value === "number"
-              ? Uint8Array.of(value)
-              : new Uint8Array(value);
+        for await (const chunk of this.chunks(data)) {
           await timed("write", stream.write(chunk));
           io.onWrite?.(this.path, chunk.length);
         }
@@ -161,8 +179,73 @@ export function mount(root, io, tmp) {
         throw e;
       }
     }
+    /** Count time spent materializing bytes separately from waiting for guest data. */
+    async *chunks(data) {
+      for (;;) {
+        const result = await timed("guestChunk", data.read({ count: 65536 }));
+        if (result == null || result.done) return;
+        const value = result.value ?? result;
+        const start = performance.now();
+        const chunk =
+          typeof value === "number"
+            ? Uint8Array.of(value)
+            : new Uint8Array(value);
+        io.sample?.("chunkCopy", performance.now() - start);
+        yield chunk;
+      }
+    }
+    /** Acquire on first pull and release immediately after the last byte or cancellation. */
+    syncReader(offset) {
+      const { handle: file, path } = this;
+      let at = Number(offset);
+      let handle;
+      let cancelled = false;
+      /** Release the shared read lock even after a failed read. */
+      function close() {
+        handle?.close();
+        handle = undefined;
+      }
+      return new ReadableStream(
+        {
+          /** Supply one bounded chunk under guest backpressure. */
+          async pull(controller) {
+            try {
+              handle ??= await timed(
+                "accessHandle",
+                file.createSyncAccessHandle({ mode: "read-only" }),
+              );
+              if (cancelled) return close();
+              const remaining = handle.getSize() - at;
+              if (remaining > 0) {
+                const bytes = new Uint8Array(Math.min(65536, remaining));
+                const start = performance.now();
+                const n = handle.read(bytes, { at });
+                io.sample("read", performance.now() - start);
+                if (!n) throw Error("Short OPFS read");
+                io.onRead(path, n);
+                controller.enqueue(bytes.subarray(0, n));
+                at += n;
+                if (n < remaining) return;
+              }
+              close();
+              controller.close();
+            } catch (e) {
+              close();
+              throw e;
+            }
+          },
+          /** An in-flight acquisition also checks this flag before reading. */
+          cancel() {
+            cancelled = true;
+            close();
+          },
+        },
+        { highWaterMark: 0 },
+      );
+    }
     readViaStream(offset) {
       io.sample?.("readStream");
+      if (io.syncHandles) return [this.syncReader(offset), Promise.resolve(ok)];
       io.trace?.(`read ${this.path}`);
       const file = this.handle;
       const path = this.path;
