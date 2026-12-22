@@ -36,11 +36,9 @@ if (process.argv.includes("--revised")) {
   const root = fileURLToPath(new URL("../../", import.meta.url));
   /** Transplant only lifecycle changes while preserving the prototype's WASI features. */
   function transplant(paths, options = []) {
-    const input = execFileSync(
-      "git",
-      ["diff", "44607d47^", "44607d47", "--", ...paths],
-      { cwd: root },
-    );
+    const input = execFileSync("git", ["diff", "44607d47^", "--", ...paths], {
+      cwd: root,
+    });
     // A parent checkout would silently skip paths outside its current prefix.
     execFileSync("git", ["apply", ...options], {
       input,
@@ -50,7 +48,15 @@ if (process.argv.includes("--revised")) {
   transplant(["crates/common", "crates/timeline/src/storage.rs"]);
   const events = "crates/app-runtime/src/systems/showfile_events";
   transplant(
-    ["assets", "draft", "export", "listing", "revision", "save"].map(
+    [
+      "assets",
+      "commands",
+      "draft",
+      "export",
+      "listing",
+      "revision",
+      "save",
+    ].map(
       /** Select a lifecycle module from the app runtime. */
       (name) => `${events}/${name}.rs`,
     ),

@@ -339,18 +339,17 @@ pub(super) fn save_initial_draft_showfile_snapshot(
     )
 }
 
-/// Atomically replace the prepared working draft with a clean saved snapshot pair.
+/// Write the already normalized snapshot without changing any hashed paths.
 pub(super) fn replace_working_draft_with_saved_snapshot(
-    showfile_snapshot: &mut ShowfileSnapshot,
-    showfile_name: Option<&str>,
+    showfile_snapshot: &ShowfileSnapshot,
+    draft_dir: &std::path::Path,
     snapshot_hash: u64,
 ) -> Result<(), String> {
-    save_draft_showfile_snapshot(
+    write_showfile_snapshot_with_manifest_to_dir(
         showfile_snapshot,
-        showfile_name,
+        draft_dir,
         snapshot_hash,
-        snapshot_hash,
-        DraftAssetSource::ActiveShowDataDir,
+        Some(snapshot_hash),
     )
 }
 

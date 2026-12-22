@@ -723,6 +723,44 @@ fn failed_draft_install_restores_the_previous_directory() {
     assert_eq!(std::fs::read(draft.join("original")).unwrap(), b"preserved");
 }
 
+/// A named save and a subsequent edit publish one snapshot with the clean hash returned to Bevy.
+#[test]
+fn saved_baseline_matches_draft_revision_and_discovery() {
+    let _guard = crate::process_config_lock().lock().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    nightfall::set_nightfall_data_dir(Some(root.path().to_path_buf()));
+    nightfall::clear_active_show_data_dir();
+    let mut world = setup_world();
+    let name = Some("Tour");
+    let saved = showfile_dir_path(name).unwrap();
+    let draft = showfile_draft_dir_path(name).unwrap();
+    for id in [1, 2] {
+        world.resource_mut::<DataProvider<Cue>>().extend([Cue {
+            identifiers: identifiers(id, "Saved cue"),
+            ..Default::default()
+        }]);
+        let baseline = world
+            .run_system_once(move |mut state: ShowfileSaveState| save_showfile(&mut state, name))
+            .unwrap()
+            .unwrap();
+        let (history, head) = history::selected(&saved).unwrap().unwrap();
+        let (snapshot, _) = history.decode(&head).unwrap();
+        assert_eq!(snapshot.cues.len(), id as usize);
+        let mut expected = ShowfileCleanSnapshotHash::default();
+        update_clean_snapshot_hash(&mut expected, &snapshot).unwrap();
+        assert_eq!(baseline, expected);
+        let (_, bytes) = history.load(&head).unwrap();
+        for path in [&draft, &saved] {
+            assert_eq!(
+                std::fs::read(path.join(SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME)).unwrap(),
+                bytes
+            );
+        }
+    }
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
 /// Editing a cue must leave media untouched. Restoring selects the historical
 /// contents even if the import reused the same relative filename.
 #[test]
@@ -749,7 +787,7 @@ fn history_reuses_audio_and_restores_the_selected_asset() {
     });
     let save = |snapshot: &ShowfileSnapshot| {
         let hash = hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata).unwrap();
-        replace_working_draft_with_saved_snapshot(&mut snapshot.clone(), None, hash).unwrap();
+        replace_working_draft_with_saved_snapshot(snapshot, &draft, hash).unwrap();
         history::save(&saved, &draft, snapshot, hash, 2).unwrap();
         history::bind_saved(&saved, &draft).unwrap();
         assert!(!draft.join(audio).exists());

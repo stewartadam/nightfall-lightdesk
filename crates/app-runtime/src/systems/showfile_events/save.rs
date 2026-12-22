@@ -10,11 +10,11 @@
 
 use super::*;
 
-/// Saves canonical showfile state to the working draft, then promotes it to a saved folder.
+/// Publish the prepared draft and return its exact clean baseline only after success.
 pub(super) fn save_showfile(
     showfile_save_state: &mut ShowfileSaveState,
     showfile_name: Option<&str>,
-) -> Result<ShowfileSnapshot, String> {
+) -> Result<ShowfileCleanSnapshotHash, String> {
     let mut showfile_snapshot = snapshot_from_save_state(showfile_save_state);
     showfile_snapshot.metadata = current_showfile_metadata();
 
@@ -25,7 +25,7 @@ pub(super) fn save_showfile(
     );
     let saved_hash =
         hash_showfile_snapshot_with_metadata(&showfile_snapshot, &showfile_snapshot.metadata)?;
-    replace_working_draft_with_saved_snapshot(&mut showfile_snapshot, showfile_name, saved_hash)?;
+    replace_working_draft_with_saved_snapshot(&showfile_snapshot, &draft_dir, saved_hash)?;
 
     let saved_dir = showfile_dir_path(showfile_name)?;
     let saved_parent = saved_dir
@@ -67,7 +67,10 @@ pub(super) fn save_showfile(
         "Wrote JSON showfile to file {}",
         showfile_path(showfile_name)?.display()
     );
-    Ok(showfile_snapshot)
+    Ok(ShowfileCleanSnapshotHash {
+        hash: Some(saved_hash),
+        metadata: showfile_snapshot.metadata,
+    })
 }
 
 /// Updates the clean snapshot hash resource from a snapshot that was loaded or saved.

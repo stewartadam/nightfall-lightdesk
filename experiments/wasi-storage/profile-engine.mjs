@@ -56,10 +56,10 @@ if (process.argv.includes("--revised")) {
     ["let mut showfile_snapshot = snapshot_from_save_state", "extract"],
     ["let draft_dir = prepare_working_draft_for_save", "prepare"],
     ["let saved_hash =\n        hash_showfile_snapshot_with_metadata", "hash"],
-    ["replace_working_draft_with_saved_snapshot(&mut", "draft"],
+    ["replace_working_draft_with_saved_snapshot(&showfile_snapshot", "draft"],
     ["let saved_dir = showfile_dir_path(showfile_name)?;", "open history"],
     ["if let Err(error) = history::bind_saved", "bind draft"],
-    ["Ok(showfile_snapshot)\n}", "post-save"],
+    ["Ok(ShowfileCleanSnapshotHash {", "post-save"],
   ]);
   instrument("history", [
     ["history.stage_snapshot(snapshot, assets)?;", "stage revision"],
@@ -82,10 +82,7 @@ if (process.argv.includes("--revised")) {
     ],
   ]);
   instrument("commands", [
-    [
-      "if let Err(error) =\n                            update_clean_snapshot_hash",
-      "clean hash",
-    ],
+    ["*clean_snapshot_hash = baseline;", "reuse hash"],
     ["clear_draft_save_failure(&mut draft_save_status);", "finish tick"],
   ]);
 }

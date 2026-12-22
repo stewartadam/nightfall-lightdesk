@@ -86,7 +86,7 @@ test("a cue edit reuses the saved track across engine restarts", async ({
           "stage revision",
           "publish",
           "discovery",
-          "clean hash",
+          "reuse hash",
         ]),
       );
     }

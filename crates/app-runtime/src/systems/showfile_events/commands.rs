@@ -87,7 +87,7 @@ pub fn handle_events(
                         tracing::error!("Failed to save showfile: {}", error);
                         fail_showfile_command(&mut responder, event.command_id, error);
                     }
-                    Ok(snapshot) => {
+                    Ok(baseline) => {
                         if matches!(&event.command, ShowfileCommand::SaveNamedShowfile(_)) {
                             ui_notifications.write(UiNotification::current_showfile_renamed(
                                 showfile_name.clone(),
@@ -95,11 +95,7 @@ pub fn handle_events(
                             ));
                             current_showfile.name = showfile_name.clone();
                         }
-                        if let Err(error) =
-                            update_clean_snapshot_hash(&mut clean_snapshot_hash, &snapshot)
-                        {
-                            tracing::warn!("Failed to update clean showfile hash: {}", error);
-                        }
+                        *clean_snapshot_hash = baseline;
                         clear_draft_save_failure(&mut draft_save_status);
                         write_showfile_saved_feedback(event, &mut responder, &mut ui_notifications);
                     }
