@@ -24,6 +24,7 @@ import {
   MathUtils,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   type Object3D,
   Quaternion,
@@ -39,7 +40,13 @@ import type {
 import { bindEmitterOpticalParameters } from "../model/optical-bindings";
 import { excludeFromSelection } from "../model/selection-exclusion";
 import type { EmitterData, FixtureInstance } from "../model/types";
-import { createGdtfJoints } from "./gdtf-joints";
+import { EMITTER_RADIANCE } from "./emitter-radiance";
+import {
+  createEmitterBatches,
+  type EmitterBatch,
+  updateEmitterBatches,
+} from "./fixture-renderers/emitter-batches";
+import { createGdtfJoints, type GdtfJoint } from "./gdtf-joints";
 import { loadMesh } from "./mesh-loader";
 
 /**
@@ -174,17 +181,66 @@ function createEmitterMesh(node: GeometryNode): Mesh {
     }
   }
 
-  // Create emissive material - color will be set by DMX
-  const material = new MeshStandardMaterial({
-    color: 0x000000,
-    emissive: 0x000000,
-    emissiveIntensity: 2.0,
-  });
-
+  // Luminous face, dark until DMX lights it; the color carries its HDR radiance.
   mesh.geometry = geometry;
-  mesh.material = material;
+  mesh.material = new MeshBasicMaterial({ color: 0x000000 });
 
   return mesh;
+}
+
+/**
+ * Returns the node an emitter moves rigidly with: the nearest joint above it, or the fixture
+ * root when no joint moves it.
+ */
+function rigidAnchor(
+  emitterMesh: Object3D,
+  jointNodes: ReadonlySet<Object3D>,
+  root: Object3D,
+): Object3D {
+  for (let node = emitterMesh.parent; node; node = node.parent) {
+    if (jointNodes.has(node)) return node;
+    if (node === root) return root;
+  }
+  return root;
+}
+
+/** Returns a key that is equal for emitter meshes with the same shape. */
+function emitterShapeKey(mesh: Mesh): string {
+  const { type, parameters } = mesh.geometry as
+    | BoxGeometry
+    | CylinderGeometry
+    | SphereGeometry;
+  return `${type}:${JSON.stringify(parameters)}:${mesh.rotation.x}`;
+}
+
+/**
+ * Draws emitters of the same shape that move together as one instanced mesh each, so a
+ * fixture with many pixels costs a few draws instead of one per pixel.
+ *
+ * Emitters are grouped by the joint that moves them, or the fixture root, and by shape. A
+ * group of one keeps drawing its own mesh. Batched meshes stay in the tree, hidden, as the
+ * selection outline targets for their elements.
+ */
+function batchEmitters(
+  root: Object3D,
+  emitters: ReadonlyMap<string, EmitterData>,
+  joints: readonly GdtfJoint[],
+): EmitterBatch[] {
+  const jointNodes = new Set(joints.map((joint) => joint.node));
+  const groups = new Map<Object3D, Map<string, Mesh[]>>();
+  for (const { mesh } of emitters.values()) {
+    const anchor = rigidAnchor(mesh, jointNodes, root);
+    const byShape = groups.get(anchor) ?? new Map<string, Mesh[]>();
+    groups.set(anchor, byShape);
+    const key = emitterShapeKey(mesh);
+    byShape.set(key, [...(byShape.get(key) ?? []), mesh]);
+  }
+  const batches: EmitterBatch[] = [];
+  for (const [anchor, byShape] of groups) {
+    const sets = [...byShape.values()].filter((meshes) => meshes.length > 1);
+    batches.push(...createEmitterBatches(anchor, sets));
+  }
+  return batches;
 }
 
 /** Count of archive meshes swapped in for primitives, so on-demand renderers know to redraw. */
@@ -227,12 +283,14 @@ function replacePrimitiveWithMesh(
  * @param fixtureUid - Unique identifier for this fixture instance
  * @param geometry - GDTF geometry definition
  * @param elements - Fixture elements, bound to the beams whose optics their channels drive
+ * @param displayGain - Scale on luminous faces, from the render profile
  * @returns FixtureInstance with the built scene graph
  */
 export function buildGeometryTree(
   fixtureUid: string,
   geometry: FixtureGeometry,
   elements: readonly FixtureElement[] = [],
+  displayGain = 1,
 ): FixtureInstance {
   const group = new Group();
   group.name = `Fixture_${fixtureUid}`;
@@ -350,12 +408,15 @@ export function buildGeometryTree(
   // Both meshes (from 3DS files) and transforms (converted above) are in mm.
   group.scale.setScalar(0.001);
 
+  const joints = createGdtfJoints(nodeObjects, geometry);
   return {
     uid: fixtureUid,
     group,
     nodeObjects,
     emitters,
-    joints: createGdtfJoints(nodeObjects, geometry),
+    joints,
+    emitterBatches: batchEmitters(group, emitters, joints),
+    emitterDisplayGain: displayGain,
   };
 }
 
@@ -423,20 +484,20 @@ export function updateEmitterColors(
   instance: FixtureInstance,
   elementColors: Map<string, EmitterColor>,
 ): void {
+  const radiance = EMITTER_RADIANCE * (instance.emitterDisplayGain ?? 1);
   for (const [_nodeName, emitter] of instance.emitters) {
     const color = elementColors.get(emitter.controlledElement);
     if (!color) continue;
 
-    const material = emitter.mesh.material as MeshStandardMaterial;
-    // Apply color with intensity, clamped to valid RGB range [0, 1]
-    const r = Math.min(1, color.red * color.intensity);
-    const g = Math.min(1, color.green * color.intensity);
-    const b = Math.min(1, color.blue * color.intensity);
-    // Update both color and emissive for MeshStandardMaterial
-    // Use emissiveIntensity for brightness boost instead of exceeding RGB range
-    material.color.setRGB(r, g, b);
-    material.emissive.setRGB(r, g, b);
-    material.emissiveIntensity = 2.0;
+    // DMX color is sRGB; the face glows at HDR radiance so bloom and haze pick it up.
+    const material = emitter.mesh.material as MeshBasicMaterial;
+    material.color
+      .setRGB(color.red, color.green, color.blue)
+      .convertSRGBToLinear()
+      .multiplyScalar(color.intensity * radiance);
+  }
+  if (instance.emitterBatches) {
+    updateEmitterBatches({ emitterBatches: instance.emitterBatches });
   }
 }
 

@@ -21,6 +21,7 @@ import type {
   SceneObjectProperties,
   SceneObjectType,
 } from "../../../types";
+import type { EmitterBatch } from "../rendering/fixture-renderers/emitter-batches";
 import type { GdtfJoint } from "../rendering/gdtf-joints";
 import type { EmitterColor } from "../rendering/geometry-builder";
 import type { OpticalParameterBinding } from "./optical-bindings";
@@ -96,6 +97,10 @@ export interface FixtureInstance {
   emitters: Map<string, EmitterData>;
   /** Articulated GDTF joints bound to element pan/tilt, when the geometry has any */
   joints?: GdtfJoint[];
+  /** Instanced draws of emitters that share a shape and move together, mirroring their colors. */
+  emitterBatches?: EmitterBatch[];
+  /** Scale on luminous faces from the render profile the instance was built for. */
+  emitterDisplayGain?: number;
 }
 
 /**

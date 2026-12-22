@@ -7,10 +7,11 @@
  */
 
 import {
-  type Group,
   InstancedMesh,
+  Matrix4,
   type Mesh,
   MeshBasicMaterial,
+  type Object3D,
 } from "three/webgpu";
 import { excludeFromSelection } from "../../model/selection-exclusion";
 
@@ -21,14 +22,19 @@ export interface EmitterBatch {
 }
 
 /**
- * Batches identical cells sharing a rigid parent while retaining individual selection proxies.
+ * Batches identical cells that move rigidly with `parent` while retaining individual selection
+ * proxies. Cells may sit anywhere below `parent`; each instance takes the cell's current pose
+ * relative to it, so the batch only stays correct while nothing between them moves.
  * `displayGain` scales every instance color, letting renderers without bloom tame HDR emitters.
  */
 export function createEmitterBatches(
-  parent: Group,
+  parent: Object3D,
   sets: Mesh[][],
   displayGain = 1,
 ): EmitterBatch[] {
+  parent.updateWorldMatrix(true, true);
+  const toParent = new Matrix4().copy(parent.matrixWorld).invert();
+  const relative = new Matrix4();
   return sets
     .filter((sources) => sources.length > 0)
     .map((sources) => {
@@ -43,8 +49,8 @@ export function createEmitterBatches(
       excludeFromSelection(mesh);
       for (let i = 0; i < sources.length; i++) {
         const source = sources[i];
-        source.updateMatrix();
-        mesh.setMatrixAt(i, source.matrix);
+        relative.multiplyMatrices(toParent, source.matrixWorld);
+        mesh.setMatrixAt(i, relative);
         mesh.setColorAt(i, (source.material as MeshBasicMaterial).color);
         source.userData.visualizerOutlineOnly = true;
         excludeFromSelection(source);
