@@ -24,7 +24,8 @@ use bevy_ecs::prelude::*;
 use nightfall_actions::{
     ActionInvocation, ActionRegistry, ActionSurface, ActionsPlugin, BindingDiagnostic,
     ControllerMappingMode, InvocationError, SourceEdgeStates, SourceSignal,
-    bindings_need_diagnosis, collect_binding_diagnostics, register_binding_undo,
+    bindings_need_diagnosis, collect_binding_diagnostics, register_binding_retarget,
+    register_binding_undo,
 };
 use nightfall_engine::prelude::*;
 use nightfall_timecode::prelude::{ExternalTimecodeFeeds, TimecodeSource};
@@ -114,6 +115,7 @@ impl Plugin for InputMidiPlugin {
         register_client_command::<MidiCommand>(app, Undo::Captured);
         app.add_message::<MidiInput>();
         register_binding_undo::<MidiMappings, MidiCommand>(app);
+        register_binding_retarget::<MidiMappings, _>(app, MidiCommand::UpsertMapping);
 
         // Add systems
         // Poll raw input and resolve mappings before registered actions are dispatched.

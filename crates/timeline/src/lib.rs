@@ -218,6 +218,7 @@ impl Plugin for TimelinePlugin {
         );
 
         transport::register_timeline_actions(app);
+        timeline_events::register_timeline_retarget(app);
         app.add_systems(
             ApplyCommands,
             transport::expand_timeline_transport_commands

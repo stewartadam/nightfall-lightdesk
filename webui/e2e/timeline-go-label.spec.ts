@@ -273,3 +273,61 @@ test("timeline jump label keeps its cue when the sequence is reordered", async (
     path: testInfo.outputPath("jump-label-reordered.png"),
   });
 });
+
+/**
+ * Verifies that with Settings set to follow positions, reordering the sequence points a saved
+ * Jump To Cue at the cue now in its old step, and that undoing the reorder restores the jump
+ * even after the setting is switched back.
+ */
+test("timeline jump follows its step when Settings prefer positions", async ({
+  backendSlot,
+  page,
+}, testInfo) => {
+  const surface = await openGoLabelTimeline(page, backendSlot.backendPort);
+  const jump = actionChip(surface, JUMP_ID);
+  await expect(jump).toContainText(`Jump ${SEQUENCE_ID}.2: Go Labels Clip`);
+
+  await page.keyboard.press("ControlOrMeta+,");
+  const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
+  await dialog
+    .getByRole("tablist", { name: "Settings categories" })
+    .getByRole("tab", { name: "Editors" })
+    .click();
+  const follows = dialog.getByLabel("Go to cue after reorder");
+  await expect(follows).toHaveValue("Cue");
+  await follows.selectOption("Position");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as any).appStores.settings.get().cues.goto_follows,
+      ),
+    )
+    .toBe("Position");
+  await dialog.screenshot({
+    path: testInfo.outputPath("goto-follows-setting.png"),
+  });
+  await page.keyboard.press("Escape");
+
+  await sendCommand(page, {
+    module: "CueCommand",
+    command: {
+      type: "StoreSequence",
+      data: sequence([CUE_UIDS[1], CUE_UIDS[0], CUE_UIDS[2]]),
+    },
+  });
+
+  await expect(jump).toContainText(`Jump ${SEQUENCE_ID}.1: Go Labels Clip`);
+  await page.screenshot({
+    path: testInfo.outputPath("jump-follows-position.png"),
+  });
+
+  await sendCommand(page, {
+    module: "CueSettingsCommand",
+    command: { type: "SetGotoFollows", data: "Cue" },
+  });
+  await sendCommand(page, {
+    module: "UndoCommand",
+    command: { type: "Undo", data: {} },
+  });
+  await expect(jump).toContainText(`Jump ${SEQUENCE_ID}.2: Go Labels Clip`);
+});

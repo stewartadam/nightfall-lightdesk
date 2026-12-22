@@ -11,6 +11,8 @@
 //! The IDs and argument shapes are public so other domains can build references to clip
 //! actions; [`register_clip_actions`] installs their handlers, timeline plans, and feedback.
 
+use std::collections::{HashMap, HashSet};
+
 use bevy_app::App;
 use bevy_ecs::prelude::{Changed, Query, RemovedComponents, World};
 use nightfall::prelude::IdExpr;
@@ -118,6 +120,33 @@ pub fn back_clip_action(clip: Uuid) -> ActionReference {
 pub fn goto_clip_action(clip: Uuid, cue: Uuid) -> ActionReference {
     ActionReference::with_arguments(CLIP_GOTO_ACTION_ID, &ClipGotoActionArguments { clip, cue })
         .expect("clip goto arguments should serialize")
+}
+
+/// Points a go-to-cue reference that jumps one of `clips` to a cue in `cues` at that cue's
+/// replacement, returning whether it changed the reference.
+///
+/// References to other actions or clips, to cues `cues` does not name, or whose arguments do
+/// not decode, are left as they are.
+pub fn retarget_goto_cue(
+    action: &mut ActionReference,
+    clips: &HashSet<Uuid>,
+    cues: &HashMap<Uuid, Uuid>,
+) -> bool {
+    if action.id.as_str() != CLIP_GOTO_ACTION_ID {
+        return false;
+    }
+    let Ok(arguments) = serde_json::from_value::<ClipGotoActionArguments>(action.arguments.clone())
+    else {
+        return false;
+    };
+    if !clips.contains(&arguments.clip) {
+        return false;
+    }
+    let Some(&cue) = cues.get(&arguments.cue) else {
+        return false;
+    };
+    *action = goto_clip_action(arguments.clip, cue);
+    true
 }
 
 /// Creates a persisted clip-speed action reference.

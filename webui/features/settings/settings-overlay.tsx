@@ -78,6 +78,7 @@ import type {
 } from "../../types";
 import {
   CurrentNetworkInterfaceMode,
+  GotoCueFollows,
   InputUniverseVisibilityMode,
   SelectionFlattenPolicy,
   SequenceReorderRenumberPolicy,
@@ -390,6 +391,14 @@ export function SettingsOverlay() {
     });
   };
 
+  /** Chooses whether saved Go to cue jumps follow their cue or its step when cues move. */
+  const setGotoCueFollows = (value: GotoCueFollows) => {
+    commandClient.emit("CueSettingsCommand", {
+      type: "SetGotoFollows",
+      data: value,
+    });
+  };
+
   const setSelectionFlattenPolicy = (value: SelectionFlattenPolicy) => {
     commandClient.emit("ProgrammingSettingsCommand", {
       type: "SetSelectionFlattenPolicy",
@@ -437,6 +446,10 @@ export function SettingsOverlay() {
   const sequenceReorderRenumberPolicy = (): SequenceReorderRenumberPolicy =>
     settings().ui.sequence_reorder_renumber_policy ??
     SequenceReorderRenumberPolicy.Preserve;
+
+  /** Returns what saved Go to cue jumps land on after their sequence's cues are reordered. */
+  const gotoCueFollows = (): GotoCueFollows =>
+    settings().cues.goto_follows ?? GotoCueFollows.Cue;
 
   const inputUniverseVisibilityMode = (): InputUniverseVisibilityMode =>
     ioSettings().input_universe_visibility_mode ??
@@ -765,6 +778,28 @@ export function SettingsOverlay() {
                           Auto-renumber after reorder
                         </option>
                         <option value="Prompt">Prompt each time</option>
+                      </NativeSelect>
+                    )}
+                  </SettingsRow>
+                  <SettingsRow
+                    label="Go to cue after reorder"
+                    description="What a saved Go to cue lands on after cues are inserted or reordered in its sequence."
+                  >
+                    {(field) => (
+                      <NativeSelect
+                        id={field.id}
+                        aria-describedby={field.describedBy}
+                        value={gotoCueFollows()}
+                        onChange={(e) =>
+                          setGotoCueFollows(
+                            e.currentTarget.value as GotoCueFollows,
+                          )
+                        }
+                      >
+                        <option value="Cue">The same cue</option>
+                        <option value="Position">
+                          The cue now in its position
+                        </option>
                       </NativeSelect>
                     )}
                   </SettingsRow>

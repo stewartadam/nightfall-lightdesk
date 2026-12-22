@@ -21,7 +21,8 @@ use bevy_ecs::prelude::*;
 use nightfall_actions::{
     ActionInvocation, ActionRegistry, ActionSurface, ActionsPlugin, BindingDiagnostic,
     ControllerMappingMode, EdgeKey, ExternalCommandInvocation, InvocationError, SourceEdgeStates,
-    bindings_need_diagnosis, collect_binding_diagnostics, register_binding_undo,
+    bindings_need_diagnosis, collect_binding_diagnostics, register_binding_retarget,
+    register_binding_undo,
 };
 use nightfall_engine::prelude::*;
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -89,6 +90,9 @@ impl Plugin for InputOscPlugin {
 
         register_client_command::<OscCommand>(app, Undo::Captured);
         register_binding_undo::<OscMappings, OscCommand>(app);
+        register_binding_retarget::<OscMappings, _>(app, |mapping| {
+            OscCommand::UpsertMapping(Box::new(mapping))
+        });
 
         app.add_systems(
             Update,

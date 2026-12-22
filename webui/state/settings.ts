@@ -11,8 +11,10 @@ import {
   type AudioSettings,
   BackupLinkStatus,
   type BackupState,
+  type CueSettings,
   CurrentNetworkInterfaceMode,
   type ExternalControlState,
+  GotoCueFollows,
   InputUniverseVisibilityMode,
   type IoRuntimeSettings,
   type NetworkInterfaceInfo,
@@ -40,6 +42,7 @@ export type SettingsSections = {
   ui: UiPreferences;
   panelLayouts: PanelLayouts;
   programming: ProgrammingSettings;
+  cues: CueSettings;
   parameterStream: ParameterStreamSettings;
   audio: AudioSettings;
   showfile: ShowfileSettings;
@@ -58,6 +61,7 @@ export const DEFAULT_SETTINGS: SettingsSections = {
     auto_select: false,
     selection_flatten_policy: SelectionFlattenPolicy.Silent,
   },
+  cues: { goto_follows: GotoCueFollows.Cue },
   parameterStream: { keyframes_only: false },
   audio: { output_device: undefined },
   showfile: { backup_retention: 20 },
