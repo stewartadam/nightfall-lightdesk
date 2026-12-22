@@ -22,9 +22,9 @@ The original local commit `dfe038d` was lost before publication. The recovered b
 | New history probe | The original component passed under Wasmtime. Chromium passed with the P3 publication order described below. The synthetic cue save read 1,646 bytes and wrote 689 bytes. |
 | Older full engine | The Chromium baseline copied 48 MiB during save. Its build still targets the old prototype. It cannot validate the new lifecycle. |
 
-The [release probe](../experiments/wasi-storage/README.md#release-measurements) saved a changed cue without touching the 16 MiB track. Median save time across three runs was 4.50 s on direct OPFS and 3.02 s with an in-memory filesystem under the same P3 and JSPI adapter. Fresh workers reopened and exported the saved cue and media. The earlier debug build took 39.28 s for the OPFS save.
+The [release probe](../experiments/wasi-storage/README.md#phase-2c-release-measurements) saved a changed cue without touching the 16 MiB track. Reusing the hash, gzip payload and directory handles reduced median OPFS save time from 5.65 s to 2.67 s on the same host. The in-memory control retained P3 and JSPI and took 2.02 s with these changes. Fresh workers reopened and exported the saved cue and media. The earlier debug build took 39.28 s for the OPFS save.
 
-**Next experiment** — Measure reuse of the clean hash and encoded snapshot across the draft, revision and discovery copy. Check for normalization or asset path changes between stages before sharing a hash or bytes. Preserve validation and publication ordering. Separately measure the effect of reusing directory handles within one command, invalidating them on moves and removal. Repeat the paired benchmark. Track replacement and recovery of the previous revision remain unverified.
+**Next experiment** — Compare direct P1 and P3 hosts with the same revised save, integrity checks and release settings. Track replacement and recovery of the previous revision still need a browser test.
 
 WASI P3 with JSPI remains a candidate. Decide after measuring the full engine and testing interrupted publication, quota errors and browser support. Preserve the demo-only scope and use the shared Rust workflows for PR previews.
 
@@ -76,6 +76,27 @@ Two independent sources of write amplification showed up. Measurements below cou
 | Previous Rust save lifecycle on the direct adapter | A 16 MiB track was copied into the replacement draft, staged save and backup. | Fix the shared lifecycle. Switching browser storage alone leaves 48 MiB of redundant writes. |
 
 The shim also returned an empty read immediately after a completed Rust write. The native Wasmtime control passed. Wait for stream completion before reopening, close handles before rename and keep an explicit session across component calls. Recheck these behaviors when changing tool versions.
+
+## Save preparation and directory handles
+
+Prepare the working draft and normalize scene object paths before hashing.
+Keep the snapshot immutable after that point. The canonical hash sorts JSON
+object keys for dirty detection. The gzip payload preserves the serializer's
+ordering. Reuse each separately. Only a successful publication supplies the
+clean hash and metadata to the command handler.
+
+`EncodedSnapshot` borrows the normalized snapshot for as long as its gzip
+bytes are in use. Validate asset references against that source before staging
+the revision. Write the same bytes to the working draft, immutable object and
+discovery copy with their own metadata and publication steps. Single-use
+autosaves and exports still stream directly to their temporary files.
+
+The optional direct P3 cache stores successful parent lookups by parent handle
+and child name. It never caches file contents or missing entries. Clear it
+after removal, after any rename attempt including a partial recursive move,
+and when the host drains the command. This assumes a single sequential writer.
+Another tab changing the directory tree during a command would violate that
+assumption. Keep the write completion checks independent of directory reuse.
 
 ## Publishing a temporary file on WASI P3
 

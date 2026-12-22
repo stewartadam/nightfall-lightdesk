@@ -25,22 +25,22 @@ prototype commit, the parent of `44607d47` and the demo snapshot in Git LFS.
 
 ```sh
 (cd experiments/wasi-storage && sh build-engine.sh --release --revised)
-pnpm run test:webui-playwright --target embedded-demo --vite-mode preview --config ./experiments/wasi-storage/engine.config.mjs
+pnpm run test:webui-playwright --target embedded-demo --vite-mode preview --config ./experiments/wasi-storage/engine.config.mjs --repeat-each=3
 ```
 
-Omit `--release` for an unoptimized build. The build adapts the revision commit's lifecycle changes to the prototype's
-separate storage crate. It takes the history crate, history module and snapshot
-storage module from the current checkout, retaining the prototype's WASI staging
-names and public entry points. Rebuild after changes. Both modes write to the
-same ignored output directory.
+Omit `--release` for an unoptimized build. The build adapts the current
+checkout's lifecycle changes since the parent of `44607d47` to the prototype's
+separate storage crate. It preserves the prototype's WASI staging names and
+public entry points. Rebuild after changes. Both modes write to the same
+ignored output directory.
 
 The first worker converts a standalone show to revision storage. It seeds the
 same 16 MiB synthetic track as the baseline plus a one-byte placeholder for the
 second track required by snapshot validation. Playwright adds `?memory` to run
 an edit against an in-memory copy of that tree before a separate worker edits
 the original OPFS tree. Both workers open the show, renumber and save the cue.
-The saved head must advance
-while retaining the track ID. The save must issue no payload reads or writes
+The saved head must advance while retaining the track ID.
+The save must issue no payload reads or writes
 under `assets/` or `timeline-audio/`. The last worker checks the cue, media
 bytes, uploaded fixture and exported ZIP.
 
@@ -54,16 +54,56 @@ It uses the memory driver from `native-file-system-adapter` and emulates file
 move with a Blob write and unlink. The fixture copy is outside the timer.
 Only the OPFS run tests persistence across workers.
 
+Each repetition runs first without directory caching and then with `?cache`
+enabled on a fresh fixture. `directoryHandle` counts parent lookups sent to the
+backend and `directoryHit` counts reused parents. The history probe checks
+invalidation separately in a scratch directory outside the guest trace.
+
 Read `stages` in order. Each entry measures wall time until the next marker in
-the disposable Rust build. Draft and discovery each contain a serialization,
-an encode/write and a sidecar interval. Staging the immutable revision includes
-validation, serialization, gzip and storage. `drainMs` measures remaining host
+the disposable Rust build. `encode snapshot` covers serialization and gzip
+once per save. The draft and discovery copy each have a payload write and
+sidecar interval. Staging the immutable revision includes asset validation
+and storage. `drainMs` measures remaining host
 work after the command returns. `calls` counts selected adapter operations
 (including internal opens) and JSPI imports. `waits` sums milliseconds per
 operation. JSPI promise lifetimes include host work and can overlap other waits.
 They do not isolate the cost of suspension. Never add these values to stage times.
 
-### Release measurements
+### Phase 2c release measurements
+
+Three repetitions per configuration on the same two-CPU Linux host, with
+Chromium 160.0.8195.19 and the tool versions listed below. The hash-only build
+ran first, then the earlier release binary, then the shared-encoding build
+alternating uncached and cached runs. Each row uses a fresh fixture per run.
+The first two builds used their corresponding stage markers. The last two
+rows used identical WASM. Times are milliseconds.
+
+| Configuration | OPFS 1 | OPFS 2 | OPFS 3 | OPFS median | Memory median |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Phase 2b rerun, `8dbbded0` | 5,402 | 5,717 | 5,654 | 5,654 | 3,864 |
+| Reuse state hash, `78efd5de` | 5,346 | 4,127 | 4,049 | 4,127 | 3,166 |
+| Also share gzip payload, `75d0dccd` | 2,910 | 3,050 | 2,933 | 2,933 | 1,862 |
+| Also reuse directory handles | 2,694 | 2,665 | 2,422 | 2,665 | 2,021 |
+
+The final OPFS median was 53% lower than the rerun. The earlier baseline
+below was 4,495 ms. Three runs and fixed ordering give directional evidence
+only. In particular, the difference between the first two rows exceeds the
+730 ms median cost of the second hash, and the memory control did not get
+faster with directory caching.
+
+The final OPFS saves spent a median 634 ms on the canonical hash and 554 ms on
+serialization and gzip. Sharing the payload reduced stream writes from 50–51
+in the rerun to 40. Caching reused 193 of 216 parent lookups, reducing the
+median accumulated wait for those lookups from 322 to 52 ms. There were still
+132 file lookups. The final median revision open was 10.71 s, cue edit 0.79 s,
+reload 10.58 s and ZIP export 22.81 s.
+
+Every cue save read about 680 KB, wrote about 2.03 MB and touched zero media
+bytes. Each destination still gets its own file. All 12 runs checked the
+new revision, retained asset ID, cue, 16 MiB media, fresh-worker reload,
+GDTF upload and ZIP contents. These are command timings outside the UI.
+
+### Phase 2b release measurements
 
 Three runs passed on Linux with two CPUs, Chromium 160.0.8195.19, Playwright
 1.66.0, Rust nightly 2026-12-08, jco 1.44.0 and preview3-shim 0.15.1.

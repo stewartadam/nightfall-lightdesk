@@ -23,6 +23,8 @@ export function mount(root, io, tmp) {
   }
   const pending = new Map();
   const drain = async () => Promise.all([...pending.values()]);
+  // Keys are parent handles, so the same relative path in /tmp and /data cannot alias.
+  const directories = new Map();
   function translate(e) {
     const tag = {
       NotFoundError: "no-entry",
@@ -32,15 +34,29 @@ export function mount(root, io, tmp) {
     if (tag) throw { tag };
     throw e;
   }
+  /** Cache only successful parent lookups during one sequential guest operation. */
   async function parent(directory, path) {
     const parts = path.split("/").filter((p) => p && p !== ".");
     if (parts.includes("..")) throw { tag: "not-permitted" };
     const name = parts.pop();
-    for (const part of parts)
-      directory = await timed(
+    for (const part of parts) {
+      const children = directories.get(directory);
+      const cached = children?.get(part);
+      if (cached) {
+        io.sample?.("directoryHit");
+        directory = cached;
+        continue;
+      }
+      const child = await timed(
         "directoryHandle",
         directory.getDirectoryHandle(part),
       );
+      if (io.cacheDirectories) {
+        if (children) children.set(part, child);
+        else directories.set(directory, new Map([[part, child]]));
+      }
+      directory = child;
+    }
     return [directory, name];
   }
   async function move(src, from, dst, to) {
@@ -252,6 +268,7 @@ export function mount(root, io, tmp) {
       try {
         const [dir, key] = await parent(this.handle, name);
         await dir.removeEntry(key);
+        directories.clear();
       } catch (e) {
         translate(e);
       }
@@ -269,6 +286,9 @@ export function mount(root, io, tmp) {
         await timed("move", move(src, key, dst, target));
       } catch (e) {
         translate(e);
+      } finally {
+        // A recursive fallback may have moved some children before failing.
+        directories.clear();
       }
       io.rename = "file moves";
     }
@@ -277,5 +297,12 @@ export function mount(root, io, tmp) {
     [new FileDescriptor(root), "/data"],
     ...(tmp ? [[new FileDescriptor(tmp, {}, "/tmp"), "/tmp"]] : []),
   ];
-  return drain;
+  /** End the command without retaining handles across independent guest calls. */
+  return async () => {
+    try {
+      await drain();
+    } finally {
+      directories.clear();
+    }
+  };
 }

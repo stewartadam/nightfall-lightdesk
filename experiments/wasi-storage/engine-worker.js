@@ -144,7 +144,7 @@ async function loadEngine(sample) {
 }
 
 /** Separate one-time conversion from edits to an existing revision-backed show. */
-async function run({ root, phase }) {
+async function run({ root, phase, cacheDirectories }) {
   const revised = import.meta.revised;
   if (!revised && phase === "convert") return;
   const verify = phase === "verify";
@@ -178,6 +178,7 @@ async function run({ root, phase }) {
     dir,
     {
       moveFile: memory ? moveInMemory : undefined,
+      cacheDirectories,
       sample,
       /** Count guest payload bytes independently from the verification reads. */
       onRead(path, n) {
@@ -207,6 +208,7 @@ async function run({ root, phase }) {
         phase,
         name,
         profile: import.meta.profile,
+        cacheDirectories,
         ms: end - start,
         drainMs: end - returned,
         calls,

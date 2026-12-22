@@ -12,13 +12,21 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { expect, test } from "@playwright/test";
 
+for (const cacheDirectories of [false, true]) {
+  const mode = cacheDirectories ? "cached" : "uncached";
+  /** Compare both host configurations using the same generated engine and fresh workers. */
+  test(`cue saves with ${mode} directory handles`, async ({
+    page,
+    browser,
+  }, testInfo) => {
+    await checkEngine(page, browser, testInfo, cacheDirectories);
+  });
+}
+
 /** Exercise the revised engine in separate conversion, edit and verification workers. */
-test("a cue edit reuses the saved track across engine restarts", async ({
-  page,
-  browser,
-}, testInfo) => {
+async function checkEngine(page, browser, testInfo, cacheDirectories) {
   const out = path.join(import.meta.dirname, "out");
-  /** Stream the large debug WASM directly instead of copying it through the test protocol. */
+  /** Stream WASM directly instead of copying it through the test protocol. */
   const server = createServer(async (request, response) => {
     const { pathname } = new URL(request.url, "http://localhost");
     if (
@@ -47,9 +55,11 @@ test("a cue edit reuses the saved track across engine restarts", async ({
   );
   const log = page.locator("#log");
   try {
-    await page.goto(
+    const url = new URL(
       `http://127.0.0.1:${server.address().port}/engine.html?memory`,
     );
+    if (cacheDirectories) url.searchParams.set("cache", "1");
+    await page.goto(url.href);
     await expect(log).toContainText("Done", { timeout: 560000 });
     const lines = (await log.innerText()).split("\n");
     expect(lines).toContain("PASS");
@@ -78,8 +88,15 @@ test("a cue edit reuses the saved track across engine restarts", async ({
       expect(save.calls.write).toBeGreaterThan(0);
       expect(save.calls.read).toBeGreaterThan(0);
       expect(save.calls.jspiPromise).toBeGreaterThan(0);
+      expect(save.cacheDirectories).toBe(cacheDirectories);
+      expect((save.calls.directoryHit ?? 0) > 0).toBe(cacheDirectories);
+      const stages = save.stages.map(([name]) => name);
+      expect(stages.filter((name) => name === "encode snapshot")).toHaveLength(
+        1,
+      );
+      expect(stages).not.toContain("serialize");
       expect(save.stages[0][0]).toBe("dispatch");
-      expect(save.stages.map(([name]) => name)).toEqual(
+      expect(stages).toEqual(
         expect.arrayContaining([
           "hash",
           "draft",
@@ -100,4 +117,4 @@ test("a cue edit reuses the saved track across engine restarts", async ({
       process.stdout.write(`${body}\n`);
     }
   }
-});
+}

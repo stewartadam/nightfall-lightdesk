@@ -6,7 +6,40 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+import { preopens } from "@bytecodealliance/preview3-shim/filesystem";
 import { mount } from "../p3-direct.js";
+
+/** Recreate the same name after each invalidation and require a fresh parent lookup. */
+async function checkDirectoryCache(root) {
+  let hits = 0;
+  const finish = mount(root, {
+    cacheDirectories: true,
+    /** Count reused parents independently from the guest's publication trace. */
+    sample(operation) {
+      if (operation === "directoryHit") hits++;
+    },
+  });
+  const [[dir]] = preopens.getDirectories();
+  await dir.createDirectoryAt("parent");
+  await dir.createDirectoryAt("parent/first");
+  await dir.createDirectoryAt("parent/second");
+  if (hits !== 1) throw Error("expected one reused parent");
+  await dir.renameAt("parent", dir, "moved");
+  await dir.createDirectoryAt("parent");
+  await dir.createDirectoryAt("parent/new");
+  if (hits !== 1) throw Error("stale parent after rename");
+  await finish();
+  await dir.createDirectoryAt("parent/next");
+  if (hits !== 1) throw Error("parent leaked across commands");
+  await dir.createDirectoryAt("empty");
+  await dir.openAt({}, "empty/missing", {}, {}).catch((error) => {
+    if (error.tag !== "no-entry") throw error;
+  });
+  await dir.removeDirectoryAt("empty");
+  await dir.createDirectoryAt("empty");
+  await dir.createDirectoryAt("empty/new");
+  if (hits !== 1) throw Error("stale parent after removal");
+}
 
 /** Run one history phase and record ordering independently for each temporary file. */
 self.onmessage = async ({ data }) => {
@@ -41,6 +74,11 @@ self.onmessage = async ({ data }) => {
     const drain = mount(root, io);
     await (await import("./guest/guest.js")).run.run();
     await drain();
+    const scratch = await root.getDirectoryHandle("cache-test", {
+      create: true,
+    });
+    await checkDirectoryCache(scratch);
+    await root.removeEntry("cache-test", { recursive: true });
     postMessage({
       written: io.written,
       read: io.read,
