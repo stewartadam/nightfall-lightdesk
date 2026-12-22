@@ -19,7 +19,7 @@ use std::sync::OnceLock;
 use bevy_app::{App, Plugin};
 use nightfall_engine::protocol::dispatch_ast::register_converter;
 use nightfall_fixtures::library::commands::AvailableFixtureInfo;
-use nightfall_fixtures::prelude::{Fixture, FixtureGeometry, FixtureLayout, GeometryProvider};
+use nightfall_fixtures::prelude::{Fixture, FixtureGeometry, GeometryProvider};
 use nightfall_gdtf_import::{GdtfSource, convert_gdtf_mode};
 
 pub mod ast_conv;
@@ -53,8 +53,6 @@ pub struct BuiltinFixtureProfile {
     /// Version string recorded on fixtures created from this type; it changes whenever the
     /// description does, so shows can offer the newer revision.
     pub asset_etag: &'static str,
-    /// Renderer the visualizer draws this type with.
-    layout: FixtureLayout,
     /// The type's GDTF `description.xml`.
     description: &'static str,
     /// Every mode converted, on first use.
@@ -74,17 +72,11 @@ struct ConvertedMode {
 
 impl BuiltinFixtureProfile {
     /// Declares a built-in type whose description is not converted until it is first used.
-    const fn new(
-        model: &'static str,
-        asset_etag: &'static str,
-        layout: FixtureLayout,
-        description: &'static str,
-    ) -> Self {
+    const fn new(model: &'static str, asset_etag: &'static str, description: &'static str) -> Self {
         Self {
             make: GENERIC_MAKE,
             model,
             asset_etag,
-            layout,
             description,
             converted: OnceLock::new(),
         }
@@ -120,11 +112,9 @@ impl BuiltinFixtureProfile {
                 .map(|name| {
                     let converted = convert_gdtf_mode(&mut archive, &source, &name, 0)
                         .unwrap_or_else(|error| panic!("built-in {} {name}: {error}", self.model));
-                    let mut fixture = converted.fixture;
-                    fixture.layout = Some(self.layout);
                     ConvertedMode {
                         name,
-                        fixture,
+                        fixture: converted.fixture,
                         geometry: converted.geometry,
                     }
                 })
@@ -204,11 +194,10 @@ fn description_archive(description: &str) -> Result<gdtf::GdtfFile, String> {
 
 /// Declares a built-in type from its file in `descriptions/`.
 macro_rules! builtin {
-    ($model:literal, $slug:literal, $version:literal, $layout:ident) => {
+    ($model:literal, $slug:literal, $version:literal) => {
         BuiltinFixtureProfile::new(
             $model,
             concat!("builtin:", $slug, ":", $version),
-            FixtureLayout::$layout,
             include_str!(concat!("../descriptions/", $slug, ".xml")),
         )
     };
@@ -216,67 +205,37 @@ macro_rules! builtin {
 
 /// Built-in types available even when no fixture files are installed, in catalog order.
 static BUILTIN_FIXTURE_PROFILES: [BuiltinFixtureProfile; 11] = [
-    builtin!(
-        "100-segment LED Bar",
-        "generic-100-segment-led-bar",
-        "v2",
-        LedBar
-    ),
+    builtin!("100-segment LED Bar", "generic-100-segment-led-bar", "v2"),
     builtin!(
         "10-segment Rotating RGBW Bar",
         "generic-10-segment-rotating-rgbw-bar",
-        "v2",
-        LinearWashBar
+        "v2"
     ),
-    builtin!(
-        "12-segment RGBW Bar",
-        "generic-12-segment-rgbw-bar",
-        "v2",
-        LedBar
-    ),
-    builtin!(
-        "RGBPixelTape 180ch",
-        "generic-rgb-pixeltape-180ch",
-        "v2",
-        LedBar
-    ),
+    builtin!("12-segment RGBW Bar", "generic-12-segment-rgbw-bar", "v2"),
+    builtin!("RGBPixelTape 180ch", "generic-rgb-pixeltape-180ch", "v2"),
     builtin!(
         "RGBPixelTape 120ch GRB",
         "generic-rgb-pixeltape-120ch-grb",
-        "v2",
-        LedBar
+        "v2"
     ),
     builtin!(
         "RGBPixelTape 120ch RGB",
         "generic-rgb-pixeltape-120ch-rgb",
-        "v2",
-        LedBar
+        "v2"
     ),
-    builtin!("Strobe Matrix", "generic-strobe-matrix", "v3", StrobeMatrix),
-    builtin!(
-        "RGB Strobe Bar 168ch",
-        "generic-rgb-strobe-bar-168ch",
-        "v3",
-        RgbStrobeBar
-    ),
+    builtin!("Strobe Matrix", "generic-strobe-matrix", "v3"),
+    builtin!("RGB Strobe Bar 168ch", "generic-rgb-strobe-bar-168ch", "v3"),
     builtin!(
         "12-segment Rotating Wash Beam",
         "generic-12-segment-rotating-wash-beam",
-        "v2",
-        RotatingWashBeam
+        "v2"
     ),
     builtin!(
         "Moving Head Spot 16ch",
         "generic-moving-head-spot-16ch",
-        "v2",
-        MovingHead
+        "v2"
     ),
-    builtin!(
-        "Moving Head RGBW",
-        "generic-moving-head-rgbw",
-        "v2",
-        MovingHead
-    ),
+    builtin!("Moving Head RGBW", "generic-moving-head-rgbw", "v2"),
 ];
 
 /// Returns every built-in fixture type in catalog order.

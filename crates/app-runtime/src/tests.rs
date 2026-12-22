@@ -1828,7 +1828,8 @@ async fn output_sets_respect_runtime_output_state() {
     );
 }
 
-/// Ensures the default rig contains the six built-in fixture families and serializable layouts.
+/// Ensures the default rig contains the six built-in fixture families, drawn from their GDTF
+/// geometry rather than a dedicated layout, and that they survive serialization.
 #[test]
 fn sample_fixtures_are_generic_and_self_contained() {
     let factory = WorldFactory::new(test_log_config(), false, false, true);
@@ -1844,9 +1845,9 @@ fn sample_fixtures_are_generic_and_self_contained() {
             "fixture {}",
             fixture.identifiers.id
         );
-        assert!(
-            fixture.layout.is_some(),
-            "fixture {} lacks a layout",
+        assert_eq!(
+            fixture.layout, None,
+            "fixture {} names a dedicated layout",
             fixture.identifiers.id
         );
         let text = format!("{} {}", fixture.model, fixture.identifiers.label).to_lowercase();
@@ -1861,7 +1862,7 @@ fn sample_fixtures_are_generic_and_self_contained() {
     assert_eq!(provider.inner.iter().count(), 56);
     for (id, count) in [
         (310, 40),
-        (501, 1),
+        (501, 2),
         (601, 115),
         (602, 123),
         (1004, 72),
@@ -1876,7 +1877,7 @@ fn sample_fixtures_are_generic_and_self_contained() {
         let serialized = serde_json::to_string(&fixture).unwrap();
         let restored: nightfall_fixtures::fixture::Fixture =
             serde_json::from_str(&serialized).unwrap();
-        assert_eq!(restored.layout, fixture.layout);
+        assert_eq!(restored.elements, fixture.elements);
     }
 }
 

@@ -245,7 +245,8 @@ fn test_fixture_source_types() {
     }
 }
 
-/// Ensures all generic demo profiles can be instantiated with an empty library directory.
+/// Ensures all generic demo profiles can be instantiated with an empty library directory, with
+/// the geometry the visualizer draws them from rather than a dedicated layout.
 #[test]
 fn generic_sample_profiles_are_self_contained() {
     let directory = create_temp_library();
@@ -260,9 +261,10 @@ fn generic_sample_profiles_are_self_contained() {
     ] {
         let profile = manager.find_fixture("Generic", model).unwrap();
         let mode = &profile.mode_names()[0];
-        let (fixture, _) = manager.create_fixture("Generic", model, mode, 1).unwrap();
+        let (fixture, geometry) = manager.create_fixture("Generic", model, mode, 1).unwrap();
         assert_eq!(fixture.make, "Generic");
-        assert!(fixture.layout.is_some(), "{model} must declare its layout");
+        assert_eq!(fixture.layout, None, "{model} draws from its geometry");
+        assert!(geometry.is_some(), "{model} must come with its geometry");
         assert!(!fixture.elements.is_empty());
     }
 }

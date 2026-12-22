@@ -207,14 +207,7 @@ fn fixture_element_indices_in_dmx_order(
         return Vec::new();
     };
 
-    if let Some(order) = fixture.layout.and_then(FixtureLayout::dmx_element_order) {
-        return order;
-    }
-
-    match data_provider.element_count(fixture_uid) {
-        Some(count) => (1..=count as u32).collect(),
-        None => Vec::new(),
-    }
+    fixture.element_ids_in_dmx_order()
 }
 
 /// Resolves a transport input universe range to concrete universe IDs.

@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::data_provider_ext::FixtureDataProviderExt;
-use crate::fixture::{Fixture, FixtureLayout};
+use crate::fixture::Fixture;
 use crate::prelude::DisabledRoutes;
 use crate::route_resolution::{FixturePatchLayout, output_routes_in_overlay_order};
 use crate::routes::{
@@ -1053,14 +1053,11 @@ fn fixture_shape(
             }
             vec![(index - 1) as usize]
         }
-        None => match fixture.layout.and_then(FixtureLayout::dmx_element_order) {
-            Some(order) => order
-                .into_iter()
-                .filter_map(|index| (index as usize).checked_sub(1))
-                .filter(|index| *index < fixture.elements.len())
-                .collect(),
-            None => (0..fixture.elements.len()).collect(),
-        },
+        None => fixture
+            .element_ids_in_dmx_order()
+            .into_iter()
+            .map(|id| id as usize - 1)
+            .collect(),
     };
 
     let mut elements = Vec::new();
@@ -1561,7 +1558,7 @@ mod tests {
     }
 
     /// A parameter or element route that wins only part of a fixture moves just those
-    /// parameters: the addresses they leave behind are free, located by the fixture layout's
+    /// parameters: the addresses they leave behind are free, located by the profile offsets'
     /// wiring order rather than the logical element order.
     #[test]
     fn partial_route_frees_only_its_parameters() {
@@ -1572,7 +1569,17 @@ mod tests {
             100,
             (0..37).map(|_| vec![param(Attribute::Intensity)]).collect(),
         );
-        fixture.layout = Some(FixtureLayout::RotatingWashBeam);
+        // Wire element 1, then elements 13 down to 2, then 14 to 37.
+        let wiring: Vec<usize> = std::iter::once(1)
+            .chain((2..=13).rev())
+            .chain(14..=37)
+            .collect();
+        for (slot, element) in wiring.into_iter().enumerate() {
+            fixture.elements[element - 1].parameters[0].dmx_slots = DmxSlots::Explicit {
+                dmx_break: 1,
+                offsets: vec![slot as u16 + 1],
+            };
+        }
         provider.inner.add(fixture).unwrap();
         let other = add_fixtures_with_footprint(&mut provider, 1, 1)[0];
         let element_two_moved = OutputRoute {
