@@ -15,7 +15,6 @@ import { cieChromaticityToFullBrightnessRgb } from "../../../lib/color-path-prev
 import {
   type CieColor,
   type FixtureElement,
-  type ParameterFunction,
   ParameterValuePolarity,
 } from "../../../types";
 import {
@@ -30,6 +29,7 @@ import {
   definesSourceColor,
   type PhysicalState,
   resetPhysicalState,
+  STROBE_ATTRIBUTE,
 } from "./gdtf-physical";
 import { writeOpticalReadouts } from "./optical-readouts";
 
@@ -235,24 +235,18 @@ function cieDisplayColor(color: CieColor): ColorContribution {
   return cached;
 }
 
-/** Smallest strobe rate that still strobes; zero means an open shutter. */
-const MIN_PROFILE_STROBE_RATE = 1e-3;
-
 /**
- * Returns the normalized strobe rate of a profile shutter function at a DMX value.
- *
- * GDTF separates plain `ShutterN` functions (open/closed) from strobe
- * variants such as `ShutterNStrobe`, `...Pulse` and `...Random`. Only the
- * latter strobe, at a rate given by the position within the function's
- * DMX range, reversed when the physical frequency descends across it;
- * plain shutter functions return 0 so the beam stays steady.
+ * Returns whether a profile shutter function strobes at its current value: a GDTF
+ * strobe attribute stating a frequency above 0 Hz, which `collectPhysical` records as
+ * the element's `strobeHz`. Plain `ShutterN` functions and 0 Hz leave the beam steady.
  */
-function profileStrobeRate(fn: ParameterFunction, dmx: number): number {
-  if (!/strobe|pulse|random/i.test(fn.attribute)) return 0;
-  const span = fn.dmx_to - fn.dmx_from;
-  let position = span > 0 ? (dmx - fn.dmx_from) / span : 1;
-  if (fn.physical_from > fn.physical_to) position = 1 - position;
-  return Math.max(MIN_PROFILE_STROBE_RATE, Math.min(1, position));
+function profileStrobes(channel: EvaluatedChannel): boolean {
+  const fn = channel.function;
+  return (
+    fn !== undefined &&
+    STROBE_ATTRIBUTE.test(fn.attribute) &&
+    channel.physical > 0
+  );
 }
 
 /** Converts a normalized strobe shutter value into the visualizer strobe frequency. */
@@ -387,7 +381,7 @@ function visualizerDmxFromChannels(
       hasFilter = true;
     }
     if (prop === "strobeShutter" && channel.function) {
-      dmx.strobeShutter = profileStrobeRate(channel.function, channel.dmx);
+      dmx.strobeShutter = profileStrobes(channel) ? 1 : 0;
       continue;
     }
     const movement = channel.function

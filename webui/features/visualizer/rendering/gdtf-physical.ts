@@ -28,10 +28,10 @@ import type { EvaluatedChannel } from "./channel-evaluation";
 
 /** Color temperature a white source is assumed to have, in Kelvin. */
 const NATIVE_KELVIN = 6500;
-/** Lowest physical value read as a color temperature; lower values apply no correction. */
-const MIN_KELVIN = 1000;
 /** Lowest strobe frequency rendered, in hertz. */
 const MIN_STROBE_HZ = 0.1;
+/** GDTF strobe attributes: `ShutterNStrobe` and its pulse, random and effect variants. */
+export const STROBE_ATTRIBUTE = /^Shutter\d+Strobe/;
 /** Smallest iris aperture rendered, as a fraction of the open beam. */
 const MIN_IRIS_APERTURE = 0.05;
 
@@ -130,7 +130,7 @@ export function collectPhysical(
     case "CTC":
     case "CTB":
     case "CCT":
-      if (physical >= MIN_KELVIN) state.kelvin = physical;
+      state.kelvin = physical;
       return true;
     case "HSB_Hue":
       state.hue = physical;
@@ -175,8 +175,7 @@ export function collectPhysical(
     state.transmission *= Math.min(1, Math.max(0, physical));
     return false;
   }
-  // A strobe stating no frequency (0 Hz) leaves the rate to its DMX level.
-  if (/^Shutter\d+Strobe/.test(attribute) && physical > 0) {
+  if (STROBE_ATTRIBUTE.test(attribute) && physical > 0) {
     state.strobeHz = Math.max(MIN_STROBE_HZ, physical);
   }
   return false;
