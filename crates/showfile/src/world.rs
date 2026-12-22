@@ -43,6 +43,8 @@ use crate::{
 #[derive(SystemParam)]
 pub struct ShowfileSaveState<'w, 's> {
     fixture_data_provider: Res<'w, FixtureDataProviderExt>,
+    show_geometries: Option<Res<'w, ShowFixtureGeometries>>,
+    library_geometries: Option<Res<'w, GeometryProviderResource>>,
     scene_object_provider: Res<'w, SceneObjectDataProvider>,
     cue_data_provider: Res<'w, DataProvider<Cue>>,
     seq_data_provider: Res<'w, DataProvider<Sequence>>,
@@ -87,6 +89,8 @@ pub fn snapshot_from_save_state(
     );
     let fixtures_patch_contributor = FixturesPatchSaveContributor::new(
         &showfile_save_state.fixture_data_provider,
+        showfile_save_state.show_geometries.as_deref(),
+        showfile_save_state.library_geometries.as_deref(),
         &showfile_save_state.input_routes,
         &showfile_save_state.output_routes,
         &showfile_save_state.disabled_routes,

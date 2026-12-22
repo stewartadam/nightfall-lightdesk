@@ -177,6 +177,7 @@ pub fn apply_showfile_snapshot(
     let load_domains = ordered_showfile_load_domains()?;
     let ShowfileApplyState {
         fixture_data_provider,
+        show_geometries,
         scene_object_provider,
         cue_data_provider,
         seq_data_provider,
@@ -204,6 +205,7 @@ pub fn apply_showfile_snapshot(
     let mut desk_state_contributor = DeskStateLoadContributor::new(global_variables);
     let mut fixtures_patch_contributor = FixturesPatchLoadContributor::new(
         fixture_data_provider,
+        show_geometries.as_deref_mut(),
         input_routes,
         output_routes,
         disabled_routes,
@@ -271,6 +273,8 @@ pub fn apply_showfile_snapshot(
 pub struct ShowfileApplyState<'w> {
     /// Patched fixtures and their fixture type definitions.
     pub fixture_data_provider: ResMut<'w, FixtureDataProviderExt>,
+    /// Geometry trees the show saved per fixture type, absent in hosts without fixtures.
+    pub show_geometries: Option<ResMut<'w, ShowFixtureGeometries>>,
     /// Scene objects placed in the stage layout.
     pub scene_object_provider: ResMut<'w, SceneObjectDataProvider>,
     /// Recorded cues.
@@ -340,6 +344,7 @@ pub fn apply_showfile_snapshot_to_world(
 /// Initialize plain-data resources required by portable showfile materialization.
 pub fn initialize_showfile_resources(world: &mut World) {
     world.init_resource::<FixtureDataProviderExt>();
+    world.init_resource::<ShowFixtureGeometries>();
     world.init_resource::<SceneObjectDataProvider>();
     world.init_resource::<DataProvider<Cue>>();
     world.init_resource::<DataProvider<Sequence>>();

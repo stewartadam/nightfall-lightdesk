@@ -19,6 +19,8 @@ pub(super) fn reset_showfile_state(state: &mut ShowfileLoadState<'_, '_>, comman
         apply:
             ShowfileApplyState {
                 fixture_data_provider,
+                // The fixture patch load step replaces the saved geometries.
+                show_geometries: _,
                 scene_object_provider,
                 cue_data_provider,
                 seq_data_provider,

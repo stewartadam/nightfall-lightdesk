@@ -18,11 +18,12 @@ use nightfall_input_midi::prelude::*;
 use nightfall_input_osc::prelude::*;
 
 use super::{ShowfileContribution, ShowfileLoadContributor, ShowfileSaveContributor};
-use crate::{RoutesSnapshot, ShowfileLoadDomain, ShowfileLoadPhase};
+use crate::{RoutesSnapshot, SavedFixtureGeometry, ShowfileLoadDomain, ShowfileLoadPhase};
 
 /// Fixture patch state used as owned save output or borrowed load input.
 pub(crate) struct FixturesPatchSnapshot<'a> {
     pub(super) fixtures: Cow<'a, [Fixture]>,
+    pub(super) fixture_geometries: Cow<'a, [SavedFixtureGeometry]>,
     pub(super) color_path_defaults: Cow<'a, [ColorPathDefault]>,
     pub(super) routes: Cow<'a, RoutesSnapshot>,
     #[cfg(feature = "midi")]
@@ -36,6 +37,8 @@ pub(crate) struct FixturesPatchSnapshot<'a> {
 /// Save contributor for fixture patch data and input/output routes.
 pub(crate) struct FixturesPatchSaveContributor<'a> {
     fixture_data_provider: &'a FixtureDataProviderExt,
+    show_geometries: Option<&'a ShowFixtureGeometries>,
+    library_geometries: Option<&'a GeometryProviderResource>,
     input_routes: &'a InputRoutes,
     output_routes: &'a OutputRoutes,
     disabled_routes: &'a DisabledRoutes,
@@ -49,6 +52,8 @@ impl<'a> FixturesPatchSaveContributor<'a> {
     /// Build a contributor that snapshots fixtures, DMX routes, and IO mappings.
     pub(crate) fn new(
         fixture_data_provider: &'a FixtureDataProviderExt,
+        show_geometries: Option<&'a ShowFixtureGeometries>,
+        library_geometries: Option<&'a GeometryProviderResource>,
         input_routes: &'a InputRoutes,
         output_routes: &'a OutputRoutes,
         disabled_routes: &'a DisabledRoutes,
@@ -57,6 +62,8 @@ impl<'a> FixturesPatchSaveContributor<'a> {
     ) -> Self {
         Self {
             fixture_data_provider,
+            show_geometries,
+            library_geometries,
             input_routes,
             output_routes,
             disabled_routes,
@@ -65,6 +72,28 @@ impl<'a> FixturesPatchSaveContributor<'a> {
             #[cfg(feature = "osc")]
             osc_mappings,
         }
+    }
+}
+
+impl FixturesPatchSaveContributor<'_> {
+    /// Lists one geometry per fixture type in `fixtures`, in order of first use: the one the
+    /// show already saved, or else the library's. Types with no geometry are left out.
+    fn geometries_to_save(&self, fixtures: &[Fixture]) -> Vec<SavedFixtureGeometry> {
+        let empty = ShowFixtureGeometries::default();
+        let show_geometries = self.show_geometries.unwrap_or(&empty);
+        let mut seen = std::collections::HashSet::new();
+        fixtures
+            .iter()
+            .filter(|fixture| seen.insert(FixtureTypeKey::of(fixture)))
+            .filter_map(|fixture| {
+                let geometry =
+                    show_geometries.geometry_to_save(fixture, self.library_geometries)?;
+                Some(SavedFixtureGeometry {
+                    fixture_type: FixtureTypeKey::of(fixture),
+                    geometry,
+                })
+            })
+            .collect()
     }
 }
 
@@ -78,9 +107,11 @@ impl ShowfileSaveContributor for FixturesPatchSaveContributor<'_> {
             .map(|entry| (*entry.value()).clone())
             .collect();
         fixtures.sort_by_key(|a| a.identifiers.id);
+        let fixture_geometries = self.geometries_to_save(&fixtures);
 
         ShowfileContribution::FixturesPatch(FixturesPatchSnapshot {
             fixtures: Cow::Owned(fixtures),
+            fixture_geometries: Cow::Owned(fixture_geometries),
             color_path_defaults: Cow::Owned(Vec::new()),
             routes: Cow::Owned(RoutesSnapshot {
                 input: self.input_routes.routes.clone(),
@@ -100,6 +131,7 @@ impl ShowfileSaveContributor for FixturesPatchSaveContributor<'_> {
 /// Load contributor for fixture patch data and input/output routes.
 pub(crate) struct FixturesPatchLoadContributor<'a> {
     fixture_data_provider: &'a mut FixtureDataProviderExt,
+    show_geometries: Option<&'a mut ShowFixtureGeometries>,
     input_routes: &'a mut InputRoutes,
     output_routes: &'a mut OutputRoutes,
     disabled_routes: &'a mut DisabledRoutes,
@@ -113,6 +145,7 @@ impl<'a> FixturesPatchLoadContributor<'a> {
     /// Build a contributor that restores fixtures, DMX routes, and IO mappings.
     pub(crate) fn new(
         fixture_data_provider: &'a mut FixtureDataProviderExt,
+        show_geometries: Option<&'a mut ShowFixtureGeometries>,
         input_routes: &'a mut InputRoutes,
         output_routes: &'a mut OutputRoutes,
         disabled_routes: &'a mut DisabledRoutes,
@@ -121,6 +154,7 @@ impl<'a> FixturesPatchLoadContributor<'a> {
     ) -> Self {
         Self {
             fixture_data_provider,
+            show_geometries,
             input_routes,
             output_routes,
             disabled_routes,
@@ -170,6 +204,14 @@ impl ShowfileLoadContributor for FixturesPatchLoadContributor<'_> {
                     }
                 }
 
+                if let Some(show_geometries) = self.show_geometries.as_deref_mut() {
+                    show_geometries.replace(
+                        contribution
+                            .fixture_geometries
+                            .iter()
+                            .map(|saved| (saved.fixture_type.clone(), saved.geometry.clone())),
+                    );
+                }
                 self.input_routes.routes = contribution.routes.input.clone();
                 self.output_routes.routes = contribution.routes.output.clone();
                 self.disabled_routes.routes = contribution.routes.disabled.clone();

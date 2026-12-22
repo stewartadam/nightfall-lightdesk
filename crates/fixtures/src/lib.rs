@@ -131,8 +131,9 @@ pub mod prelude {
     pub use crate::data_provider_ext::{FixtureDataProviderExt, ResolvedElementParameter};
     pub use crate::fixture::{Fixture, FixtureElement, FixtureLayout};
     pub use crate::geometry::{
-        AxisType, FixtureGeometry, GeometryModel, GeometryNode, GeometryProvider,
-        GeometryProviderResource, GeometryType, MeshFormat, MeshResource, PrimitiveType, Transform,
+        AxisType, FixtureGeometry, FixtureTypeKey, GeometryModel, GeometryNode, GeometryProvider,
+        GeometryProviderResource, GeometryType, MeshFormat, MeshResource, PrimitiveType,
+        ShowFixtureGeometries, Transform,
     };
     pub use crate::input_apply::{ParameterAssertion, ParameterAssertionSource};
     pub use crate::output_frames::{
@@ -222,6 +223,7 @@ impl Plugin for FixturePlugin {
         allow_update_while_read_only(app, universe_stream::DMX_UNIVERSE_WATCH_MODULE);
 
         app.init_resource::<data_provider_ext::FixtureDataProviderExt>();
+        app.init_resource::<geometry::ShowFixtureGeometries>();
         app.init_resource::<routes::InputRoutes>();
         app.init_resource::<routes::OutputRoutes>();
         app.init_resource::<routes::DisabledRoutes>();
@@ -401,7 +403,8 @@ impl Plugin for FixturePlugin {
         // replaced keeps new fixtures from staying without geometry.
         app.add_client_feed::<websocket::FixturesFeed>().on_change(
             websocket::fixtures_changed
-                .or_else(resource_exists_and_changed::<geometry::GeometryProviderResource>),
+                .or_else(resource_exists_and_changed::<geometry::GeometryProviderResource>)
+                .or_else(resource_changed::<geometry::ShowFixtureGeometries>),
         );
         app.add_client_feed::<websocket::RoutesFeed>()
             .resync_after(resync_client_feed::<websocket::FixturesFeed>)
