@@ -13,6 +13,7 @@ use gdtf::fixture_type::FixtureType;
 use gdtf::geometry::AnyGeometry;
 use gdtf::values::DmxValue;
 use gdtf::wheel::{Wheel, WheelSlotOptic};
+use nightfall_fixture_model::prelude::unauthored_physical_range;
 use serde::{Deserialize, Serialize};
 
 use super::commands::{BodyShape, DraftId, DraftSource};
@@ -315,14 +316,19 @@ fn logical_view(logical: &LogicalChannel, resolution: u8) -> DraftLogicalChannel
 }
 
 /// Builds the view of one channel function.
+///
+/// A physical range the file leaves out shows the range the importer gives it, so saving the
+/// function writes the range it already had.
 fn function_view(function: &ChannelFunction, resolution: u8) -> DraftFunction {
+    let (unauthored_from, unauthored_to) =
+        unauthored_physical_range(&function.attribute.to_string());
     DraftFunction {
         name: name_text(function.name.as_ref()),
         attribute: function.attribute.to_string(),
         dmx_from: value_at(function.dmx_from, resolution),
         default: value_at(function.default, resolution),
-        physical_from: function.physical_from,
-        physical_to: function.physical_to,
+        physical_from: function.physical_from.unwrap_or(f64::from(unauthored_from)),
+        physical_to: function.physical_to.unwrap_or(f64::from(unauthored_to)),
         wheel: function.wheel.as_ref().map(ToString::to_string),
         sets: function
             .channel_sets

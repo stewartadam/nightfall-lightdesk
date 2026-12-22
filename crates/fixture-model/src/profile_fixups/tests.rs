@@ -8,7 +8,7 @@
 
 use nightfall_dmx::prelude::Attribute;
 
-use super::fix_up_element;
+use super::{fix_up_element, fix_up_saved_element, unauthored_physical_range};
 use crate::parameter::{ParameterFunction, ParameterFunctionSet, ParameterMetadata, PhysicalUnit};
 
 /// Returns a function over DMX 0-255 for `attribute` with the given physical range.
@@ -53,12 +53,63 @@ fn parameter(attribute: Attribute, functions: Vec<ParameterFunction>) -> Paramet
 /// Fixes up a one-parameter element and returns its first function after a second pass, which
 /// must change nothing.
 fn fixed(parameter: ParameterMetadata) -> ParameterFunction {
+    fixed_by(fix_up_element, parameter)
+}
+
+/// Fixes up a one-parameter element as the showfile migration does for saved shows, and
+/// returns its first function after a second pass, which must change nothing.
+fn saved(parameter: ParameterMetadata) -> ParameterFunction {
+    fixed_by(fix_up_saved_element, parameter)
+}
+
+/// Runs `fix_up` twice on a one-parameter element, checks the second pass changes nothing,
+/// and returns its first function.
+fn fixed_by(
+    fix_up: fn(&mut [ParameterMetadata]),
+    parameter: ParameterMetadata,
+) -> ParameterFunction {
     let mut parameters = vec![parameter];
-    fix_up_element(&mut parameters);
+    fix_up(&mut parameters);
     let once = parameters.clone();
-    fix_up_element(&mut parameters);
+    fix_up(&mut parameters);
     assert_eq!(parameters, once, "a second pass changes nothing");
     parameters[0].functions[0].clone()
+}
+
+/// Verifies patching keeps small authored ranges as written: a 0-1 pan, hue, color
+/// temperature or iris is never taken for an unauthored default.
+#[test]
+fn patching_keeps_small_authored_ranges() {
+    let custom = |label: &str| Attribute::Custom {
+        label: label.to_string(),
+    };
+    let pan = fixed(parameter(Attribute::Pan, vec![function("Pan", -1.0, 1.0)]));
+    assert_eq!(range(&pan), (-1.0, 1.0));
+    let hue = fixed(parameter(
+        custom("Hue"),
+        vec![function("HSB_Hue", 0.0, 1.0)],
+    ));
+    assert_eq!(range(&hue), (0.0, 1.0));
+    let cto = fixed(parameter(custom("CTO"), vec![function("CTO", 0.0, 1.0)]));
+    assert_eq!(range(&cto), (0.0, 1.0));
+    let iris = fixed(parameter(custom("Iris"), vec![function("Iris", 0.0, 1.0)]));
+    assert_eq!(range(&iris), (0.0, 1.0));
+}
+
+/// Verifies the range importers give an unauthored function: the attribute's usual range,
+/// numbered instances included, else GDTF's 0 to 1. Zoom keeps 0 to 1 so the visualizer
+/// sweeps the fixture's own beam and field angles instead of a generic 10 to 40 degrees.
+#[test]
+fn unauthored_ranges_come_from_the_attribute_table() {
+    assert_eq!(unauthored_physical_range("Zoom"), (0.0, 1.0));
+    assert_eq!(unauthored_physical_range("Pan"), (-270.0, 270.0));
+    assert_eq!(unauthored_physical_range("CTO"), (6500.0, 3200.0));
+    assert_eq!(unauthored_physical_range("Shutter2Strobe"), (1.0, 20.0));
+    assert_eq!(unauthored_physical_range("Iris"), (1.0, 0.0));
+    assert_eq!(unauthored_physical_range("HSB_Hue"), (0.0, 360.0));
+    assert_eq!(unauthored_physical_range("Shutter1"), (0.0, 1.0));
+    assert_eq!(unauthored_physical_range("Gobo1"), (0.0, 1.0));
+    assert_eq!(unauthored_physical_range("Unknown"), (0.0, 1.0));
 }
 
 /// Returns a function's physical range.
@@ -69,22 +120,22 @@ fn range(function: &ParameterFunction) -> (f32, f32) {
 /// Verifies hue and percentages authored as 0-1 move to degrees and percent, and authored
 /// scales stay.
 #[test]
-fn hue_and_percentages_move_to_canonical_scales() {
+fn saved_hue_and_percentages_move_to_canonical_scales() {
     let custom = |label: &str| Attribute::Custom {
         label: label.to_string(),
     };
-    let hue = fixed(parameter(
+    let hue = saved(parameter(
         custom("Hue"),
         vec![function("HSB_Hue", 0.0, 1.0)],
     ));
     assert_eq!(range(&hue), (0.0, 360.0));
     assert_eq!(hue.physical_unit, PhysicalUnit::Angle);
-    let saturation = fixed(parameter(
+    let saturation = saved(parameter(
         custom("Saturation"),
         vec![function("HSB_Saturation", 0.0, 1.0)],
     ));
     assert_eq!(range(&saturation), (0.0, 100.0));
-    let authored = fixed(parameter(
+    let authored = saved(parameter(
         custom("Hue"),
         vec![function("HSB_Hue", 0.0, 360.0)],
     ));
@@ -122,33 +173,33 @@ fn color_components_and_chromaticity_move_to_fractions() {
 /// Verifies unauthored color temperature, strobe and position ranges take the attribute's
 /// default range in the authored direction, and authored ranges stay.
 #[test]
-fn unauthored_ranges_take_attribute_defaults() {
+fn saved_unauthored_ranges_take_attribute_defaults() {
     let custom = |label: &str| Attribute::Custom {
         label: label.to_string(),
     };
-    let cto = fixed(parameter(custom("CTO"), vec![function("CTO", 0.0, 1.0)]));
+    let cto = saved(parameter(custom("CTO"), vec![function("CTO", 0.0, 1.0)]));
     assert_eq!(range(&cto), (6500.0, 3200.0));
-    let reversed = fixed(parameter(custom("CTO"), vec![function("CTO", 1.0, 0.0)]));
+    let reversed = saved(parameter(custom("CTO"), vec![function("CTO", 1.0, 0.0)]));
     assert_eq!(range(&reversed), (3200.0, 6500.0));
-    let kelvin = fixed(parameter(
+    let kelvin = saved(parameter(
         custom("CTO"),
         vec![function("CTO", 5600.0, 3200.0)],
     ));
     assert_eq!(range(&kelvin), (5600.0, 3200.0));
-    let strobe = fixed(parameter(
+    let strobe = saved(parameter(
         Attribute::StrobeShutter,
         vec![function("Shutter2Strobe", 0.0, 1.0)],
     ));
     assert_eq!(range(&strobe), (1.0, 20.0));
     assert_eq!(strobe.physical_unit, PhysicalUnit::Frequency);
-    let random = fixed(parameter(
+    let random = saved(parameter(
         Attribute::StrobeShutter,
         vec![function("Shutter1StrobeRandomPulseOpen", 0.0, 1.0)],
     ));
     assert_eq!(range(&random), (1.0, 20.0));
-    let pan = fixed(parameter(Attribute::Pan, vec![function("Pan", 0.0, 1.0)]));
+    let pan = saved(parameter(Attribute::Pan, vec![function("Pan", 0.0, 1.0)]));
     assert_eq!(range(&pan), (-270.0, 270.0));
-    let tilt = fixed(parameter(
+    let tilt = saved(parameter(
         Attribute::Tilt,
         vec![function("Tilt", -120.0, 120.0)],
     ));
@@ -202,16 +253,32 @@ fn shutter_sets_state_transmission() {
 /// Verifies an iris states its aperture: rising ranges are read as closing amounts, falling
 /// ranges are kept, and ranges beyond 0-1 are scaled into it.
 #[test]
-fn iris_states_aperture() {
+fn saved_iris_ranges_state_aperture() {
     let custom = Attribute::Custom {
         label: "Iris".to_string(),
     };
-    let rising = fixed(parameter(custom.clone(), vec![function("Iris", 0.0, 1.0)]));
+    let rising = saved(parameter(custom.clone(), vec![function("Iris", 0.0, 1.0)]));
     assert_eq!(range(&rising), (1.0, 0.0));
-    let falling = fixed(parameter(custom.clone(), vec![function("Iris", 1.0, 0.16)]));
+    let falling = saved(parameter(custom.clone(), vec![function("Iris", 1.0, 0.16)]));
     assert_eq!(range(&falling), (1.0, 0.16));
-    let percent = fixed(parameter(custom, vec![function("Iris", 100.0, 20.0)]));
+    let percent = saved(parameter(custom, vec![function("Iris", 100.0, 20.0)]));
     assert_eq!(range(&percent), (1.0, 0.2));
+}
+
+/// Verifies patching scales an authored percent iris into the 0-1 aperture, in its authored
+/// direction, and leaves an authored 0-1 range as written.
+#[test]
+fn patching_scales_percent_irises_into_the_aperture() {
+    let custom = Attribute::Custom {
+        label: "Iris".to_string(),
+    };
+    let percent = fixed(parameter(
+        custom.clone(),
+        vec![function("Iris", 100.0, 0.0)],
+    ));
+    assert_eq!(range(&percent), (1.0, 0.0));
+    let unit = fixed(parameter(custom, vec![function("Iris", 0.0, 1.0)]));
+    assert_eq!(range(&unit), (0.0, 1.0));
 }
 
 /// Verifies color parameters without functions get one over their whole range with the GDTF

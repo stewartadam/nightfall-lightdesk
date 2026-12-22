@@ -8,12 +8,16 @@
 
 //! Fix-ups that bring an imported profile's functions onto one physical scale per attribute.
 //!
-//! Profiles author the same attribute on different scales (hue as 0-1 or 0-360, CIE x as 0-1
-//! or 0-8000), leave ranges at GDTF's unauthored default of 0 to 1 where the unit makes that
-//! meaningless (a color temperature of 1 Kelvin), and describe what a shutter does only in a
-//! channel set's name. Built-in and OFL profiles may give a color parameter no function at
-//! all. The fix-ups run once on every patched fixture, whatever its source, so the console and
-//! the visualizer read physical values as they stand instead of each guessing.
+//! Profiles state color components and CIE chromaticity on scales beyond their 0-1 unit
+//! (percent, 0-255, 0-10000), and describe what a shutter does only in a channel set's name.
+//! Built-in and OFL profiles may give a color parameter no function at all. The fix-ups run
+//! once on every patched fixture, whatever its source, so the console and the visualizer read
+//! physical values as they stand instead of each guessing.
+//!
+//! Ranges a profile leaves out are filled by its importer, which knows they were left out,
+//! from [`unauthored_physical_range`]. The fix-ups never guess from a range's size whether
+//! it was authored. Only shows saved before importers did this get those guesses, once, from
+//! [`fix_up_saved_element`].
 //!
 //! Every fix-up is idempotent: a fixed-up element is left unchanged by a second pass. The
 //! Developer Guide lists each one in "Profile fix-ups" on the fixtures and output page. Update
@@ -24,8 +28,33 @@ use nightfall_dmx::prelude::Attribute;
 use crate::gdtf_attributes::{gdtf_attribute, gdtf_attribute_name};
 use crate::parameter::{ParameterFunction, ParameterFunctionSet, ParameterMetadata, PhysicalUnit};
 
-/// Smallest range, in the attribute's unit, taken as authored rather than GDTF's 0-1 default.
-const UNAUTHORED_SPAN: f32 = 1.0;
+/// Largest magnitude a 0-1 unit can state; a range beyond it is on another scale.
+const UNIT_SPAN: f32 = 1.0;
+/// GDTF's physical range for a channel function that leaves its range out.
+const GDTF_UNAUTHORED_RANGE: (f32, f32) = (0.0, 1.0);
+/// GDTF attribute whose unauthored range stays 0 to 1 so the fixture's beam angles drive it.
+const ZOOM_ATTRIBUTE: &str = "Zoom";
+
+/// Returns the physical range a function of GDTF attribute `attribute` has when its profile
+/// leaves the range out.
+///
+/// That is the attribute's usual range from the GDTF attribute table, such as -270 to 270
+/// degrees for `Pan` or 6500 to 3200 Kelvin for `CTO`. Attributes without a usual range keep
+/// GDTF's own default of 0 to 1. `Zoom` keeps 0 to 1 too: the table's 10 to 40 degrees is a
+/// generic lens, while a 0 to 1 zoom lets the visualizer sweep the fixture's own beam and
+/// field angles. Importers call this only for ranges a profile leaves out, so a range
+/// authored as 0 to 1 stays as written.
+pub fn unauthored_physical_range(attribute: &str) -> (f32, f32) {
+    match gdtf_attribute(attribute) {
+        Some(definition)
+            if definition.physical.0 != definition.physical.1
+                && definition.name != ZOOM_ATTRIBUTE =>
+        {
+            definition.physical
+        }
+        _ => GDTF_UNAUTHORED_RANGE,
+    }
+}
 /// Factor from the 0-10000 scale some profiles give CIE chromaticity to 0-1.
 const CIE_PROFILE_SCALE: f32 = 10000.0;
 
@@ -150,16 +179,19 @@ fn fix_up_shutter(function: &mut ParameterFunction) {
     function.physical_to = transmission;
 }
 
-/// States an iris function's physical values as its aperture, 1 for the open beam.
-///
-/// A range authored beyond 0-1 is scaled into it by its larger end. A range that falls with
-/// DMX already states the aperture; one that rises, including GDTF's 0-1 default, states how
-/// far the iris has closed and is turned into the aperture. A constant states the aperture.
-fn fix_up_iris(function: &mut ParameterFunction) {
+/// Scales an iris range beyond 0-1, such as a percentage, into the aperture's 0-1 by its
+/// larger end, keeping its direction.
+fn fix_up_iris_scale(function: &mut ParameterFunction) {
     let scale = span(function.physical_from, function.physical_to);
-    if scale > UNAUTHORED_SPAN {
+    if scale > UNIT_SPAN {
         rescale(function, |value| value / scale);
     }
+}
+
+/// Guesses, for a show saved before importers filled unauthored ranges, that a rising iris
+/// range, as GDTF's 0-1 default is, states how far the iris has closed, and turns it into
+/// the aperture. Patching has already scaled the range into 0-1.
+fn guess_saved_iris(function: &mut ParameterFunction) {
     if function.physical_to > function.physical_from {
         rescale(function, |value| 1.0 - value);
     }
@@ -169,6 +201,28 @@ fn fix_up_iris(function: &mut ParameterFunction) {
 /// keeping the authored direction: an authored amount `a` becomes the default range at `a`.
 fn fill_default_range(function: &mut ParameterFunction, (from, to): (f32, f32)) {
     rescale(function, |amount| from + (to - from) * amount);
+}
+
+/// Guesses, for a show saved before importers filled unauthored ranges, which functions
+/// still hold GDTF's 0-1 default where their unit makes it meaningless, and fills them.
+///
+/// A varying range no wider than 0-1 is taken as unauthored: hue moves to degrees, HSB and
+/// CIE percentages to percent, and color temperature, strobe, pan and tilt take their
+/// attribute's usual range. Iris ranges are read by [`guess_saved_iris`].
+fn guess_saved_range(function: &mut ParameterFunction) {
+    let range = span(function.physical_from, function.physical_to);
+    let unauthored = function.physical_from != function.physical_to && range <= UNIT_SPAN;
+    match family(&function.attribute) {
+        Family::Hue if unauthored => rescale(function, |value| value * 360.0),
+        Family::Percent if unauthored => rescale(function, |value| value * 100.0),
+        Family::Temperature | Family::Strobe | Family::Position if unauthored => {
+            if let Some(definition) = gdtf_attribute(&function.attribute) {
+                fill_default_range(function, definition.physical);
+            }
+        }
+        Family::Iris => guess_saved_iris(function),
+        _ => {}
+    }
 }
 
 /// Returns the `ColorAdd_*` attribute whose color an additive function emits.
@@ -205,30 +259,16 @@ fn fix_up_function(function: &mut ParameterFunction) {
             .and_then(|definition| definition.color);
     }
     let range = span(function.physical_from, function.physical_to);
-    let varies = function.physical_from != function.physical_to;
     match family {
-        Family::Hue if varies && range <= UNAUTHORED_SPAN => {
-            rescale(function, |value| value * 360.0)
-        }
-        Family::Percent if varies && range <= UNAUTHORED_SPAN => {
-            rescale(function, |value| value * 100.0);
-        }
-        Family::ColorComponent if range > UNAUTHORED_SPAN => {
+        Family::ColorComponent if range > UNIT_SPAN => {
             let scale = if range <= 100.0 { 100.0 } else { range };
             rescale(function, |value| value / scale);
         }
-        Family::Chromaticity if range > UNAUTHORED_SPAN => {
+        Family::Chromaticity if range > UNIT_SPAN => {
             rescale(function, |value| value / CIE_PROFILE_SCALE);
         }
-        Family::Temperature | Family::Strobe | Family::Position
-            if varies && range <= UNAUTHORED_SPAN =>
-        {
-            if let Some(definition) = definition {
-                fill_default_range(function, definition.physical);
-            }
-        }
         Family::Shutter => fix_up_shutter(function),
-        Family::Iris => fix_up_iris(function),
+        Family::Iris => fix_up_iris_scale(function),
         _ => {}
     }
 }
@@ -273,11 +313,8 @@ fn is_color(attribute: &Attribute) -> bool {
 ///   green or blue, and subtractive filters otherwise.
 /// - A function without a unit takes its attribute's GDTF unit, and an additive color
 ///   function without a linked emitter takes the color GDTF assigns its attribute.
-/// - Physical ranges move to one scale per attribute: hue in degrees; HSB and CIE brightness
-///   and saturation in percent; color components 0-1; CIE chromaticity 0-1; color
-///   temperature in Kelvin; strobes in hertz; pan and tilt in degrees; a plain shutter's
-///   transmission, 1 open and 0 closed; iris aperture, 1 open. Ranges left at GDTF's 0-1
-///   default take the attribute's default range where 0-1 cannot be meant.
+/// - Color components and CIE chromaticity stated beyond 0-1 move to 0-1, and a plain
+///   shutter states its transmission, 1 open and 0 closed.
 pub fn fix_up_element(parameters: &mut [ParameterMetadata]) {
     let additive = parameters.iter().any(|parameter| {
         matches!(
@@ -306,6 +343,24 @@ pub fn fix_up_element(parameters: &mut [ParameterMetadata]) {
             }
             fix_up_function(function);
         }
+    }
+}
+
+/// Fixes up the parameters of one element saved in a show before importers filled the
+/// physical ranges profiles leave out.
+///
+/// Runs [`fix_up_element`], then guesses from each range's size whether it still holds
+/// GDTF's 0-1 default, since a saved show no longer records which ranges its profile left
+/// out: hue moves to degrees, percentages to percent, and color temperature, strobe, pan
+/// and tilt take their usual ranges; a rising iris range becomes the aperture. Only the
+/// showfile migration calls this; patching never guesses.
+pub fn fix_up_saved_element(parameters: &mut [ParameterMetadata]) {
+    fix_up_element(parameters);
+    for function in parameters
+        .iter_mut()
+        .flat_map(|parameter| &mut parameter.functions)
+    {
+        guess_saved_range(function);
     }
 }
 

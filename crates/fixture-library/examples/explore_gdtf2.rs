@@ -258,7 +258,12 @@ fn print_logical_channel(lc: &LogicalChannel) {
 
         println!(
             "          └─ {} (attr: {}, dmx_from: {:?}, phys: {}..{}){}",
-            cf_name, cf_attr, cf.dmx_from, cf.physical_from, cf.physical_to, emitter_str
+            cf_name,
+            cf_attr,
+            cf.dmx_from,
+            cf.physical_from(),
+            cf.physical_to(),
+            emitter_str
         );
     }
 }

@@ -9,10 +9,12 @@
 //! Schema 32 → 33: patched fixtures get the profile fix-ups new patches receive.
 //!
 //! From schema 33 every fixture is fixed up when it is patched: functions state physical
-//! values on one scale per attribute, ranges GDTF left unauthored take the attribute's
-//! default, color parameters have functions with GDTF attribute names, and additive colors
-//! carry an emitter color. Fixtures saved before then are fixed up from the stored model, the
-//! same way, so they render as a fresh patch of the same profile would.
+//! values on one scale per attribute, ranges the profile left out hold the attribute's usual
+//! range, color parameters have functions with GDTF attribute names, and additive colors
+//! carry an emitter color. Fixtures saved before then are fixed up from the stored model. A
+//! saved model no longer records which ranges its profile left out, so for these fixtures
+//! only, a range within 0-1 is taken as left out, and they render as a fresh patch of the
+//! same profile would.
 //!
 //! The fix-ups work on the current parameter model. An element whose stored parameters no
 //! longer read as that model, as after a later schema change to it, is left as stored for
@@ -45,7 +47,7 @@ pub(super) fn migrate_v32_to_v33(showfile: &mut Value) -> Result<(), String> {
                     continue;
                 }
             };
-            fix_up_element(&mut parameters);
+            fix_up_saved_element(&mut parameters);
             *stored = serde_json::to_value(parameters).map_err(|error| error.to_string())?;
         }
     }

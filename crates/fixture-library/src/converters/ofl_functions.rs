@@ -493,28 +493,30 @@ fn parameter_attribute(capability: &OflCapability, function_attribute: &str) -> 
 ///
 /// Values in a real unit convert to the profile's units (bpm to Hz, rpm to degrees
 /// per second, ms to s). Percentages and keywords stay percentages. Without a value,
-/// or with ends in different units, the range is a unitless 0 to 1, as GDTF assumes
-/// for an unauthored physical range. Pan and Tilt only state degrees, because the
-/// visualizer reads their physical values as angles.
+/// or with ends in different units, the capability leaves its range out, and it takes
+/// the attribute's usual range, such as 1 to 20 Hz for a strobe, without a unit for the
+/// fix-ups to replace. Pan and Tilt only state degrees, because the visualizer reads
+/// their physical values as angles.
 fn physical_range(capability: &OflCapability, attribute: &str) -> (f32, f32, PhysicalUnit) {
-    const UNAUTHORED: (f32, f32, PhysicalUnit) = (0.0, 1.0, PhysicalUnit::None);
+    let (from, to) = unauthored_physical_range(attribute);
+    let unauthored = (from, to, PhysicalUnit::None);
     let Some((start, end)) = capability
         .capability_type
         .entity_properties()
         .iter()
         .find_map(|property| capability.entity_range(property))
     else {
-        return UNAUTHORED;
+        return unauthored;
     };
     let (Some((start, start_unit)), Some((end, end_unit))) =
         (physical_value(start), physical_value(end))
     else {
-        return UNAUTHORED;
+        return unauthored;
     };
     if start_unit != end_unit
         || (matches!(attribute, "Pan" | "Tilt") && start_unit != PhysicalUnit::Angle)
     {
-        return UNAUTHORED;
+        return unauthored;
     }
     (start, end, start_unit)
 }

@@ -270,10 +270,11 @@ pub struct FunctionSpec {
     pub dmx_from: u32,
     /// Default DMX value in the channel's resolution.
     pub default: u32,
-    /// Physical value at `dmx_from`.
-    pub physical_from: f64,
-    /// Physical value at the end of the function's range.
-    pub physical_to: f64,
+    /// Physical value at `dmx_from`, or `None` to leave `PhysicalFrom` out of the file.
+    pub physical_from: Option<f64>,
+    /// Physical value at the end of the function's range, or `None` to leave
+    /// `PhysicalTo` out of the file.
+    pub physical_to: Option<f64>,
     /// Optional wheel name.
     pub wheel: Option<String>,
     /// Optional emitter name.
@@ -287,15 +288,15 @@ pub struct FunctionSpec {
 }
 
 impl FunctionSpec {
-    /// Creates a function spanning the whole channel with a 0..1 physical range.
+    /// Creates a function spanning the whole channel that leaves its physical range out.
     pub fn new(attribute: &str) -> Self {
         Self {
             name: attribute.to_string(),
             attribute: attribute.to_string(),
             dmx_from: 0,
             default: 0,
-            physical_from: 0.0,
-            physical_to: 1.0,
+            physical_from: None,
+            physical_to: None,
             wheel: None,
             emitter: None,
             sets: Vec::new(),
@@ -351,8 +352,8 @@ impl FunctionSpec {
 
     /// Sets the physical range.
     pub fn physical(mut self, from: f64, to: f64) -> Self {
-        self.physical_from = from;
-        self.physical_to = to;
+        self.physical_from = Some(from);
+        self.physical_to = Some(to);
         self
     }
 
@@ -946,15 +947,21 @@ fn write_channel(xml: &mut String, channel: &ChannelSpec) {
             .as_ref()
             .map(|profile| format!(" DMXProfile=\"{}\"", escape(profile)))
             .unwrap_or_default();
+        let physical_from = function
+            .physical_from
+            .map(|value| format!(" PhysicalFrom=\"{value}\""))
+            .unwrap_or_default();
+        let physical_to = function
+            .physical_to
+            .map(|value| format!(" PhysicalTo=\"{value}\""))
+            .unwrap_or_default();
         let _ = write!(
             xml,
-            "<ChannelFunction Name=\"{}\" Attribute=\"{}\" DMXFrom=\"{}\" Default=\"{}\" PhysicalFrom=\"{}\" PhysicalTo=\"{}\"{wheel}{emitter}{mode_master}{profile}",
+            "<ChannelFunction Name=\"{}\" Attribute=\"{}\" DMXFrom=\"{}\" Default=\"{}\"{physical_from}{physical_to}{wheel}{emitter}{mode_master}{profile}",
             escape(&function.name),
             escape(&function.attribute),
             dmx_value(function.dmx_from, bytes),
             dmx_value(function.default, bytes),
-            function.physical_from,
-            function.physical_to,
         );
         if function.sets.is_empty() {
             xml.push_str("/>\n");
@@ -1097,7 +1104,7 @@ mod tests {
         let mode = &gdtf.description.fixture_types[0].dmx_modes[0];
         assert_eq!(mode.dmx_channels[0].offset, Some(vec![1, 5]));
         let tilt = &mode.dmx_channels[0].logical_channels[0].channel_functions[0];
-        assert_eq!(tilt.physical_from, -135.0);
+        assert_eq!(tilt.physical_from, Some(-135.0));
         assert_eq!(tilt.default.value(), 32768);
         assert_eq!(mode.dmx_channels[1].offset, None);
         let gobo = &mode.dmx_channels[2];
