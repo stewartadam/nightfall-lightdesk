@@ -12,12 +12,12 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use bevy_ecs::prelude::*;
-#[cfg(test)]
-use nightfall_clips::Clip;
-use nightfall_clips::{ClipLookup, ClipLookupSnapshot, ClipOperation};
+use nightfall::prelude::IdExpr;
+use nightfall_clips::{Clip, ClipLookup, ClipLookupSnapshot, ClipOperation, GotoCue, Source};
+use nightfall_cues::prelude::{Cue, Sequence};
 use nightfall_engine::prelude::{
-    CommandEnvelope, DynEngineOperationEnvelope, EngineOperationEnvelope, OperationId,
-    PendingEngineOperationBuffer, UndoId,
+    CommandEnvelope, DataProvider, DynEngineOperationEnvelope, EngineOperationEnvelope,
+    OperationId, PendingEngineOperationBuffer, UndoId,
 };
 use nightfall_timecode::prelude::{TimecodeEvent, TimecodeGenerator};
 use uuid::Uuid;
@@ -252,6 +252,8 @@ struct ActiveRecordingTimeline {
 struct RecordedClipAction {
     clip_label: String,
     action: ActionKind,
+    /// Number of the cue a recorded jump lands on, shown in its label.
+    cue_number: Option<u32>,
 }
 
 impl RecordedClipAction {
@@ -268,9 +270,10 @@ impl RecordedClipAction {
             ActionKind::SetClipSpeed { speed, .. } => {
                 format!("Set {} Speed {}", self.clip_label, speed)
             }
-            ActionKind::JumpToCue { cue_index, .. } => {
-                format!("Jump {} to Cue {}", self.clip_label, cue_index)
-            }
+            ActionKind::JumpToCue { cue, .. } => match self.cue_number {
+                Some(number) => format!("Jump {} to Cue {}", self.clip_label, number),
+                None => format!("Jump {} to Cue {}", self.clip_label, cue.simple()),
+            },
             ActionKind::FireCue(_) => {
                 unreachable!("recorded clip actions are created from clip commands")
             }
@@ -324,6 +327,7 @@ fn resolve_clip_action(
 
     Some(RecordedClipAction {
         clip_label: label,
+        cue_number: None,
         action: make_action(clip.identifiers.uid),
     })
 }
@@ -331,6 +335,7 @@ fn resolve_clip_action(
 fn recorded_actions_from_clip_action(
     action: &ClipOperation,
     clip_lookup: &ClipLookupSnapshot,
+    cues: &RecordingCueResolver,
 ) -> Vec<RecordedClipAction> {
     let mut actions = Vec::new();
     match action {
@@ -382,24 +387,19 @@ fn recorded_actions_from_clip_action(
                 }
             }
         }
-        ClipOperation::Goto {
-            clip_id, position, ..
+        ClipOperation::Goto { clip_id, cue, .. } => {
+            push_recorded_jumps(&mut actions, clip_id, *cue, clip_lookup, cues);
         }
-        | ClipOperation::RenderAt {
+        ClipOperation::RenderAt {
             clip_id, position, ..
         } => {
-            for id in clip_id.expand() {
-                if let Some(action) = resolve_clip_action(
-                    id,
-                    |uid| ActionKind::JumpToCue {
-                        uid,
-                        cue_index: *position,
-                    },
-                    clip_lookup,
-                ) {
-                    actions.push(action);
-                }
-            }
+            push_recorded_jumps(
+                &mut actions,
+                clip_id,
+                GotoCue::Position(*position),
+                clip_lookup,
+                cues,
+            );
         }
     }
     actions
@@ -426,6 +426,65 @@ fn queue_recording_session_insert(
     ));
 }
 
+/// Stored cues and sequences that name the cue a recorded jump lands on.
+struct RecordingCueResolver<'a> {
+    sequences: Option<&'a DataProvider<Sequence>>,
+    cues: Option<&'a DataProvider<Cue>>,
+}
+
+impl RecordingCueResolver<'_> {
+    /// Returns the UID of the cue a goto lands on in the sequence `clip` plays, with its
+    /// number when the cue's data is stored, or `None` when the clip plays no stored sequence
+    /// or the target is not one of its steps.
+    fn resolve(&self, clip: &Clip, target: GotoCue) -> Option<(Uuid, Option<u32>)> {
+        let Some(Source::Sequence(sequence_uid)) = clip.source else {
+            return None;
+        };
+        let sequence = self.sequences?.get(sequence_uid).ok()?;
+        let cue_uid = match target {
+            GotoCue::Uid(uid) => sequence.step_position(uid).map(|_| uid),
+            GotoCue::Number(number) => sequence.cue_numbered(number, self.cues?),
+            GotoCue::Position(position) => sequence.cue_at_position(position),
+        }?;
+        let number = self
+            .cues
+            .and_then(|cues| cues.get(cue_uid).ok())
+            .map(|cue| cue.identifiers.id);
+        Some((cue_uid, number))
+    }
+}
+
+/// Records a jump for every selected clip whose sequence holds the goto's target cue.
+///
+/// Jumps whose cue cannot be found are skipped, because a recorded action names its cue
+/// and the live goto failed or landed nowhere.
+fn push_recorded_jumps(
+    actions: &mut Vec<RecordedClipAction>,
+    clip_ids: &IdExpr,
+    target: GotoCue,
+    clip_lookup: &ClipLookupSnapshot,
+    cues: &RecordingCueResolver,
+) {
+    for id in clip_ids.expand() {
+        let Ok((_, clip)) = clip_lookup.by_id(id) else {
+            tracing::warn!(clip_id = id, "Skipping timeline recording for missing clip");
+            continue;
+        };
+        let Some((cue_uid, number)) = cues.resolve(clip, target) else {
+            tracing::warn!(clip_id = id, %target, "Skipping timeline recording for unresolved cue");
+            continue;
+        };
+        if let Some(mut action) = resolve_clip_action(
+            id,
+            |uid| ActionKind::JumpToCue { uid, cue: cue_uid },
+            clip_lookup,
+        ) {
+            action.cue_number = number;
+            actions.push(action);
+        }
+    }
+}
+
 /// Record externally originated clip actions into armed timelines.
 pub fn record_timeline_actions_system(
     mut clip_events: MessageReader<EngineOperationEnvelope<ClipOperation>>,
@@ -435,6 +494,8 @@ pub fn record_timeline_actions_system(
     timeline_query: Query<&MaterializedTimeline>,
     timecode_query: Query<&TimecodeGenerator>,
     clip_lookup: ClipLookup,
+    sequence_data_provider: Option<Res<DataProvider<Sequence>>>,
+    cue_data_provider: Option<Res<DataProvider<Cue>>>,
 ) {
     let mut timecode_times = HashMap::new();
     for timecode in timecode_query.iter() {
@@ -479,6 +540,10 @@ pub fn record_timeline_actions_system(
     }
 
     let clip_snapshot = clip_lookup.snapshot();
+    let cue_resolver = RecordingCueResolver {
+        sequences: sequence_data_provider.as_deref(),
+        cues: cue_data_provider.as_deref(),
+    };
     let mut recorded_actions = Vec::new();
     for event in clip_events.read() {
         if command_origins.is_timeline_clip_operation_id(event.operation_id)
@@ -491,6 +556,7 @@ pub fn record_timeline_actions_system(
         recorded_actions.extend(recorded_actions_from_clip_action(
             &event.operation,
             &clip_snapshot,
+            &cue_resolver,
         ));
     }
 

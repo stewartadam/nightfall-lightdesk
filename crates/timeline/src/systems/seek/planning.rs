@@ -348,6 +348,7 @@ pub(super) fn plan_timeline_reconstruction(
     let planner_resolver = TimelinePlannerResolver {
         source_by_clip_uid,
         duration_by_source,
+        sequence_data_provider,
     };
     let timeline_plan = plan_timeline_at(
         timeline.timeline.identifiers.uid,

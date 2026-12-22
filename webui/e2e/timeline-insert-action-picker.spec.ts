@@ -176,7 +176,7 @@ async function seedSequenceGotoTargets(page: Page) {
         },
         [uids.cueTwoUid]: {
           identifiers: {
-            id: 2,
+            id: 5,
             uid: uids.cueTwoUid,
             label: "E2E Unique Goto",
           },
@@ -298,7 +298,7 @@ async function insertedSequenceGotoAction(page: Page) {
           ) {
             return {
               uid: item.action.arguments.clip,
-              cue_index: item.action.arguments.cue_index,
+              cue: item.action.arguments.cue,
             };
           }
         }
@@ -484,8 +484,11 @@ test("insert action picker keeps filter focused after pointer selection", async 
   await expect(page.getByRole("button", { name: /Exec 7:/ })).toBeVisible();
 });
 
-/** Verifies Jump To Cue lets operators choose a concrete sequence cue target. */
-test("insert action picker inserts sequence goto target with cue index", async ({
+/**
+ * Verifies Jump To Cue lets operators choose a sequence cue by its number and stores the
+ * cue itself, so the second step numbered 5 is saved as that cue rather than position 2.
+ */
+test("insert action picker inserts sequence goto target by cue", async ({
   page,
 }) => {
   const timelineUid = await openOwnedTimelineApp(page);
@@ -507,12 +510,12 @@ test("insert action picker inserts sequence goto target with cue index", async (
 
   await expect(
     timelineSurface.locator('[data-timeline-action="true"]').filter({
-      hasText: /Jump 1\.2: Main Playback/,
+      hasText: /Jump 1\.5: Main Playback/,
     }),
   ).toBeVisible();
   await expect
     .poll(() => insertedSequenceGotoAction(page))
-    .toEqual({ uid: SEQUENCE_GOTO_CLIP_UID, cue_index: 2 });
+    .toEqual({ uid: SEQUENCE_GOTO_CLIP_UID, cue: SEQUENCE_GOTO_CUE_TWO_UID });
 });
 
 /** Verifies Set Clip Speed insertion collects a target and speed multiplier. */

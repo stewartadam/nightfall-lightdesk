@@ -422,6 +422,9 @@ pub enum TimelinePlaybackActionKind {
     Stop,
     /// Apply an intervention to the owner's active playback.
     Intervene(PlannedPlaybackInterventionKind),
+    /// Jump the owner's active sequence to the cue with this UID, at the position the cue
+    /// holds when the timeline is planned.
+    GotoCue(Uuid),
     /// Set the playback clock speed multiplier of the owner's active playback.
     SetSpeed(f32),
     /// Play the owning cue as a transient playback lasting the timeline action's duration.

@@ -38,6 +38,11 @@ impl TimelinePlaybackSourceResolver for BenchResolver {
     fn duration_profile(&self, _source: PlannedPlaybackSource) -> PlaybackDurationProfile {
         self.profile
     }
+
+    /// Benchmarks plan no jumps, so no cue has a position.
+    fn cue_position(&self, _sequence_uid: Uuid, _cue_uid: Uuid) -> Option<u32> {
+        None
+    }
 }
 
 /// Registers all timeline planning benchmark groups.

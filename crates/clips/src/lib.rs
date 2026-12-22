@@ -38,7 +38,7 @@ pub use actions::{
     clip_live_state, go_clip_action, goto_clip_action, register_clip_actions,
     set_clip_speed_action, start_clip_action, stop_clip_action,
 };
-pub use command::{ClipCommand, ClipOperation, clip_action_from_command};
+pub use command::{ClipCommand, ClipOperation, GotoCue, clip_action_from_command};
 pub use instance_index::{
     ClipReleaseAfterInstance, InstanceIndex, add_instances_to_index, remove_instances_from_index,
 };

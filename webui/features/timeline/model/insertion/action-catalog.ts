@@ -28,7 +28,7 @@ export interface ActionTargetOption {
   label: string;
   description?: string;
   searchText?: string;
-  cueIndex?: number;
+  cueUid?: string;
 }
 
 export interface ActionTargets {
@@ -42,7 +42,7 @@ export interface InsertableActionDefinition {
   label: string;
   description: string;
   family: ActionFamily;
-  requiresCueIndex?: boolean;
+  requiresCue?: boolean;
   requiresCommand?: boolean;
   requiresSpeed?: boolean;
 }
@@ -88,9 +88,9 @@ export const INSERTABLE_ACTIONS: InsertableActionDefinition[] = [
   {
     type: "JumpToCue",
     label: "Jump To Cue",
-    description: "Jump a clip sequence to a cue index",
+    description: "Jump a clip sequence to a cue, wherever it sits",
     family: "clip",
-    requiresCueIndex: true,
+    requiresCue: true,
   },
   {
     type: "DeskEval",
@@ -125,11 +125,6 @@ function getActionKindFamily(action: TimelineActionKind): ActionFamily {
   return getActionFamilyForType(action.type);
 }
 
-function clampCueIndex(cueIndex: number): number {
-  if (!Number.isFinite(cueIndex)) return 1;
-  return Math.max(1, Math.floor(cueIndex));
-}
-
 export function getDefaultTargetForAction(
   type: InsertableActionType,
   targets: ActionTargets,
@@ -158,7 +153,7 @@ export function getTargetsForAction(
 export function buildActionKind(
   type: InsertableActionType,
   targetUid: string,
-  cueIndex = 1,
+  cueUid = "",
   speed = 1,
 ): TimelineActionKind {
   switch (type) {
@@ -185,7 +180,7 @@ export function buildActionKind(
         type: "JumpToCue",
         data: {
           uid: targetUid,
-          cue_index: clampCueIndex(cueIndex),
+          cue: cueUid,
         },
       };
     case "DeskEval":

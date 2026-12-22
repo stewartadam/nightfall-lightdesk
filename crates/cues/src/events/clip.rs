@@ -385,9 +385,9 @@ pub fn handle_events(mut context: CueClipEventContext) {
             }
             ClipOperation::Goto {
                 clip_id,
-                position,
+                cue,
                 timing,
-            } => transport::handle_goto(operations, &mut tick, &event, clip_id, *position, *timing),
+            } => transport::handle_goto(operations, &mut tick, &event, clip_id, *cue, *timing),
             ClipOperation::RenderAt {
                 clip_id,
                 position,

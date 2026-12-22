@@ -382,7 +382,8 @@ mod tests {
                 json!({"id": "clip.go", "arguments": {"clip": "aa"}}),
                 json!({"id": "clip.back", "arguments": {"clip": "aa"}}),
                 json!({"id": "clip.set-speed", "arguments": {"clip": "aa", "speed": 0.5}}),
-                json!({"id": "clip.goto", "arguments": {"clip": "aa", "cue_index": 3}}),
+                // Clip "aa" plays no stored sequence, so the v33 step leaves the jump without a cue.
+                json!({"id": "clip.goto", "arguments": {"clip": "aa", "cue": Uuid::nil().to_string()}}),
                 json!({"id": "timeline.fire-cue", "arguments": {"cue": "bb"}}),
                 json!({"id": "desk.eval", "arguments": {"command": "clip 1 go"}}),
                 json!({"id": "clip.start", "arguments": {"clip": "cd19c920ae7c4d998ff431fade6dfa69"}}),

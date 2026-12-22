@@ -11,7 +11,7 @@ use nightfall_clips::InstanceIndex;
 use nightfall_clips::playback::clip_events::{
     PendingClipPlaybackSpeeds, handle_clip_speed_commands,
 };
-use nightfall_clips::{CLIP_START_ACTION_ID, start_clip_action};
+use nightfall_clips::{CLIP_START_ACTION_ID, GotoCue, start_clip_action};
 
 use super::*;
 use crate::TimelineNondeterministicSeekBehavior;
@@ -5127,6 +5127,7 @@ fn process_actions_tracks_clip_autostarted_by_jump_to_cue() {
 
     let timeline_id = 44;
     let clip_uid = Uuid::new_v4();
+    let cue_uid = Uuid::new_v4();
     let clip_id = 5;
     let sequence_uid = Uuid::new_v4();
     let clip_entity = app
@@ -5161,7 +5162,7 @@ fn process_actions_tracks_clip_autostarted_by_jump_to_cue() {
                 duration: Duration::ZERO,
                 action: ActionKind::JumpToCue {
                     uid: clip_uid,
-                    cue_index: 2,
+                    cue: cue_uid,
                 }
                 .to_reference(),
             }],
@@ -5187,9 +5188,9 @@ fn process_actions_tracks_clip_autostarted_by_jump_to_cue() {
         clip_events[0],
         ClipOperation::Goto {
             clip_id: IdExpr::Single(id),
-            position: 2,
+            cue: GotoCue::Uid(cue),
             timing: None,
-        } if id == clip_id
+        } if id == clip_id && cue == cue_uid
     ));
 
     let timeline = app
@@ -5223,6 +5224,7 @@ fn process_actions_tracks_running_clip_for_jump_to_cue() {
 
     let timeline_id = 45;
     let clip_uid = Uuid::new_v4();
+    let cue_uid = Uuid::new_v4();
     let clip_id = 6;
     let sequence_uid = Uuid::new_v4();
     let clip_entity = app
@@ -5262,7 +5264,7 @@ fn process_actions_tracks_running_clip_for_jump_to_cue() {
                 duration: Duration::ZERO,
                 action: ActionKind::JumpToCue {
                     uid: clip_uid,
-                    cue_index: 2,
+                    cue: cue_uid,
                 }
                 .to_reference(),
             }],
@@ -5288,9 +5290,9 @@ fn process_actions_tracks_running_clip_for_jump_to_cue() {
         clip_events[0],
         ClipOperation::Goto {
             clip_id: IdExpr::Single(id),
-            position: 2,
+            cue: GotoCue::Uid(cue),
             timing: None,
-        } if id == clip_id
+        } if id == clip_id && cue == cue_uid
     ));
 
     let timeline = app
@@ -5400,7 +5402,7 @@ fn process_actions_preserves_started_clip_origin_for_jump_to_cue() {
                     duration: Duration::ZERO,
                     action: ActionKind::JumpToCue {
                         uid: clip_uid,
-                        cue_index: 2,
+                        cue: second_cue_uid,
                     }
                     .to_reference(),
                 },

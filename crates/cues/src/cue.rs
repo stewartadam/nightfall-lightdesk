@@ -11,7 +11,7 @@
 use std::{collections::HashMap, time::Duration};
 
 use nightfall::prelude::*;
-use nightfall_engine::prelude::BoundAssertionSet;
+use nightfall_engine::prelude::{BoundAssertionSet, DataProvider};
 use nightfall_instances::Timebase;
 use nightfall_selection::{
     HeldReference, ReferenceSource, SelectionValidatedEntity, SpatialSelectionResolution,
@@ -449,6 +449,35 @@ impl Default for Sequence {
             tracking_mode: TrackingMode::explicit_default(),
             timebase: Timebase::default(),
         }
+    }
+}
+
+impl Sequence {
+    /// Returns the one-based position of the step that plays `cue_uid`, or `None` when the
+    /// cue is not a step of this sequence.
+    pub fn step_position(&self, cue_uid: uuid::Uuid) -> Option<u32> {
+        self.steps
+            .iter()
+            .position(|step| step.0 == cue_uid)
+            .map(|index| index as u32 + 1)
+    }
+
+    /// Returns the UID of the cue at a one-based step position, or `None` when the position
+    /// is out of range.
+    pub fn cue_at_position(&self, position: u32) -> Option<uuid::Uuid> {
+        let index = usize::try_from(position.checked_sub(1)?).ok()?;
+        self.steps.get(index).map(|step| step.0)
+    }
+
+    /// Returns the UID of the step cue numbered `number`, or `None` when no step cue has it.
+    ///
+    /// Cue numbers are scoped to their sequence, so the lookup only considers this
+    /// sequence's steps; steps whose cue is missing from `cues` are skipped.
+    pub fn cue_numbered(&self, number: u32, cues: &DataProvider<Cue>) -> Option<uuid::Uuid> {
+        self.steps
+            .iter()
+            .map(|step| step.0)
+            .find(|uid| cues.get(*uid).is_ok_and(|cue| cue.identifiers.id == number))
     }
 }
 

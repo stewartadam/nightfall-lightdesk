@@ -27,7 +27,7 @@ export type TimelineInsertDragPayload = {
   actionType: InsertableActionType;
   targetUid: string;
   targetLabel: string;
-  cueIndex?: number;
+  cueUid?: string;
 };
 
 const INSERTABLE_ACTION_TYPES = new Set<InsertableActionType>([
@@ -67,7 +67,7 @@ export function parseTimelineInsertDragPayload(
   const actionType = parsed.actionType;
   const targetUid = parsed.targetUid;
   const targetLabel = parsed.targetLabel;
-  const cueIndex = parsed.cueIndex;
+  const cueUid = parsed.cueUid;
 
   if (source !== "cue" && source !== "clip") return undefined;
   if (typeof actionType !== "string") return undefined;
@@ -81,7 +81,7 @@ export function parseTimelineInsertDragPayload(
     return undefined;
   }
 
-  if (cueIndex !== undefined && typeof cueIndex !== "number") {
+  if (cueUid !== undefined && typeof cueUid !== "string") {
     return undefined;
   }
 
@@ -90,6 +90,6 @@ export function parseTimelineInsertDragPayload(
     actionType: actionType as InsertableActionType,
     targetUid,
     targetLabel,
-    cueIndex,
+    cueUid,
   };
 }

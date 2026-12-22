@@ -332,19 +332,6 @@ function sequenceCueRef(
     : undefined;
 }
 
-/** Returns the cue UID at a 1-based step position of a clip's sequence. */
-function sequenceStepCueUid(
-  index: ActionTargetIndex,
-  clipUid: string,
-  cueIndex: number,
-): string | undefined {
-  const source = index.clipMapByUid.get(normalizeActionTargetUid(clipUid))?.[0]
-    .source;
-  if (source?.type !== "Sequence") return undefined;
-  return index.sequenceMapByUid.get(normalizeActionTargetUid(source.data))
-    ?.steps[Math.max(0, cueIndex - 1)];
-}
-
 /**
  * Resolves the editor panel that best matches the timeline action target.
  *
@@ -368,8 +355,7 @@ export function resolveActionEditorTarget(
       return sequenceCueEditorTarget(
         index,
         action.data.uid,
-        plannedCue?.cue_uid ??
-          sequenceStepCueUid(index, action.data.uid, action.data.cue_index),
+        plannedCue?.cue_uid ?? action.data.cue,
       );
     case "AdvanceSequence":
     case "BackSequence":
@@ -453,8 +439,7 @@ export function resolveActionDisplayLabel(
       const cueRef = sequenceCueRef(
         index,
         plannedCue?.sequence_uid ?? source.data,
-        plannedCue?.cue_uid ??
-          sequenceStepCueUid(index, action.data.uid, action.data.cue_index),
+        plannedCue?.cue_uid ?? action.data.cue,
       );
       return cueRef
         ? `Jump ${cueRef}: ${clipTuple[0].identifiers.label}`

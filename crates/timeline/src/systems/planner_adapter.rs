@@ -371,6 +371,7 @@ pub(super) fn planned_release_reconstruction_timing_for_clip_stop(
                 1.0,
             ),
         )]),
+        sequence_data_provider,
     };
     let evaluated_timeline_state = plan_timeline_at(
         timeline_uid,
@@ -488,6 +489,7 @@ pub(super) fn planned_intervention_render_target_for_clip_action(
                 timeline_beats_per_second,
             ),
         )]),
+        sequence_data_provider,
     };
     let mut instance_actions = vec![TimelinePlanningAction {
         track_id: origin_track_id.clone(),
@@ -578,12 +580,18 @@ pub(super) fn planned_intervention_render_target_for_clip_action(
     })
 }
 
-pub(super) struct TimelinePlannerResolver {
+pub(super) struct TimelinePlannerResolver<'a> {
     pub(super) source_by_clip_uid: HashMap<Uuid, PlannedPlaybackSource>,
     pub(super) duration_by_source: HashMap<PlannedPlaybackSource, PlaybackDurationProfile>,
+    /// Stored sequences whose steps locate go-to-cue targets.
+    pub(super) sequence_data_provider: Option<&'a DataProvider<Sequence>>,
 }
 
-impl TimelinePlaybackSourceResolver for TimelinePlannerResolver {
+impl TimelinePlaybackSourceResolver for TimelinePlannerResolver<'_> {
+    fn cue_position(&self, sequence_uid: Uuid, cue_uid: Uuid) -> Option<u32> {
+        stored_cue_position(self.sequence_data_provider?, sequence_uid, cue_uid)
+    }
+
     fn clip_source(&self, clip_uid: Uuid) -> Option<PlannedPlaybackSource> {
         self.source_by_clip_uid.get(&clip_uid).copied()
     }
@@ -594,6 +602,19 @@ impl TimelinePlaybackSourceResolver for TimelinePlannerResolver {
             .copied()
             .unwrap_or_else(PlaybackDurationProfile::unknown)
     }
+}
+
+/// Returns the one-based position a cue holds in a stored sequence, or `None` when the
+/// sequence is missing or does not contain the cue.
+pub(super) fn stored_cue_position(
+    sequence_data_provider: &DataProvider<Sequence>,
+    sequence_uid: Uuid,
+    cue_uid: Uuid,
+) -> Option<u32> {
+    sequence_data_provider
+        .get(sequence_uid)
+        .ok()?
+        .step_position(cue_uid)
 }
 
 pub(super) fn planned_source_for_clip(clip: &Clip) -> Option<PlannedPlaybackSource> {

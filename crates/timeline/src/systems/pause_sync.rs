@@ -7,7 +7,8 @@
  */
 
 use super::planner_adapter::{
-    planned_source_for_clip, timeline_instance_clock_source, tracked_action_position,
+    planned_source_for_clip, stored_cue_position, timeline_instance_clock_source,
+    tracked_action_position,
 };
 use super::*;
 use crate::timeline::{Timeline, Track};
@@ -41,6 +42,7 @@ pub fn sync_timeline_paused_instance_controls_system(
     exec_query: Query<&Clip>,
     materialized_clips: Query<&MaterializedClip>,
     action_registry: Option<Res<ActionRegistry>>,
+    sequence_data_provider: Option<Res<DataProvider<Sequence>>>,
     mut instance_controls: Query<TimelineInstanceControlData, Without<MaterializedCue>>,
     mut materialized_cues: Query<TimelineCueClockItem<'_>, TimelineCueClockFilter>,
     mut paused_speeds: ResMut<TimelinePausedPlaybackSpeeds>,
@@ -52,6 +54,7 @@ pub fn sync_timeline_paused_instance_controls_system(
                 planned_source_for_clip(clip).map(|source| (clip.identifiers.uid, source))
             })
             .collect(),
+        sequence_data_provider: sequence_data_provider.as_deref(),
     };
     let timecode_state_by_uid: HashMap<Uuid, (bool, Duration)> = timecode_query
         .iter()
@@ -355,11 +358,17 @@ fn set_timeline_owned_instance_clock_speed(clock: &mut InstanceClock, speed: f64
 }
 
 /// Resolver used by timeline clock sync when only clip source identity matters.
-struct TimelineSyncPlannerResolver {
+struct TimelineSyncPlannerResolver<'a> {
     source_by_clip_uid: HashMap<Uuid, PlannedPlaybackSource>,
+    /// Stored sequences whose steps locate go-to-cue targets.
+    sequence_data_provider: Option<&'a DataProvider<Sequence>>,
 }
 
-impl TimelinePlaybackSourceResolver for TimelineSyncPlannerResolver {
+impl TimelinePlaybackSourceResolver for TimelineSyncPlannerResolver<'_> {
+    fn cue_position(&self, sequence_uid: Uuid, cue_uid: Uuid) -> Option<u32> {
+        stored_cue_position(self.sequence_data_provider?, sequence_uid, cue_uid)
+    }
+
     fn clip_source(&self, clip_uid: Uuid) -> Option<PlannedPlaybackSource> {
         self.source_by_clip_uid.get(&clip_uid).copied()
     }

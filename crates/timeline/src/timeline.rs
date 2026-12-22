@@ -659,12 +659,12 @@ pub enum ActionKind {
         /// Playback clock speed multiplier.
         speed: f32,
     },
-    /// Jump to a specific cue in a sequence on a clip.
+    /// Jump a clip's sequence to a cue, wherever the cue sits in the sequence.
     JumpToCue {
-        /// The unique ID of the clip to jump to.
+        /// The unique ID of the clip whose sequence jumps.
         uid: Uuid,
-        /// The cue index to jump to (starts counting from 1).
-        cue_index: u32,
+        /// The unique ID of the cue to jump to.
+        cue: Uuid,
     },
     /// Evaluate desk command text and track the playbacks it starts.
     DeskEval(String),
@@ -713,11 +713,18 @@ impl ActionKind {
                 TimelinePlaybackActionKind::Stop => Self::StopClip(uid),
                 TimelinePlaybackActionKind::FireCue => Self::FireCue(uid),
                 TimelinePlaybackActionKind::SetSpeed(speed) => Self::SetClipSpeed { uid, speed },
+                TimelinePlaybackActionKind::GotoCue(cue) => Self::JumpToCue { uid, cue },
                 TimelinePlaybackActionKind::Intervene(intervention) => match intervention {
                     PlannedPlaybackInterventionKind::SequenceGo => Self::AdvanceSequence(uid),
                     PlannedPlaybackInterventionKind::SequenceBack => Self::BackSequence(uid),
-                    PlannedPlaybackInterventionKind::SequenceGotoCue(cue_index) => {
-                        Self::JumpToCue { uid, cue_index }
+                    PlannedPlaybackInterventionKind::SequenceGotoCue(position) => {
+                        return Err(InvocationError::new(
+                            "timeline.goto_position_unplannable",
+                            format!(
+                                "Actions jump to a cue, not to position {position}; \
+                                 use TimelinePlaybackActionKind::GotoCue"
+                            ),
+                        ));
                     }
                     PlannedPlaybackInterventionKind::Stop => Self::StopClip(uid),
                 },
@@ -737,7 +744,7 @@ impl ActionKind {
             Self::AdvanceSequence(uid) => go_clip_action(*uid),
             Self::BackSequence(uid) => back_clip_action(*uid),
             Self::SetClipSpeed { uid, speed } => set_clip_speed_action(*uid, *speed),
-            Self::JumpToCue { uid, cue_index } => goto_clip_action(*uid, *cue_index),
+            Self::JumpToCue { uid, cue } => goto_clip_action(*uid, *cue),
             Self::DeskEval(command) => desk_eval_action(command.clone()),
             Self::RegisteredAction(action) => action.clone(),
         }

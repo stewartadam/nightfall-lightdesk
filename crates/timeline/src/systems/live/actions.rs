@@ -9,6 +9,7 @@
 //! Dispatch of individual timeline actions triggered during a live scan.
 
 use nightfall_actions::ActionReference;
+use nightfall_clips::GotoCue;
 
 use super::*;
 use crate::prelude::{Action, Track};
@@ -29,8 +30,9 @@ struct SequenceNavigation {
     clip_uid: Uuid,
     /// Action label logged when the clip cannot be resolved.
     lookup_context: &'static str,
-    /// Planner intervention used to reconstruct the navigation's render target.
-    intervention: PlannedPlaybackInterventionKind,
+    /// Planner intervention used to reconstruct the navigation's render target, or `None`
+    /// when it cannot be planned and the fallback operation reports why.
+    intervention: Option<PlannedPlaybackInterventionKind>,
 }
 
 /// Emits the live effect of one action the timeline playhead just crossed.
@@ -75,7 +77,7 @@ pub(super) fn dispatch_triggered_action(
                 SequenceNavigation {
                     clip_uid: *clip_id,
                     lookup_context: "advance-sequence",
-                    intervention: PlannedPlaybackInterventionKind::SequenceGo,
+                    intervention: Some(PlannedPlaybackInterventionKind::SequenceGo),
                 },
                 |id| ClipOperation::Go(IdExpr::Single(id)),
             );
@@ -90,7 +92,7 @@ pub(super) fn dispatch_triggered_action(
                 SequenceNavigation {
                     clip_uid: *clip_id,
                     lookup_context: "back-sequence",
-                    intervention: PlannedPlaybackInterventionKind::SequenceBack,
+                    intervention: Some(PlannedPlaybackInterventionKind::SequenceBack),
                 },
                 |id| ClipOperation::Back(IdExpr::Single(id)),
             );
@@ -98,9 +100,10 @@ pub(super) fn dispatch_triggered_action(
         ActionKind::SetClipSpeed { uid, speed } => {
             set_clip_speed(sinks, scan, &triggered, *uid, *speed);
         }
-        ActionKind::JumpToCue { uid, cue_index } => {
-            tracing::debug!("Jumping to cue {} on clip {}", cue_index, uid);
-            let cue_index = *cue_index;
+        ActionKind::JumpToCue { uid, cue } => {
+            tracing::debug!("Jumping to cue {} on clip {}", cue, uid);
+            let cue = *cue;
+            let position = clip_sequence_cue_position(sources, scan, *uid, cue);
             navigate_sequence(
                 sources,
                 sinks,
@@ -109,11 +112,11 @@ pub(super) fn dispatch_triggered_action(
                 SequenceNavigation {
                     clip_uid: *uid,
                     lookup_context: "jump-to-cue",
-                    intervention: PlannedPlaybackInterventionKind::SequenceGotoCue(cue_index),
+                    intervention: position.map(PlannedPlaybackInterventionKind::SequenceGotoCue),
                 },
                 |id| ClipOperation::Goto {
                     clip_id: IdExpr::Single(id),
-                    position: cue_index,
+                    cue: GotoCue::Uid(cue),
                     timing: None,
                 },
             );
@@ -181,6 +184,7 @@ fn evaluate_isolated_action(
                 1.0,
             ),
         )]),
+        sequence_data_provider: sources.source_data.sequence_data_provider.as_deref(),
     };
     plan_timeline_at(
         timeline_uid,
@@ -372,6 +376,25 @@ fn stop_clip(
 /// Without a plannable target the plain navigation operation built by `fallback` from the clip
 /// ID is sent instead. The clip is tracked as timeline-owned without taking over playback the
 /// timeline did not start.
+/// Returns the one-based position a cue holds in the sequence a clip plays now, or `None`
+/// when the clip, its sequence or the cue cannot be found there.
+fn clip_sequence_cue_position(
+    sources: &TimelineLiveActionSources,
+    scan: &TimelineActionScan,
+    clip_uid: Uuid,
+    cue_uid: Uuid,
+) -> Option<u32> {
+    let (_, clip) = scan.clip_snapshot.by_uid(clip_uid).ok()?;
+    let Some(PlannedPlaybackSource::Sequence(sequence_uid)) = planned_source_for_clip(clip) else {
+        return None;
+    };
+    stored_cue_position(
+        sources.source_data.sequence_data_provider.as_deref()?,
+        sequence_uid,
+        cue_uid,
+    )
+}
+
 fn navigate_sequence(
     sources: &TimelineLiveActionSources,
     sinks: &mut TimelineLiveActionSinks,
@@ -393,7 +416,8 @@ fn navigate_sequence(
         .get(entity)
         .ok()
         .and_then(|(_, clip)| planned_source_for_clip(clip))
-        .and_then(|source| {
+        .zip(navigation.intervention)
+        .and_then(|(source, intervention)| {
             planned_intervention_render_target_for_clip_action(
                 &scan.planning_actions,
                 &scan.action_positions,
@@ -415,7 +439,7 @@ fn navigate_sequence(
                 &sources.source_data.fixture_data_provider,
                 sources.source_data.blueprint_data_provider.as_deref(),
                 &sources.selection_resolver,
-                navigation.intervention,
+                intervention,
                 scan.beats_per_second,
             )
         })

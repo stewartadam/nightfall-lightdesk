@@ -945,7 +945,7 @@ fn goto_clip_queues_start_then_goto_when_not_running() {
     app.world_mut()
         .write_message(clip_action(ClipCommand::GotoClip {
             clip_id: IdExpr::Single(clip_id),
-            position: 2,
+            cue: nightfall_clips::GotoCue::Position(2),
             timing: None,
         }));
 
@@ -973,6 +973,127 @@ fn goto_clip_queues_start_then_goto_when_not_running() {
         2,
         "goto autostart should materialize exactly the requested prefix"
     );
+}
+
+/// Stores a sequence whose steps are out of cue-number order (cues 7, 1, 2) and a clip
+/// playing it, returning the clip ID and the step cue UIDs in step order.
+fn seed_out_of_order_sequence(app: &mut App) -> (u32, [Uuid; 3]) {
+    let clip_id = 31;
+    let cue_uids = [Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4()];
+    let sequence_uid = Uuid::new_v4();
+    {
+        let mut cue_provider = app.world_mut().resource_mut::<DataProvider<Cue>>();
+        for (id, uid) in [7, 1, 2].into_iter().zip(cue_uids) {
+            cue_provider
+                .add(Cue {
+                    identifiers: Identifiers {
+                        id,
+                        uid,
+                        label: format!("cue-{id}"),
+                    },
+                    ..Default::default()
+                })
+                .expect("failed to add test cue");
+        }
+    }
+    app.world_mut()
+        .resource_mut::<DataProvider<Sequence>>()
+        .add(Sequence {
+            identifiers: Identifiers {
+                id: 1,
+                uid: sequence_uid,
+                label: "out of order".to_string(),
+            },
+            steps: cue_uids.into_iter().map(Into::into).collect(),
+            ..Default::default()
+        })
+        .expect("failed to add test sequence");
+    app.world_mut().spawn(Clip {
+        identifiers: Identifiers {
+            id: clip_id,
+            uid: Uuid::new_v4(),
+            label: "out-of-order".to_string(),
+        },
+        source: Some(Source::Sequence(sequence_uid)),
+        ..Default::default()
+    });
+    (clip_id, cue_uids)
+}
+
+/// Returns the position of the only materialized sequence, or `None` when no goto started
+/// one.
+fn materialized_position(app: &mut App) -> Option<u32> {
+    let mut query = app.world_mut().query::<&MaterializedSequence>();
+    let positions = query
+        .iter(app.world())
+        .map(MaterializedSequence::position)
+        .collect::<Vec<_>>();
+    assert!(
+        positions.len() <= 1,
+        "expected at most one sequence playback"
+    );
+    positions.first().copied()
+}
+
+/// Ensures a goto naming a cue by number lands on the step holding that number, not on
+/// the step at that position.
+#[test]
+fn goto_by_cue_number_lands_on_that_cue() {
+    let mut app = setup_app();
+    let (clip_id, _) = seed_out_of_order_sequence(&mut app);
+
+    app.world_mut()
+        .write_message(clip_action(ClipCommand::GotoClip {
+            clip_id: IdExpr::Single(clip_id),
+            cue: nightfall_clips::GotoCue::Number(2),
+            timing: None,
+        }));
+    app.update();
+
+    assert_eq!(materialized_position(&mut app), Some(3));
+}
+
+/// Ensures a goto naming a cue by UID lands on the step that plays that cue.
+#[test]
+fn goto_by_cue_uid_lands_on_that_cue() {
+    let mut app = setup_app();
+    let (clip_id, cue_uids) = seed_out_of_order_sequence(&mut app);
+
+    app.world_mut()
+        .write_message(clip_action(ClipCommand::GotoClip {
+            clip_id: IdExpr::Single(clip_id),
+            cue: nightfall_clips::GotoCue::Uid(cue_uids[1]),
+            timing: None,
+        }));
+    app.update();
+
+    assert_eq!(materialized_position(&mut app), Some(2));
+}
+
+/// Ensures a goto naming a cue outside the clip's sequence fails instead of starting the
+/// clip somewhere else.
+#[test]
+fn goto_to_cue_outside_sequence_does_nothing() {
+    let mut app = setup_app();
+    let (clip_id, _) = seed_out_of_order_sequence(&mut app);
+
+    for cue in [
+        nightfall_clips::GotoCue::Uid(Uuid::new_v4()),
+        nightfall_clips::GotoCue::Number(3),
+    ] {
+        app.world_mut()
+            .write_message(clip_action(ClipCommand::GotoClip {
+                clip_id: IdExpr::Single(clip_id),
+                cue,
+                timing: None,
+            }));
+        app.update();
+        assert_eq!(
+            materialized_position(&mut app),
+            None,
+            "{cue} should not start"
+        );
+    }
 }
 
 #[test]
@@ -1286,7 +1407,7 @@ fn start_then_goto_then_go_in_same_tick_advances_from_goto_position() {
     app.world_mut()
         .write_message(clip_action(ClipCommand::GotoClip {
             clip_id: IdExpr::Single(clip_id),
-            position: 2,
+            cue: nightfall_clips::GotoCue::Position(2),
             timing: None,
         }));
     app.world_mut()

@@ -52,7 +52,7 @@ type InsertActionPickerProps = {
     actionType: InsertableActionType;
     targetUid: string;
     targetLabel: string;
-    cueIndex?: number;
+    cueUid?: string;
     speed?: number;
   }) => void;
   /** Inserts a catalog action that the timeline does not plan with a built-in kind. */
@@ -332,7 +332,7 @@ export const InsertActionPicker = (props: InsertActionPickerProps) => {
       actionType: action.type,
       targetUid: target.uid,
       targetLabel: target.label,
-      cueIndex: action.requiresCueIndex ? (target.cueIndex ?? 1) : undefined,
+      cueUid: action.requiresCue ? target.cueUid : undefined,
     });
   };
 

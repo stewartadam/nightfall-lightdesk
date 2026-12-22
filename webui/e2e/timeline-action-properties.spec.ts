@@ -17,6 +17,10 @@ type ActionPropertiesFixture = {
   trackId: string;
   speedActionId: string;
   evalActionId: string;
+  jumpActionId: string;
+  clipUid: string;
+  cueOneUid: string;
+  cueFiveUid: string;
 };
 
 /** Opens the action properties scenario against an empty backend showfile. */
@@ -85,6 +89,9 @@ async function openActionPropertiesFixture(
     const trackId = `e2e-properties-track-${Date.now()}`;
     const speedActionId = `e2e-speed-item-${Date.now()}`;
     const evalActionId = `e2e-eval-item-${Date.now()}`;
+    const jumpActionId = `e2e-jump-item-${Date.now()}`;
+    const cueOneUid = crypto.randomUUID().replace(/-/g, "");
+    const cueFiveUid = crypto.randomUUID().replace(/-/g, "");
 
     await store({
       module: "TimecodeCommand",
@@ -142,6 +149,16 @@ async function openActionPropertiesFixture(
                     arguments: { command: "group 1 at 10" },
                   },
                 },
+                {
+                  id: jumpActionId,
+                  label: "Jump Action",
+                  position: { secs: 3, nanos: 0 },
+                  duration: { secs: 1, nanos: 0 },
+                  action: {
+                    id: "clip.goto",
+                    arguments: { clip: clipUid, cue: cueFiveUid },
+                  },
+                },
               ],
               automation_lanes: [],
             },
@@ -197,8 +214,52 @@ async function openActionPropertiesFixture(
       trackId,
       speedActionId,
       evalActionId,
+      jumpActionId,
+      clipUid,
+      cueOneUid,
+      cueFiveUid,
     };
   });
+}
+
+/**
+ * Seeds the browser stores with a clip playing sequence 2, whose steps hold cue 5 before
+ * cue 1, so step positions and cue numbers disagree.
+ */
+async function seedJumpSequence(
+  page: Page,
+  fixture: ActionPropertiesFixture,
+): Promise<void> {
+  await page.evaluate(({ clipUid, cueOneUid, cueFiveUid }) => {
+    const stores = (window as any).appStores;
+    const sequenceUid = crypto.randomUUID().replace(/-/g, "");
+    /** Builds the identifiers-only cue record the jump picker reads. */
+    const cue = (uid: string, id: number, label: string) => ({
+      identifiers: { id, uid, label },
+    });
+    stores.cues.set({
+      ...stores.cues.get(),
+      [cueOneUid]: cue(cueOneUid, 1, "Opening"),
+      [cueFiveUid]: cue(cueFiveUid, 5, "Finale"),
+    });
+    stores.sequences.set({
+      ...stores.sequences.get(),
+      [sequenceUid]: {
+        identifiers: { id: 2, uid: sequenceUid, label: "Act Two" },
+        steps: [cueFiveUid, cueOneUid],
+      },
+    });
+    stores.clips.set({
+      ...stores.clips.get(),
+      [clipUid]: [
+        {
+          identifiers: { id: 7, uid: clipUid, label: "Act Two" },
+          source: { type: "Sequence", data: sequenceUid },
+        },
+        false,
+      ],
+    });
+  }, fixture);
 }
 
 /** Deletes the temporary timeline and timecode created for this spec. */
@@ -335,6 +396,68 @@ test("timeline action properties edit speed and eval actions", async ({
     await properties.screenshot({
       path: testInfo.outputPath("timeline-action-properties.png"),
     });
+  } finally {
+    if (fixture) {
+      await cleanupActionPropertiesFixture(page, fixture);
+    }
+  }
+});
+
+/**
+ * Verifies a Jump To Cue action names its cue by sequence and cue number, lists the
+ * sequence's cues in step order, and stores the picked cue itself.
+ */
+test("timeline action properties pick the jump cue by number", async ({
+  backendSlot,
+  page,
+}, testInfo) => {
+  test.setTimeout(60_000);
+  await openOwnedActionPropertiesApp(page, backendSlot.backendPort);
+
+  let fixture: ActionPropertiesFixture | undefined;
+  try {
+    fixture = await openActionPropertiesFixture(page);
+    await seedJumpSequence(page, fixture);
+    const surface = page.locator(
+      `[data-timeline-surface="true"][data-timeline-uid="${fixture.timelineUid}"]:visible`,
+    );
+    await expect(surface).toBeVisible();
+    await surface.getByLabel("Timeline zoom").fill("250");
+
+    const jumpAction = page.locator(
+      `[data-timeline-action="true"][data-track-id="${fixture.trackId}"][data-action-id="${fixture.jumpActionId}"]`,
+    );
+    await expect(jumpAction).toBeVisible();
+    await jumpAction.click();
+    await page.getByRole("tab", { name: "Properties", exact: true }).click();
+
+    const cueSelect = page.getByLabel("Action cue");
+    await expect(cueSelect).toHaveValue(fixture.cueFiveUid);
+    await expect(cueSelect.locator("option")).toHaveText([
+      "2.5: Finale",
+      "2.1: Opening",
+    ]);
+    await page.setViewportSize({ width: 900, height: 700 });
+    const properties = page.locator(
+      '[data-panel-id="panel-PropertiesInspector"]',
+    );
+    await properties.screenshot({
+      path: testInfo.outputPath("timeline-jump-cue-properties.png"),
+    });
+
+    await cueSelect.selectOption({ label: "2.1: Opening" });
+    await expect
+      .poll(() =>
+        actionKind(
+          page,
+          fixture as ActionPropertiesFixture,
+          fixture!.jumpActionId,
+        ),
+      )
+      .toMatchObject({
+        id: "clip.goto",
+        arguments: { clip: fixture.clipUid, cue: fixture.cueOneUid },
+      });
   } finally {
     if (fixture) {
       await cleanupActionPropertiesFixture(page, fixture);

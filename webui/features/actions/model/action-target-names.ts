@@ -14,6 +14,7 @@ import {
   cues,
   macros,
   masters,
+  sequences,
   timelines,
 } from "../../../state/appStores";
 import type * as types from "../../../types";
@@ -128,6 +129,58 @@ function uidTargets<Value>(
 }
 
 /**
+ * Builds the cue targets, named `sequence.cue: label` because cue numbers are scoped to
+ * their sequence, and ordered by sequence then cue number.
+ *
+ * A cue in no sequence keeps its bare number. The previous list is kept while identities
+ * are unchanged, as {@link targetOptionsStore} does.
+ */
+function cueTargets(): ObjectKindTargets {
+  let previous: ActionTargetOption[] = [];
+  const options = computed([cues, sequences], (cueMap, sequenceMap) => {
+    const sequenceIdByCue = new Map<string, number>();
+    for (const sequence of Object.values(sequenceMap)) {
+      for (const step of sequence.steps) {
+        const uid = normalizeActionUid(step);
+        if (!sequenceIdByCue.has(uid)) {
+          sequenceIdByCue.set(uid, sequence.identifiers.id);
+        }
+      }
+    }
+    const next = Object.values(cueMap)
+      .map((cue) => {
+        const uid = normalizeActionUid(cue.identifiers.uid);
+        const sequenceId = sequenceIdByCue.get(uid);
+        const number =
+          sequenceId === undefined
+            ? String(cue.identifiers.id)
+            : `${sequenceId}.${cue.identifiers.id}`;
+        return {
+          option: {
+            uid,
+            id: cue.identifiers.id,
+            label: `${number}: ${cue.identifiers.label}`,
+          },
+          sequenceId: sequenceId ?? Number.POSITIVE_INFINITY,
+        };
+      })
+      .sort(
+        (left, right) =>
+          left.sequenceId - right.sequenceId ||
+          left.option.id - right.option.id,
+      )
+      .map(({ option }) => option);
+    if (!sameOptions(previous, next)) previous = next;
+    return previous;
+  });
+  const labels = computed(
+    options,
+    (list) => new Map(list.map((option) => [option.uid, option.label])),
+  );
+  return { addressedBy: "uid", options, labels };
+}
+
+/**
  * Object kinds this client can pick and name, keyed by the name the owning backend plugin
  * registers (for example `CLIP_OBJECT_KIND` in the clips crate).
  *
@@ -140,7 +193,7 @@ const objectKindTargets: Readonly<Record<string, ObjectKindTargets>> = {
   ),
   master: uidTargets(masters, Object.values),
   timeline: uidTargets(timelines, Object.values),
-  cue: uidTargets(cues, Object.values),
+  cue: cueTargets(),
   macro: uidTargets(macros, Object.values),
   fader: { addressedBy: "index", noun: "Fader" },
 };

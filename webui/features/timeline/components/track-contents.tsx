@@ -89,7 +89,7 @@ type InsertionIntent = {
 type DragInsertDefaults = {
   targetUid?: string;
   targetLabel?: string;
-  cueIndex?: number;
+  cueUid?: string;
   speed?: number;
 };
 
@@ -119,15 +119,12 @@ const TrackContents = (props: TrackListProps) => {
   >(undefined);
 
   const actionTargets = createMemo<ActionTargets>(() => {
-    const cueRefsByUid = new Map<
-      string,
-      Array<{ sequenceId: number; cueIndex: number }>
-    >();
+    const cueRefsByUid = new Map<string, Array<{ sequenceId: number }>>();
     for (const sequence of Object.values($sequences())) {
       const sequenceId = sequence.identifiers.id;
-      sequence.steps.forEach((cueUid, stepIndex) => {
+      sequence.steps.forEach((cueUid) => {
         const refs = cueRefsByUid.get(cueUid) ?? [];
-        refs.push({ sequenceId, cueIndex: stepIndex + 1 });
+        refs.push({ sequenceId });
         cueRefsByUid.set(cueUid, refs);
       });
     }
@@ -173,29 +170,26 @@ const TrackContents = (props: TrackListProps) => {
           sequence.identifiers.label.trim() ||
           `Sequence ${sequence.identifiers.id}`;
 
-        return sequence.steps.map((cueUid, stepIndex) => {
+        return sequence.steps.flatMap((cueUid) => {
           const cue = $cues()[cueUid];
-          const cueId = cue?.identifiers.id ?? stepIndex + 1;
-          const cueLabel = cue?.identifiers.label.trim() || `Cue ${cueId}`;
-          const cueIndex = stepIndex + 1;
+          if (!cue) return [];
+          const cueId = cue.identifiers.id;
+          const cueLabel = cue.identifiers.label.trim() || `Cue ${cueId}`;
           const sequenceCueId = `${sequence.identifiers.id}.${cueId}`;
-          const stepPositionId = `${sequence.identifiers.id}.${cueIndex}`;
           const label = `Seq ${sequenceCueId}: ${cueLabel} via Exec ${clip.identifiers.id}`;
-          const description = `${sequenceLabel}, cue ${cueId} at position ${cueIndex} on ${clipLabel}`;
+          const description = `${sequenceLabel}, cue ${cueId} on ${clipLabel}`;
 
           return {
             uid: clipUid,
             label,
             description,
-            cueIndex,
+            cueUid,
             searchText: [
               label,
               description,
               sequenceCueId,
-              stepPositionId,
               String(sequence.identifiers.id),
               String(cueId),
-              String(cueIndex),
               cueLabel,
               sequenceLabel,
               clipLabel,
@@ -339,8 +333,7 @@ const TrackContents = (props: TrackListProps) => {
       familyTargets.find(
         (target) =>
           target.uid === defaults.targetUid &&
-          (defaults.cueIndex === undefined ||
-            target.cueIndex === defaults.cueIndex),
+          (defaults.cueUid === undefined || target.cueUid === defaults.cueUid),
       );
     const selectedTarget =
       preferredTarget ??
@@ -354,6 +347,11 @@ const TrackContents = (props: TrackListProps) => {
 
     if (!selectedTarget) {
       log.warn("No available targets for action", { actionType });
+      return;
+    }
+    const cueUid = defaults?.cueUid ?? selectedTarget.cueUid;
+    if (actionType === "JumpToCue" && !cueUid) {
+      log.warn("No cue to jump to", { targetUid: selectedTarget.uid });
       return;
     }
 
@@ -370,7 +368,7 @@ const TrackContents = (props: TrackListProps) => {
         buildActionKind(
           actionType,
           selectedTarget.uid,
-          defaults?.cueIndex ?? selectedTarget.cueIndex ?? 1,
+          cueUid,
           defaults?.speed,
         ),
       ),
@@ -598,7 +596,7 @@ const TrackContents = (props: TrackListProps) => {
                 insertActionForAction(payload.actionType, intent, {
                   targetUid: payload.targetUid,
                   targetLabel: payload.targetLabel,
-                  cueIndex: payload.cueIndex,
+                  cueUid: payload.cueUid,
                 });
               }}
               onActionDragPreview={(preview) => {
@@ -637,13 +635,13 @@ const TrackContents = (props: TrackListProps) => {
                 actionType,
                 targetUid,
                 targetLabel,
-                cueIndex,
+                cueUid,
                 speed,
               }) => {
                 insertActionForAction(actionType, intent(), {
                   targetUid,
                   targetLabel,
-                  cueIndex,
+                  cueUid,
                   speed,
                 });
                 setPickerIntent(undefined);
