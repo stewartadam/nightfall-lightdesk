@@ -24,6 +24,19 @@
 </Attributes>
 </AttributeDefinitions>
 <Wheels>
+<Wheel Name="Color Wheel">
+<Slot Name="Open" Color="0.3127,0.3290,100"/>
+<Slot Name="Red" Color="0.6401,0.3300,21.3"/>
+<Slot Name="Yellow" Color="0.4193,0.5053,92.8"/>
+<Slot Name="Blue" Color="0.1500,0.0600,7.2"/>
+<Slot Name="Green" Color="0.3000,0.6000,71.5"/>
+<Slot Name="Orange" Color="0.5585,0.3948,33.5"/>
+<Slot Name="Pink" Color="0.4232,0.2554,31.2"/>
+<Slot Name="Purple" Color="0.1910,0.0826,10.8"/>
+<Slot Name="Cyan" Color="0.2247,0.3287,78.7"/>
+<Slot Name="Warm White" Color="0.3603,0.3805,83.9"/>
+<Slot Name="Lime" Color="0.3418,0.5156,80.3"/>
+</Wheel>
 </Wheels>
 <PhysicalDescriptions>
 <Emitters>
@@ -81,7 +94,31 @@
 </DMXChannel>
 <DMXChannel DMXBreak="1" Offset="8" Highlight="None" Geometry="Head">
 <LogicalChannel Attribute="Color Wheel" Snap="Yes" Master="None">
-<ChannelFunction Name="Color Wheel" Attribute="Color Wheel" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+<ChannelFunction Name="Color Wheel" Attribute="Color Wheel" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Wheel="Color Wheel">
+<ChannelSet Name="Open" DMXFrom="0/1" WheelSlotIndex="1"/>
+<ChannelSet Name="Red" DMXFrom="8/1" WheelSlotIndex="2"/>
+<ChannelSet Name="Yellow" DMXFrom="17/1" WheelSlotIndex="3"/>
+<ChannelSet Name="Blue" DMXFrom="24/1" WheelSlotIndex="4"/>
+<ChannelSet Name="Green" DMXFrom="32/1" WheelSlotIndex="5"/>
+<ChannelSet Name="Orange" DMXFrom="40/1" WheelSlotIndex="6"/>
+<ChannelSet Name="Pink" DMXFrom="48/1" WheelSlotIndex="7"/>
+<ChannelSet Name="Purple" DMXFrom="56/1" WheelSlotIndex="8"/>
+<ChannelSet Name="Cyan" DMXFrom="64/1" WheelSlotIndex="9"/>
+<ChannelSet Name="Warm White" DMXFrom="72/1" WheelSlotIndex="10"/>
+<ChannelSet Name="Lime" DMXFrom="80/1" WheelSlotIndex="11"/>
+<ChannelSet Name="Open" DMXFrom="88/1" WheelSlotIndex="1"/>
+<ChannelSet Name="Open/Green" DMXFrom="96/1" WheelSlotIndex="1"/>
+<ChannelSet Name="Green/Warm White" DMXFrom="104/1" WheelSlotIndex="5"/>
+<ChannelSet Name="Warm White/Blue" DMXFrom="112/1" WheelSlotIndex="10"/>
+<ChannelSet Name="Blue/Pink" DMXFrom="120/1" WheelSlotIndex="4"/>
+<ChannelSet Name="Pink/Purple" DMXFrom="128/1" WheelSlotIndex="7"/>
+<ChannelSet Name="Purple/Orange" DMXFrom="136/1" WheelSlotIndex="8"/>
+<ChannelSet Name="Orange/Yellow" DMXFrom="144/1" WheelSlotIndex="6"/>
+<ChannelSet Name="Blue/Green" DMXFrom="152/1" WheelSlotIndex="4"/>
+<ChannelSet Name="Red/Cyan" DMXFrom="160/1" WheelSlotIndex="2"/>
+<ChannelSet Name="Red/Yellow" DMXFrom="168/1" WheelSlotIndex="2"/>
+<ChannelSet Name="Open" DMXFrom="176/1" WheelSlotIndex="1"/>
+</ChannelFunction>
 </LogicalChannel>
 </DMXChannel>
 <DMXChannel DMXBreak="1" Offset="9" Highlight="None" Geometry="Head">

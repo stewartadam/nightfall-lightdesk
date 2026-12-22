@@ -806,3 +806,33 @@ fn movement_speed_channels_state_degrees_per_second() {
         );
     }
 }
+
+/// Verifies the 16ch spot's color wheel is a real GDTF wheel: each position names its slot and
+/// carries the slot's filter color, open at DMX 0, so the visualizer lights the beam white at
+/// rest and colors it from the profile rather than a renderer-side table.
+#[test]
+fn moving_spot_color_wheel_positions_carry_slot_colors() {
+    let fixture = create_builtin_fixture(1, "Generic", "Moving Head Spot 16ch", "Spot").unwrap();
+    let wheel = fixture.elements[0]
+        .parameters
+        .iter()
+        .find(|parameter| {
+            parameter.attribute
+                == Attribute::Custom {
+                    label: "Color Wheel".to_owned(),
+                }
+        })
+        .expect("spot should have a color wheel");
+    let sets = &wheel.functions[0].sets;
+    assert_eq!(sets.len(), 23);
+    let open = sets[0].color.expect("open slot should be white");
+    assert_eq!((sets[0].name.as_str(), sets[0].dmx_from), ("Open", 0));
+    assert!((open.x - 0.3127).abs() < 0.001 && open.luminance == 100.0);
+    let red = &sets[1];
+    assert_eq!(
+        (red.name.as_str(), red.dmx_from, red.dmx_to),
+        ("Red", 8, 16)
+    );
+    assert!(red.color.is_some_and(|color| color.x > 0.6));
+    assert!(sets.iter().all(|set| set.color.is_some()));
+}
