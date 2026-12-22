@@ -254,7 +254,7 @@ fn reconcile_running_clip(
     {
         world.write_message(EngineOperationEnvelope::detached(ClipOperation::Goto {
             clip_id: IdExpr::Single(clip.clip_id),
-            cue: GotoCue::Position(cue),
+            cue: GotoCue::Step(cue),
             timing: None,
         }));
         return;

@@ -18,9 +18,9 @@ use crate::{Clip, ClipOptions, ClipSourceRef, Source};
 
 /// Identifies the cue a goto lands on in a clip's sequence.
 ///
-/// Operators and saved actions name a cue, which keeps a goto on the same cue when its
-/// sequence is reordered. Only engine-internal replays, which mirror another playback's
-/// state, address a step by its position.
+/// Saved actions name a cue, which keeps a goto on the same cue when its sequence is
+/// reordered. Operators name a cue by its number, or a step by its position with
+/// `goto step N`, which lands on whichever cue sits there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[typeshare::typeshare]
 #[serde(tag = "type", content = "data")]
@@ -29,17 +29,17 @@ pub enum GotoCue {
     Uid(#[typeshare(serialized_as = "String")] Uuid),
     /// The cue with this number in the clip's sequence.
     Number(u32),
-    /// The step at this one-based position in the sequence.
-    Position(u32),
+    /// The cue at this one-based step of the sequence.
+    Step(u32),
 }
 
 impl std::fmt::Display for GotoCue {
-    /// Formats the target as an operator would read it, such as `Cue 5` or `Position 2`.
+    /// Formats the target as an operator would read it, such as `Cue 5` or `Step 2`.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Uid(uid) => write!(f, "Cue {}", uid.simple()),
             Self::Number(number) => write!(f, "Cue {number}"),
-            Self::Position(position) => write!(f, "Position {position}"),
+            Self::Step(step) => write!(f, "Step {step}"),
         }
     }
 }

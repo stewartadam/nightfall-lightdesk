@@ -14,7 +14,8 @@
 //! sits at its position today, so saved shows keep jumping to the same cues.
 //!
 //! Command text changes meaning too: `clip 1 goto 2` meant step 2 and now means cue 2. Stored
-//! `desk.eval` commands and macro text are rewritten to the number of the cue at that step.
+//! `desk.eval` commands and macro text are rewritten to the number of the cue at that step,
+//! or to `goto step 2` when no cue number can be found, so every line keeps its old target.
 
 use std::collections::HashMap;
 
@@ -47,7 +48,7 @@ pub(super) fn migrate_v33_to_v34(showfile: &mut Value) -> Result<(), String> {
 }
 
 /// Rewrites `clip <id> goto <position>` in command text to the number of the cue at that
-/// position, since the command now names a cue number.
+/// position, since the command now names a cue number, or to `goto step <position>`.
 struct CommandTextGotos {
     /// Step cue UIDs of the sequence each clip plays, keyed by clip number.
     steps_by_clip_id: HashMap<u64, Vec<Uuid>>,
@@ -102,38 +103,72 @@ impl CommandTextGotos {
         rewritten
     }
 
-    /// Rewrites one `clip <id> goto <position>` statement, returning any other statement, or
-    /// one whose step no longer holds a cue, unchanged.
+    /// Rewrites the position of one `clip <ids> goto <position>` statement, returning any
+    /// other statement unchanged.
+    ///
+    /// A single numbered clip whose step still holds a cue gets that cue's number. Anything
+    /// else, such as a clip range or a step past the end of the sequence, gets
+    /// `step <position>`, which keeps the old meaning.
     fn rewrite_statement(&self, statement: &str) -> String {
-        let words = statement.split_whitespace().collect::<Vec<_>>();
-        let [keyword, clip_id, goto, position] = words.as_slice() else {
+        let words = word_spans(statement);
+        let Some((_, keyword)) = words.first() else {
             return statement.to_string();
         };
         let keyword = canonicalize_alias_any_scope(keyword).unwrap_or(keyword);
-        if !keyword.eq_ignore_ascii_case("clip") || !goto.eq_ignore_ascii_case("goto") {
+        if !keyword.eq_ignore_ascii_case("clip") {
             return statement.to_string();
         }
-        let number = clip_id
-            .parse::<u64>()
-            .ok()
-            .and_then(|clip_id| self.steps_by_clip_id.get(&clip_id))
-            .zip(position.parse::<usize>().ok())
-            .and_then(|(steps, position)| steps.get(position.checked_sub(1)?))
-            .and_then(|cue_uid| self.cue_numbers.get(cue_uid));
-        let Some(number) = number else {
-            tracing::warn!(
-                statement,
-                "Goto step no longer names a cue; the command now reads it as a cue number"
-            );
+        let Some(goto_index) = words
+            .iter()
+            .position(|(_, word)| word.eq_ignore_ascii_case("goto"))
+        else {
             return statement.to_string();
         };
-        let start = statement.rfind(position).unwrap_or(statement.len());
+        let Some(&(start, position)) = words.get(goto_index + 1) else {
+            return statement.to_string();
+        };
+        let Ok(position_value) = position.parse::<usize>() else {
+            return statement.to_string();
+        };
+        let clip_id = match &words[1..goto_index] {
+            [(_, clip_id)] => clip_id.parse::<u64>().ok(),
+            _ => None,
+        };
+        let replacement = clip_id
+            .and_then(|clip_id| self.steps_by_clip_id.get(&clip_id))
+            .and_then(|steps| steps.get(position_value.checked_sub(1)?))
+            .and_then(|cue_uid| self.cue_numbers.get(cue_uid))
+            .map(u64::to_string)
+            .unwrap_or_else(|| {
+                tracing::warn!(statement, "Goto step names no cue; keeping it as a step");
+                format!("step {position}")
+            });
         format!(
-            "{}{number}{}",
+            "{}{replacement}{}",
             &statement[..start],
             &statement[start + position.len()..]
         )
     }
+}
+
+/// Splits text into whitespace-separated words, each with its byte offset.
+fn word_spans(text: &str) -> Vec<(usize, &str)> {
+    let mut spans = Vec::new();
+    let mut start = None;
+    for (index, character) in text.char_indices() {
+        match (character.is_whitespace(), start) {
+            (true, Some(word_start)) => {
+                spans.push((word_start, &text[word_start..index]));
+                start = None;
+            }
+            (false, None) => start = Some(index),
+            _ => {}
+        }
+    }
+    if let Some(word_start) = start {
+        spans.push((word_start, &text[word_start..]));
+    }
+    spans
 }
 
 /// Maps each clip UID to the step cue UIDs of the sequence it plays, in step order.
@@ -301,12 +336,13 @@ mod tests {
     }
 
     /// Checks that `clip 1 goto 2` in eval commands and macro text becomes the number of the
-    /// cue at step 2, leaving other statements and unresolvable steps alone.
+    /// cue at step 2, and that steps with no cue number, including clip ranges, become
+    /// `goto step N` so they keep their old target.
     #[test]
     fn goto_command_text_names_the_cue_number() {
         let mut showfile = showfile_with(json!({
             "id": "desk.eval",
-            "arguments": {"command": "clip 1 go; exec 1 goto 2 ;clip 1 goto 9"}
+            "arguments": {"command": "clip 1 go; exec 1 goto 2 ;clip 1 goto 9; clip 1+2  goto 1 /x"}
         }));
         showfile["macros"] = json!([{
             "commands": "clip 1 goto 1\nclip 2 goto 1",
@@ -316,11 +352,11 @@ mod tests {
 
         assert_eq!(
             showfile["midiMappings"][0]["action"]["arguments"]["command"],
-            json!("clip 1 go; exec 1 goto 3 ;clip 1 goto 9")
+            json!("clip 1 go; exec 1 goto 3 ;clip 1 goto step 9; clip 1+2  goto step 1 /x")
         );
         assert_eq!(
             showfile["macros"][0]["commands"],
-            json!("clip 1 goto 7\nclip 2 goto 1")
+            json!("clip 1 goto 7\nclip 2 goto step 1")
         );
         assert_eq!(
             showfile["macros"][0]["release_commands"],

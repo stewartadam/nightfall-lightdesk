@@ -601,6 +601,28 @@ fn immediate_frontier_for_clause(
                         *slot,
                         expected,
                     ));
+                } else if slot.slot == SlotId::ClipAction
+                    && slot_fills.last().is_some_and(|item| {
+                        matches!(
+                            token_id_for_text(item.surface.as_str()),
+                            Some(TokenId::Goto | TokenId::Step)
+                        )
+                    })
+                {
+                    // `goto` takes a cue number or `step`; `goto step` takes a step number.
+                    let mut expected_tokens =
+                        vec![ExpectedToken::Placeholder(ValueKind::NumericDigit)];
+                    if slot_fills.last().is_some_and(|item| {
+                        token_id_for_text(item.surface.as_str()) == Some(TokenId::Goto)
+                    }) {
+                        expected_tokens.push(ExpectedToken::Token(TokenId::Step));
+                    }
+                    frontier.push(filtered_slot_expectation(
+                        parser,
+                        clause.clone(),
+                        *slot,
+                        expected_tokens,
+                    ));
                 } else {
                     frontier.push(slot_value_expectation(parser, clause.clone(), *slot));
                 }

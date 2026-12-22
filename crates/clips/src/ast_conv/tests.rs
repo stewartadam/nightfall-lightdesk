@@ -275,3 +275,23 @@ fn test_rename_clip_conversion() {
         other => panic!("Expected RenameClip command, got {:?}", other),
     }
 }
+
+/// Verifies `goto N` names a cue by number and `goto step N` names a step of the sequence.
+#[test]
+fn test_goto_cue_number_and_step_conversion() {
+    for (input, expected) in [
+        ("clip 1 goto 5", GotoCue::Number(5)),
+        ("clip 1 goto step 3", GotoCue::Step(3)),
+    ] {
+        let ast = generate_ast(input).expect("Failed to parse goto");
+        let commands = ClipAstConverter::convert(&ast).expect("Failed to convert AST");
+        let command = commands[0]
+            .as_any()
+            .downcast_ref::<ClipCommand>()
+            .expect("Command is not a ClipCommand");
+        let ClipCommand::GotoClip { cue, .. } = command else {
+            panic!("Expected GotoClip command, got {command:?}");
+        };
+        assert_eq!(*cue, expected, "{input}");
+    }
+}
