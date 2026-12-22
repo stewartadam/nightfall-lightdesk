@@ -58,7 +58,7 @@
 <Geometry Name="Right Arm" Model="Arm" Position="{1,0,0,0.1}{0,1,0,0}{0,0,1,-0.125}{0,0,0,1}"/>
 <Axis Name="Head" Position="{1,0,0,0}{0,-0.707107,-0.707107,0}{0,0.707107,-0.707107,-0.32}{0,0,0,1}">
 <Geometry Name="Head Body" Model="Head Body" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Beam Name="Beam" Model="Lens" Position="{1,0,0,0}{0,1,0,0}{0,0,1,-0.11}{0,0,0,1}" LampType="LED" BeamType="Spot" BeamAngle="8" FieldAngle="15" LuminousFlux="8000" ColorTemperature="6500" BeamRadius="0.06"/>
+<Beam Name="Beam" Model="Lens" Position="{1,0,0,0}{0,1,0,0}{0,0,1,-0.0903}{0,0,0,1}" LampType="LED" BeamType="Spot" BeamAngle="8" FieldAngle="15" LuminousFlux="8000" ColorTemperature="6500" BeamRadius="0.06"/>
 </Axis>
 </Axis>
 </Geometry>
