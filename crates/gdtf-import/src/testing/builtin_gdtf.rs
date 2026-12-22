@@ -422,7 +422,7 @@ mod tests {
     use nightfall_fixtures::library::catalog::builtin_fixture_profiles;
 
     use super::*;
-    use crate::converters::gdtf::convert_gdtf_mode;
+    use crate::convert_gdtf_mode;
 
     /// Returns `fixture` as the GDTF importer is expected to read it back from its export.
     ///

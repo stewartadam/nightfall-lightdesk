@@ -436,9 +436,7 @@ impl FixtureLibraryManager {
         id: u32,
     ) -> Result<(Fixture, Option<FixtureGeometry>)> {
         match &profile.source {
-            FixtureSource::Gdtf(metadata) => {
-                crate::converters::gdtf::convert_gdtf_to_fixture(metadata, mode, id)
-            }
+            FixtureSource::Gdtf(metadata) => metadata.convert_mode(mode, id),
             FixtureSource::Ofl(ofl) => {
                 crate::converters::ofl::convert_ofl_to_fixture(ofl, mode, id)
             }
@@ -824,8 +822,11 @@ fn with_revision(mut geometry: FixtureGeometry, profile: &FixtureProfile) -> Fix
 
 #[cfg(test)]
 mod revision_tests {
+    use nightfall_gdtf_import::testing::{
+        ChannelSpec, GdtfBuilder, GeometrySpec, ModeSpec, translation,
+    };
+
     use super::*;
-    use crate::testing::{ChannelSpec, GdtfBuilder, GeometrySpec, ModeSpec, translation};
 
     /// Builds a one-channel archive whose root geometry name and offset vary per revision.
     fn revision(root: &str, z: f64, attribute: &str) -> GdtfBuilder {

@@ -17,11 +17,9 @@ use nightfall_fixture_model::prelude::*;
 use nightfall_fixtures::prelude::*;
 use uuid::Uuid;
 
-use super::gdtf_links::Placement;
-use super::gdtf_resolve::{GdtfDiagnostic, ResolvedChannel, ResolvedMode};
-use crate::converters::apply_position_physical_range;
-use crate::gdtf_metadata::GdtfMetadata;
-use crate::{FixtureLibraryError, Result};
+use crate::links::Placement;
+use crate::resolve::{GdtfDiagnostic, ResolvedChannel, ResolvedMode};
+use crate::{GdtfImportError, GdtfSource, Result};
 
 /// Fixture data converted from one GDTF DMX mode.
 #[derive(Debug, Clone)]
@@ -31,24 +29,35 @@ pub struct ConvertedGdtfMode {
     /// Geometry tree for visualization, when the fixture type has geometry.
     pub geometry: Option<FixtureGeometry>,
     /// Problems found while resolving the mode.
-    pub diagnostics: Vec<super::gdtf_resolve::GdtfDiagnostic>,
+    pub diagnostics: Vec<crate::resolve::GdtfDiagnostic>,
 }
 
-/// Convert a GDTF fixture to a nightfall Fixture with optional geometry.
+/// Reads the archive at `source.file_path` as stored and converts one of its modes,
+/// logging the diagnostics resolving the mode produced.
 ///
-/// Returns a tuple of the user-configurable `Fixture` data and optionally
-/// the runtime-derived geometry tree for 3D visualization.
+/// Returns the operator-facing fixture and, when the fixture type has geometry, the tree
+/// the visualizer draws. Archives that need repairs before they parse must be repaired by
+/// the caller and converted with [`convert_gdtf_mode`].
 pub fn convert_gdtf_to_fixture(
-    metadata: &GdtfMetadata,
+    source: &GdtfSource,
     mode_name: &str,
     id: u32,
 ) -> Result<(Fixture, Option<FixtureGeometry>)> {
-    let mut gdtf = metadata.reparse()?;
-    let converted = convert_gdtf_mode(&mut gdtf, metadata, mode_name, id)?;
+    let path = source
+        .file_path
+        .as_ref()
+        .ok_or_else(|| GdtfImportError::Gdtf("The archive has no file to read".to_string()))?;
+    let file = std::fs::File::open(path).map_err(|error| {
+        GdtfImportError::Gdtf(format!("Failed to open {}: {error}", path.display()))
+    })?;
+    let mut gdtf = gdtf::GdtfFile::new(file).map_err(|error| {
+        GdtfImportError::Gdtf(format!("Failed to parse {}: {error}", path.display()))
+    })?;
+    let converted = convert_gdtf_mode(&mut gdtf, source, mode_name, id)?;
     for diagnostic in &converted.diagnostics {
         tracing::warn!(
-            make = %metadata.manufacturer,
-            model = %metadata.model,
+            make = %source.manufacturer,
+            model = %source.model,
             mode = mode_name,
             ?diagnostic,
             "GDTF mode resolved with a diagnostic"
@@ -64,7 +73,7 @@ pub fn convert_gdtf_to_fixture(
 /// one parameter per reference instance, placed at the reference's offsets.
 pub fn convert_gdtf_mode(
     gdtf: &mut gdtf::GdtfFile,
-    metadata: &GdtfMetadata,
+    source: &GdtfSource,
     mode_name: &str,
     id: u32,
 ) -> Result<ConvertedGdtfMode> {
@@ -72,22 +81,22 @@ pub fn convert_gdtf_mode(
         .description
         .fixture_types
         .first()
-        .ok_or_else(|| FixtureLibraryError::Conversion("No fixture types found".to_string()))?;
+        .ok_or(GdtfImportError::NoFixtureType)?;
 
     let dmx_mode = fixture_type
         .dmx_modes
         .iter()
         .find(|mode| mode.name.as_ref().map(|n| n.as_ref()) == Some(mode_name))
-        .ok_or_else(|| FixtureLibraryError::ModeNotFound {
-            make: metadata.manufacturer.clone(),
-            model: metadata.model.clone(),
+        .ok_or_else(|| GdtfImportError::ModeNotFound {
+            make: source.manufacturer.clone(),
+            model: source.model.clone(),
             mode: mode_name.to_string(),
         })?;
 
     let resolved = match ResolvedMode::new(fixture_type, dmx_mode) {
         Ok(resolved) => resolved,
         Err(diagnostics) => {
-            let fixture = build_fixture(metadata, mode_name, id, Vec::new(), None, "Main");
+            let fixture = build_fixture(source, mode_name, id, Vec::new(), None, "Main");
             return Ok(ConvertedGdtfMode {
                 fixture,
                 geometry: None,
@@ -97,11 +106,11 @@ pub fn convert_gdtf_mode(
     };
 
     let mut built = build_elements(&resolved, fixture_type);
-    super::gdtf_links::link_functions(
+    crate::links::link_functions(
         &resolved,
         dmx_mode,
         &mut built.elements,
-        super::gdtf_links::LinkTargets {
+        crate::links::LinkTargets {
             placements: &built.placements,
             slot_owners: &built.slot_owners,
         },
@@ -114,12 +123,12 @@ pub fn convert_gdtf_mode(
         &built.elements,
         fixture_type,
         &mut gdtf.resources,
-        metadata,
+        source,
     );
     // A mode without channels still gets one element; name it after the root
     // so it maps onto the geometry tree.
     let fixture = build_fixture(
-        metadata,
+        source,
         mode_name,
         id,
         built.elements,
@@ -139,7 +148,7 @@ pub fn convert_gdtf_mode(
 /// Assembles the operator-facing fixture record, adding one empty element
 /// labelled `fallback_label` when the mode produced none.
 fn build_fixture(
-    metadata: &GdtfMetadata,
+    source: &GdtfSource,
     mode_name: &str,
     id: u32,
     elements: Vec<FixtureElement>,
@@ -160,8 +169,8 @@ fn build_fixture(
             uid: Uuid::new_v4(),
             ..Default::default()
         },
-        make: metadata.manufacturer.clone(),
-        model: metadata.model.clone(),
+        make: source.manufacturer.clone(),
+        model: source.model.clone(),
         mode: mode_name.to_string(),
         elements,
         physical,
@@ -260,10 +269,10 @@ fn convert_channel_to_parameter(
     let attribute = map_gdtf_attribute_to_nightfall(&logical_channel.attribute)?;
     let (resolution, dmx_slots) = resolved_channel_slots(resolved)?;
 
-    let merge_type = super::default_merge_strategy(&attribute);
+    let merge_type = MergeStrategy::default_for(&attribute);
     let scaled_by_intensity_masters = matches!(attribute, Attribute::Intensity);
 
-    let semantics = super::gdtf_functions::channel_semantics(
+    let semantics = crate::functions::channel_semantics(
         fixture_type,
         resolved.channel,
         logical_channel,
@@ -286,10 +295,8 @@ fn convert_channel_to_parameter(
         merge_type,
         scaled_by_intensity_masters,
     };
-    apply_position_physical_range(
-        &mut metadata,
-        gdtf_position_physical_range(logical_channel, fixture_type),
-    );
+    metadata
+        .apply_position_physical_range(gdtf_position_physical_range(logical_channel, fixture_type));
     Some(metadata)
 }
 
@@ -344,16 +351,14 @@ fn gdtf_position_physical_range(
         return None;
     }
 
-    Some(super::gdtf_functions::physical_range(function))
+    Some(crate::functions::physical_range(function))
 }
 
 /// Map GDTF attribute name to nightfall Attribute
 ///
 /// TODO: Implement mappings for all GDTF-supported attributes, per spec:
 /// https://github.com/mvrdevelopment/spec/blob/main/gdtf-spec.md#annex-a-normative-attribute-definitions
-pub(super) fn map_gdtf_attribute_to_nightfall(
-    attr_node: &impl std::fmt::Display,
-) -> Option<Attribute> {
+pub fn map_gdtf_attribute_to_nightfall(attr_node: &impl std::fmt::Display) -> Option<Attribute> {
     // Extract attribute name from Node by converting to string and taking last component
     // Node contains a path like "ColorAdd.R", we want the last part
     let attr_string = attr_node.to_string();
@@ -405,7 +410,7 @@ pub(super) fn map_gdtf_attribute_to_nightfall(
 }
 
 /// Map GDTF BeamType to nightfall BeamType
-pub(super) fn map_gdtf_beam_type(gdtf_beam_type: &gdtf::geometry::BeamType) -> BeamType {
+pub fn map_gdtf_beam_type(gdtf_beam_type: &gdtf::geometry::BeamType) -> BeamType {
     use gdtf::geometry::BeamType as GdtfBeamType;
 
     match gdtf_beam_type {
@@ -419,7 +424,7 @@ pub(super) fn map_gdtf_beam_type(gdtf_beam_type: &gdtf::geometry::BeamType) -> B
 }
 
 /// Preserves each GDTF aperture's photometry and shape without inferring fixture identity.
-pub(super) fn convert_beam_optics(beam: &gdtf::geometry::BeamGeometry) -> BeamOptics {
+pub fn convert_beam_optics(beam: &gdtf::geometry::BeamGeometry) -> BeamOptics {
     BeamOptics {
         radius: beam.beam_radius as f32,
         throw_ratio: beam.throw_ratio as f32,
@@ -587,7 +592,7 @@ fn build_geometry_tree(
     elements: &[FixtureElement],
     fixture_type: &gdtf::fixture_type::FixtureType,
     resources: &mut gdtf::ResourceMap,
-    metadata: &GdtfMetadata,
+    source: &GdtfSource,
 ) -> FixtureGeometry {
     let models: HashMap<&str, &gdtf::model::Model> = fixture_type
         .models
@@ -658,7 +663,10 @@ fn build_geometry_tree(
         nodes,
         roots: vec![0],
         mesh_resources,
-        gdtf_path: Some(metadata.file_path.to_string_lossy().to_string()),
+        gdtf_path: source
+            .file_path
+            .as_ref()
+            .map(|path| path.to_string_lossy().to_string()),
         gdtf_revision: None,
     }
 }

@@ -12,17 +12,13 @@ use nightfall_dmx::prelude::Attribute;
 use nightfall_fixture_model::prelude::*;
 use nightfall_fixtures::prelude::*;
 
-use super::gdtf_resolve::GdtfDiagnostic;
+use crate::resolve::GdtfDiagnostic;
 use crate::testing::invariants::check_invariants;
 use crate::testing::{BreakSpec, ChannelSpec, FunctionSpec, GdtfBuilder, GeometrySpec, ModeSpec};
 
 /// Converts the first mode, asserting invariants, and returns the fixture with its diagnostics.
 fn convert(builder: &GdtfBuilder) -> (Fixture, Vec<GdtfDiagnostic>) {
-    let dir = tempfile::tempdir().unwrap();
-    let metadata = builder.write_metadata(dir.path());
-    let mut gdtf = metadata.reparse().unwrap();
-    let mode = metadata.modes[0].clone();
-    let converted = super::gdtf::convert_gdtf_mode(&mut gdtf, &metadata, &mode, 1).unwrap();
+    let converted = builder.convert_first_mode();
     assert_eq!(
         check_invariants(&converted.fixture, converted.geometry.as_ref()),
         vec![]

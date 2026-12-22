@@ -754,11 +754,37 @@ impl GdtfBuilder {
         std::fs::write(path, self.to_bytes()).expect("write synthetic GDTF archive");
     }
 
-    /// Writes the archive as `<name>.gdtf` in `dir` and reads its library metadata.
-    pub fn write_metadata(&self, dir: &Path) -> crate::GdtfMetadata {
+    /// Parses the archive in memory and converts its first mode as fixture 1.
+    pub fn convert_first_mode(&self) -> crate::ConvertedGdtfMode {
+        let mode = &self.modes.first().expect("a synthetic mode").name;
+        let source = crate::GdtfSource {
+            manufacturer: self.manufacturer.clone(),
+            model: self.long_name.clone().unwrap_or_else(|| self.name.clone()),
+            file_path: None,
+        };
+        crate::convert_gdtf_mode(&mut self.parse(), &source, mode, 1).expect("conversion")
+    }
+
+    /// Writes the archive as `<name>.gdtf` in `dir` and returns its path.
+    pub fn write_archive(&self, dir: &Path) -> std::path::PathBuf {
         let path = dir.join(format!("{}.gdtf", self.name.replace(['/', '\\'], "_")));
         self.write_to(&path);
-        crate::GdtfMetadata::from_file(&path).expect("synthetic GDTF metadata")
+        path
+    }
+
+    /// Writes the archive as `<name>.gdtf` in `dir` and names the fixture type it describes
+    /// the way a library lists it: the long name when there is one, else the name.
+    pub fn write_metadata(&self, dir: &Path) -> crate::GdtfSource {
+        let long_name = self.long_name.as_deref().unwrap_or(&self.name);
+        crate::GdtfSource {
+            manufacturer: self.manufacturer.clone(),
+            model: if long_name.trim().is_empty() {
+                self.name.clone()
+            } else {
+                long_name.to_string()
+            },
+            file_path: Some(self.write_archive(dir)),
+        }
     }
 
     /// Parses the archive with the production parser.

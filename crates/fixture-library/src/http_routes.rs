@@ -215,9 +215,9 @@ fn wheel_media_response(encoded: &str, media_name: &str, archives: &IndexedArchi
 mod tests {
     use base64::Engine as _;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    use nightfall_gdtf_import::testing::{GdtfBuilder, GeometrySpec};
 
     use super::*;
-    use crate::testing::{GdtfBuilder, GeometrySpec};
     use crate::wheel_media::tests::PNG;
 
     /// Encodes a filesystem path the way the web UI does for route parameters.

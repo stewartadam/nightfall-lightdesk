@@ -193,8 +193,9 @@ fn register_geometry_provider(
 
 #[cfg(test)]
 mod tests {
+    use nightfall_gdtf_import::testing::{ChannelSpec, GdtfBuilder, GeometrySpec, ModeSpec};
+
     use super::*;
-    use crate::testing::{ChannelSpec, GdtfBuilder, GeometrySpec, ModeSpec};
 
     /// Verifies only GDTF archives are servable, so an indexed OFL definition
     /// is refused by the resource routes rather than parsed as an archive.

@@ -15,12 +15,12 @@ use std::collections::{HashMap, HashSet};
 
 use gdtf::dmx_mode::{DmxBreak, DmxMode};
 use gdtf::fixture_type::FixtureType;
+use nightfall_gdtf_import::GdtfDiagnostic;
+use nightfall_gdtf_import::convert_gdtf_mode;
 
 use super::draft::FixtureDraft;
 use super::edit::wheel_slot_counts;
 use super::view::{DraftProblem, ProblemSeverity, channel_resolution, footprint, value_at};
-use crate::converters::gdtf::convert_gdtf_mode;
-use crate::converters::gdtf_resolve::GdtfDiagnostic;
 
 /// Addresses in one DMX universe.
 const UNIVERSE_SIZE: u32 = 512;
@@ -287,7 +287,7 @@ fn conversion_problems(draft: &FixtureDraft) -> Vec<DraftProblem> {
             continue;
         };
         let index = Some(index as u32);
-        match convert_gdtf_mode(&mut gdtf, &metadata, &name, 0) {
+        match convert_gdtf_mode(&mut gdtf, &metadata.source(), &name, 0) {
             Ok(converted) => problems.extend(converted.diagnostics.iter().map(|diagnostic| {
                 problem(
                     ProblemSeverity::Warning,

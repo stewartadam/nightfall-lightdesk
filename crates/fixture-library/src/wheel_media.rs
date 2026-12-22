@@ -95,10 +95,10 @@ fn archive_read_error(error: std::io::Error) -> WheelMediaError {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use nightfall_gdtf_import::testing::{GdtfBuilder, GeometrySpec};
     use zip::result::ZipError;
 
     use super::*;
-    use crate::testing::{GdtfBuilder, GeometrySpec};
 
     /// A minimal payload carrying the PNG signature.
     pub(crate) const PNG: &[u8] = b"\x89PNG\r\n\x1a\nsource-payload";

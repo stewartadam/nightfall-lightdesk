@@ -23,7 +23,6 @@ use uuid::Uuid;
 use crate::converters::ofl_functions::{
     ChannelFunctions, WheelCatalog, channel_functions, scale_range,
 };
-use crate::converters::{apply_position_physical_range, default_merge_strategy};
 use crate::{FixtureLibraryError, Result};
 
 /// Convert an OFL fixture to a nightfall Fixture.
@@ -648,7 +647,7 @@ fn convert_channel_to_parameter(
     let merge_type = match channel.precedence {
         Some(OflPrecedence::Htp) => MergeStrategy::HTP,
         Some(OflPrecedence::Ltp) => MergeStrategy::LTP,
-        None => default_merge_strategy(&attribute),
+        None => MergeStrategy::default_for(&attribute),
     };
 
     let scaled_by_intensity_masters = matches!(attribute, Attribute::Intensity);
@@ -676,7 +675,7 @@ fn convert_channel_to_parameter(
         merge_type,
         scaled_by_intensity_masters,
     };
-    apply_position_physical_range(&mut metadata, position_range);
+    metadata.apply_position_physical_range(position_range);
     Some(metadata)
 }
 

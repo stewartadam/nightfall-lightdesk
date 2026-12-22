@@ -245,6 +245,7 @@ dependencies = [
  "nightfall-framepace",
  "nightfall-fx",
  "nightfall-fx-module",
+ "nightfall-gdtf-import",
  "nightfall-gdtf-share",
  "nightfall-input-artnet",
  "nightfall-input-ltc",
@@ -4960,6 +4961,7 @@ dependencies = [
  "nightfall-engine",
  "nightfall-fixture-model",
  "nightfall-fixtures",
+ "nightfall-gdtf-import",
  "nightfall-websocket",
  "nightfall-workspace-hack",
  "notify",
@@ -5144,6 +5146,24 @@ dependencies = [
  "uuid",
  "wasmtime",
  "wit-component 0.264.0",
+]
+
+[[package]]
+name = "nightfall-gdtf-import"
+version = "0.1.0-beta.2"
+dependencies = [
+ "gdtf",
+ "nightfall",
+ "nightfall-dmx",
+ "nightfall-fixture-model",
+ "nightfall-fixtures",
+ "nightfall-workspace-hack",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "uuid",
+ "zip",
 ]
 
 [[package]]
@@ -5385,6 +5405,7 @@ dependencies = [
  "nightfall-fixture-library",
  "nightfall-fixture-model",
  "nightfall-fixtures",
+ "nightfall-gdtf-import",
  "nightfall-io",
  "nightfall-mvr",
  "nightfall-object-library",

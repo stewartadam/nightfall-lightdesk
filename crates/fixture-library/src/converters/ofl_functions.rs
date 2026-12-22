@@ -14,12 +14,12 @@ use std::collections::HashMap;
 
 use nightfall_dmx::prelude::*;
 use nightfall_fixture_model::prelude::*;
+use nightfall_gdtf_import::map_gdtf_attribute_to_nightfall;
 use open_fixture_library::{
     OflCapability, OflCapabilityType, OflChannel, OflEntity, OflFixture, OflShutterEffect, OflUnit,
     OflWheel, OflWheelSlot, OflWheelSlotType, scale_dmx_value,
 };
 
-use super::gdtf::map_gdtf_attribute_to_nightfall;
 use super::ofl::map_color_to_attribute;
 
 /// Guesses the family of a wheel from its name, for a wheel the fixture does not

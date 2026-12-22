@@ -13,13 +13,13 @@ use std::path::PathBuf;
 
 use nightfall_engine::prelude::CommandError;
 use nightfall_fixtures::library::commands::GdtfRevisionNote;
+use nightfall_gdtf_import::convert_gdtf_mode;
 
 use super::commands::{DraftId, DraftPreviewResponse};
 use super::draft::{DraftState, FixtureDraft};
 use super::problems::has_errors;
 use crate::GdtfMetadata;
 use crate::commands::{AvailableFixtureInfo, FixtureLibraryEntry, GetFixtureProfileResponse};
-use crate::converters::gdtf::convert_gdtf_mode;
 use crate::gdtf_repair::repair_description;
 use crate::gdtf_write::{DESCRIPTION_ENTRY, lost_content, rebuild_archive};
 use crate::manager::{FixtureLibraryManager, FixtureSource};
@@ -233,12 +233,13 @@ pub(super) fn preview(
             .ok_or_else(|| editor_error("no_modes", "The draft has no modes to preview"))?,
     };
     let mut gdtf = gdtf_file(draft, true).map_err(|error| editor_error("preview_failed", error))?;
-    let converted = convert_gdtf_mode(&mut gdtf, &metadata, &mode, 0).map_err(|error| {
-        editor_error(
-            "preview_failed",
-            format!("Failed to preview {mode}: {error}"),
-        )
-    })?;
+    let converted =
+        convert_gdtf_mode(&mut gdtf, &metadata.source(), &mode, 0).map_err(|error| {
+            editor_error(
+                "preview_failed",
+                format!("Failed to preview {mode}: {error}"),
+            )
+        })?;
     Ok(DraftPreviewResponse {
         draft_id: draft.id,
         profile: GetFixtureProfileResponse {

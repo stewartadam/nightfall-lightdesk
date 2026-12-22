@@ -368,7 +368,7 @@ mod tests {
     /// Writes an archive whose description strict parsing rejects (a
     /// FeatureGroup without `Pretty`), plus `resources`, and returns its path.
     fn faulty_archive(dir: &Path, resources: &[(&str, &[u8])]) -> std::path::PathBuf {
-        let description = crate::testing::GdtfBuilder::new("Test", "Faulty")
+        let description = nightfall_gdtf_import::testing::GdtfBuilder::new("Test", "Faulty")
             .description_xml()
             .replace(
                 r#"<FeatureGroup Name="Control" Pretty="Control">"#,
@@ -503,7 +503,7 @@ mod tests {
     /// with the gamut intact.
     #[test]
     fn opens_archive_with_vendor_wiring_and_braced_gamut() {
-        let description = crate::testing::GdtfBuilder::new("Martin", "Sceptron")
+        let description = nightfall_gdtf_import::testing::GdtfBuilder::new("Martin", "Sceptron")
             .description_xml()
             .replacen(
                 "<PhysicalDescriptions>\n",

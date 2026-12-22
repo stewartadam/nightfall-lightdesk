@@ -487,7 +487,7 @@ mod tests {
     /// revision notes, oldest first.
     #[test]
     fn revision_details_list_modes_and_revision_notes() {
-        use crate::testing::{ChannelSpec, GdtfBuilder, GeometrySpec, ModeSpec};
+        use nightfall_gdtf_import::testing::{ChannelSpec, GdtfBuilder, GeometrySpec, ModeSpec};
 
         let temp_dir = TempDir::new().expect("temporary library directory should exist");
         GdtfBuilder::new("Notes Test", "Wash")
@@ -625,7 +625,7 @@ mod tests {
     /// terminal success is published.
     #[test]
     fn create_fixtures_batch_stores_every_gdtf_instance() {
-        use crate::testing::{ChannelSpec, GdtfBuilder, GeometrySpec, ModeSpec};
+        use nightfall_gdtf_import::testing::{ChannelSpec, GdtfBuilder, GeometrySpec, ModeSpec};
 
         let temp_dir = TempDir::new().expect("temporary library directory should exist");
         GdtfBuilder::new("Batch Test", "Wash")

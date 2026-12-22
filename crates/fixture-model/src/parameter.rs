@@ -21,6 +21,20 @@ pub enum MergeStrategy {
     LTP,
 }
 
+impl MergeStrategy {
+    /// Chooses the merge rule for an attribute whose profile doesn't declare one.
+    ///
+    /// Intensity merges HTP so that equal-priority playbacks raising the same
+    /// dimmer keep the brighter level; every other attribute merges LTP so the
+    /// most recently activated layer wins.
+    pub fn default_for(attribute: &Attribute) -> Self {
+        match attribute {
+            Attribute::Intensity => Self::HTP,
+            _ => Self::LTP,
+        }
+    }
+}
+
 /// Placement of a parameter's bytes within its fixture's DMX footprint.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[typeshare::typeshare]
@@ -551,6 +565,30 @@ impl Default for ParameterMetadata {
 }
 
 impl ParameterMetadata {
+    /// Gives a pan or tilt parameter the angular range its profile states, in degrees, or
+    /// keeps it in percent when the profile states none.
+    ///
+    /// A range written high to low inverts the parameter, so values still rise with the
+    /// angle. Ranges that are not finite or span nothing count as missing. Other attributes
+    /// are left untouched.
+    pub fn apply_position_physical_range(&mut self, physical_range: Option<(f32, f32)>) {
+        if !matches!(self.attribute, Attribute::Pan | Attribute::Tilt) {
+            return;
+        }
+
+        let Some((first, second)) = physical_range.filter(|(first, second)| {
+            first.is_finite() && second.is_finite() && (*first - *second).abs() > f32::EPSILON
+        }) else {
+            self.native_unit = ParameterUnit::Percent;
+            return;
+        };
+
+        self.native_unit = ParameterUnit::Degrees;
+        self.min = first.min(second);
+        self.max = first.max(second);
+        self.is_inverted ^= first > second;
+    }
+
     /// Returns the DMX break this parameter writes bytes to, or `None` for virtual parameters.
     ///
     /// Sequential parameters always belong to the primary break 1.
@@ -754,6 +792,41 @@ impl ParameterMetadata {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Verifies position imports without physical bounds retain percentage semantics.
+    #[test]
+    fn missing_position_bounds_fall_back_to_percent() {
+        let mut metadata = ParameterMetadata {
+            attribute: Attribute::Pan,
+            native_unit: ParameterUnit::Degrees,
+            max: 65_535.0,
+            ..Default::default()
+        };
+
+        metadata.apply_position_physical_range(None);
+
+        assert_eq!(metadata.native_unit, ParameterUnit::Percent);
+        assert_eq!(metadata.min, 0.0);
+        assert_eq!(metadata.max, 65_535.0);
+    }
+
+    /// Verifies physical position bounds replace raw DMX ranges with degree ranges.
+    #[test]
+    fn position_bounds_enable_degree_units() {
+        let mut metadata = ParameterMetadata {
+            attribute: Attribute::Tilt,
+            native_unit: ParameterUnit::Percent,
+            max: 65_535.0,
+            ..Default::default()
+        };
+
+        metadata.apply_position_physical_range(Some((270.0, 0.0)));
+
+        assert_eq!(metadata.native_unit, ParameterUnit::Degrees);
+        assert_eq!(metadata.min, 0.0);
+        assert_eq!(metadata.max, 270.0);
+        assert!(metadata.is_inverted);
+    }
 
     /// Verifies showfiles written before native units were introduced remain readable.
     #[test]

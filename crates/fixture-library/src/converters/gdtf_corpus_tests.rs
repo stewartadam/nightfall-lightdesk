@@ -30,13 +30,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use nightfall_gdtf_import::convert_gdtf_mode;
+use nightfall_gdtf_import::testing::invariants::check_invariants;
 use serde::Serialize;
 
-use super::gdtf::convert_gdtf_mode;
 use crate::GdtfMetadata;
 use crate::gdtf_repair::repair_description;
 use crate::gdtf_write::{lost_content, read_description_xml};
-use crate::testing::invariants::check_invariants;
 
 /// Wall-clock budget for importing every mode of one archive.
 const ARCHIVE_TIMEOUT: Duration = Duration::from_secs(120);
@@ -168,7 +168,7 @@ fn check_archive(path: &Path) -> ArchiveOutcome {
             ..Default::default()
         });
     for mode in &metadata.modes {
-        match convert_gdtf_mode(&mut gdtf, &metadata, mode, 1) {
+        match convert_gdtf_mode(&mut gdtf, &metadata.source(), mode, 1) {
             Ok(converted) => {
                 let found = check_invariants(&converted.fixture, converted.geometry.as_ref());
                 if found.is_empty() {

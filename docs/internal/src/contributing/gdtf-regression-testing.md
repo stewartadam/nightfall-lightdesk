@@ -17,7 +17,7 @@ results from earlier runs.
 
 ## Synthetic archives
 
-`nightfall_fixture_library::testing::GdtfBuilder` writes spec-shaped archives
+`nightfall_gdtf_import::testing::GdtfBuilder` writes spec-shaped archives
 in memory (enable the crate's `test-support` feature from other crates).
 Prefer a synthetic test for any new behavior: it isolates the case and needs
 no redistributable assets. `testing::invariants::check_invariants` and

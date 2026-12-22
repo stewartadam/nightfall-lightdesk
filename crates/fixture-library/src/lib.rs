@@ -28,8 +28,6 @@ pub mod manager;
 pub mod mesh;
 pub mod plugin;
 pub mod scanner;
-#[cfg(any(test, feature = "test-support"))]
-pub mod testing;
 pub mod watcher;
 pub mod websocket;
 pub mod wheel_media;
@@ -85,6 +83,21 @@ pub enum FixtureLibraryError {
     /// Invalid data directory
     #[error("Invalid data directory: {0}")]
     InvalidDataDirectory(String),
+}
+
+impl From<nightfall_gdtf_import::GdtfImportError> for FixtureLibraryError {
+    /// Maps a conversion failure onto the library error that reports it to clients, keeping
+    /// a missing mode distinct so callers can tell it apart from a broken archive.
+    fn from(error: nightfall_gdtf_import::GdtfImportError) -> Self {
+        use nightfall_gdtf_import::GdtfImportError;
+        match error {
+            GdtfImportError::Gdtf(message) => Self::Gdtf(message),
+            GdtfImportError::NoFixtureType => Self::Conversion(error.to_string()),
+            GdtfImportError::ModeNotFound { make, model, mode } => {
+                Self::ModeNotFound { make, model, mode }
+            }
+        }
+    }
 }
 
 /// Result type for fixture library operations

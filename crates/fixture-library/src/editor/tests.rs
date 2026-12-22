@@ -15,6 +15,7 @@ use bevy_ecs::message::Messages;
 use bevy_ecs::prelude::*;
 use nightfall_engine::prelude::*;
 use nightfall_fixtures::prelude::FixtureDataProviderExt;
+use nightfall_gdtf_import::testing::{ChannelSpec, GdtfBuilder, GeometrySpec, ModeSpec};
 use tempfile::TempDir;
 
 use super::commands::{
@@ -26,7 +27,6 @@ use super::view::{FixtureDraftView, ProblemSeverity};
 use super::{DraftPreviewResponse, FixtureDrafts};
 use crate::commands::FixtureLibraryEntry;
 use crate::manager::FixtureLibraryManager;
-use crate::testing::{ChannelSpec, GdtfBuilder, GeometrySpec, ModeSpec};
 
 /// Test app running fixture-editor commands against a library in a temporary directory.
 struct EditorApp {

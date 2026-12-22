@@ -18,7 +18,7 @@ use nightfall_fixture_model::prelude::*;
 use nightfall_fixtures::prelude::*;
 use nightfall_fixtures::wire_layout::split_dmx_value;
 
-use super::gdtf::convert_gdtf_to_fixture;
+use crate::convert_gdtf_to_fixture;
 use crate::testing::reference::{ReferenceChannel, reference_mode_channels};
 use crate::testing::{BreakSpec, ChannelSpec, GdtfBuilder, GeometrySpec, ModeSpec};
 
