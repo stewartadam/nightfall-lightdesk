@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GDTF DataVersion="1.2">
+<FixtureType Name="Moving Head RGBW" ShortName="Moving Head RGBW" LongName="Moving Head RGBW" Manufacturer="Generic" Description="Nightfall built-in Moving Head RGBW" FixtureTypeID="80b771cf-5898-5811-8423-d732f18fd765" RefFT="" Thumbnail="">
+<AttributeDefinitions>
+<FeatureGroups>
+<FeatureGroup Name="Control" Pretty="Control"><Feature Name="Control"/></FeatureGroup>
+</FeatureGroups>
+<Attributes>
+<Attribute Name="ColorAdd_B" Pretty="ColorAdd_B" Feature="Control.Control" PhysicalUnit="ColorComponent"/>
+<Attribute Name="ColorAdd_G" Pretty="ColorAdd_G" Feature="Control.Control" PhysicalUnit="ColorComponent"/>
+<Attribute Name="ColorAdd_R" Pretty="ColorAdd_R" Feature="Control.Control" PhysicalUnit="ColorComponent"/>
+<Attribute Name="ColorAdd_W" Pretty="ColorAdd_W" Feature="Control.Control" PhysicalUnit="ColorComponent"/>
+<Attribute Name="Dimmer" Pretty="Dimmer" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="Pan" Pretty="Pan" Feature="Control.Control" PhysicalUnit="Angle"/>
+<Attribute Name="Tilt" Pretty="Tilt" Feature="Control.Control" PhysicalUnit="Angle"/>
+<Attribute Name="Zoom" Pretty="Zoom" Feature="Control.Control" PhysicalUnit="Angle"/>
+</Attributes>
+</AttributeDefinitions>
+<Wheels>
+</Wheels>
+<PhysicalDescriptions>
+<Emitters>
+<Emitter Name="R" Color="0.64,0.33,21.3" DominantWaveLength="0"/>
+<Emitter Name="G" Color="0.3,0.6,71.5" DominantWaveLength="0"/>
+<Emitter Name="B" Color="0.15,0.06,7.2" DominantWaveLength="0"/>
+<Emitter Name="W" Color="0.313,0.329,100" DominantWaveLength="0"/>
+</Emitters>
+<DMXProfiles>
+</DMXProfiles>
+</PhysicalDescriptions>
+<Models>
+</Models>
+<Geometries>
+<Geometry Name="Body" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}">
+<Beam Name="Head" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Spot" BeamAngle="28" FieldAngle="42" LuminousFlux="1150" ColorTemperature="6500" BeamRadius="0.05"/>
+</Geometry>
+</Geometries>
+<DMXModes>
+<DMXMode Name="Spot" Geometry="Body">
+<DMXChannels>
+<DMXChannel DMXBreak="1" Offset="1" Highlight="None" Geometry="Head">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="2,3" Highlight="None" Geometry="Head">
+<LogicalChannel Attribute="Pan" Snap="No" Master="None">
+<ChannelFunction Name="Pan" Attribute="Pan" DMXFrom="0/2" Default="32768/2" PhysicalFrom="0" PhysicalTo="540"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="4,5" Highlight="None" Geometry="Head">
+<LogicalChannel Attribute="Tilt" Snap="No" Master="None">
+<ChannelFunction Name="Tilt" Attribute="Tilt" DMXFrom="0/2" Default="32768/2" PhysicalFrom="0" PhysicalTo="270"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="6" Highlight="None" Geometry="Head">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="7" Highlight="None" Geometry="Head">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="8" Highlight="None" Geometry="Head">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="9" Highlight="None" Geometry="Head">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="10" Highlight="None" Geometry="Head">
+<LogicalChannel Attribute="Zoom" Snap="No" Master="None">
+<ChannelFunction Name="Zoom" Attribute="Zoom" DMXFrom="0/1" Default="0/1" PhysicalFrom="28" PhysicalTo="4"/>
+</LogicalChannel>
+</DMXChannel>
+</DMXChannels>
+<Relations>
+</Relations>
+<FTMacros/>
+</DMXMode>
+</DMXModes>
+<Revisions>
+<Revision Text="Converted from the Nightfall built-in profile" Date="2024-01-01T00:00:00" UserID="0"/>
+</Revisions>
+</FixtureType>
+</GDTF>

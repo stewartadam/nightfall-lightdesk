@@ -36,6 +36,7 @@ test-support = []
 async-channel.workspace = true
 criterion.workspace = true
 minicbor-serde.workspace = true
+nightfall-builtin-fixtures = { path = "../builtin-fixtures" }
 nightfall-fixtures = { path = ".", features = ["test-support"] }
 
 [[bench]]

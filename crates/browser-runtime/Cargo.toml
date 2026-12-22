@@ -20,6 +20,7 @@ bevy_ecs = { workspace = true, features = ["debug"] }
 bevy_state.workspace = true
 bevy_time.workspace = true
 js-sys = "0.3"
+nightfall-builtin-fixtures = { path = "../builtin-fixtures" }
 nightfall-composition = { path = "../composition" }
 nightfall-engine = { path = "../engine" }
 nightfall-fixtures = { path = "../fixtures" }

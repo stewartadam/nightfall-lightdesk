@@ -377,7 +377,7 @@ mod tests {
     fn schema_25_showfile_with_retired_strobe_models_loads() {
         let mut snapshot = contributors::collect_save_contributions(&[]);
         for (id, mode) in [(1, "308ch"), (2, "312ch")] {
-            let mut fixture = nightfall_fixtures::library::create_fixture_from_library(
+            let mut fixture = nightfall_builtin_fixtures::create_builtin_fixture(
                 id,
                 "Generic",
                 "Strobe Matrix",

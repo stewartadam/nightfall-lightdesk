@@ -14,11 +14,13 @@
 //! Built-in profile fixes that loading used to apply on every open are applied here once,
 //! since a saved type is now never changed behind the show's back.
 
-use nightfall_fixtures::library::normalize_fixture_profile;
 use nightfall_fixtures::prelude::Fixture;
 use serde_json::Value;
 
+use self::builtin_fixups::normalize_fixture_profile;
 use crate::stored_fixtures::StoredFixtures;
+
+mod builtin_fixups;
 
 /// Replaces the `fixtures` array with the shared-type form, after applying the built-in
 /// profile fixes loading used to apply.

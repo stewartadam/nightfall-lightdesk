@@ -73,37 +73,6 @@ impl AstConvert for FixtureAstConverter {
                     }
                     Err(DispatchError::NotApplicable)
                 }
-                ast::GeneralCommandAst::StoreFixture(fixture_ast) => {
-                    let ids = conv::identifier_expression_to_idexpr(&fixture_ast.id)
-                        .map_err(|_| {
-                            DispatchError::ConversionFailed("invalid fixture ID".to_string())
-                        })?
-                        .expand();
-                    if ids.is_empty() {
-                        return Err(DispatchError::ConversionFailed(
-                            "invalid fixture ID".to_string(),
-                        ));
-                    }
-                    let make = fixture_ast.make.0.trim_matches('"');
-                    let model = fixture_ast.model.0.trim_matches('"');
-                    let mode = fixture_ast.mode.0;
-
-                    ids.into_iter()
-                        .map(|id| {
-                            crate::library::create_fixture_from_library(id, make, model, mode)
-                                .map(|fixture| {
-                                    Box::new(FixtureCommand::StoreFixture(fixture))
-                                        as DynEnginePayload
-                                })
-                                .ok_or_else(|| {
-                                    DispatchError::ConversionFailed(format!(
-                                        "unknown fixture make/model: {} {}",
-                                        make, model
-                                    ))
-                                })
-                        })
-                        .collect()
-                }
                 ast::GeneralCommandAst::StoreFixtureOffset(offset_ast) => {
                     if let Some(id) = conv::identifier_ast_to_single_id(&offset_ast.id) {
                         let attribute = attribute_from_ast(&offset_ast.attribute);

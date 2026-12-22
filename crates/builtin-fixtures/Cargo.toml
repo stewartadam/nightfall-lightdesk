@@ -1,0 +1,25 @@
+[package]
+name = "nightfall-builtin-fixtures"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+
+[dependencies]
+bevy_app.workspace = true
+gdtf.workspace = true
+nightfall-cmd-parse = { path = "../cmd-parse" }
+nightfall-engine = { path = "../engine" }
+nightfall-fixtures = { path = "../fixtures" }
+nightfall-gdtf-import = { path = "../gdtf-import" }
+uuid.workspace = true
+zip = { version = "9.9", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+nightfall-dmx = { path = "../dmx" }
+nightfall-fixture-model = { path = "../fixture-model" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+nightfall-workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[lints]
+workspace = true

@@ -229,6 +229,7 @@ dependencies = [
  "nightfall-audio",
  "nightfall-backup",
  "nightfall-beat-detection",
+ "nightfall-builtin-fixtures",
  "nightfall-clips",
  "nightfall-cmd-parse",
  "nightfall-composition",
@@ -4674,6 +4675,7 @@ dependencies = [
  "flate2",
  "js-sys",
  "minicbor-serde",
+ "nightfall-builtin-fixtures",
  "nightfall-composition",
  "nightfall-engine",
  "nightfall-fixtures",
@@ -4688,6 +4690,23 @@ dependencies = [
  "uuid",
  "wasm-bindgen",
  "web-sys",
+]
+
+[[package]]
+name = "nightfall-builtin-fixtures"
+version = "0.1.0-beta.2"
+dependencies = [
+ "bevy_app",
+ "gdtf",
+ "nightfall-cmd-parse",
+ "nightfall-dmx",
+ "nightfall-engine",
+ "nightfall-fixture-model",
+ "nightfall-fixtures",
+ "nightfall-gdtf-import",
+ "nightfall-workspace-hack",
+ "uuid",
+ "zip",
 ]
 
 [[package]]
@@ -4763,6 +4782,7 @@ dependencies = [
  "bevy_ecs",
  "nightfall-actions",
  "nightfall-boards",
+ "nightfall-builtin-fixtures",
  "nightfall-clips",
  "nightfall-controls",
  "nightfall-cues",
@@ -4957,6 +4977,7 @@ dependencies = [
  "jiff 1.1.1",
  "minicbor-serde",
  "nightfall",
+ "nightfall-builtin-fixtures",
  "nightfall-dmx",
  "nightfall-engine",
  "nightfall-fixture-model",
@@ -5004,6 +5025,7 @@ dependencies = [
  "minicbor-serde",
  "moonshine-kind",
  "nightfall",
+ "nightfall-builtin-fixtures",
  "nightfall-cmd-parse",
  "nightfall-compositor",
  "nightfall-dmx",
@@ -5661,6 +5683,7 @@ dependencies = [
  "flate2",
  "moonshine-kind",
  "nightfall",
+ "nightfall-builtin-fixtures",
  "nightfall-clips",
  "nightfall-cmd-parse",
  "nightfall-controls",

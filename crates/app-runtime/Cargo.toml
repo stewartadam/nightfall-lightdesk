@@ -36,6 +36,7 @@ nightfall-macros = { path = "../macros" }
 nightfall-audio = { path = "../audio", optional = true }
 nightfall-backup = { path = "../backup" }
 nightfall-beat-detection = { path = "../beat-detection", optional = true }
+nightfall-builtin-fixtures = { path = "../builtin-fixtures" }
 nightfall-composition = { path = "../composition" }
 nightfall-compositor = { path = "../compositor" }
 nightfall-controls = { path = "../controls" }

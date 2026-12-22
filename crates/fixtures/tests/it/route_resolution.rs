@@ -204,7 +204,7 @@ fn spawn_rotating_wash_beam_probe_fixture(
     world: &mut World,
     uid: Uuid,
 ) -> RotatingWashBeamProbeEntities {
-    let mut fixture = nightfall_fixtures::library::create_fixture_from_library(
+    let mut fixture = nightfall_builtin_fixtures::create_builtin_fixture(
         1000,
         "Generic",
         "12-segment Rotating Wash Beam",
@@ -265,7 +265,7 @@ fn spawn_rotating_wash_beam_probe_fixture(
 
 /// Spawns a Generic moving spot probe fixture and records parameters at key DMX addresses.
 fn spawn_moving_spot_probe_fixture(world: &mut World, uid: Uuid) -> MovingSpotProbeEntities {
-    let mut fixture = nightfall_fixtures::library::create_fixture_from_library(
+    let mut fixture = nightfall_builtin_fixtures::create_builtin_fixture(
         501,
         "Generic",
         "Moving Head Spot 16ch",

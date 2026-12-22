@@ -12,10 +12,44 @@
 //! modes of the single "Strobe Matrix" profile. Each mode builds the same elements the retired
 //! model did, so only the fixture's library identity changes.
 
-use nightfall_fixtures::library::catalog::{
-    RetiredBuiltinModel, find_builtin_fixture_profile, retired_builtin_models,
-};
 use serde_json::Value;
+
+/// A retired built-in model and the mode of the profile that replaced it, as schema 26 knew
+/// them.
+struct RetiredBuiltinModel {
+    /// Manufacturer name of the retired model.
+    make: &'static str,
+    /// Model name the retired profile was offered under.
+    model: &'static str,
+    /// Version string the retired profile recorded on fixtures created from it.
+    asset_etag: &'static str,
+    /// Model of the replacement profile, with the same make.
+    replacement_model: &'static str,
+    /// Mode of the replacement profile with the same channel layout.
+    replacement_mode: &'static str,
+    /// Version string the replacement profile recorded at schema 26.
+    replacement_asset_etag: &'static str,
+}
+
+/// Models retired at schema 26.
+const RETIRED_BUILTIN_MODELS: [RetiredBuiltinModel; 2] = [
+    RetiredBuiltinModel {
+        make: "Generic",
+        model: "Strobe Matrix 308ch",
+        asset_etag: "builtin:generic-strobe-matrix-308ch:v1",
+        replacement_model: "Strobe Matrix",
+        replacement_mode: "308ch",
+        replacement_asset_etag: "builtin:generic-strobe-matrix:v1",
+    },
+    RetiredBuiltinModel {
+        make: "Generic",
+        model: "Strobe Matrix 312ch",
+        asset_etag: "builtin:generic-strobe-matrix-312ch:v1",
+        replacement_model: "Strobe Matrix",
+        replacement_mode: "312ch",
+        replacement_asset_etag: "builtin:generic-strobe-matrix:v1",
+    },
+];
 
 /// Points every saved fixture of a retired built-in model at the mode that replaced it.
 ///
@@ -34,20 +68,13 @@ pub(super) fn migrate_v25_to_v26(showfile: &mut Value) -> Result<(), String> {
         let Some(fixture) = fixture.as_object_mut() else {
             return Err("showfile fixture must be an object".to_string());
         };
-        let Some(retired) = retired_builtin_models()
+        let Some(retired) = RETIRED_BUILTIN_MODELS
             .iter()
             .find(|retired| is_retired_fixture(fixture, retired))
         else {
             continue;
         };
-        let replacement = find_builtin_fixture_profile(retired.make, retired.replacement_model)
-            .ok_or_else(|| {
-                format!(
-                    "built-in fixture {} {} replacing {} is missing",
-                    retired.make, retired.replacement_model, retired.model
-                )
-            })?;
-        fixture.insert("model".to_string(), Value::from(replacement.model));
+        fixture.insert("model".to_string(), Value::from(retired.replacement_model));
         fixture.insert("mode".to_string(), Value::from(retired.replacement_mode));
         if fixture
             .get("library_asset_etag")
@@ -55,7 +82,7 @@ pub(super) fn migrate_v25_to_v26(showfile: &mut Value) -> Result<(), String> {
         {
             fixture.insert(
                 "library_asset_etag".to_string(),
-                Value::from(replacement.asset_etag),
+                Value::from(retired.replacement_asset_etag),
             );
         }
         migrated += 1;

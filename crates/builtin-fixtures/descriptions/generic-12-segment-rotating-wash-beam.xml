@@ -1,0 +1,1433 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GDTF DataVersion="1.2">
+<FixtureType Name="12-segment Rotating Wash Beam" ShortName="12-segment Rotating Wash Beam" LongName="12-segment Rotating Wash Beam" Manufacturer="Generic" Description="Nightfall built-in 12-segment Rotating Wash Beam" FixtureTypeID="90fb901d-ebd8-5482-a499-6ed2c01f9d73" RefFT="" Thumbnail="">
+<AttributeDefinitions>
+<FeatureGroups>
+<FeatureGroup Name="Control" Pretty="Control"><Feature Name="Control"/></FeatureGroup>
+</FeatureGroups>
+<Attributes>
+<Attribute Name="All Beams Blue" Pretty="All Beams Blue" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="All Beams Green" Pretty="All Beams Green" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="All Beams Optical Speed" Pretty="All Beams Optical Speed" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="All Beams Red" Pretty="All Beams Red" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="All Beams White" Pretty="All Beams White" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="Aux Strips Background Color" Pretty="Aux Strips Background Color" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="Aux Strips Background Color Tone" Pretty="Aux Strips Background Color Tone" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="Aux Strips Blue" Pretty="Aux Strips Blue" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="Aux Strips Green" Pretty="Aux Strips Green" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="Aux Strips Light Direction" Pretty="Aux Strips Light Direction" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="Aux Strips Light Mode" Pretty="Aux Strips Light Mode" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="Aux Strips Light Speed" Pretty="Aux Strips Light Speed" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="Aux Strips Red" Pretty="Aux Strips Red" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="Aux Strips White" Pretty="Aux Strips White" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="Aux Strips Yellow" Pretty="Aux Strips Yellow" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="Aux Strobe Light" Pretty="Aux Strobe Light" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="ColorAdd_B" Pretty="ColorAdd_B" Feature="Control.Control" PhysicalUnit="ColorComponent"/>
+<Attribute Name="ColorAdd_G" Pretty="ColorAdd_G" Feature="Control.Control" PhysicalUnit="ColorComponent"/>
+<Attribute Name="ColorAdd_R" Pretty="ColorAdd_R" Feature="Control.Control" PhysicalUnit="ColorComponent"/>
+<Attribute Name="ColorAdd_W" Pretty="ColorAdd_W" Feature="Control.Control" PhysicalUnit="ColorComponent"/>
+<Attribute Name="ColorAdd_Y" Pretty="ColorAdd_Y" Feature="Control.Control" PhysicalUnit="ColorComponent"/>
+<Attribute Name="Dimmer" Pretty="Dimmer" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="Main Light Background Color" Pretty="Main Light Background Color" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="Main Light Background Color Tone" Pretty="Main Light Background Color Tone" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="Main Light Mode" Pretty="Main Light Mode" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="Reset Light" Pretty="Reset Light" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="StrobeRate" Pretty="StrobeRate" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="Tilt" Pretty="Tilt" Feature="Control.Control" PhysicalUnit="Angle"/>
+<Attribute Name="Tilt Speed" Pretty="Tilt Speed" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="Zoom" Pretty="Zoom" Feature="Control.Control" PhysicalUnit="Angle"/>
+</Attributes>
+</AttributeDefinitions>
+<Wheels>
+</Wheels>
+<PhysicalDescriptions>
+<Emitters>
+<Emitter Name="R" Color="0.64,0.33,21.3" DominantWaveLength="0"/>
+<Emitter Name="G" Color="0.3,0.6,71.5" DominantWaveLength="0"/>
+<Emitter Name="B" Color="0.15,0.06,7.2" DominantWaveLength="0"/>
+<Emitter Name="W" Color="0.313,0.329,100" DominantWaveLength="0"/>
+<Emitter Name="Y" Color="0.419,0.505,92.8" DominantWaveLength="0"/>
+</Emitters>
+<DMXProfiles>
+<DMXProfile Name="Curve 1">
+<Point DMXPercentage="0" CFC0="0" CFC1="0" CFC2="0.032163553" CFC3="-0.0007351669"/>
+<Point DMXPercentage="12.5" CFC0="3.589682" CFC1="0.45947933" CFC2="0.010778303" CFC3="-0.0000693258"/>
+<Point DMXPercentage="25" CFC0="10.881882" CFC1="0.69644046" CFC2="0.008292562" CFC3="-0.00003306087"/>
+<Point DMXPercentage="37.5" CFC0="20.818527" CFC1="0.8882572" CFC2="0.0070783906" CFC3="-0.000020502708"/>
+<Point DMXPercentage="50" CFC0="32.987698" CFC1="1.0556064" CFC2="0.0063188197" CFC3="-0.0000143819625"/>
+<Point DMXPercentage="62.5" CFC0="47.142002" CFC1="1.2068353" CFC2="0.0057837702" CFC3="-0.000010844457"/>
+<Point DMXPercentage="75" CFC0="63.109978" CFC1="1.3463461" CFC2="0.005379382" CFC3="-0.000008576154"/>
+<Point DMXPercentage="87.5" CFC0="80.763084" CFC1="1.4768107" CFC2="0.0050591184" CFC3="-0.0000070156802"/>
+</DMXProfile>
+</DMXProfiles>
+</PhysicalDescriptions>
+<Models>
+</Models>
+<Geometries>
+<Geometry Name="Body" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}">
+<Beam Name="Control" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Beam 1" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Beam 2" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Beam 3" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Beam 4" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Beam 5" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Beam 6" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Beam 7" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Beam 8" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Beam 9" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Beam 10" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Beam 11" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Beam 12" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Top Strip Pixel 1" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Top Strip Pixel 2" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Top Strip Pixel 3" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Top Strip Pixel 4" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Top Strip Pixel 5" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Top Strip Pixel 6" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Top Strip Pixel 7" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Top Strip Pixel 8" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Top Strip Pixel 9" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Top Strip Pixel 10" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Top Strip Pixel 11" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Top Strip Pixel 12" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Bottom Strip Pixel 1" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Bottom Strip Pixel 2" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Bottom Strip Pixel 3" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Bottom Strip Pixel 4" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Bottom Strip Pixel 5" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Bottom Strip Pixel 6" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Bottom Strip Pixel 7" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Bottom Strip Pixel 8" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Bottom Strip Pixel 9" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Bottom Strip Pixel 10" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Bottom Strip Pixel 11" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+<Beam Name="Bottom Strip Pixel 12" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="12000" ColorTemperature="0" BeamRadius="0.05"/>
+</Geometry>
+</Geometries>
+<DMXModes>
+<DMXMode Name="Beam" Geometry="Body">
+<DMXChannels>
+<DMXChannel DMXBreak="1" Offset="1,2" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="Tilt" Snap="No" Master="None">
+<ChannelFunction Name="Tilt" Attribute="Tilt" DMXFrom="0/2" Default="32768/2" PhysicalFrom="0" PhysicalTo="270"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="3" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="Tilt Speed" Snap="No" Master="None">
+<ChannelFunction Name="Tilt Speed" Attribute="Tilt Speed" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="4" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="Zoom" Snap="No" Master="None">
+<ChannelFunction Name="Zoom" Attribute="Zoom" DMXFrom="0/1" Default="0/1" PhysicalFrom="34" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="5" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="6" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="StrobeRate" Snap="No" Master="None">
+<ChannelFunction Name="StrobeRate" Attribute="StrobeRate" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="7" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="All Beams Red" Snap="No" Master="None">
+<ChannelFunction Name="All Beams Red" Attribute="All Beams Red" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="8" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="All Beams Green" Snap="No" Master="None">
+<ChannelFunction Name="All Beams Green" Attribute="All Beams Green" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="9" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="All Beams Blue" Snap="No" Master="None">
+<ChannelFunction Name="All Beams Blue" Attribute="All Beams Blue" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="10" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="All Beams White" Snap="No" Master="None">
+<ChannelFunction Name="All Beams White" Attribute="All Beams White" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="11" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="Main Light Mode" Snap="No" Master="None">
+<ChannelFunction Name="Main Light Mode" Attribute="Main Light Mode" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="12" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="All Beams Optical Speed" Snap="No" Master="None">
+<ChannelFunction Name="All Beams Optical Speed" Attribute="All Beams Optical Speed" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="13" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="Main Light Background Color" Snap="No" Master="None">
+<ChannelFunction Name="Main Light Background Color" Attribute="Main Light Background Color" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="14" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="Main Light Background Color Tone" Snap="No" Master="None">
+<ChannelFunction Name="Main Light Background Color Tone" Attribute="Main Light Background Color Tone" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="15" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="Aux Strobe Light" Snap="No" Master="None">
+<ChannelFunction Name="Aux Strobe Light" Attribute="Aux Strobe Light" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="16" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="Aux Strips Red" Snap="No" Master="None">
+<ChannelFunction Name="Aux Strips Red" Attribute="Aux Strips Red" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="17" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="Aux Strips Green" Snap="No" Master="None">
+<ChannelFunction Name="Aux Strips Green" Attribute="Aux Strips Green" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="18" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="Aux Strips Blue" Snap="No" Master="None">
+<ChannelFunction Name="Aux Strips Blue" Attribute="Aux Strips Blue" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="19" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="Aux Strips White" Snap="No" Master="None">
+<ChannelFunction Name="Aux Strips White" Attribute="Aux Strips White" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="20" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="Aux Strips Yellow" Snap="No" Master="None">
+<ChannelFunction Name="Aux Strips Yellow" Attribute="Aux Strips Yellow" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="21" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="Aux Strips Light Mode" Snap="No" Master="None">
+<ChannelFunction Name="Aux Strips Light Mode" Attribute="Aux Strips Light Mode" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="22" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="Aux Strips Light Speed" Snap="No" Master="None">
+<ChannelFunction Name="Aux Strips Light Speed" Attribute="Aux Strips Light Speed" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="23" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="Aux Strips Light Direction" Snap="No" Master="None">
+<ChannelFunction Name="Aux Strips Light Direction" Attribute="Aux Strips Light Direction" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="24" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="Aux Strips Background Color" Snap="No" Master="None">
+<ChannelFunction Name="Aux Strips Background Color" Attribute="Aux Strips Background Color" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="25" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="Aux Strips Background Color Tone" Snap="No" Master="None">
+<ChannelFunction Name="Aux Strips Background Color Tone" Attribute="Aux Strips Background Color Tone" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="26" Highlight="None" Geometry="Control">
+<LogicalChannel Attribute="Reset Light" Snap="No" Master="None">
+<ChannelFunction Name="Reset Light" Attribute="Reset Light" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Beam 1">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="71" Highlight="None" Geometry="Beam 1">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="72" Highlight="None" Geometry="Beam 1">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="73" Highlight="None" Geometry="Beam 1">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="74" Highlight="None" Geometry="Beam 1">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Beam 2">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="67" Highlight="None" Geometry="Beam 2">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="68" Highlight="None" Geometry="Beam 2">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="69" Highlight="None" Geometry="Beam 2">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="70" Highlight="None" Geometry="Beam 2">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Beam 3">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="63" Highlight="None" Geometry="Beam 3">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="64" Highlight="None" Geometry="Beam 3">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="65" Highlight="None" Geometry="Beam 3">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="66" Highlight="None" Geometry="Beam 3">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Beam 4">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="59" Highlight="None" Geometry="Beam 4">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="60" Highlight="None" Geometry="Beam 4">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="61" Highlight="None" Geometry="Beam 4">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="62" Highlight="None" Geometry="Beam 4">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Beam 5">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="55" Highlight="None" Geometry="Beam 5">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="56" Highlight="None" Geometry="Beam 5">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="57" Highlight="None" Geometry="Beam 5">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="58" Highlight="None" Geometry="Beam 5">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Beam 6">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="51" Highlight="None" Geometry="Beam 6">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="52" Highlight="None" Geometry="Beam 6">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="53" Highlight="None" Geometry="Beam 6">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="54" Highlight="None" Geometry="Beam 6">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Beam 7">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="47" Highlight="None" Geometry="Beam 7">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="48" Highlight="None" Geometry="Beam 7">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="49" Highlight="None" Geometry="Beam 7">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="50" Highlight="None" Geometry="Beam 7">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Beam 8">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="43" Highlight="None" Geometry="Beam 8">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="44" Highlight="None" Geometry="Beam 8">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="45" Highlight="None" Geometry="Beam 8">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="46" Highlight="None" Geometry="Beam 8">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Beam 9">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="39" Highlight="None" Geometry="Beam 9">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="40" Highlight="None" Geometry="Beam 9">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="41" Highlight="None" Geometry="Beam 9">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="42" Highlight="None" Geometry="Beam 9">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Beam 10">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="35" Highlight="None" Geometry="Beam 10">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="36" Highlight="None" Geometry="Beam 10">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="37" Highlight="None" Geometry="Beam 10">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="38" Highlight="None" Geometry="Beam 10">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Beam 11">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="31" Highlight="None" Geometry="Beam 11">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="32" Highlight="None" Geometry="Beam 11">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="33" Highlight="None" Geometry="Beam 11">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="34" Highlight="None" Geometry="Beam 11">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Beam 12">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="27" Highlight="None" Geometry="Beam 12">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="28" Highlight="None" Geometry="Beam 12">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="29" Highlight="None" Geometry="Beam 12">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="30" Highlight="None" Geometry="Beam 12">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Top Strip Pixel 1">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="75" Highlight="None" Geometry="Top Strip Pixel 1">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="76" Highlight="None" Geometry="Top Strip Pixel 1">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="77" Highlight="None" Geometry="Top Strip Pixel 1">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="78" Highlight="None" Geometry="Top Strip Pixel 1">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="79" Highlight="None" Geometry="Top Strip Pixel 1">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Top Strip Pixel 2">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="80" Highlight="None" Geometry="Top Strip Pixel 2">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="81" Highlight="None" Geometry="Top Strip Pixel 2">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="82" Highlight="None" Geometry="Top Strip Pixel 2">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="83" Highlight="None" Geometry="Top Strip Pixel 2">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="84" Highlight="None" Geometry="Top Strip Pixel 2">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Top Strip Pixel 3">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="85" Highlight="None" Geometry="Top Strip Pixel 3">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="86" Highlight="None" Geometry="Top Strip Pixel 3">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="87" Highlight="None" Geometry="Top Strip Pixel 3">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="88" Highlight="None" Geometry="Top Strip Pixel 3">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="89" Highlight="None" Geometry="Top Strip Pixel 3">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Top Strip Pixel 4">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="90" Highlight="None" Geometry="Top Strip Pixel 4">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="91" Highlight="None" Geometry="Top Strip Pixel 4">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="92" Highlight="None" Geometry="Top Strip Pixel 4">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="93" Highlight="None" Geometry="Top Strip Pixel 4">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="94" Highlight="None" Geometry="Top Strip Pixel 4">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Top Strip Pixel 5">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="95" Highlight="None" Geometry="Top Strip Pixel 5">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="96" Highlight="None" Geometry="Top Strip Pixel 5">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="97" Highlight="None" Geometry="Top Strip Pixel 5">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="98" Highlight="None" Geometry="Top Strip Pixel 5">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="99" Highlight="None" Geometry="Top Strip Pixel 5">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Top Strip Pixel 6">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="100" Highlight="None" Geometry="Top Strip Pixel 6">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="101" Highlight="None" Geometry="Top Strip Pixel 6">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="102" Highlight="None" Geometry="Top Strip Pixel 6">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="103" Highlight="None" Geometry="Top Strip Pixel 6">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="104" Highlight="None" Geometry="Top Strip Pixel 6">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Top Strip Pixel 7">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="105" Highlight="None" Geometry="Top Strip Pixel 7">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="106" Highlight="None" Geometry="Top Strip Pixel 7">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="107" Highlight="None" Geometry="Top Strip Pixel 7">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="108" Highlight="None" Geometry="Top Strip Pixel 7">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="109" Highlight="None" Geometry="Top Strip Pixel 7">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Top Strip Pixel 8">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="110" Highlight="None" Geometry="Top Strip Pixel 8">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="111" Highlight="None" Geometry="Top Strip Pixel 8">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="112" Highlight="None" Geometry="Top Strip Pixel 8">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="113" Highlight="None" Geometry="Top Strip Pixel 8">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="114" Highlight="None" Geometry="Top Strip Pixel 8">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Top Strip Pixel 9">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="115" Highlight="None" Geometry="Top Strip Pixel 9">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="116" Highlight="None" Geometry="Top Strip Pixel 9">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="117" Highlight="None" Geometry="Top Strip Pixel 9">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="118" Highlight="None" Geometry="Top Strip Pixel 9">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="119" Highlight="None" Geometry="Top Strip Pixel 9">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Top Strip Pixel 10">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="120" Highlight="None" Geometry="Top Strip Pixel 10">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="121" Highlight="None" Geometry="Top Strip Pixel 10">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="122" Highlight="None" Geometry="Top Strip Pixel 10">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="123" Highlight="None" Geometry="Top Strip Pixel 10">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="124" Highlight="None" Geometry="Top Strip Pixel 10">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Top Strip Pixel 11">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="125" Highlight="None" Geometry="Top Strip Pixel 11">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="126" Highlight="None" Geometry="Top Strip Pixel 11">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="127" Highlight="None" Geometry="Top Strip Pixel 11">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="128" Highlight="None" Geometry="Top Strip Pixel 11">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="129" Highlight="None" Geometry="Top Strip Pixel 11">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Top Strip Pixel 12">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="130" Highlight="None" Geometry="Top Strip Pixel 12">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="131" Highlight="None" Geometry="Top Strip Pixel 12">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="132" Highlight="None" Geometry="Top Strip Pixel 12">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="133" Highlight="None" Geometry="Top Strip Pixel 12">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="134" Highlight="None" Geometry="Top Strip Pixel 12">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Bottom Strip Pixel 1">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="135" Highlight="None" Geometry="Bottom Strip Pixel 1">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="136" Highlight="None" Geometry="Bottom Strip Pixel 1">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="137" Highlight="None" Geometry="Bottom Strip Pixel 1">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="138" Highlight="None" Geometry="Bottom Strip Pixel 1">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="139" Highlight="None" Geometry="Bottom Strip Pixel 1">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Bottom Strip Pixel 2">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="140" Highlight="None" Geometry="Bottom Strip Pixel 2">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="141" Highlight="None" Geometry="Bottom Strip Pixel 2">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="142" Highlight="None" Geometry="Bottom Strip Pixel 2">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="143" Highlight="None" Geometry="Bottom Strip Pixel 2">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="144" Highlight="None" Geometry="Bottom Strip Pixel 2">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Bottom Strip Pixel 3">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="145" Highlight="None" Geometry="Bottom Strip Pixel 3">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="146" Highlight="None" Geometry="Bottom Strip Pixel 3">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="147" Highlight="None" Geometry="Bottom Strip Pixel 3">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="148" Highlight="None" Geometry="Bottom Strip Pixel 3">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="149" Highlight="None" Geometry="Bottom Strip Pixel 3">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Bottom Strip Pixel 4">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="150" Highlight="None" Geometry="Bottom Strip Pixel 4">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="151" Highlight="None" Geometry="Bottom Strip Pixel 4">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="152" Highlight="None" Geometry="Bottom Strip Pixel 4">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="153" Highlight="None" Geometry="Bottom Strip Pixel 4">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="154" Highlight="None" Geometry="Bottom Strip Pixel 4">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Bottom Strip Pixel 5">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="155" Highlight="None" Geometry="Bottom Strip Pixel 5">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="156" Highlight="None" Geometry="Bottom Strip Pixel 5">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="157" Highlight="None" Geometry="Bottom Strip Pixel 5">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="158" Highlight="None" Geometry="Bottom Strip Pixel 5">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="159" Highlight="None" Geometry="Bottom Strip Pixel 5">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Bottom Strip Pixel 6">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="160" Highlight="None" Geometry="Bottom Strip Pixel 6">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="161" Highlight="None" Geometry="Bottom Strip Pixel 6">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="162" Highlight="None" Geometry="Bottom Strip Pixel 6">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="163" Highlight="None" Geometry="Bottom Strip Pixel 6">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="164" Highlight="None" Geometry="Bottom Strip Pixel 6">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Bottom Strip Pixel 7">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="165" Highlight="None" Geometry="Bottom Strip Pixel 7">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="166" Highlight="None" Geometry="Bottom Strip Pixel 7">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="167" Highlight="None" Geometry="Bottom Strip Pixel 7">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="168" Highlight="None" Geometry="Bottom Strip Pixel 7">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="169" Highlight="None" Geometry="Bottom Strip Pixel 7">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Bottom Strip Pixel 8">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="170" Highlight="None" Geometry="Bottom Strip Pixel 8">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="171" Highlight="None" Geometry="Bottom Strip Pixel 8">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="172" Highlight="None" Geometry="Bottom Strip Pixel 8">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="173" Highlight="None" Geometry="Bottom Strip Pixel 8">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="174" Highlight="None" Geometry="Bottom Strip Pixel 8">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Bottom Strip Pixel 9">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="175" Highlight="None" Geometry="Bottom Strip Pixel 9">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="176" Highlight="None" Geometry="Bottom Strip Pixel 9">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="177" Highlight="None" Geometry="Bottom Strip Pixel 9">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="178" Highlight="None" Geometry="Bottom Strip Pixel 9">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="179" Highlight="None" Geometry="Bottom Strip Pixel 9">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Bottom Strip Pixel 10">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="180" Highlight="None" Geometry="Bottom Strip Pixel 10">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="181" Highlight="None" Geometry="Bottom Strip Pixel 10">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="182" Highlight="None" Geometry="Bottom Strip Pixel 10">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="183" Highlight="None" Geometry="Bottom Strip Pixel 10">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="184" Highlight="None" Geometry="Bottom Strip Pixel 10">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Bottom Strip Pixel 11">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="185" Highlight="None" Geometry="Bottom Strip Pixel 11">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="186" Highlight="None" Geometry="Bottom Strip Pixel 11">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="187" Highlight="None" Geometry="Bottom Strip Pixel 11">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="188" Highlight="None" Geometry="Bottom Strip Pixel 11">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="189" Highlight="None" Geometry="Bottom Strip Pixel 11">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Bottom Strip Pixel 12">
+<LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="190" Highlight="None" Geometry="Bottom Strip Pixel 12">
+<LogicalChannel Attribute="ColorAdd_R" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_R" Attribute="ColorAdd_R" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="R"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="191" Highlight="None" Geometry="Bottom Strip Pixel 12">
+<LogicalChannel Attribute="ColorAdd_G" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_G" Attribute="ColorAdd_G" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="G"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="192" Highlight="None" Geometry="Bottom Strip Pixel 12">
+<LogicalChannel Attribute="ColorAdd_B" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_B" Attribute="ColorAdd_B" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="B"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="193" Highlight="None" Geometry="Bottom Strip Pixel 12">
+<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="194" Highlight="None" Geometry="Bottom Strip Pixel 12">
+<LogicalChannel Attribute="ColorAdd_Y" Snap="No" Master="None">
+<ChannelFunction Name="ColorAdd_Y" Attribute="ColorAdd_Y" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="Y"/>
+</LogicalChannel>
+</DMXChannel>
+</DMXChannels>
+<Relations>
+<Relation Name="Relation 0" Master="Beam 1_Dimmer" Follower="Beam 1_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 1" Master="Beam 1_Dimmer" Follower="Beam 1_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 2" Master="Beam 1_Dimmer" Follower="Beam 1_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 3" Master="Beam 1_Dimmer" Follower="Beam 1_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 4" Master="Beam 2_Dimmer" Follower="Beam 2_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 5" Master="Beam 2_Dimmer" Follower="Beam 2_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 6" Master="Beam 2_Dimmer" Follower="Beam 2_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 7" Master="Beam 2_Dimmer" Follower="Beam 2_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 8" Master="Beam 3_Dimmer" Follower="Beam 3_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 9" Master="Beam 3_Dimmer" Follower="Beam 3_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 10" Master="Beam 3_Dimmer" Follower="Beam 3_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 11" Master="Beam 3_Dimmer" Follower="Beam 3_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 12" Master="Beam 4_Dimmer" Follower="Beam 4_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 13" Master="Beam 4_Dimmer" Follower="Beam 4_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 14" Master="Beam 4_Dimmer" Follower="Beam 4_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 15" Master="Beam 4_Dimmer" Follower="Beam 4_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 16" Master="Beam 5_Dimmer" Follower="Beam 5_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 17" Master="Beam 5_Dimmer" Follower="Beam 5_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 18" Master="Beam 5_Dimmer" Follower="Beam 5_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 19" Master="Beam 5_Dimmer" Follower="Beam 5_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 20" Master="Beam 6_Dimmer" Follower="Beam 6_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 21" Master="Beam 6_Dimmer" Follower="Beam 6_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 22" Master="Beam 6_Dimmer" Follower="Beam 6_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 23" Master="Beam 6_Dimmer" Follower="Beam 6_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 24" Master="Beam 7_Dimmer" Follower="Beam 7_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 25" Master="Beam 7_Dimmer" Follower="Beam 7_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 26" Master="Beam 7_Dimmer" Follower="Beam 7_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 27" Master="Beam 7_Dimmer" Follower="Beam 7_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 28" Master="Beam 8_Dimmer" Follower="Beam 8_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 29" Master="Beam 8_Dimmer" Follower="Beam 8_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 30" Master="Beam 8_Dimmer" Follower="Beam 8_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 31" Master="Beam 8_Dimmer" Follower="Beam 8_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 32" Master="Beam 9_Dimmer" Follower="Beam 9_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 33" Master="Beam 9_Dimmer" Follower="Beam 9_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 34" Master="Beam 9_Dimmer" Follower="Beam 9_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 35" Master="Beam 9_Dimmer" Follower="Beam 9_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 36" Master="Beam 10_Dimmer" Follower="Beam 10_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 37" Master="Beam 10_Dimmer" Follower="Beam 10_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 38" Master="Beam 10_Dimmer" Follower="Beam 10_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 39" Master="Beam 10_Dimmer" Follower="Beam 10_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 40" Master="Beam 11_Dimmer" Follower="Beam 11_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 41" Master="Beam 11_Dimmer" Follower="Beam 11_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 42" Master="Beam 11_Dimmer" Follower="Beam 11_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 43" Master="Beam 11_Dimmer" Follower="Beam 11_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 44" Master="Beam 12_Dimmer" Follower="Beam 12_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 45" Master="Beam 12_Dimmer" Follower="Beam 12_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 46" Master="Beam 12_Dimmer" Follower="Beam 12_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 47" Master="Beam 12_Dimmer" Follower="Beam 12_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 48" Master="Top Strip Pixel 1_Dimmer" Follower="Top Strip Pixel 1_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 49" Master="Top Strip Pixel 1_Dimmer" Follower="Top Strip Pixel 1_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 50" Master="Top Strip Pixel 1_Dimmer" Follower="Top Strip Pixel 1_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 51" Master="Top Strip Pixel 1_Dimmer" Follower="Top Strip Pixel 1_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 52" Master="Top Strip Pixel 1_Dimmer" Follower="Top Strip Pixel 1_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+<Relation Name="Relation 53" Master="Top Strip Pixel 2_Dimmer" Follower="Top Strip Pixel 2_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 54" Master="Top Strip Pixel 2_Dimmer" Follower="Top Strip Pixel 2_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 55" Master="Top Strip Pixel 2_Dimmer" Follower="Top Strip Pixel 2_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 56" Master="Top Strip Pixel 2_Dimmer" Follower="Top Strip Pixel 2_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 57" Master="Top Strip Pixel 2_Dimmer" Follower="Top Strip Pixel 2_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+<Relation Name="Relation 58" Master="Top Strip Pixel 3_Dimmer" Follower="Top Strip Pixel 3_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 59" Master="Top Strip Pixel 3_Dimmer" Follower="Top Strip Pixel 3_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 60" Master="Top Strip Pixel 3_Dimmer" Follower="Top Strip Pixel 3_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 61" Master="Top Strip Pixel 3_Dimmer" Follower="Top Strip Pixel 3_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 62" Master="Top Strip Pixel 3_Dimmer" Follower="Top Strip Pixel 3_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+<Relation Name="Relation 63" Master="Top Strip Pixel 4_Dimmer" Follower="Top Strip Pixel 4_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 64" Master="Top Strip Pixel 4_Dimmer" Follower="Top Strip Pixel 4_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 65" Master="Top Strip Pixel 4_Dimmer" Follower="Top Strip Pixel 4_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 66" Master="Top Strip Pixel 4_Dimmer" Follower="Top Strip Pixel 4_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 67" Master="Top Strip Pixel 4_Dimmer" Follower="Top Strip Pixel 4_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+<Relation Name="Relation 68" Master="Top Strip Pixel 5_Dimmer" Follower="Top Strip Pixel 5_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 69" Master="Top Strip Pixel 5_Dimmer" Follower="Top Strip Pixel 5_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 70" Master="Top Strip Pixel 5_Dimmer" Follower="Top Strip Pixel 5_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 71" Master="Top Strip Pixel 5_Dimmer" Follower="Top Strip Pixel 5_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 72" Master="Top Strip Pixel 5_Dimmer" Follower="Top Strip Pixel 5_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+<Relation Name="Relation 73" Master="Top Strip Pixel 6_Dimmer" Follower="Top Strip Pixel 6_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 74" Master="Top Strip Pixel 6_Dimmer" Follower="Top Strip Pixel 6_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 75" Master="Top Strip Pixel 6_Dimmer" Follower="Top Strip Pixel 6_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 76" Master="Top Strip Pixel 6_Dimmer" Follower="Top Strip Pixel 6_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 77" Master="Top Strip Pixel 6_Dimmer" Follower="Top Strip Pixel 6_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+<Relation Name="Relation 78" Master="Top Strip Pixel 7_Dimmer" Follower="Top Strip Pixel 7_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 79" Master="Top Strip Pixel 7_Dimmer" Follower="Top Strip Pixel 7_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 80" Master="Top Strip Pixel 7_Dimmer" Follower="Top Strip Pixel 7_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 81" Master="Top Strip Pixel 7_Dimmer" Follower="Top Strip Pixel 7_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 82" Master="Top Strip Pixel 7_Dimmer" Follower="Top Strip Pixel 7_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+<Relation Name="Relation 83" Master="Top Strip Pixel 8_Dimmer" Follower="Top Strip Pixel 8_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 84" Master="Top Strip Pixel 8_Dimmer" Follower="Top Strip Pixel 8_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 85" Master="Top Strip Pixel 8_Dimmer" Follower="Top Strip Pixel 8_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 86" Master="Top Strip Pixel 8_Dimmer" Follower="Top Strip Pixel 8_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 87" Master="Top Strip Pixel 8_Dimmer" Follower="Top Strip Pixel 8_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+<Relation Name="Relation 88" Master="Top Strip Pixel 9_Dimmer" Follower="Top Strip Pixel 9_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 89" Master="Top Strip Pixel 9_Dimmer" Follower="Top Strip Pixel 9_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 90" Master="Top Strip Pixel 9_Dimmer" Follower="Top Strip Pixel 9_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 91" Master="Top Strip Pixel 9_Dimmer" Follower="Top Strip Pixel 9_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 92" Master="Top Strip Pixel 9_Dimmer" Follower="Top Strip Pixel 9_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+<Relation Name="Relation 93" Master="Top Strip Pixel 10_Dimmer" Follower="Top Strip Pixel 10_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 94" Master="Top Strip Pixel 10_Dimmer" Follower="Top Strip Pixel 10_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 95" Master="Top Strip Pixel 10_Dimmer" Follower="Top Strip Pixel 10_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 96" Master="Top Strip Pixel 10_Dimmer" Follower="Top Strip Pixel 10_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 97" Master="Top Strip Pixel 10_Dimmer" Follower="Top Strip Pixel 10_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+<Relation Name="Relation 98" Master="Top Strip Pixel 11_Dimmer" Follower="Top Strip Pixel 11_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 99" Master="Top Strip Pixel 11_Dimmer" Follower="Top Strip Pixel 11_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 100" Master="Top Strip Pixel 11_Dimmer" Follower="Top Strip Pixel 11_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 101" Master="Top Strip Pixel 11_Dimmer" Follower="Top Strip Pixel 11_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 102" Master="Top Strip Pixel 11_Dimmer" Follower="Top Strip Pixel 11_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+<Relation Name="Relation 103" Master="Top Strip Pixel 12_Dimmer" Follower="Top Strip Pixel 12_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 104" Master="Top Strip Pixel 12_Dimmer" Follower="Top Strip Pixel 12_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 105" Master="Top Strip Pixel 12_Dimmer" Follower="Top Strip Pixel 12_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 106" Master="Top Strip Pixel 12_Dimmer" Follower="Top Strip Pixel 12_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 107" Master="Top Strip Pixel 12_Dimmer" Follower="Top Strip Pixel 12_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+<Relation Name="Relation 108" Master="Bottom Strip Pixel 1_Dimmer" Follower="Bottom Strip Pixel 1_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 109" Master="Bottom Strip Pixel 1_Dimmer" Follower="Bottom Strip Pixel 1_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 110" Master="Bottom Strip Pixel 1_Dimmer" Follower="Bottom Strip Pixel 1_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 111" Master="Bottom Strip Pixel 1_Dimmer" Follower="Bottom Strip Pixel 1_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 112" Master="Bottom Strip Pixel 1_Dimmer" Follower="Bottom Strip Pixel 1_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+<Relation Name="Relation 113" Master="Bottom Strip Pixel 2_Dimmer" Follower="Bottom Strip Pixel 2_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 114" Master="Bottom Strip Pixel 2_Dimmer" Follower="Bottom Strip Pixel 2_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 115" Master="Bottom Strip Pixel 2_Dimmer" Follower="Bottom Strip Pixel 2_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 116" Master="Bottom Strip Pixel 2_Dimmer" Follower="Bottom Strip Pixel 2_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 117" Master="Bottom Strip Pixel 2_Dimmer" Follower="Bottom Strip Pixel 2_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+<Relation Name="Relation 118" Master="Bottom Strip Pixel 3_Dimmer" Follower="Bottom Strip Pixel 3_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 119" Master="Bottom Strip Pixel 3_Dimmer" Follower="Bottom Strip Pixel 3_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 120" Master="Bottom Strip Pixel 3_Dimmer" Follower="Bottom Strip Pixel 3_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 121" Master="Bottom Strip Pixel 3_Dimmer" Follower="Bottom Strip Pixel 3_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 122" Master="Bottom Strip Pixel 3_Dimmer" Follower="Bottom Strip Pixel 3_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+<Relation Name="Relation 123" Master="Bottom Strip Pixel 4_Dimmer" Follower="Bottom Strip Pixel 4_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 124" Master="Bottom Strip Pixel 4_Dimmer" Follower="Bottom Strip Pixel 4_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 125" Master="Bottom Strip Pixel 4_Dimmer" Follower="Bottom Strip Pixel 4_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 126" Master="Bottom Strip Pixel 4_Dimmer" Follower="Bottom Strip Pixel 4_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 127" Master="Bottom Strip Pixel 4_Dimmer" Follower="Bottom Strip Pixel 4_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+<Relation Name="Relation 128" Master="Bottom Strip Pixel 5_Dimmer" Follower="Bottom Strip Pixel 5_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 129" Master="Bottom Strip Pixel 5_Dimmer" Follower="Bottom Strip Pixel 5_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 130" Master="Bottom Strip Pixel 5_Dimmer" Follower="Bottom Strip Pixel 5_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 131" Master="Bottom Strip Pixel 5_Dimmer" Follower="Bottom Strip Pixel 5_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 132" Master="Bottom Strip Pixel 5_Dimmer" Follower="Bottom Strip Pixel 5_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+<Relation Name="Relation 133" Master="Bottom Strip Pixel 6_Dimmer" Follower="Bottom Strip Pixel 6_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 134" Master="Bottom Strip Pixel 6_Dimmer" Follower="Bottom Strip Pixel 6_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 135" Master="Bottom Strip Pixel 6_Dimmer" Follower="Bottom Strip Pixel 6_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 136" Master="Bottom Strip Pixel 6_Dimmer" Follower="Bottom Strip Pixel 6_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 137" Master="Bottom Strip Pixel 6_Dimmer" Follower="Bottom Strip Pixel 6_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+<Relation Name="Relation 138" Master="Bottom Strip Pixel 7_Dimmer" Follower="Bottom Strip Pixel 7_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 139" Master="Bottom Strip Pixel 7_Dimmer" Follower="Bottom Strip Pixel 7_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 140" Master="Bottom Strip Pixel 7_Dimmer" Follower="Bottom Strip Pixel 7_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 141" Master="Bottom Strip Pixel 7_Dimmer" Follower="Bottom Strip Pixel 7_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 142" Master="Bottom Strip Pixel 7_Dimmer" Follower="Bottom Strip Pixel 7_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+<Relation Name="Relation 143" Master="Bottom Strip Pixel 8_Dimmer" Follower="Bottom Strip Pixel 8_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 144" Master="Bottom Strip Pixel 8_Dimmer" Follower="Bottom Strip Pixel 8_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 145" Master="Bottom Strip Pixel 8_Dimmer" Follower="Bottom Strip Pixel 8_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 146" Master="Bottom Strip Pixel 8_Dimmer" Follower="Bottom Strip Pixel 8_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 147" Master="Bottom Strip Pixel 8_Dimmer" Follower="Bottom Strip Pixel 8_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+<Relation Name="Relation 148" Master="Bottom Strip Pixel 9_Dimmer" Follower="Bottom Strip Pixel 9_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 149" Master="Bottom Strip Pixel 9_Dimmer" Follower="Bottom Strip Pixel 9_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 150" Master="Bottom Strip Pixel 9_Dimmer" Follower="Bottom Strip Pixel 9_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 151" Master="Bottom Strip Pixel 9_Dimmer" Follower="Bottom Strip Pixel 9_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 152" Master="Bottom Strip Pixel 9_Dimmer" Follower="Bottom Strip Pixel 9_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+<Relation Name="Relation 153" Master="Bottom Strip Pixel 10_Dimmer" Follower="Bottom Strip Pixel 10_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 154" Master="Bottom Strip Pixel 10_Dimmer" Follower="Bottom Strip Pixel 10_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 155" Master="Bottom Strip Pixel 10_Dimmer" Follower="Bottom Strip Pixel 10_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 156" Master="Bottom Strip Pixel 10_Dimmer" Follower="Bottom Strip Pixel 10_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 157" Master="Bottom Strip Pixel 10_Dimmer" Follower="Bottom Strip Pixel 10_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+<Relation Name="Relation 158" Master="Bottom Strip Pixel 11_Dimmer" Follower="Bottom Strip Pixel 11_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 159" Master="Bottom Strip Pixel 11_Dimmer" Follower="Bottom Strip Pixel 11_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 160" Master="Bottom Strip Pixel 11_Dimmer" Follower="Bottom Strip Pixel 11_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 161" Master="Bottom Strip Pixel 11_Dimmer" Follower="Bottom Strip Pixel 11_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 162" Master="Bottom Strip Pixel 11_Dimmer" Follower="Bottom Strip Pixel 11_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+<Relation Name="Relation 163" Master="Bottom Strip Pixel 12_Dimmer" Follower="Bottom Strip Pixel 12_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
+<Relation Name="Relation 164" Master="Bottom Strip Pixel 12_Dimmer" Follower="Bottom Strip Pixel 12_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
+<Relation Name="Relation 165" Master="Bottom Strip Pixel 12_Dimmer" Follower="Bottom Strip Pixel 12_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
+<Relation Name="Relation 166" Master="Bottom Strip Pixel 12_Dimmer" Follower="Bottom Strip Pixel 12_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
+<Relation Name="Relation 167" Master="Bottom Strip Pixel 12_Dimmer" Follower="Bottom Strip Pixel 12_ColorAdd_Y.ColorAdd_Y.ColorAdd_Y" Type="Multiply"/>
+</Relations>
+<FTMacros/>
+</DMXMode>
+</DMXModes>
+<Revisions>
+<Revision Text="Converted from the Nightfall built-in profile" Date="2024-01-01T00:00:00" UserID="0"/>
+</Revisions>
+</FixtureType>
+</GDTF>
