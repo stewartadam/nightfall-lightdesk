@@ -12,7 +12,9 @@
 //! template exists once per reference, so each link resolves to the instance
 //! nearest the linking channel (see [`ResolvedMode::linked_channel`]).
 
-use gdtf::dmx_mode::{ChannelFunction, DmxChannel, DmxMode, ModeMaster};
+use std::collections::HashMap;
+
+use gdtf::dmx_mode::{ChannelFunction, DmxChannel, DmxMode, ModeMaster, Relation};
 use nightfall_dmx::prelude::{Attribute, DmxValueResolution};
 use nightfall_fixture_model::prelude::*;
 use nightfall_fixtures::prelude::*;
@@ -22,6 +24,29 @@ use crate::resolve::{GdtfDiagnostic, ResolvedMode};
 
 /// Where a resolved channel's parameter lives: `(element index, parameter index)`.
 pub(super) type Placement = Option<(usize, usize)>;
+
+/// The mode's relations keyed by the channel and channel function they make follow.
+///
+/// Keys are addresses in the parsed description, which the conversion borrows unchanged.
+type RelationsByFollower<'m> =
+    HashMap<(*const DmxChannel, *const ChannelFunction), Vec<&'m Relation>>;
+
+/// Groups the mode's relations by follower, resolving each follower name once.
+///
+/// Relations whose follower names no channel function are left out; they can't apply to
+/// any parameter.
+fn relations_by_follower(dmx_mode: &DmxMode) -> RelationsByFollower<'_> {
+    let mut by_follower: RelationsByFollower<'_> = HashMap::new();
+    for relation in &dmx_mode.relations {
+        if let Some((channel, _, function)) = relation.follower(dmx_mode) {
+            by_follower
+                .entry((std::ptr::from_ref(channel), std::ptr::from_ref(function)))
+                .or_default()
+                .push(relation);
+        }
+    }
+    by_follower
+}
 
 /// What each resolved channel became while building elements.
 #[derive(Clone, Copy)]
@@ -47,6 +72,7 @@ pub(super) fn link_functions(
     targets: LinkTargets<'_>,
     diagnostics: &mut Vec<GdtfDiagnostic>,
 ) {
+    let relations = relations_by_follower(dmx_mode);
     for (index, placement) in targets.placements.iter().enumerate() {
         let Some((element, parameter)) = *placement else {
             continue;
@@ -77,17 +103,20 @@ pub(super) fn link_functions(
                     dmx_to: scaled(node.to, resolution),
                 })
             });
-            let relations = function_relations(
+            let followed_by = relations
+                .get(&(std::ptr::from_ref(channel), std::ptr::from_ref(function)))
+                .map_or(&[][..], Vec::as_slice);
+            let linked = function_relations(
                 resolved,
                 dmx_mode,
                 elements,
                 targets,
-                (index, channel, function),
+                (index, followed_by),
                 diagnostics,
             );
             let target = &mut elements[element].parameters[parameter].functions[position];
             target.mode_master = mode_master;
-            target.relations = relations;
+            target.relations = linked;
         }
     }
     link_nested_dimmers(resolved, elements, targets.placements);
@@ -153,25 +182,18 @@ fn link_nested_dimmers(
     }
 }
 
-/// Returns the relations whose follower is `function` of resolved channel `index`.
+/// Converts `followed_by`, the relations that make a function of resolved channel `index`
+/// follow a master, into fixture relations linked to the master's parameter.
 fn function_relations(
     resolved: &ResolvedMode<'_>,
     dmx_mode: &DmxMode,
     elements: &[FixtureElement],
     targets: LinkTargets<'_>,
-    (index, channel, function): (usize, &DmxChannel, &ChannelFunction),
+    (index, followed_by): (usize, &[&Relation]),
     diagnostics: &mut Vec<GdtfDiagnostic>,
 ) -> Vec<FunctionRelation> {
-    dmx_mode
-        .relations
+    followed_by
         .iter()
-        .filter(|relation| {
-            relation
-                .follower(dmx_mode)
-                .is_some_and(|(follower_channel, _, follower)| {
-                    std::ptr::eq(follower_channel, channel) && std::ptr::eq(follower, function)
-                })
-        })
         .filter_map(|relation| {
             let master = relation
                 .master(dmx_mode)
