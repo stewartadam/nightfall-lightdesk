@@ -117,6 +117,7 @@ const cargoToolScopes = {
   "cargo-shear": ["rust"],
   "typeshare-cli": ["app"],
   "cargo-about": ["app", "packaging"],
+  "wasm-pack": ["app", "packaging"],
 };
 
 /**
@@ -227,7 +228,7 @@ export function lockfileChangesOnlyWorkspaceEdges(base, head) {
  *
  * A change to the Cargo tools manifest validates what the changed pins affect (`cargoTools`):
  * mdBook selects the documentation build, nextest and hakari the Rust tests, typeshare the app,
- * and cargo-about the app and packaging. Without a base manifest to compare, every scope runs.
+ * and cargo-about and wasm-pack the app and packaging. Without a base manifest to compare, every scope runs.
  *
  * The worktree dashboard service's formatting, Clippy and tests (`dashboard`) run for every push and
  * manual run, but only for PRs that touch its sources or what builds it.

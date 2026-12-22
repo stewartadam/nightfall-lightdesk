@@ -86,6 +86,7 @@ workflows:
         - 'actions/upload-artifact@v7.0.1'
         - 'pnpm/action-setup@v6.1.0'
         - 'swatinem/rust-cache@v2.9.2'
+        - 'taiki-e/install-action@v2.87.31'
 dependencies:
     'actions/cache@v5.1.0':
         ref: 'v5.1.0'

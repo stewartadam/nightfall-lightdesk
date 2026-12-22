@@ -1,9 +1,6 @@
 # Libraries the web UI consumes as workspace packages.
 packages:
   - packages/*
-# wasm-pack's install script downloads its prebuilt binary.
-allowBuilds:
-  wasm-pack: true
 # Run package scripts in pnpm's POSIX shell on every platform, including Windows.
 shellEmulator: true
 minimumReleaseAge: 4320
@@ -13,3 +10,8 @@ minimumReleaseAge: 4320
 # package.json once Dockview ships the border-aware sizing fix.
 patchedDependencies:
   dockview-core@8.11.1: patches/dockview-core@8.11.1.patch
+# Security fix the dependent's range doesn't reach yet: parse5 8.1.1 fixes a
+# surrogate-pair DoS, but babel-plugin-jsx-dom-expressions still asks for ^7.
+# Drop once it allows parse5 8.
+overrides:
+  parse5: ^8.1.1

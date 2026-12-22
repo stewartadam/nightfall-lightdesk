@@ -43,6 +43,12 @@ runs:
         path: webui/assets/${{ steps.compiler.outputs.directory }}/
         key: wasm-assets-v3-${{ inputs.package }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.profile }}-${{ steps.compiler.outputs.hash }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain*', '.cargo/**', 'crates/**', 'config/**', 'test-fixtures/**', 'scripts/**', '!scripts/*.node.test.mjs', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'LICENSE', '.github/workflows/**', '.github/actions/wasm-assets/**') }}
 
+    - name: Install wasm-pack
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: $/.github/actions/cargo-tools
+      with:
+        wasm-pack: true
+
     - name: Build missing WASM package
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
@@ -52,8 +58,7 @@ runs:
       run: |
         profile_args=()
         if [[ "$WASM_PROFILE" == dev ]]; then profile_args+=(--dev); fi
-        # pnpm exec puts wasm-pack from node_modules/.bin on PATH for the build script.
-        pnpm exec node scripts/build-wasm.mjs "$WASM_NAME" "${profile_args[@]}"
+        node scripts/build-wasm.mjs "$WASM_NAME" "${profile_args[@]}"
 
     - name: Verify generated package entry points
       shell: bash

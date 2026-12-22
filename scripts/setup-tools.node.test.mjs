@@ -20,6 +20,7 @@ test("the manifest pins every Cargo tool with an exact version", () => {
     "cargo-shear",
     "mdbook",
     "typeshare-cli",
+    "wasm-pack",
   ]);
   assert.throws(() => readCargoTools('{"mdbook": "0.5"}'), /exact version/);
 });

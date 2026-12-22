@@ -733,6 +733,7 @@ test("Cargo tool pins validate what the changed tools affect", () => {
     app: true,
     dashboard: false,
   });
+  assert.deepEqual(select(["wasm-pack"]), select(["cargo-about"]));
   assert.deepEqual(select(["mdbook"], ["crates/engine/src/lib.rs"]), {
     ...quiet,
     docs: true,
