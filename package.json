@@ -100,7 +100,6 @@
     "typescript": "^7.0.2",
     "vite": "^8.4.4",
     "vite-plugin-solid": "^2.11.17",
-    "wasm-pack": "^0.15.1",
     "yaml": "^2.9.1"
   }
 }

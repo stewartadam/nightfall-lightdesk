@@ -73,7 +73,7 @@ Install Git, [Git LFS](https://git-lfs.com/), [rustup](https://rustup.rs/), **No
 
 Rustup reads `rust-toolchain.toml`, which pins the nightly compiler and installs rustfmt, Clippy, and the `wasm32-unknown-unknown` target. Do not substitute a stable compiler or set `RUSTUP_TOOLCHAIN` when validating a change. Update the pin deliberately with native and WASM validation.
 
-Install the pinned Cargo tools: the type generator used by `pnpm run typeshare`, the Rust test runner used by the push hook, the workspace-hack manager and unused-dependency checker used by the commit hooks, the license collector used by distribution builds, and mdBook for the documentation:
+Install the pinned Cargo tools: the type generator used by `pnpm run typeshare`, the Rust test runner used by the push hook, the workspace-hack manager and unused-dependency checker used by the commit hooks, the license collector used by distribution builds, wasm-pack for the WebAssembly packages, and mdBook for the documentation:
 
 ```sh
 pnpm run setup:tools
@@ -103,7 +103,7 @@ and the bridge depends on it with `default-features = false`; `nightfall-io` fol
 Verify with `cargo tree -p nightfall-wasm-bridge --target wasm32-unknown-unknown -e normal -i bevy_ecs`,
 which should report that `bevy_ecs` is not in the tree.
 
-Vite, Tauri CLI, wasm-pack, Playwright, and prek are project dependencies; `pnpm install --frozen-lockfile` installs them. No other global Node.js packages are required for an ordinary contribution.
+Vite, Tauri CLI, Playwright, and prek are project dependencies; `pnpm install --frozen-lockfile` installs them. No other global Node.js packages are required for an ordinary contribution.
 
 #### macOS
 

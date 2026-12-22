@@ -88,6 +88,12 @@ function main() {
       stdio: "inherit",
       shell: process.platform === "win32",
     });
+    if (result.error?.code === "ENOENT") {
+      process.stderr.write(
+        "wasm-pack is not installed. Run `pnpm run setup:tools wasm-pack`.\n",
+      );
+      process.exit(1);
+    }
     if (result.error) throw result.error;
     if (result.status !== 0) process.exit(result.status ?? 1);
     gzipPackageModule(name, parsed.dev);

@@ -85,7 +85,7 @@ if ! cargo nextest --version 2>/dev/null | grep -qF "cargo-nextest $nextest_vers
   curl -fsSL "https://get.nexte.st/$nextest_version/linux" | tar zxf - -C "$HOME/.cargo/bin"
 fi
 
-pnpm run setup:tools typeshare-cli
+pnpm run setup:tools typeshare-cli wasm-pack
 
 if [ ! -f .env ]; then
   node scripts/setup-env.mjs
