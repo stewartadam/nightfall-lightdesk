@@ -128,7 +128,9 @@ pub mod prelude {
         TRANSPORT_INPUT_LAYER_PRIORITY, TransportInputAssertionOwners, TransportInputLayer,
         clear_stale_parameter_assertions, clear_unbound_parameter_assertions,
     };
-    pub use crate::data_provider_ext::{FixtureDataProviderExt, ResolvedElementParameter};
+    pub use crate::data_provider_ext::{
+        FixtureDataProviderExt, ResolvedElementParameter, ResolvedValueTarget, ValueMapping,
+    };
     pub use crate::fixture::{Fixture, FixtureElement, FixtureLayout};
     pub use crate::geometry::{
         AxisType, FixtureGeometry, GeometryModel, GeometryNode, GeometryProvider,

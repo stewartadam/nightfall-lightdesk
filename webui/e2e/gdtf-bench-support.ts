@@ -72,7 +72,18 @@ export async function installBenchFixture(
     join(benchDir as string, fixture.file),
     join(fixturesDir, fixture.file),
   );
+  return createPlacedLibraryFixture(page, fixture, id);
+}
 
+/**
+ * Creates fixture `id` from an archive already in the test backend's library,
+ * hangs it at 4 m, and returns its UID once its geometry has arrived.
+ */
+export async function createPlacedLibraryFixture(
+  page: Page,
+  fixture: Omit<BenchFixture, "file">,
+  id: number,
+): Promise<string> {
   await expect
     .poll(
       () =>

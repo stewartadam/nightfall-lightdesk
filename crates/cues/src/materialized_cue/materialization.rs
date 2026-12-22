@@ -68,6 +68,49 @@ impl MaterializedCue {
         }
     }
 
+    /// Resolves the parameter one instruction attribute writes on a fixture element.
+    ///
+    /// Red, green and blue fall back to the complementary flag of a CMY-only element (see
+    /// [`FixtureDataProviderExt::try_value_target_for_attribute`]). When `values` holds both a
+    /// primary and its flag, only one of them writes the flag: the explicit flag value, unless
+    /// the primary was merged in after it ([`AssertionSet::primaries_over_flags`]). So
+    /// `cyan @ 50 red @ 100` keeps cyan at 50, while a later `red @ 100` after `cyan @ 50` opens
+    /// cyan. `values` must be the instruction's resolved values (Blueprint values included).
+    pub(crate) fn resolve_value_target(
+        assertions: &AssertionSet,
+        values: &HashMap<Attribute, ValueSource>,
+        fixture_ref: &FixtureRef,
+        attribute: &Attribute,
+        data_provider: &FixtureDataProviderExt,
+    ) -> Option<ResolvedValueTarget> {
+        let target = data_provider.try_value_target_for_attribute(fixture_ref, attribute)?;
+        let primary_wins = |primary: &Attribute| assertions.primaries_over_flags.contains(primary);
+        match target.mapping {
+            ValueMapping::Complement => (!values.contains_key(&target.parameter.attribute)
+                || primary_wins(attribute))
+            .then_some(target),
+            ValueMapping::Direct => {
+                let stale_flag = [Attribute::Red, Attribute::Green, Attribute::Blue]
+                    .iter()
+                    .filter(|primary| {
+                        primary.subtractive_complement().as_ref() == Some(attribute)
+                            && values.contains_key(primary)
+                            && primary_wins(primary)
+                    })
+                    .any(|primary| {
+                        data_provider
+                            .try_value_target_for_attribute(fixture_ref, primary)
+                            .is_some_and(|primary_target| {
+                                primary_target.mapping == ValueMapping::Complement
+                                    && primary_target.parameter.instance
+                                        == target.parameter.instance
+                            })
+                    });
+                (!stale_flag).then_some(target)
+            }
+        }
+    }
+
     /// Resolves a single fixture reference into potentially multiple fixture references.
     /// If the reference has no index, it expands to all elements of the fixture.
     pub(crate) fn resolve_fixture_refs(
@@ -297,11 +340,15 @@ impl MaterializedCue {
     }
 
     /// Materializes release-side timing for a selected fixture attribute without adding output values.
+    ///
+    /// `values` are the instruction's resolved values, used to pick the same parameter a value
+    /// for `attribute` would write.
     fn materialize_release_timing_for_fixture(
         &mut self,
         transitions: &PartialTransition,
         transitions_by_attribute: &AttributeTransitions,
         assertions: &AssertionSet,
+        values: &HashMap<Attribute, ValueSource>,
         fixture_ref: &FixtureRef,
         attribute: &Attribute,
         data_provider: &FixtureDataProviderExt,
@@ -309,13 +356,13 @@ impl MaterializedCue {
         offset: usize,
         total: usize,
     ) {
-        let Some(resolved_parameter) =
-            data_provider.try_parameter_for_logical_attribute(fixture_ref, attribute)
+        let Some(target) =
+            Self::resolve_value_target(assertions, values, fixture_ref, attribute, data_provider)
         else {
             return;
         };
-        let concrete_attribute = resolved_parameter.attribute;
-        let parameter_entity = resolved_parameter.instance;
+        let concrete_attribute = target.parameter.attribute;
+        let parameter_entity = target.parameter.instance;
         let Ok(parameter) = parameter_query.get(parameter_entity.entity()) else {
             tracing::warn!(
                 attribute = ?concrete_attribute,
@@ -343,11 +390,15 @@ impl MaterializedCue {
     }
 
     /// Processes a single value source and adds it to the materialized cue.
+    ///
+    /// `values` holds every value of the instruction, so a red, green or blue value translated
+    /// onto a CMY flag can yield to an explicit value for that flag.
     fn process_values_for_fixture(
         &mut self,
         transitions: &PartialTransition,
         transitions_by_attribute: &AttributeTransitions,
         assertions: &AssertionSet,
+        values: &HashMap<Attribute, ValueSource>,
         selection: &ResolvedSelection,
         invert: bool,
         fixture_ref: &FixtureRef,
@@ -359,14 +410,15 @@ impl MaterializedCue {
         total: usize,
         lookahead_enabled: bool,
     ) {
-        let Some(resolved_parameter) =
-            data_provider.try_parameter_for_logical_attribute(fixture_ref, attribute)
+        let Some(target) =
+            Self::resolve_value_target(assertions, values, fixture_ref, attribute, data_provider)
         else {
             // Skip fixtures that don't have this attribute
             return;
         };
-        let concrete_attribute = resolved_parameter.attribute;
-        let parameter_entity = resolved_parameter.instance;
+        let mapping = target.mapping;
+        let concrete_attribute = target.parameter.attribute;
+        let parameter_entity = target.parameter.instance;
         let Ok(parameter) = parameter_query.get(parameter_entity.entity()) else {
             tracing::warn!(
                 attribute = ?concrete_attribute,
@@ -415,7 +467,17 @@ impl MaterializedCue {
                 return;
             }
         };
-        let parameter_value = if invert && selection.should_invert_attribute(&concrete_attribute) {
+        let parameter_value = mapping.apply(
+            parameter_value,
+            parameter.metadata.logical_min(),
+            parameter.metadata.logical_max(),
+        );
+        // A translated value inverts with the attribute it was authored for.
+        let inverted_attribute = match mapping {
+            ValueMapping::Direct => &concrete_attribute,
+            ValueMapping::Complement => attribute,
+        };
+        let parameter_value = if invert && selection.should_invert_attribute(inverted_attribute) {
             parameter_value.inverted(
                 parameter.metadata.logical_min(),
                 parameter.metadata.logical_max(),
@@ -543,6 +605,7 @@ impl MaterializedCue {
                             transitions,
                             transitions_by_attribute,
                             &bound_instructions.assertions,
+                            &values,
                             fixture_ref,
                             attribute,
                             data_provider,
@@ -560,18 +623,19 @@ impl MaterializedCue {
         transitions: &PartialTransition,
         transitions_by_attribute: &AttributeTransitions,
         assertions: &AssertionSet,
+        values: &HashMap<Attribute, ValueSource>,
         fixture_ref: &FixtureRef,
         attribute: &Attribute,
         data_provider: &FixtureDataProviderExt,
         parameter_query: &Query<InstanceRef<Parameter>>,
     ) {
-        let Some(resolved_parameter) =
-            data_provider.try_parameter_for_logical_attribute(fixture_ref, attribute)
+        let Some(target) =
+            Self::resolve_value_target(assertions, values, fixture_ref, attribute, data_provider)
         else {
             return;
         };
-        let concrete_attribute = resolved_parameter.attribute;
-        let parameter_entity = resolved_parameter.instance;
+        let concrete_attribute = target.parameter.attribute;
+        let parameter_entity = target.parameter.instance;
         let Ok(parameter) = parameter_query.get(parameter_entity.entity()) else {
             return;
         };
@@ -644,6 +708,7 @@ impl MaterializedCue {
                             transitions,
                             transitions_by_attribute,
                             &bound_instructions.assertions,
+                            &values,
                             &selection,
                             resolved_index.invert,
                             fixture_ref,
@@ -669,6 +734,7 @@ impl MaterializedCue {
                             transitions,
                             transitions_by_attribute,
                             &bound_instructions.assertions,
+                            &values,
                             fixture_ref,
                             attribute,
                             data_provider,
@@ -743,10 +809,26 @@ impl MaterializedCue {
         parameter_query: &Query<InstanceRef<Parameter>>,
     ) -> Option<MaterializedColorPathGroup> {
         let [first_attribute, second_attribute, third_attribute] = model.attributes();
-        if !assertions.values.contains_key(&first_attribute)
-            || !assertions.values.contains_key(&second_attribute)
-            || !assertions.values.contains_key(&third_attribute)
-        {
+        // A CMY flag is also driven by its red, green or blue complement on CMY-only elements.
+        let asserts = |attribute: &Attribute| {
+            assertions.values.contains_key(attribute)
+                || (model == MaterializedColorPathModel::Cmy
+                    && MaterializedColorPathModel::Rgb
+                        .attributes()
+                        .iter()
+                        .filter(|primary| {
+                            primary.subtractive_complement().as_ref() == Some(attribute)
+                        })
+                        .any(|primary| {
+                            assertions.values.contains_key(primary)
+                                && data_provider
+                                    .try_value_target_for_attribute(fixture_ref, primary)
+                                    .is_some_and(|target| {
+                                        target.mapping == ValueMapping::Complement
+                                    })
+                        }))
+        };
+        if !asserts(&first_attribute) || !asserts(&second_attribute) || !asserts(&third_attribute) {
             return None;
         }
         let first =

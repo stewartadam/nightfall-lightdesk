@@ -43,6 +43,40 @@ pub struct ResolvedElementParameter {
     pub attribute: Attribute,
 }
 
+/// How an instruction value maps onto the parameter it resolves to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValueMapping {
+    /// The value is written as authored.
+    Direct,
+    /// The value is mirrored across the parameter's range (`100 - value`), as when a red, green
+    /// or blue value drives a subtractive cyan, magenta or yellow flag.
+    Complement,
+}
+
+impl ValueMapping {
+    /// Applies this mapping to an authored value for a parameter with the given range.
+    pub fn apply(
+        self,
+        value: ParameterValue,
+        min: ParameterDmxValue,
+        max: ParameterDmxValue,
+    ) -> ParameterValue {
+        match self {
+            ValueMapping::Direct => value,
+            ValueMapping::Complement => value.inverted(min, max, ParameterValuePolarity::Unsigned),
+        }
+    }
+}
+
+/// The parameter an instruction attribute writes to on one element, with its value mapping.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolvedValueTarget {
+    /// Parameter written, and the concrete attribute it controls.
+    pub parameter: ResolvedElementParameter,
+    /// How the authored value maps onto the parameter.
+    pub mapping: ValueMapping,
+}
+
 impl FixtureDataProviderExt {
     /// Returns parameter entities for a given fixture element reference.
     pub fn parameter_entities_for_element(
@@ -160,6 +194,59 @@ impl FixtureDataProviderExt {
                 instance,
                 attribute: attribute.clone(),
             })
+    }
+
+    /// Looks up the parameter an instruction value for a logical attribute writes to, and how
+    /// the value maps onto it.
+    ///
+    /// The logical attribute's own parameter wins, as in
+    /// [`Self::try_parameter_for_logical_attribute`]. Otherwise red, green and blue on an
+    /// element that mixes color only with subtractive flags (no red, green or blue parameter)
+    /// drive its cyan, magenta and yellow flags with the complemented value, as Eos does, so
+    /// `red @ 100 green @ 0 blue @ 0` turns a CMY fixture red.
+    pub fn try_value_target_for_attribute(
+        &self,
+        element_ref: &FixtureRef,
+        attribute: &Attribute,
+    ) -> Option<ResolvedValueTarget> {
+        if let Some(parameter) = self.try_parameter_for_logical_attribute(element_ref, attribute) {
+            return Some(ResolvedValueTarget {
+                parameter,
+                mapping: ValueMapping::Direct,
+            });
+        }
+        let complement = attribute.subtractive_complement()?;
+        let instance = {
+            let index = self.parameter_index();
+            let parameters = index.element_parameters(element_ref);
+            if parameters.iter().any(|(candidate, _)| {
+                matches!(
+                    candidate,
+                    Attribute::Red | Attribute::Green | Attribute::Blue
+                )
+            }) {
+                return None;
+            }
+            parameters
+                .iter()
+                .find_map(|(candidate, instance)| (*candidate == complement).then_some(*instance))?
+        };
+        let element_index = element_ref.index?.checked_sub(1)? as usize;
+        let fixture = self.inner.get(element_ref.fixture_uid).ok()?;
+        fixture
+            .elements
+            .get(element_index)?
+            .parameters
+            .iter()
+            .find(|parameter| parameter.attribute == complement)
+            .filter(|parameter| parameter.is_subtractive_color_flag())?;
+        Some(ResolvedValueTarget {
+            parameter: ResolvedElementParameter {
+                instance,
+                attribute: complement,
+            },
+            mapping: ValueMapping::Complement,
+        })
     }
 
     /// Sets or clears the default color path for a fixture or fixture element.
@@ -428,6 +515,126 @@ mod tests {
                 instance: parameter,
                 attribute: Attribute::Intensity,
             })
+        );
+    }
+
+    /// Patches one single-element fixture with the given parameters and indexes a parameter
+    /// entity for each, returning the provider, the element and the entities in patch order.
+    fn patched_element(
+        world: &mut World,
+        parameters: Vec<ParameterMetadata>,
+    ) -> (FixtureDataProviderExt, FixtureRef, Vec<Instance<Parameter>>) {
+        let uid = Uuid::new_v4();
+        let mut provider = FixtureDataProviderExt::default();
+        let mut patched = fixture(uid, Vec::new());
+        patched.elements[0].parameters = parameters.clone();
+        provider.inner.add(patched).unwrap();
+        let element_ref = FixtureRef {
+            fixture_uid: uid,
+            index: Some(1),
+        };
+        let instances = parameters
+            .into_iter()
+            .map(|metadata| {
+                let instance = spawn_parameter(world, metadata.attribute.clone());
+                provider.add_parameter(element_ref.clone(), metadata.attribute, instance);
+                instance
+            })
+            .collect();
+        (provider, element_ref, instances)
+    }
+
+    /// Verifies red, green and blue drive the complementary flag of a CMY-only element, while
+    /// attributes the element has resolve directly.
+    #[test]
+    fn value_targets_complement_rgb_onto_cmy_flags() {
+        let mut world = World::new();
+        let (provider, element_ref, instances) = patched_element(
+            &mut world,
+            vec![
+                parameter(Attribute::Intensity),
+                parameter(Attribute::Cyan),
+                parameter(Attribute::Magenta),
+                parameter(Attribute::Yellow),
+            ],
+        );
+
+        for (requested, flag, instance) in [
+            (Attribute::Red, Attribute::Cyan, instances[1]),
+            (Attribute::Green, Attribute::Magenta, instances[2]),
+            (Attribute::Blue, Attribute::Yellow, instances[3]),
+        ] {
+            assert_eq!(
+                provider.try_value_target_for_attribute(&element_ref, &requested),
+                Some(ResolvedValueTarget {
+                    parameter: ResolvedElementParameter {
+                        instance,
+                        attribute: flag,
+                    },
+                    mapping: ValueMapping::Complement,
+                })
+            );
+        }
+        assert_eq!(
+            provider
+                .try_value_target_for_attribute(&element_ref, &Attribute::Cyan)
+                .map(|target| target.mapping),
+            Some(ValueMapping::Direct)
+        );
+        assert_eq!(
+            provider.try_value_target_for_attribute(&element_ref, &Attribute::White),
+            None
+        );
+    }
+
+    /// Verifies elements with any additive primary, and additive CMY LEDs, are not translated.
+    #[test]
+    fn value_targets_leave_rgb_and_additive_cmy_elements_alone() {
+        let mut world = World::new();
+        let (hybrid, hybrid_ref, _) = patched_element(
+            &mut world,
+            vec![parameter(Attribute::Blue), parameter(Attribute::Cyan)],
+        );
+        assert_eq!(
+            hybrid.try_value_target_for_attribute(&hybrid_ref, &Attribute::Red),
+            None
+        );
+
+        let additive_cyan = ParameterMetadata {
+            functions: vec![ParameterFunction {
+                attribute: "ColorAdd_C".to_string(),
+                ..Default::default()
+            }],
+            ..parameter(Attribute::Cyan)
+        };
+        let (leds, leds_ref, _) = patched_element(&mut world, vec![additive_cyan]);
+        assert_eq!(
+            leds.try_value_target_for_attribute(&leds_ref, &Attribute::Red),
+            None
+        );
+    }
+
+    /// Verifies a complement mirrors absolute and relative values across the flag's range.
+    #[test]
+    fn complement_mapping_mirrors_values() {
+        let complement = |value| ValueMapping::Complement.apply(value, 0.0, 255.0);
+        assert_eq!(
+            complement(ParameterValue::AbsolutePercent { value: 1.0.into() }),
+            ParameterValue::AbsolutePercent { value: 0.0.into() }
+        );
+        assert_eq!(
+            complement(ParameterValue::AbsolutePercent { value: 0.25.into() }),
+            ParameterValue::AbsolutePercent { value: 0.75.into() }
+        );
+        assert_eq!(
+            complement(ParameterValue::Absolute { value: 55.0 }),
+            ParameterValue::Absolute { value: 200.0 }
+        );
+        assert_eq!(
+            complement(ParameterValue::RelativePercent { offset: 0.1.into() }),
+            ParameterValue::RelativePercent {
+                offset: (-0.1).into()
+            }
         );
     }
 

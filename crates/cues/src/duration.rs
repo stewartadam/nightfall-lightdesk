@@ -233,9 +233,13 @@ fn record_instruction_durations(
                 }
 
                 for fixture_ref in &fixture_refs {
-                    let Some(resolved_parameter) =
-                        data_provider.try_parameter_for_logical_attribute(fixture_ref, attribute)
-                    else {
+                    let Some(target) = MaterializedCue::resolve_value_target(
+                        &bound_instructions.assertions,
+                        &values,
+                        fixture_ref,
+                        attribute,
+                        data_provider,
+                    ) else {
                         continue;
                     };
                     let transition = MaterializedCue::resolve_transition_definition(
@@ -244,7 +248,7 @@ fn record_instruction_durations(
                         &bound_instructions.assertions,
                         fixture_ref,
                         attribute,
-                        &resolved_parameter.attribute,
+                        &target.parameter.attribute,
                     );
                     profile.record_transition_definition(
                         &transition,

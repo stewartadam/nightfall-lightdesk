@@ -403,9 +403,7 @@ function visualizerDmxFromChannels(
   dmx.green = Math.min(1, addGreen);
   dmx.blue = Math.min(1, addBlue);
   const filtersSource =
-    hasFilter ||
-    physical.kelvin !== undefined ||
-    physical.cyan + physical.magenta + physical.yellow > 0;
+    hasFilter || physical.kelvin !== undefined || physical.hasSubtractive;
   if (
     filtersSource &&
     !definesSourceColor(physical) &&
@@ -447,6 +445,7 @@ const physicalState: PhysicalState = resetPhysicalState({
   cyan: 0,
   magenta: 0,
   yellow: 0,
+  hasSubtractive: false,
   transmission: 1,
 });
 

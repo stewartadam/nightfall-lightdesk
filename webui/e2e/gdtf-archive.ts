@@ -64,7 +64,19 @@ export interface TestGdtfFixture {
   history?: string[];
   /** Makes the dimmer 16-bit, so the "Standard" mode takes two channels instead of one. */
   wideDimmer?: boolean;
+  /**
+   * Adds subtractive cyan, magenta and yellow flags (GDTF `ColorSub_C/M/Y`) after the
+   * dimmer, each resting open at 0, so the fixture mixes color like a CMY spot.
+   */
+  cmy?: boolean;
 }
+
+/** The subtractive color flags `cmy` adds, in channel order. */
+const CMY_ATTRIBUTES = [
+  { name: "ColorSub_C", pretty: "C" },
+  { name: "ColorSub_M", pretty: "M" },
+  { name: "ColorSub_Y", pretty: "Y" },
+];
 
 /** Escapes `text` for use inside a double-quoted XML attribute. */
 function escapeXml(text: string): string {
@@ -89,9 +101,9 @@ export function libraryAssetEtag(bytes: Uint8Array): string {
 
 /**
  * Builds a minimal GDTF archive for `fixture`: a cube body with one wash beam and a single
- * one-channel dimmer mode named "Standard" (two channels with `wideDimmer`), enough for the
- * library to list and preview it, plus revision entries for `fixture.history` and
- * `fixture.revision`.
+ * one-channel dimmer mode named "Standard" (two channels with `wideDimmer`, plus three CMY
+ * channels with `cmy`), enough for the library to list and preview it, plus revision entries
+ * for `fixture.history` and `fixture.revision`.
  */
 export function testGdtfArchive(fixture: TestGdtfFixture): Buffer {
   const revisions = [
@@ -109,6 +121,30 @@ export function testGdtfArchive(fixture: TestGdtfFixture): Buffer {
   const dimmer = fixture.wideDimmer
     ? { offset: "1,2", from: "0/2" }
     : { offset: "1", from: "0/1" };
+  const cmy = fixture.cmy ? CMY_ATTRIBUTES : [];
+  const firstCmyOffset = fixture.wideDimmer ? 3 : 2;
+  const colorFeatureXml = cmy.length
+    ? `<FeatureGroup Name="Color" Pretty="Color"><Feature Name="Color"/></FeatureGroup>\n`
+    : "";
+  const cmyAttributesXml = cmy
+    .map(
+      ({ name, pretty }) =>
+        `<Attribute Name="${name}" Pretty="${pretty}" Feature="Color.Color" PhysicalUnit="ColorComponent"/>\n`,
+    )
+    .join("");
+  const cmyChannelsXml = cmy
+    .map(
+      (
+        { name },
+        index,
+      ) => `<DMXChannel DMXBreak="1" Offset="${firstCmyOffset + index}" Highlight="None" Geometry="Beam">
+<LogicalChannel Attribute="${name}" Snap="No" Master="None">
+<ChannelFunction Name="${name}" Attribute="${name}" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+</LogicalChannel>
+</DMXChannel>
+`,
+    )
+    .join("");
   const identity = `Name="${fixture.model}" ShortName="${fixture.model}" LongName="${fixture.model}" Manufacturer="${fixture.manufacturer}"`;
   const identityMatrix = "{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}";
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -117,10 +153,10 @@ export function testGdtfArchive(fixture: TestGdtfFixture): Buffer {
 <AttributeDefinitions>
 <FeatureGroups>
 <FeatureGroup Name="Dimmer" Pretty="Dimmer"><Feature Name="Dimmer"/></FeatureGroup>
-</FeatureGroups>
+${colorFeatureXml}</FeatureGroups>
 <Attributes>
 <Attribute Name="Dimmer" Pretty="Dim" Feature="Dimmer.Dimmer" PhysicalUnit="LuminousIntensity"/>
-</Attributes>
+${cmyAttributesXml}</Attributes>
 </AttributeDefinitions>
 <Wheels/>
 <PhysicalDescriptions><Emitters/><DMXProfiles/></PhysicalDescriptions>
@@ -140,7 +176,7 @@ export function testGdtfArchive(fixture: TestGdtfFixture): Buffer {
 <ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="${dimmer.from}" Default="${dimmer.from}" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-</DMXChannels>
+${cmyChannelsXml}</DMXChannels>
 <Relations/>
 <FTMacros/>
 </DMXMode>
