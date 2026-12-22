@@ -211,6 +211,7 @@ After either importer converts a mode, and for built-in profiles too, the librar
 |-----------|----------------------------------|----------------------|
 | `ColorAdd_*`, `ColorSub_*` | 0-1 | Divides a percent range by 100, and a wider one by its larger end. |
 | `CIE_X`, `CIE_Y` | Chromaticity, 0-1 | Divides a range beyond 1 by 10,000. |
+| `Iris` | Aperture, 1 open, 0 closed | Divides a range beyond 1, such as a percentage, by its larger end. |
 | `Shutter(n)` | Transmission, 1 open, 0 closed | Keeps an authored constant. Otherwise each channel set without a constant gets 0 when its name contains "closed" and 1 if not, and the function does the same from its own name. |
 
 Saved shows no longer record which ranges their profile left out. Showfile schema 33 runs the fix-ups on fixtures saved before it and, for those fixtures only, takes a varying range within 0-1 as left out: hue scales by 360 and percentages by 100, color temperature, strobe, pan and tilt fill in their usual range in the authored direction, and a rising iris range becomes the aperture.

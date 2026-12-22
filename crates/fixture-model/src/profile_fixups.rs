@@ -179,16 +179,19 @@ fn fix_up_shutter(function: &mut ParameterFunction) {
     function.physical_to = transmission;
 }
 
-/// Guesses, for a show saved before importers filled unauthored ranges, that an iris range
-/// within 0-1 or beyond it means something other than the aperture.
-///
-/// A range beyond 0-1 is scaled into it by its larger end. A rising range, as GDTF's 0-1
-/// default is, is read as how far the iris has closed and turned into the aperture.
-fn guess_saved_iris(function: &mut ParameterFunction) {
+/// Scales an iris range beyond 0-1, such as a percentage, into the aperture's 0-1 by its
+/// larger end, keeping its direction.
+fn fix_up_iris_scale(function: &mut ParameterFunction) {
     let scale = span(function.physical_from, function.physical_to);
     if scale > UNIT_SPAN {
         rescale(function, |value| value / scale);
     }
+}
+
+/// Guesses, for a show saved before importers filled unauthored ranges, that a rising iris
+/// range, as GDTF's 0-1 default is, states how far the iris has closed, and turns it into
+/// the aperture. Patching has already scaled the range into 0-1.
+fn guess_saved_iris(function: &mut ParameterFunction) {
     if function.physical_to > function.physical_from {
         rescale(function, |value| 1.0 - value);
     }
@@ -265,6 +268,7 @@ fn fix_up_function(function: &mut ParameterFunction) {
             rescale(function, |value| value / CIE_PROFILE_SCALE);
         }
         Family::Shutter => fix_up_shutter(function),
+        Family::Iris => fix_up_iris_scale(function),
         _ => {}
     }
 }

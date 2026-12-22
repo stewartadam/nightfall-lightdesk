@@ -265,6 +265,22 @@ fn saved_iris_ranges_state_aperture() {
     assert_eq!(range(&percent), (1.0, 0.2));
 }
 
+/// Verifies patching scales an authored percent iris into the 0-1 aperture, in its authored
+/// direction, and leaves an authored 0-1 range as written.
+#[test]
+fn patching_scales_percent_irises_into_the_aperture() {
+    let custom = Attribute::Custom {
+        label: "Iris".to_string(),
+    };
+    let percent = fixed(parameter(
+        custom.clone(),
+        vec![function("Iris", 100.0, 0.0)],
+    ));
+    assert_eq!(range(&percent), (1.0, 0.0));
+    let unit = fixed(parameter(custom, vec![function("Iris", 0.0, 1.0)]));
+    assert_eq!(range(&unit), (0.0, 1.0));
+}
+
 /// Verifies color parameters without functions get one over their whole range with the GDTF
 /// attribute and color, and cyan is subtractive unless the element mixes red, green or blue.
 #[test]
