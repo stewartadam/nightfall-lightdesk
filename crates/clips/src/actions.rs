@@ -25,10 +25,16 @@ use nightfall_playback_planner::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{Clip, ClipCommand, InstanceIndex, MaterializedClip};
+use crate::{Clip, ClipCommand, GotoCue, InstanceIndex, MaterializedClip};
 
 /// Object kind of clip arguments, stored as the clip's persistent UID string.
 pub const CLIP_OBJECT_KIND: ActionObjectKind = ActionObjectKind::new("clip");
+
+/// Object kind of the go-to-cue target, stored as the cue's persistent UID string.
+///
+/// The cues crate owns this kind as `CUE_OBJECT_KIND` and registers its target validator;
+/// it is named here because the cues crate depends on this one.
+const GOTO_CUE_OBJECT_KIND: ActionObjectKind = ActionObjectKind::new("cue");
 
 /// Stable action ID for starting a clip.
 pub const CLIP_START_ACTION_ID: &str = "clip.start";
@@ -71,8 +77,10 @@ pub struct ClipGotoActionArguments {
     /// Persistent UID of the addressed clip.
     #[typeshare(serialized_as = "String")]
     pub clip: Uuid,
-    /// One-based cue position to jump to.
-    pub cue_index: u32,
+    /// Persistent UID of the cue to jump to, which keeps the action on that cue when its
+    /// sequence is reordered or renumbered.
+    #[typeshare(serialized_as = "String")]
+    pub cue: Uuid,
 }
 
 /// Persisted arguments for setting a clip's playback speed.
@@ -107,12 +115,9 @@ pub fn back_clip_action(clip: Uuid) -> ActionReference {
 }
 
 /// Creates a persisted go-to-cue action reference.
-pub fn goto_clip_action(clip: Uuid, cue_index: u32) -> ActionReference {
-    ActionReference::with_arguments(
-        CLIP_GOTO_ACTION_ID,
-        &ClipGotoActionArguments { clip, cue_index },
-    )
-    .expect("clip goto arguments should serialize")
+pub fn goto_clip_action(clip: Uuid, cue: Uuid) -> ActionReference {
+    ActionReference::with_arguments(CLIP_GOTO_ACTION_ID, &ClipGotoActionArguments { clip, cue })
+        .expect("clip goto arguments should serialize")
 }
 
 /// Creates a persisted clip-speed action reference.
@@ -174,17 +179,17 @@ pub fn register_clip_actions(app: &mut App) {
     );
     app.register_command_action::<ClipGotoActionArguments, ClipCommand, _>(
         ActionDescriptor::new(CLIP_GOTO_ACTION_ID, "Go to cue", "Clips")
-            .with_description("Jumps a sequence clip to a cue position")
+            .with_description("Jumps a sequence clip to a cue, wherever it sits in the sequence")
             .with_parameter(clip_parameter())
             .with_parameter(ActionParameter::required(
-                "cue_index",
+                "cue",
                 "Cue",
-                ActionParameterKind::Integer { min: 1, max: None },
+                ActionParameterKind::Object(GOTO_CUE_OBJECT_KIND),
             )),
         |world, arguments| {
             Ok(ClipCommand::GotoClip {
                 clip_id: IdExpr::Single(resolve_clip_id(world, arguments.clip)?),
-                position: arguments.cue_index,
+                cue: GotoCue::Uid(arguments.cue),
                 timing: None,
             })
         },
@@ -199,9 +204,7 @@ pub fn register_clip_actions(app: &mut App) {
         |arguments| {
             Ok(TimelinePlaybackActionPlan {
                 owner_uid: arguments.clip,
-                kind: TimelinePlaybackActionKind::Intervene(
-                    PlannedPlaybackInterventionKind::SequenceGotoCue(arguments.cue_index),
-                ),
+                kind: TimelinePlaybackActionKind::GotoCue(arguments.cue),
             })
         },
     );

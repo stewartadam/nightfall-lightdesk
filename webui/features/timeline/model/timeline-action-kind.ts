@@ -23,7 +23,7 @@ export type TimelineActionKind =
   | { type: "AdvanceSequence"; data: string }
   | { type: "BackSequence"; data: string }
   | { type: "SetClipSpeed"; data: { uid: string; speed: number } }
-  | { type: "JumpToCue"; data: { uid: string; cue_index: number } }
+  | { type: "JumpToCue"; data: { uid: string; cue: string } }
   | { type: "DeskEval"; data: string }
   | { type: "RegisteredAction"; data: types.ActionReference };
 
@@ -86,9 +86,9 @@ export function timelineActionKind(
         : registered;
     }
     case ACTION_IDS.JumpToCue: {
-      const cueIndex = numberArgument(action, "cue_index");
-      return clip && cueIndex !== undefined
-        ? { type: "JumpToCue", data: { uid: clip, cue_index: cueIndex } }
+      const cue = stringArgument(action, "cue");
+      return clip && cue
+        ? { type: "JumpToCue", data: { uid: clip, cue } }
         : registered;
     }
     case ACTION_IDS.DeskEval: {
@@ -122,7 +122,7 @@ export function timelineActionReference(
     case "JumpToCue":
       return {
         id: ACTION_IDS.JumpToCue,
-        arguments: { clip: kind.data.uid, cue_index: kind.data.cue_index },
+        arguments: { clip: kind.data.uid, cue: kind.data.cue },
       };
     case "DeskEval":
       return { id: ACTION_IDS.DeskEval, arguments: { command: kind.data } };

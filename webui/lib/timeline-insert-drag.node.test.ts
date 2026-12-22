@@ -26,7 +26,7 @@ test("parseTimelineInsertDragPayload parses valid cue payload", () => {
     actionType: "FireCue",
     targetUid: "cue-uid-1",
     targetLabel: "Cue 1: Intro",
-    cueIndex: undefined,
+    cueUid: undefined,
   });
 });
 

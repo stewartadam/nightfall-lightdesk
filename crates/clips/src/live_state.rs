@@ -28,7 +28,7 @@ use nightfall_playback_planner::PlaybackReconstructionTiming;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{Clip, ClipOperation, InstanceIndex, MaterializedClip};
+use crate::{Clip, ClipOperation, GotoCue, InstanceIndex, MaterializedClip};
 
 /// Live state section key of running clips.
 pub const CLIPS_LIVE_STATE: &str = "clips";
@@ -254,7 +254,7 @@ fn reconcile_running_clip(
     {
         world.write_message(EngineOperationEnvelope::detached(ClipOperation::Goto {
             clip_id: IdExpr::Single(clip.clip_id),
-            position: cue,
+            cue: GotoCue::Position(cue),
             timing: None,
         }));
         return;

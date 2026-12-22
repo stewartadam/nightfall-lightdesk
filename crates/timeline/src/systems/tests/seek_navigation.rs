@@ -68,7 +68,7 @@ fn seek_tracks_clip_autostarted_by_jump_to_cue_after_cleanup() {
                 duration: Duration::ZERO,
                 action: ActionKind::JumpToCue {
                     uid: clip_uid,
-                    cue_index: 2,
+                    cue: Uuid::new_v4(),
                 }
                 .to_reference(),
             }],
@@ -198,7 +198,7 @@ fn seek_replay_direct_materializes_jump_to_cue_autostart() {
                 duration: Duration::ZERO,
                 action: ActionKind::JumpToCue {
                     uid: clip_uid,
-                    cue_index: 2,
+                    cue: cue_2_uid,
                 }
                 .to_reference(),
             }],
@@ -655,7 +655,7 @@ fn seek_replay_tracks_sequence_navigation_desk_eval_and_running_jump_clips() {
                     duration: Duration::ZERO,
                     action: ActionKind::JumpToCue {
                         uid: jump_uid,
-                        cue_index: 2,
+                        cue: cue_2_uid,
                     }
                     .to_reference(),
                 },
@@ -2271,6 +2271,7 @@ fn seek_replay_skips_back_sequence_with_missing_cue_data() {
     let timeline_id = 49;
     let clip_uid = Uuid::new_v4();
     let clip_id = 10;
+    let missing_cue_3_uid = Uuid::new_v4();
     let sequence_uid = Uuid::new_v4();
     app.world_mut()
         .resource_mut::<DataProvider<Sequence>>()
@@ -2280,7 +2281,7 @@ fn seek_replay_skips_back_sequence_with_missing_cue_data() {
                 uid: sequence_uid,
                 label: "sequence-1".to_owned(),
             },
-            steps: [Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4()]
+            steps: [Uuid::new_v4(), Uuid::new_v4(), missing_cue_3_uid]
                 .into_iter()
                 .map(Into::into)
                 .collect(),
@@ -2318,7 +2319,7 @@ fn seek_replay_skips_back_sequence_with_missing_cue_data() {
                     duration: Duration::ZERO,
                     action: ActionKind::JumpToCue {
                         uid: clip_uid,
-                        cue_index: 3,
+                        cue: missing_cue_3_uid,
                     }
                     .to_reference(),
                 },

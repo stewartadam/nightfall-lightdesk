@@ -9,14 +9,25 @@
 import { type Accessor, createMemo, For, Match, Show, Switch } from "solid-js";
 import { Alert } from "../../../components/ui/alert";
 import { EmptyState } from "../../../components/ui/empty-state";
-import { Input, Textarea } from "../../../components/ui/form-controls";
+import {
+  Input,
+  NativeSelect,
+  Textarea,
+} from "../../../components/ui/form-controls";
 import { useStore } from "../../../lib/use-nanostore";
+import { useShallowStore } from "../../../lib/use-shallow-store";
 import { durationToMs, msToDuration } from "../../../lib/utils";
-import { timelineLookaheadActionStatuses } from "../../../state/appStores";
+import {
+  clips,
+  cues,
+  sequences,
+  timelineLookaheadActionStatuses,
+} from "../../../state/appStores";
 import * as types from "../../../types";
 import { ActionInputKind, ActionSurface } from "../../../types";
 import { ActionPicker } from "../../actions";
 import type { SelectedAction } from "../context/timeline-context";
+import { normalizeActionTargetUid } from "../model/action-targets";
 import {
   type TimelineActionKind,
   timelineActionKind,
@@ -84,12 +95,6 @@ function parseSpeed(value: string): number | undefined {
   return Number.isFinite(parsed) ? Math.max(0, parsed) : undefined;
 }
 
-/** Parses a one-based cue index value. */
-function parseCueIndex(value: string): number | undefined {
-  const parsed = Number.parseInt(value, 10);
-  return Number.isFinite(parsed) ? Math.max(1, parsed) : undefined;
-}
-
 /** Returns the editable action label for display. */
 function actionLabel(action: TimelineActionKind): string {
   return ACTION_LABELS[action.type];
@@ -120,10 +125,18 @@ function clipSpeedValue(action: TimelineActionKind): number {
   return action.type === "SetClipSpeed" ? action.data.speed : 1;
 }
 
-/** Returns the current cue index from a JumpToCue action. */
-function cueIndexValue(action: TimelineActionKind): number {
-  return action.type === "JumpToCue" ? action.data.cue_index : 1;
+/**
+ * Returns the normalized UID of the cue a JumpToCue action lands on, so hyphenated UIDs
+ * written by the engine match the simple UIDs the stores key cues by.
+ */
+function jumpCueValue(action: TimelineActionKind): string {
+  return action.type === "JumpToCue"
+    ? normalizeActionTargetUid(action.data.cue)
+    : "";
 }
+
+/** One cue a jump can land on, named by its number in the clip's sequence. */
+type JumpCueOption = { uid: string; label: string };
 
 /** Returns the command text from a DeskEval action. */
 function deskEvalValue(action: TimelineActionKind): string {
@@ -187,6 +200,9 @@ export default function TimelineActionProperties(
   props: TimelineActionPropertiesProps,
 ) {
   const $lookaheadItemStatuses = useStore(timelineLookaheadActionStatuses);
+  const $clips = useStore(clips);
+  const $cues = useShallowStore(cues);
+  const $sequences = useShallowStore(sequences);
 
   /** Resolves the selected action against the latest timeline track list. */
   const selectedRecord = createMemo<SelectedActionRecord | undefined>(() => {
@@ -200,6 +216,30 @@ export default function TimelineActionProperties(
       (candidate) => candidate.id === selected.actionId,
     );
     return track && action ? { track, action } : undefined;
+  });
+
+  /**
+   * Lists the cues of the sequence the selected jump's clip plays, in step order and named
+   * by cue number, so the operator picks the cue itself rather than a position.
+   */
+  const jumpCueOptions = createMemo<JumpCueOption[]>(() => {
+    const record = selectedRecord();
+    if (!record) return [];
+    const action = timelineActionKind(record.action.action);
+    if (action.type !== "JumpToCue") return [];
+    const source =
+      $clips()[normalizeActionTargetUid(action.data.uid)]?.[0].source;
+    if (source?.type !== "Sequence") return [];
+    const sequence = $sequences()[normalizeActionTargetUid(source.data)];
+    if (!sequence) return [];
+    return sequence.steps.flatMap((step) => {
+      const cueUid = normalizeActionTargetUid(step);
+      const cue = $cues()[cueUid];
+      if (!cue) return [];
+      const label = cue.identifiers.label.trim();
+      const number = `${sequence.identifiers.id}.${cue.identifiers.id}`;
+      return [{ uid: cueUid, label: label ? `${number}: ${label}` : number }];
+    });
   });
 
   /** Resolves backend-authored Move in Black status for the selected action. */
@@ -279,15 +319,13 @@ export default function TimelineActionProperties(
     });
   };
 
-  /** Commits a new cue index for JumpToCue actions. */
-  const updateCueIndex = (action: TimelineActionKind, value: string) => {
-    if (action.type !== "JumpToCue") return;
-    const nextCueIndex = parseCueIndex(value);
-    if (nextCueIndex === undefined) return;
+  /** Commits the cue a JumpToCue action lands on. */
+  const updateJumpCue = (action: TimelineActionKind, cueUid: string) => {
+    if (action.type !== "JumpToCue" || !cueUid) return;
     updateSelectedItem({
       action: timelineActionReference({
         type: "JumpToCue",
-        data: { ...action.data, cue_index: nextCueIndex },
+        data: { ...action.data, cue: cueUid },
       }),
     });
   };
@@ -500,23 +538,39 @@ export default function TimelineActionProperties(
                 }
               >
                 <label class="block space-y-1">
-                  <span class="text-xs text-neutral-400">Cue index</span>
-                  <Input
+                  <span class="text-xs text-neutral-400">Cue</span>
+                  <NativeSelect
                     density="compact"
-                    aria-label="Action cue index"
-                    type="number"
-                    min="1"
-                    step="1"
-                    value={cueIndexValue(
+                    aria-label="Action cue"
+                    value={jumpCueValue(
                       timelineActionKind(record().action.action),
                     )}
                     onChange={(event) =>
-                      updateCueIndex(
+                      updateJumpCue(
                         timelineActionKind(record().action.action),
                         event.currentTarget.value,
                       )
                     }
-                  />
+                  >
+                    <Show
+                      when={
+                        !jumpCueOptions().some(
+                          (option) =>
+                            option.uid ===
+                            jumpCueValue(
+                              timelineActionKind(record().action.action),
+                            ),
+                        )
+                      }
+                    >
+                      <option value="">Cue not in this sequence</option>
+                    </Show>
+                    <For each={jumpCueOptions()}>
+                      {(option) => (
+                        <option value={option.uid}>{option.label}</option>
+                      )}
+                    </For>
+                  </NativeSelect>
                 </label>
               </Match>
 

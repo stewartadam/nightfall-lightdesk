@@ -12,8 +12,37 @@ use nightfall_engine::object_crud::ObjectCrud;
 use nightfall_instances::InstanceOptions;
 use nightfall_playback_planner::PlaybackReconstructionTiming;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::{Clip, ClipOptions, ClipSourceRef, Source};
+
+/// Identifies the cue a goto lands on in a clip's sequence.
+///
+/// Operators and saved actions name a cue, which keeps a goto on the same cue when its
+/// sequence is reordered. Only engine-internal replays, which mirror another playback's
+/// state, address a step by its position.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[typeshare::typeshare]
+#[serde(tag = "type", content = "data")]
+pub enum GotoCue {
+    /// The cue with this persistent UID, wherever it sits in the sequence.
+    Uid(#[typeshare(serialized_as = "String")] Uuid),
+    /// The cue with this number in the clip's sequence.
+    Number(u32),
+    /// The step at this one-based position in the sequence.
+    Position(u32),
+}
+
+impl std::fmt::Display for GotoCue {
+    /// Formats the target as an operator would read it, such as `Cue 5` or `Position 2`.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Uid(uid) => write!(f, "Cue {}", uid.simple()),
+            Self::Number(number) => write!(f, "Cue {number}"),
+            Self::Position(position) => write!(f, "Position {position}"),
+        }
+    }
+}
 
 /// Commands for clip assignment, persistence, and runtime control.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -78,12 +107,12 @@ pub enum ClipCommand {
         /// Playback clock speed multiplier.
         speed: f32,
     },
-    /// Jumps sequence playback to a one-based cue position.
+    /// Jumps sequence playback to a cue.
     GotoClip {
         /// ID of the clip.
         clip_id: IdExpr,
-        /// One-based cue position.
-        position: u32,
+        /// Cue to jump to in the clip's sequence.
+        cue: GotoCue,
         /// Optional source-local timing used to seed the entered transition.
         timing: Option<PlaybackReconstructionTiming>,
     },
@@ -154,12 +183,12 @@ pub enum ClipOperation {
         /// Playback clock speed multiplier.
         speed: f32,
     },
-    /// Jumps sequence playback to a one-based cue position.
+    /// Jumps sequence playback to a cue.
     Goto {
         /// Clip selection whose sequence should move.
         clip_id: IdExpr,
-        /// One-based cue position.
-        position: u32,
+        /// Cue to jump to in each clip's sequence.
+        cue: GotoCue,
         /// Optional source-local transition timing.
         timing: Option<PlaybackReconstructionTiming>,
     },
@@ -210,11 +239,11 @@ pub fn clip_action_from_command(command: &ClipCommand) -> Option<ClipOperation> 
         }),
         ClipCommand::GotoClip {
             clip_id,
-            position,
+            cue,
             timing,
         } => Some(ClipOperation::Goto {
             clip_id: clip_id.clone(),
-            position: *position,
+            cue: *cue,
             timing: *timing,
         }),
         ClipCommand::RenderClipAt {

@@ -12,7 +12,7 @@
 use nightfall_cmd_parse::{ast, conv};
 use nightfall_engine::prelude::*;
 
-use crate::{Clip, ClipCommand, ClipSourceRef};
+use crate::{Clip, ClipCommand, ClipSourceRef, GotoCue};
 
 /// Marker type that registers clip command AST conversion.
 pub struct ClipAstConverter;
@@ -102,9 +102,9 @@ fn convert_playback(
             clip_id: id_expr,
             speed: *speed,
         },
-        ast::PlaybackActionAst::Goto(position) => ClipCommand::GotoClip {
+        ast::PlaybackActionAst::Goto(number) => ClipCommand::GotoClip {
             clip_id: id_expr,
-            position: *position,
+            cue: GotoCue::Number(*number),
             timing: None,
         },
     };

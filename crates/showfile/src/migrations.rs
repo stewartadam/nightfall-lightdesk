@@ -15,6 +15,7 @@ mod action_references;
 mod assertion_sets;
 mod cue_tracking_modes;
 mod fx_waveform_fractions;
+mod goto_cues;
 mod intensity_master_flag;
 mod midi_devices;
 mod part_lookahead;
@@ -74,6 +75,7 @@ pub(crate) fn migrate_showfile_json(showfile: &mut Value, version: u32) -> Resul
             30 => cue_tracking_modes::migrate_v30_to_v31(showfile)?,
             31 => part_lookahead::migrate_v31_to_v32(showfile)?,
             32 => profile_fixups::migrate_v32_to_v33(showfile)?,
+            33 => goto_cues::migrate_v33_to_v34(showfile)?,
             _ => return Err(format!("no migration from showfile version {version}")),
         }
         version += 1;

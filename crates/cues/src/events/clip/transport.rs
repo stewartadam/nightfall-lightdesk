@@ -320,31 +320,86 @@ fn step_clip(
     }
 }
 
+/// Resolves a goto target to the one-based position it holds in the clip's sequence now.
+///
+/// Positions pass through for the bounds check that follows. A cue given by UID or number
+/// that is not a step of the clip's sequence fails the command, so a goto never lands on a
+/// different cue than the one it names.
+fn goto_position(
+    outbound: &mut CommandResponder,
+    seq_data_provider: &DataProvider<Sequence>,
+    cue_data_provider: &DataProvider<Cue>,
+    correlation_id: Uuid,
+    clip: &Clip,
+    cue: GotoCue,
+) -> Option<u32> {
+    if let GotoCue::Position(position) = cue {
+        return Some(position);
+    }
+    let operation = PositionedOperation::Goto;
+    let sequence_uid = sequence_target(outbound, correlation_id, clip, operation.action())?;
+    let sequence = match seq_data_provider.get(sequence_uid) {
+        Ok(sequence) => sequence,
+        Err(err) => {
+            report_missing_clip_sequence(
+                outbound,
+                correlation_id,
+                clip,
+                sequence_uid,
+                operation.command_name(),
+                &err,
+            );
+            return None;
+        }
+    };
+    let position = match cue {
+        GotoCue::Uid(cue_uid) => sequence.step_position(cue_uid),
+        GotoCue::Number(number) => sequence
+            .cue_numbered(number, cue_data_provider)
+            .and_then(|cue_uid| sequence.step_position(cue_uid)),
+        GotoCue::Position(position) => Some(position),
+    };
+    if position.is_none() {
+        tracing::warn!(
+            clip_label = %clip.identifiers.label,
+            sequence_label = %sequence.identifiers.label,
+            target = %cue,
+            "Goto target is not a cue of the clip's sequence"
+        );
+        outbound.fail_cue(
+            correlation_id,
+            format!("{cue} is not in sequence '{}'", sequence.identifiers.label),
+        );
+    }
+    position
+}
+
 /// Applies a `goto` to every selected clip.
 pub(super) fn handle_goto(
     context: &mut ClipOperationContext,
     tick: &mut ClipTickState,
     event: &ClipEvent,
     clip_ids: &IdExpr,
-    position: u32,
+    cue: GotoCue,
     timing: Option<PlaybackReconstructionTiming>,
 ) {
     for clip_id in clip_ids.expand() {
-        goto_clip(context, tick, event, clip_id, position, timing);
+        goto_clip(context, tick, event, clip_id, cue, timing);
     }
 }
 
-/// Jumps one clip's sequence playback to a validated cue position.
+/// Jumps one clip's sequence playback to a validated cue.
 ///
-/// A same-tick deferred start records the jump and adopts its timing as the instance
-/// clock seed; a live playback receives a delegated goto; an idle clip gets a new deferred
-/// start seeded with the jump.
+/// The cue resolves to the position it holds in the clip's sequence now. A same-tick
+/// deferred start records the jump and adopts its timing as the instance clock seed; a live
+/// playback receives a delegated goto; an idle clip gets a new deferred start seeded with
+/// the jump.
 fn goto_clip(
     context: &mut ClipOperationContext,
     tick: &mut ClipTickState,
     event: &ClipEvent,
     clip_id: u32,
-    position: u32,
+    cue: GotoCue,
     timing: Option<PlaybackReconstructionTiming>,
 ) {
     let Some(clip) = lookup_clip(
@@ -353,6 +408,16 @@ fn goto_clip(
         event.correlation_id,
         clip_id,
         PositionedOperation::Goto.command_name(),
+    ) else {
+        return;
+    };
+    let Some(position) = goto_position(
+        &mut context.outbound,
+        &context.seq_data_provider,
+        &context.sources.cue_data_provider,
+        event.correlation_id,
+        clip,
+        cue,
     ) else {
         return;
     };

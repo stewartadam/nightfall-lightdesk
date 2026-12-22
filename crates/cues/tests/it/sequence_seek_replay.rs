@@ -145,7 +145,7 @@ fn same_frame_stop_start_go_goto_keeps_sequence_linked_and_not_releasing() {
     app.world_mut()
         .write_message(clip_action(ClipCommand::GotoClip {
             clip_id: IdExpr::Single(1),
-            position: 2,
+            cue: nightfall_clips::GotoCue::Position(2),
             timing: None,
         }));
     app.update();

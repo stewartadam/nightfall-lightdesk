@@ -87,7 +87,7 @@ function timelineAction(id: string, second: number, action: object): object {
   };
 }
 
-/** Builds a timeline that starts the clip, advances it twice, then jumps to step 2. */
+/** Builds a timeline that starts the clip, advances it twice, then jumps to the second cue. */
 function timeline(): object {
   return {
     identifiers: { id: TIMELINE_ID, uid: TIMELINE_UID, label: "Go Labels" },
@@ -120,7 +120,7 @@ function timeline(): object {
           }),
           timelineAction(JUMP_ID, 6, {
             id: "clip.goto",
-            arguments: { clip: CLIP_UID, cue_index: 2 },
+            arguments: { clip: CLIP_UID, cue: CUE_UIDS[1] },
           }),
         ],
       },
@@ -250,8 +250,8 @@ test("timeline Go label follows its position after dragging", async ({
   await page.screenshot({ path: testInfo.outputPath("go-labels-after.png") });
 });
 
-/** Verifies a Jump To Cue chip names the cue now at its step after the sequence is reordered. */
-test("timeline jump label follows sequence reordering", async ({
+/** Verifies a Jump To Cue chip keeps naming its cue after that cue moves within the sequence. */
+test("timeline jump label keeps its cue when the sequence is reordered", async ({
   backendSlot,
   page,
 }, testInfo) => {
@@ -268,7 +268,7 @@ test("timeline jump label follows sequence reordering", async ({
     },
   });
 
-  await expect(jump).toContainText(`Jump ${SEQUENCE_ID}.1: Go Labels Clip`);
+  await expect(jump).toContainText(`Jump ${SEQUENCE_ID}.2: Go Labels Clip`);
   await page.screenshot({
     path: testInfo.outputPath("jump-label-reordered.png"),
   });

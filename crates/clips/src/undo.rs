@@ -124,9 +124,7 @@ impl Undoable for ClipCommand {
             ClipCommand::SetSpeed { clip_id, speed } => {
                 format!("Set Clip {clip_id} Speed {speed}")
             }
-            ClipCommand::GotoClip {
-                clip_id, position, ..
-            } => format!("Goto Clip {clip_id} Position {position}"),
+            ClipCommand::GotoClip { clip_id, cue, .. } => format!("Goto Clip {clip_id} {cue}"),
             ClipCommand::RenderClipAt {
                 clip_id, position, ..
             } => format!("Render Clip {clip_id} At Position {position}"),

@@ -25,7 +25,7 @@ function buildTargets() {
     ],
     clipTargets: [{ uid: "exec-1", label: "Exec 1" }],
     sequenceCueTargets: [
-      { uid: "exec-1", label: "Seq 1.2: Cue 2", cueIndex: 2 },
+      { uid: "exec-1", label: "Seq 1.2: Cue 2", cueUid: "cue-2" },
     ],
   };
 }
@@ -49,7 +49,7 @@ test("getDefaultTargetForAction picks first target in action family", () => {
   assert.deepEqual(getDefaultTargetForAction("JumpToCue", targets), {
     uid: "exec-1",
     label: "Seq 1.2: Cue 2",
-    cueIndex: 2,
+    cueUid: "cue-2",
   });
 });
 
@@ -63,14 +63,14 @@ test("getTargetsForAction resolves JumpToCue to sequence cue targets", () => {
   );
 });
 
-/** Verifies JumpToCue action data keeps cue indexes inside valid bounds. */
-test("buildActionKind clamps JumpToCue cue index to >= 1", () => {
-  const action = buildActionKind("JumpToCue", "exec-1", 0);
+/** Verifies JumpToCue action data names the picked cue rather than a step position. */
+test("buildActionKind stores the JumpToCue cue UID", () => {
+  const action = buildActionKind("JumpToCue", "exec-1", "cue-2");
   assert.deepEqual(action, {
     type: "JumpToCue",
     data: {
       uid: "exec-1",
-      cue_index: 1,
+      cue: "cue-2",
     },
   });
 });
@@ -79,7 +79,7 @@ test("buildActionKind clamps JumpToCue cue index to >= 1", () => {
 test("buildActionKind creates SetClipSpeed actions", () => {
   assert.equal(getTargetsForAction("SetClipSpeed", buildTargets()).length, 1);
 
-  const action = buildActionKind("SetClipSpeed", "exec-1", 1, 2.5);
+  const action = buildActionKind("SetClipSpeed", "exec-1", undefined, 2.5);
   assert.deepEqual(action, {
     type: "SetClipSpeed",
     data: {

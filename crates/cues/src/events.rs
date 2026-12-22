@@ -18,8 +18,8 @@ use bevy_ecs::{prelude::*, system::SystemParam};
 use moonshine_kind::prelude::*;
 use nightfall::prelude::*;
 use nightfall_clips::{
-    Clip, ClipOperation, ClipReleaseAfterInstance, InstanceIndex, MaterializedClip, Source,
-    log_clip_lookup_failure,
+    Clip, ClipOperation, ClipReleaseAfterInstance, GotoCue, InstanceIndex, MaterializedClip,
+    Source, log_clip_lookup_failure,
 };
 use nightfall_compositor::prelude::*;
 use nightfall_dmx::prelude::{Attribute, ParameterValue};

@@ -301,6 +301,7 @@ fn resolve_timeline_planned_cues(
                         )
                     })
                     .collect(),
+                sequence_data_provider: Some(sequence_data_provider),
             };
             timeline_planned_cues(
                 timeline_uid,
@@ -330,7 +331,7 @@ fn timeline_planned_cues(
     beats_per_second: f64,
     planning_actions: Vec<TimelinePlanningAction>,
     sequences: &HashMap<Uuid, ResolvedSequenceTiming>,
-    resolver: &TimelinePlannerResolver,
+    resolver: &TimelinePlannerResolver<'_>,
 ) -> Vec<TimelinePlannedCue> {
     let end = planning_actions
         .iter()

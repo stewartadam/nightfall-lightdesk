@@ -44,6 +44,10 @@ pub trait TimelinePlaybackSourceResolver {
 
     /// Returns the assertion and release extents of a playback source.
     fn duration_profile(&self, source: PlannedPlaybackSource) -> PlaybackDurationProfile;
+
+    /// Returns the one-based position a cue currently holds in a sequence, or `None` when the
+    /// sequence is unknown or does not contain the cue.
+    fn cue_position(&self, sequence_uid: Uuid, cue_uid: Uuid) -> Option<u32>;
 }
 
 /// Plans which playbacks a timeline has started, released or completed at `target_time`.
@@ -154,14 +158,24 @@ pub fn plan_timeline_at(
                     resolver,
                 );
             }
-            ActionKind::JumpToCue { uid, cue_index } => {
+            ActionKind::JumpToCue { uid, cue } => {
+                let position = match resolver.clip_source(uid) {
+                    Some(PlannedPlaybackSource::Sequence(sequence_uid)) => {
+                        resolver.cue_position(sequence_uid, cue)
+                    }
+                    _ => None,
+                };
+                let Some(position) = position else {
+                    push_unresolved_cue(&mut plan, owner, cue);
+                    continue;
+                };
                 push_intervention(
                     &mut plan,
                     &mut active_by_clip_uid,
                     uid,
                     owner,
                     action.position,
-                    PlannedPlaybackInterventionKind::SequenceGotoCue(cue_index),
+                    PlannedPlaybackInterventionKind::SequenceGotoCue(position),
                     "jump-to-cue",
                     resolver,
                 );
@@ -417,6 +431,27 @@ fn push_unresolved_source(
     });
 }
 
+/// Records a go-to-cue action whose cue is not a step of the clip's sequence.
+///
+/// The cue may have been deleted or moved to another sequence, or the clip may now play
+/// something other than a sequence; the jump is skipped rather than landing on another cue.
+fn push_unresolved_cue(plan: &mut TimelinePlan, owner: TimelinePlaybackOwner, cue_uid: Uuid) {
+    push_noop(
+        &mut plan.no_ops,
+        owner.clone(),
+        PlannedNoOpReason::UnresolvedSource,
+    );
+    plan.diagnostics.push(TimelinePlannerDiagnostic {
+        owner: Some(owner),
+        severity: TimelinePlannerDiagnosticSeverity::Warning,
+        code: "jump-to-cue".to_owned(),
+        message: format!(
+            "Cue {} is not in the sequence this clip plays",
+            cue_uid.simple()
+        ),
+    });
+}
+
 fn push_missing_active_interval(
     plan: &mut TimelinePlan,
     owner: TimelinePlaybackOwner,
@@ -536,9 +571,15 @@ mod tests {
     struct TestResolver {
         source_by_clip: HashMap<Uuid, PlannedPlaybackSource>,
         profile_by_source: HashMap<PlannedPlaybackSource, PlaybackDurationProfile>,
+        /// One-based step positions keyed by sequence and cue UID.
+        cue_positions: HashMap<(Uuid, Uuid), u32>,
     }
 
     impl TimelinePlaybackSourceResolver for TestResolver {
+        fn cue_position(&self, sequence_uid: Uuid, cue_uid: Uuid) -> Option<u32> {
+            self.cue_positions.get(&(sequence_uid, cue_uid)).copied()
+        }
+
         fn clip_source(&self, clip_uid: Uuid) -> Option<PlannedPlaybackSource> {
             self.source_by_clip.get(&clip_uid).copied()
         }
@@ -576,6 +617,7 @@ mod tests {
                     PlaybackExtent::Finite(Duration::ZERO),
                 ),
             )]),
+            cue_positions: HashMap::new(),
         };
         let mut registry = ActionRegistry::default();
         registry.register::<TestTimelineArguments, _>(
@@ -626,6 +668,7 @@ mod tests {
         let resolver = TestResolver {
             source_by_clip: HashMap::new(),
             profile_by_source: HashMap::new(),
+            cue_positions: HashMap::new(),
         };
 
         let plan = plan_timeline_at(
@@ -673,6 +716,7 @@ mod tests {
                     PlaybackExtent::Finite(Duration::from_millis(100)),
                 ),
             )]),
+            cue_positions: HashMap::new(),
         };
 
         let plan = plan_timeline_at(
@@ -709,6 +753,7 @@ mod tests {
                     PlaybackExtent::Finite(Duration::ZERO),
                 ),
             )]),
+            cue_positions: HashMap::new(),
         };
 
         let plan = plan_timeline_at(
@@ -744,12 +789,44 @@ mod tests {
         );
     }
 
+    /// Verifies a jump to a cue that is not in the clip's sequence plans no intervention and
+    /// reports a warning, instead of landing on another cue.
+    #[test]
+    fn plan_skips_jump_to_cue_outside_sequence() {
+        let clip_uid = Uuid::new_v4();
+        let source = PlannedPlaybackSource::Sequence(Uuid::new_v4());
+        let resolver = TestResolver {
+            source_by_clip: HashMap::from([(clip_uid, source)]),
+            profile_by_source: HashMap::new(),
+            cue_positions: HashMap::new(),
+        };
+
+        let plan = plan_timeline_at(
+            Uuid::new_v4(),
+            Duration::from_millis(300),
+            [action(
+                "goto",
+                ActionKind::JumpToCue {
+                    uid: clip_uid,
+                    cue: Uuid::new_v4(),
+                },
+                100,
+            )],
+            &resolver,
+        );
+
+        assert!(plan.instances.is_empty());
+        assert_eq!(plan.diagnostics.len(), 1);
+        assert_eq!(plan.diagnostics[0].code, "jump-to-cue");
+    }
+
     /// Verifies sequence navigation without an active interval plans the clip autostart.
     #[test]
     fn plan_creates_sequence_interval_for_navigation_autostart() {
         let timeline_uid = Uuid::new_v4();
         let clip_uid = Uuid::new_v4();
         let sequence_uid = Uuid::new_v4();
+        let cue_uid = Uuid::new_v4();
         let source = PlannedPlaybackSource::Sequence(sequence_uid);
         let resolver = TestResolver {
             source_by_clip: HashMap::from([(clip_uid, source)]),
@@ -760,6 +837,7 @@ mod tests {
                     PlaybackExtent::Finite(Duration::ZERO),
                 ),
             )]),
+            cue_positions: HashMap::from([((sequence_uid, cue_uid), 3)]),
         };
 
         let plan = plan_timeline_at(
@@ -770,7 +848,7 @@ mod tests {
                     "goto",
                     ActionKind::JumpToCue {
                         uid: clip_uid,
-                        cue_index: 3,
+                        cue: cue_uid,
                     },
                     100,
                 ),
@@ -820,6 +898,7 @@ mod tests {
                     PlaybackExtent::Finite(Duration::ZERO),
                 ),
             )]),
+            cue_positions: HashMap::new(),
         };
 
         let plan = plan_timeline_at(
@@ -850,6 +929,7 @@ mod tests {
                     PlaybackExtent::Finite(Duration::ZERO),
                 ),
             )]),
+            cue_positions: HashMap::new(),
         };
 
         let plan = plan_timeline_at(
@@ -900,6 +980,7 @@ mod tests {
                     PlaybackExtent::Finite(Duration::ZERO),
                 ),
             )]),
+            cue_positions: HashMap::new(),
         };
         let mut start = action("start", ActionKind::StartClip(clip_uid), 100);
         start.duration = Duration::from_millis(50);
@@ -938,6 +1019,7 @@ mod tests {
                     PlaybackExtent::Finite(Duration::from_millis(100)),
                 ),
             )]),
+            cue_positions: HashMap::new(),
         };
 
         let plan = plan_timeline_at(
@@ -988,6 +1070,7 @@ mod tests {
                     PlaybackExtent::Finite(Duration::ZERO),
                 ),
             )]),
+            cue_positions: HashMap::new(),
         };
 
         let plan = plan_timeline_at(

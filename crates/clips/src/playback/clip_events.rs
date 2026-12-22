@@ -1175,7 +1175,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::{ClipSourceAppExt, ClipSourceDomain, ClipSourceKind};
+    use crate::{ClipSourceAppExt, ClipSourceDomain, ClipSourceKind, GotoCue};
 
     /// Build a minimal clip for CRUD event tests.
     fn clip(id: u32, uid: Uuid, label: &str) -> Clip {
@@ -1580,7 +1580,7 @@ mod tests {
             &mut app,
             ClipCommand::GotoClip {
                 clip_id: IdExpr::Single(5),
-                position: 2,
+                cue: GotoCue::Number(2),
                 timing: None,
             },
         );
