@@ -370,7 +370,7 @@ fn has_repeats(values: impl ExactSizeIterator<Item = u32>) -> bool {
 }
 
 /// Builds an updated fixture definition without changing stored state: the template with the
-/// existing fixture's identifiers, placement and rig source.
+/// existing fixture's identifiers, placement, rig source and output offsets.
 fn updated_fixture(
     fixtures: &FixtureDataProviderExt,
     fixture_id: u32,
@@ -383,11 +383,39 @@ fn updated_fixture(
         .map(|fixture| fixture.clone())
         .map_err(|_| fixture_not_found_error(fixture_id))?;
     let mut updated = template.clone();
+    carry_offsets(&existing, &mut updated);
     updated.identifiers = existing.identifiers;
     updated.placement = existing.placement;
     updated.rig_source = existing.rig_source;
     updated.library_asset_etag = Some(asset_etag.to_string());
     Ok(updated)
+}
+
+/// Copies each output offset of `existing` onto the same parameter of `updated`.
+///
+/// Offsets calibrate one physical unit, so they belong to the fixture, not the revision. A
+/// parameter is matched by element number, attribute and its position among the element's
+/// parameters with that attribute, since a revision may reorder an element's parameters. An
+/// offset with no matching parameter in the new revision is dropped.
+fn carry_offsets(existing: &Fixture, updated: &mut Fixture) {
+    for (old_element, new_element) in existing.elements.iter().zip(&mut updated.elements) {
+        let mut seen: Vec<&nightfall_dmx::prelude::Attribute> = Vec::new();
+        for parameter in &old_element.parameters {
+            let occurrence = seen
+                .iter()
+                .filter(|attribute| ***attribute == parameter.attribute)
+                .count();
+            seen.push(&parameter.attribute);
+            if let Some(target) = new_element
+                .parameters
+                .iter_mut()
+                .filter(|candidate| candidate.attribute == parameter.attribute)
+                .nth(occurrence)
+            {
+                target.offset = parameter.offset;
+            }
+        }
+    }
 }
 
 /// Replaces one validated fixture and rebuilds its parameter entities.

@@ -1023,6 +1023,38 @@ fn update_library_fixtures_keeps_identity_and_resolves_each_mode_once() {
     assert_eq!(after.library_asset_etag.as_deref(), Some("revision-2"));
 }
 
+/// Verifies a revision update keeps the output offsets set on each fixture, since they
+/// calibrate the physical unit rather than describe its type.
+#[test]
+fn update_library_fixtures_keeps_output_offsets() {
+    let mut world = World::new();
+    let mut fixtures = FixtureDataProviderExt::default();
+    create_in_world(&mut world, &mut fixtures, &batch_request(&[10]))
+        .0
+        .expect("creation should succeed");
+    let mut calibrated = fixtures.inner.from_id(10).unwrap().clone();
+    let offset = ParameterValue::Absolute { value: 12.0 };
+    calibrated.elements[0].parameters[0].offset = offset;
+    let attribute = calibrated.elements[0].parameters[0].attribute.clone();
+    fixtures.inner.add(calibrated).unwrap();
+
+    let (result, _) = update_in_world(
+        &mut world,
+        &mut fixtures,
+        &mode_updates(&[(10, "Spot")]),
+        "revision-2",
+    );
+
+    result.expect("update should succeed");
+    let updated = fixtures.inner.from_id(10).unwrap().clone();
+    let parameter = updated.elements[0]
+        .parameters
+        .iter()
+        .find(|parameter| parameter.attribute == attribute)
+        .unwrap();
+    assert_eq!(parameter.offset, offset);
+}
+
 /// Verifies an update can move some fixtures of a mode to a new revision while the others
 /// keep their own, since a show may hold several revisions of one mode.
 #[test]
