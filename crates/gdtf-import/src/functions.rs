@@ -42,7 +42,7 @@ pub(super) fn scaled(value: DmxValue, resolution: DmxValueResolution) -> u32 {
 }
 
 /// Converts a GDTF DMX value to a width of one to four bytes, like [`scaled`].
-pub(crate) fn scaled_to_bytes(value: DmxValue, bytes: u8) -> u32 {
+pub fn scaled_to_bytes(value: DmxValue, bytes: u8) -> u32 {
     let source_bytes = value.bytes().get();
     let mut result = 0u32;
     for index in 0..bytes.min(4) {
@@ -365,7 +365,7 @@ mod tests {
     use nightfall_fixture_model::prelude::*;
     use nightfall_fixtures::prelude::*;
 
-    use crate::converters::gdtf::convert_gdtf_to_fixture;
+    use crate::convert_gdtf_to_fixture;
     use crate::testing::{ChannelSpec, FunctionSpec, GdtfBuilder, GeometrySpec, ModeSpec};
 
     /// Converts the first parameter of a single-channel synthetic mode.

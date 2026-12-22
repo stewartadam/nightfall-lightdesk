@@ -17,8 +17,8 @@ use nightfall_dmx::prelude::{Attribute, DmxValueResolution};
 use nightfall_fixture_model::prelude::*;
 use nightfall_fixtures::prelude::*;
 
-use super::gdtf_functions::{ordered_functions, scaled};
-use super::gdtf_resolve::{GdtfDiagnostic, ResolvedMode};
+use crate::functions::{ordered_functions, scaled};
+use crate::resolve::{GdtfDiagnostic, ResolvedMode};
 
 /// Where a resolved channel's parameter lives: `(element index, parameter index)`.
 pub(super) type Placement = Option<(usize, usize)>;

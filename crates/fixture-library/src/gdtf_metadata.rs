@@ -14,6 +14,8 @@
 use std::path::Path;
 
 use nightfall_fixtures::library::commands::GdtfRevisionNote;
+use nightfall_fixtures::prelude::{Fixture, FixtureGeometry};
+use nightfall_gdtf_import::{GdtfSource, convert_gdtf_mode};
 use serde::{Deserialize, Serialize};
 
 use crate::gdtf_repair::{open_gdtf, open_gdtf_description};
@@ -86,6 +88,36 @@ impl GdtfMetadata {
         open_gdtf(&self.file_path)
             .map(|(gdtf_file, _)| gdtf_file)
             .map_err(|e| FixtureLibraryError::Gdtf(format!("Failed to re-parse GDTF file: {}", e)))
+    }
+
+    /// Names the fixture type and the file it is stored in, for conversion.
+    pub fn source(&self) -> GdtfSource {
+        GdtfSource {
+            manufacturer: self.manufacturer.clone(),
+            model: self.model.clone(),
+            file_path: Some(self.file_path.clone()),
+        }
+    }
+
+    /// Re-reads the file, repairing it where needed, and converts one of its modes, logging
+    /// the diagnostics resolving the mode produced.
+    pub fn convert_mode(
+        &self,
+        mode_name: &str,
+        id: u32,
+    ) -> Result<(Fixture, Option<FixtureGeometry>)> {
+        let mut gdtf = self.reparse()?;
+        let converted = convert_gdtf_mode(&mut gdtf, &self.source(), mode_name, id)?;
+        for diagnostic in &converted.diagnostics {
+            tracing::warn!(
+                make = %self.manufacturer,
+                model = %self.model,
+                mode = mode_name,
+                ?diagnostic,
+                "GDTF mode resolved with a diagnostic"
+            );
+        }
+        Ok((converted.fixture, converted.geometry))
     }
 }
 
@@ -212,8 +244,24 @@ fn extract_mode_names(gdtf: &gdtf::GdtfFile) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::GdtfRevisionNote;
-    use crate::testing::{GdtfBuilder, GeometrySpec, ModeSpec};
+    use std::path::Path;
+
+    use nightfall_gdtf_import::testing::{GdtfBuilder, GeometrySpec, ModeSpec};
+
+    use super::{GdtfMetadata, GdtfRevisionNote};
+
+    /// Reads the library metadata of synthetic archives.
+    trait LibraryMetadata {
+        /// Writes the archive into `dir` and reads it as the library would.
+        fn library_metadata(&self, dir: &Path) -> GdtfMetadata;
+    }
+
+    impl LibraryMetadata for GdtfBuilder {
+        /// Writes `<name>.gdtf` into `dir` and reads it with [`GdtfMetadata::from_file`].
+        fn library_metadata(&self, dir: &Path) -> GdtfMetadata {
+            GdtfMetadata::from_file(&self.write_archive(dir)).expect("synthetic GDTF metadata")
+        }
+    }
 
     /// Verifies an empty `LongName` falls back to the fixture type's `Name`.
     #[test]
@@ -223,7 +271,7 @@ mod tests {
             .long_name("")
             .geometry(GeometrySpec::generic("Body"))
             .mode(ModeSpec::new("Mode", "Body"))
-            .write_metadata(dir.path());
+            .library_metadata(dir.path());
         assert_eq!(metadata.model, "Pixel Line");
     }
 
@@ -236,7 +284,7 @@ mod tests {
             .model("Body", "Cube", [0.3, 0.3, 0.3])
             .geometry(GeometrySpec::generic("Body").with_model("Body"))
             .mode(ModeSpec::new("Mode", "Body"))
-            .write_metadata(dir.path());
+            .library_metadata(dir.path());
         assert!(!primitive_only.has_models);
 
         let meshed = GdtfBuilder::new("Test", "Meshed")
@@ -244,7 +292,7 @@ mod tests {
             .mesh("body", b"glTF")
             .geometry(GeometrySpec::generic("Body").with_model("Body"))
             .mode(ModeSpec::new("Mode", "Body"))
-            .write_metadata(dir.path());
+            .library_metadata(dir.path());
         assert!(meshed.has_models);
 
         let empty_mesh = GdtfBuilder::new("Test", "Empty Mesh")
@@ -252,7 +300,7 @@ mod tests {
             .mesh("body", b"")
             .geometry(GeometrySpec::generic("Body").with_model("Body"))
             .mode(ModeSpec::new("Mode", "Body"))
-            .write_metadata(dir.path());
+            .library_metadata(dir.path());
         assert!(!empty_mesh.has_models);
     }
 
@@ -263,7 +311,7 @@ mod tests {
         let metadata = GdtfBuilder::new("Test", "Spot")
             .geometry(GeometrySpec::generic("Body"))
             .mode(ModeSpec::new("Mode", "Body"))
-            .write_metadata(dir.path());
+            .library_metadata(dir.path());
         assert_eq!(
             metadata.fixture_type_id.as_deref(),
             Some("00000000-0000-0000-0000-000000000001")
@@ -278,13 +326,13 @@ mod tests {
         let builder = GdtfBuilder::new("Test", "Spot")
             .geometry(GeometrySpec::generic("Body"))
             .mode(ModeSpec::new("Mode", "Body"));
-        let bare = builder.write_metadata(dir.path());
+        let bare = builder.library_metadata(dir.path());
         assert_eq!(bare.revision, None);
         assert_eq!(bare.revision_date, None);
         let metadata = builder
             .revision("Created")
             .revision("  added white channel ")
-            .write_metadata(dir.path());
+            .library_metadata(dir.path());
         assert_eq!(metadata.revision.as_deref(), Some("added white channel"));
         assert_eq!(
             metadata.revision_date.as_deref(),
@@ -304,7 +352,7 @@ mod tests {
             .revision("Created")
             .revision("   ")
             .revision(" added white channel ")
-            .write_metadata(dir.path());
+            .library_metadata(dir.path());
         let note = |text: &str| GdtfRevisionNote {
             text: text.to_string(),
             date: "2024-01-01T00:00:00".to_string(),

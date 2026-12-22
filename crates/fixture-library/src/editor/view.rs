@@ -376,7 +376,7 @@ pub(super) fn channel_resolution(channel: &DmxChannel) -> u8 {
 
 /// Expresses a DMX value at a channel resolution of up to four bytes, as the library converts it.
 pub(super) fn value_at(value: DmxValue, resolution: u8) -> u32 {
-    crate::converters::gdtf_functions::scaled_to_bytes(value, resolution)
+    nightfall_gdtf_import::functions::scaled_to_bytes(value, resolution)
 }
 
 /// Text of an optional GDTF name, empty when unset.

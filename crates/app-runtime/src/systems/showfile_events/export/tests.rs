@@ -276,7 +276,7 @@ fn export_fixture_ref() -> nightfall_fixtures::prelude::Fixture {
 /// Writes a small real GDTF archive whose geometry can be materialized after export.
 #[cfg(all(feature = "fixture-library", feature = "object-library"))]
 fn write_gdtf(path: &Path) {
-    use nightfall_fixture_library::testing::{GdtfBuilder, GeometrySpec, ModeSpec};
+    use nightfall_gdtf_import::testing::{GdtfBuilder, GeometrySpec, ModeSpec};
     GdtfBuilder::new("Export Test", "Export Fixture")
         .geometry(GeometrySpec::generic("Base"))
         .mode(ModeSpec::new("Default", "Base"))
@@ -584,7 +584,7 @@ fn ofl_profiles_preserve_identity_across_exports() {
 #[test]
 fn exports_package_each_revision_of_one_mode() {
     use nightfall_fixture_library::manager::FixtureLibraryManager;
-    use nightfall_fixture_library::testing::{GdtfBuilder, GeometrySpec, ModeSpec};
+    use nightfall_gdtf_import::testing::{GdtfBuilder, GeometrySpec, ModeSpec};
     let original = tempfile::tempdir().unwrap();
     let source = original.path().join("active");
     for name in ["active", "fixtures"] {

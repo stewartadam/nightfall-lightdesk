@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 use nightfall_fixture_model::prelude::*;
 use nightfall_fixtures::prelude::*;
 
-use crate::converters::gdtf_resolve::MAX_GEOMETRY_INSTANCES;
+use crate::resolve::MAX_GEOMETRY_INSTANCES;
 
 /// A broken invariant in a converted fixture mode.
 #[derive(Debug, Clone, PartialEq)]
@@ -307,15 +307,12 @@ fn check_bindings(fixture: &Fixture, geometry: &FixtureGeometry) -> Vec<Invarian
 mod tests {
 
     use super::*;
-    use crate::converters::gdtf::convert_gdtf_to_fixture;
     use crate::testing::{BreakSpec, ChannelSpec, GdtfBuilder, GeometrySpec, ModeSpec};
 
     /// Converts the first mode of a synthetic archive.
     fn convert(builder: &GdtfBuilder) -> (Fixture, Option<FixtureGeometry>) {
-        let dir = tempfile::tempdir().unwrap();
-        let metadata = builder.write_metadata(dir.path());
-        let mode = metadata.modes[0].clone();
-        convert_gdtf_to_fixture(&metadata, &mode, 1).unwrap()
+        let converted = builder.convert_first_mode();
+        (converted.fixture, converted.geometry)
     }
 
     /// Builds a well-formed moving head with a referenced pixel ring.

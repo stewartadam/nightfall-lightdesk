@@ -121,7 +121,8 @@ telemetry = ["dep:sentry", "dep:reqwest", "dep:sysinfo"]
 minicbor-serde.workspace = true
 async-channel.workspace = true
 criterion.workspace = true
-nightfall-fixture-library = { path = "../fixture-library", features = ["test-support"] }
+nightfall-fixture-library = { path = "../fixture-library" }
+nightfall-gdtf-import = { path = "../gdtf-import", features = ["test-support"] }
 nightfall-park = { path = "../park" }
 nightfall-service-host = { path = "../service_host" }
 nightfall-tempo = { path = "../tempo" }

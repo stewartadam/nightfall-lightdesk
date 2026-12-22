@@ -12,17 +12,13 @@
 use nightfall_fixture_model::prelude::*;
 use nightfall_fixtures::prelude::*;
 
-use super::gdtf::convert_gdtf_to_fixture;
 use crate::testing::invariants::check_invariants;
 use crate::testing::{BreakSpec, ChannelSpec, GdtfBuilder, GeometrySpec, ModeSpec};
 
 /// Converts the first mode and asserts the result satisfies all invariants.
 fn convert(builder: &GdtfBuilder) -> (Fixture, FixtureGeometry) {
-    let dir = tempfile::tempdir().unwrap();
-    let metadata = builder.write_metadata(dir.path());
-    let mode = metadata.modes[0].clone();
-    let (fixture, geometry) = convert_gdtf_to_fixture(&metadata, &mode, 1).unwrap();
-    let geometry = geometry.expect("geometry");
+    let converted = builder.convert_first_mode();
+    let (fixture, geometry) = (converted.fixture, converted.geometry.expect("geometry"));
     assert_eq!(check_invariants(&fixture, Some(&geometry)), vec![]);
     (fixture, geometry)
 }
@@ -141,13 +137,9 @@ fn convert_with_diagnostics(
 ) -> (
     Fixture,
     Option<FixtureGeometry>,
-    Vec<super::gdtf_resolve::GdtfDiagnostic>,
+    Vec<crate::resolve::GdtfDiagnostic>,
 ) {
-    let dir = tempfile::tempdir().unwrap();
-    let metadata = builder.write_metadata(dir.path());
-    let mut gdtf = metadata.reparse().unwrap();
-    let mode = metadata.modes[0].clone();
-    let converted = super::gdtf::convert_gdtf_mode(&mut gdtf, &metadata, &mode, 1).unwrap();
+    let converted = builder.convert_first_mode();
     (converted.fixture, converted.geometry, converted.diagnostics)
 }
 
@@ -172,7 +164,7 @@ fn shared_slots_become_virtual_with_a_diagnostic() {
         DmxSlots::Virtual
     );
     assert!(
-        diagnostics.contains(&super::gdtf_resolve::GdtfDiagnostic::SharedSlots {
+        diagnostics.contains(&crate::resolve::GdtfDiagnostic::SharedSlots {
             instance: "1B".to_string(),
             offsets: vec![1],
         })
@@ -199,11 +191,11 @@ fn duplicate_geometry_names_are_renamed() {
     assert_eq!(names, ["Body", "Cell", "Cell #2"]);
     assert_eq!(fixture.elements.len(), 1);
     assert_eq!(check_invariants(&fixture, Some(&geometry)), vec![]);
-    assert!(diagnostics.contains(
-        &super::gdtf_resolve::GdtfDiagnostic::DuplicateGeometryName {
+    assert!(
+        diagnostics.contains(&crate::resolve::GdtfDiagnostic::DuplicateGeometryName {
             name: "Cell".to_string(),
-        }
-    ));
+        })
+    );
 }
 
 /// Verifies a generated duplicate name never displaces a geometry that authored that name.
@@ -241,7 +233,7 @@ fn generated_duplicate_names_skip_authored_names() {
     assert_eq!(check_invariants(&fixture, Some(&geometry)), vec![]);
     assert_eq!(
         diagnostics,
-        vec![super::gdtf_resolve::GdtfDiagnostic::DuplicateGeometryName {
+        vec![crate::resolve::GdtfDiagnostic::DuplicateGeometryName {
             name: "Cell".to_string(),
         }]
     );
@@ -266,12 +258,12 @@ fn unrepresentable_channels_are_reported() {
         .mode(ModeSpec::new("Mode", "Body").channel(ChannelSpec::new("Far", "Dimmer", &[600])));
     let (fixture, geometry, diagnostics) = convert_with_diagnostics(&builder);
     assert_eq!(check_invariants(&fixture, geometry.as_ref()), vec![]);
-    assert!(diagnostics.contains(
-        &super::gdtf_resolve::GdtfDiagnostic::UnrepresentableChannel {
+    assert!(
+        diagnostics.contains(&crate::resolve::GdtfDiagnostic::UnrepresentableChannel {
             instance: "Far".to_string(),
             offsets: vec![600],
-        }
-    ));
+        })
+    );
 }
 
 /// Verifies a mode whose root expands to nothing produces no geometry rather than an empty tree.

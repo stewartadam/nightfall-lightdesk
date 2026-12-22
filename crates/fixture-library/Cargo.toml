@@ -18,6 +18,7 @@ nightfall = { path = "../common" }
 nightfall-dmx = { path = "../dmx" }
 nightfall-engine = { path = "../engine" }
 nightfall-fixtures = { path = "../fixtures" }
+nightfall-gdtf-import = { path = "../gdtf-import" }
 nightfall-websocket = { path = "../websocket" }
 serde.workspace = true
 serde_ignored = "0.1.14"
@@ -30,11 +31,8 @@ uuid.workspace = true
 zip = { version = "9.9", default-features = false, features = ["deflate"] }
 nightfall-fixture-model = { path = "../fixture-model" }
 
-[features]
-# Exposes the synthetic GDTF archive builder to other crates' tests.
-test-support = []
-
 [dev-dependencies]
+nightfall-gdtf-import = { path = "../gdtf-import", features = ["test-support"] }
 async-channel.workspace = true
 minicbor-serde.workspace = true
 sha2 = "0.11"

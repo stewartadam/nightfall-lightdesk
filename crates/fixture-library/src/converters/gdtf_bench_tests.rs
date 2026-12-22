@@ -30,13 +30,13 @@ use std::path::{Path, PathBuf};
 
 use nightfall_fixture_model::prelude::*;
 use nightfall_fixtures::prelude::*;
+use nightfall_gdtf_import::testing::invariants::check_invariants;
+use nightfall_gdtf_import::testing::reference::{ReferenceChannel, reference_mode_channels};
+use nightfall_gdtf_import::{convert_gdtf_mode, map_gdtf_attribute_to_nightfall};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use super::gdtf::{convert_gdtf_mode, map_gdtf_attribute_to_nightfall};
 use crate::GdtfMetadata;
-use crate::testing::invariants::check_invariants;
-use crate::testing::reference::{ReferenceChannel, reference_mode_channels};
 
 /// Pinned bench archive.
 #[derive(Debug, Deserialize)]
@@ -186,8 +186,8 @@ fn gdtf_bench_modes_meet_expectations() {
         let failures_before = failures.len();
         for mode in &archive.modes {
             let mut gdtf = metadata.reparse().expect("reparse");
-            let converted =
-                convert_gdtf_mode(&mut gdtf, &metadata, mode, 1).unwrap_or_else(|error| {
+            let converted = convert_gdtf_mode(&mut gdtf, &metadata.source(), mode, 1)
+                .unwrap_or_else(|error| {
                     panic!("{}/{mode}: conversion failed: {error}", archive.id)
                 });
             let violations: Vec<String> =
