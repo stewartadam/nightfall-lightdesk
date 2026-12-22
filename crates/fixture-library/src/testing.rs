@@ -21,6 +21,7 @@ use std::fmt::Write as _;
 use std::io::{Cursor, Write as _};
 use std::path::Path;
 
+pub mod builtin_gdtf;
 pub mod invariants;
 pub mod reference;
 
@@ -59,6 +60,10 @@ pub enum GeometryKind {
         beam_angle: f64,
         /// Field angle in degrees.
         field_angle: f64,
+        /// Luminous flux in lumens.
+        luminous_flux: f64,
+        /// Color temperature in kelvin.
+        color_temperature: f64,
     },
     /// `<FilterColor>` node.
     FilterColor,
@@ -118,6 +123,8 @@ impl GeometrySpec {
                 beam_type: "Spot".to_string(),
                 beam_angle: 20.0,
                 field_angle: 25.0,
+                luminous_flux: 1000.0,
+                color_temperature: 6000.0,
             },
         )
     }
@@ -520,6 +527,9 @@ pub struct GdtfBuilder {
     attribute_colors: Vec<(String, [f64; 3])>,
     dmx_profiles: Vec<(String, Vec<[f64; 5]>)>,
     revisions: Vec<String>,
+    attribute_units: Vec<(String, String)>,
+    description: Option<String>,
+    fixture_type_id: Option<String>,
 }
 
 impl GdtfBuilder {
@@ -538,7 +548,31 @@ impl GdtfBuilder {
             attribute_colors: Vec::new(),
             dmx_profiles: Vec::new(),
             revisions: Vec::new(),
+            attribute_units: Vec::new(),
+            description: None,
+            fixture_type_id: None,
         }
+    }
+
+    /// Gives the definition of `attribute` the GDTF `PhysicalUnit` named `unit`, in place of
+    /// the unit the attribute conventionally uses.
+    pub fn attribute_unit(mut self, attribute: &str, unit: &str) -> Self {
+        self.attribute_units
+            .push((attribute.to_string(), unit.to_string()));
+        self
+    }
+
+    /// Sets the fixture type's `Description`, which otherwise marks it as a synthetic test
+    /// fixture.
+    pub fn description(mut self, description: &str) -> Self {
+        self.description = Some(description.to_string());
+        self
+    }
+
+    /// Sets the `FixtureTypeID`, which otherwise is a fixed placeholder UUID.
+    pub fn fixture_type_id(mut self, id: &str) -> Self {
+        self.fixture_type_id = Some(id.to_string());
+        self
     }
 
     /// Appends a `Revision` entry with `text`, oldest first.
@@ -622,7 +656,17 @@ impl GdtfBuilder {
         xml.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<GDTF DataVersion=\"1.2\">\n");
         let _ = writeln!(
             xml,
-            "<FixtureType Name=\"{name}\" ShortName=\"{name}\" LongName=\"{long_name}\" Manufacturer=\"{make}\" Description=\"Synthetic test fixture\" FixtureTypeID=\"00000000-0000-0000-0000-000000000001\" RefFT=\"\" Thumbnail=\"\">",
+            "<FixtureType Name=\"{name}\" ShortName=\"{name}\" LongName=\"{long_name}\" Manufacturer=\"{make}\" Description=\"{description}\" FixtureTypeID=\"{id}\" RefFT=\"\" Thumbnail=\"\">",
+            description = escape(
+                self.description
+                    .as_deref()
+                    .unwrap_or("Synthetic test fixture")
+            ),
+            id = escape(
+                self.fixture_type_id
+                    .as_deref()
+                    .unwrap_or("00000000-0000-0000-0000-000000000001")
+            ),
             name = escape(&self.name),
             long_name = escape(self.long_name.as_deref().unwrap_or(&self.name)),
             make = escape(&self.manufacturer),
@@ -743,7 +787,10 @@ impl GdtfBuilder {
             let _ = writeln!(
                 xml,
                 "<Attribute Name=\"{name}\" Pretty=\"{name}\" Feature=\"Control.Control\" PhysicalUnit=\"{}\"{color}/>",
-                physical_unit(name),
+                self.attribute_units
+                    .iter()
+                    .find(|(attribute, _)| attribute == name)
+                    .map_or(physical_unit(name), |(_, unit)| unit.as_str()),
                 name = escape(name),
             );
         }
@@ -809,10 +856,12 @@ fn write_geometry(xml: &mut String, geometry: &GeometrySpec) {
             beam_type,
             beam_angle,
             field_angle,
+            luminous_flux,
+            color_temperature,
         } => (
             "Beam",
             format!(
-                " LampType=\"LED\" BeamType=\"{}\" BeamAngle=\"{beam_angle}\" FieldAngle=\"{field_angle}\" LuminousFlux=\"1000\" ColorTemperature=\"6000\" BeamRadius=\"0.05\"",
+                " LampType=\"LED\" BeamType=\"{}\" BeamAngle=\"{beam_angle}\" FieldAngle=\"{field_angle}\" LuminousFlux=\"{luminous_flux}\" ColorTemperature=\"{color_temperature}\" BeamRadius=\"0.05\"",
                 escape(beam_type)
             ),
         ),
