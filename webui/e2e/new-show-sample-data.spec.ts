@@ -316,7 +316,7 @@ test("new show optionally includes standalone sample data", async ({
       ),
     ),
   );
-  expect(empty.fixtures).toEqual([]);
+  expect(empty.fixtures).toEqual({ types: [], patch: [] });
   expect(empty.timelines).toEqual([]);
   await page.screenshot({ path: testInfo.outputPath("new-show-empty.png") });
 });
