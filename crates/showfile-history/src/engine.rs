@@ -43,22 +43,49 @@ fn validate(snapshot: &ShowfileSnapshot, assets: &Assets) -> Result<(), String> 
     Ok(())
 }
 
-impl History {
-    /// Stage current engine state without ever writing to an earlier revision.
-    pub fn stage_snapshot(
-        &mut self,
-        snapshot: &ShowfileSnapshot,
-        assets: Assets,
-    ) -> Result<String, String> {
-        validate(snapshot, &assets)?;
+/// A single save's compressed payload, tied to the immutable state used for asset validation.
+pub struct EncodedSnapshot<'a> {
+    snapshot: &'a ShowfileSnapshot,
+    bytes: Vec<u8>,
+}
+
+impl<'a> EncodedSnapshot<'a> {
+    /// Encode once before publishing the draft, immutable object and discovery copy.
+    pub fn new(snapshot: &'a ShowfileSnapshot) -> Result<Self, String> {
         let json = serialize_showfile_snapshot_json(snapshot)?;
         if json.len() as u64 > LIMIT {
             return Err("showfile exceeds 1 GiB".into());
         }
         let mut gzip = GzEncoder::new(Vec::new(), Compression::default());
         gzip.write_all(json.as_bytes()).map_err(|e| e.to_string())?;
+        Ok(Self {
+            snapshot,
+            bytes: gzip.finish().map_err(|e| e.to_string())?,
+        })
+    }
+
+    /// Resolve asset references from exactly the state represented by the payload.
+    pub fn snapshot(&self) -> &'a ShowfileSnapshot {
+        self.snapshot
+    }
+
+    /// Borrow the complete gzip stream for a single destination.
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+}
+
+impl History {
+    /// Validate the asset map against the source snapshot before staging its encoded bytes.
+    pub fn stage_snapshot(
+        &mut self,
+        encoded: &EncodedSnapshot<'_>,
+        assets: Assets,
+    ) -> Result<String, String> {
+        let snapshot = encoded.snapshot();
+        validate(snapshot, &assets)?;
         self.stage(
-            &gzip.finish().map_err(|e| e.to_string())?,
+            encoded.bytes(),
             snapshot.metadata.showfile_version,
             &snapshot.metadata.nightfall_version,
             assets,
@@ -86,7 +113,7 @@ impl History {
     pub fn restore(&mut self, id: &str) -> Result<ShowfileSnapshot, String> {
         let (mut snapshot, manifest) = self.decode(id)?;
         snapshot.metadata = current_showfile_metadata();
-        self.stage_snapshot(&snapshot, manifest.assets)?;
+        self.stage_snapshot(&EncodedSnapshot::new(&snapshot)?, manifest.assets)?;
         Ok(snapshot)
     }
 }

@@ -341,12 +341,12 @@ pub(super) fn save_initial_draft_showfile_snapshot(
 
 /// Write the already normalized snapshot without changing any hashed paths.
 pub(super) fn replace_working_draft_with_saved_snapshot(
-    showfile_snapshot: &ShowfileSnapshot,
+    encoded: &nightfall_showfile_history::EncodedSnapshot<'_>,
     draft_dir: &std::path::Path,
     snapshot_hash: u64,
 ) -> Result<(), String> {
-    write_showfile_snapshot_with_manifest_to_dir(
-        showfile_snapshot,
+    super::storage::write_encoded_snapshot_to_dir(
+        encoded,
         draft_dir,
         snapshot_hash,
         Some(snapshot_hash),

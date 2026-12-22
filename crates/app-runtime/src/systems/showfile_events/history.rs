@@ -17,9 +17,9 @@ use std::{
 };
 
 use nightfall::draft_assets::{self, Bindings};
-use nightfall_showfile_history::{Assets, History, Manifest, fingerprint};
+use nightfall_showfile_history::{Assets, EncodedSnapshot, History, Manifest, fingerprint};
 
-use super::{ShowfileSnapshot, paths::*, storage::write_showfile_snapshot_with_manifest_to_dir};
+use super::{ShowfileSnapshot, paths::*, storage::write_encoded_snapshot_to_dir};
 
 pub(super) fn managed(path: &Path) -> bool {
     path.join("history.json").symlink_metadata().is_ok()
@@ -90,13 +90,15 @@ fn referenced(snapshot: &ShowfileSnapshot, name: &str) -> bool {
     true
 }
 
+/// Publish the revision with its referenced assets before refreshing the discovery copy.
 pub(super) fn save(
     root: &Path,
     draft: &Path,
-    snapshot: &ShowfileSnapshot,
+    encoded: &EncodedSnapshot<'_>,
     hash: u64,
     retention: u32,
 ) -> Result<(), String> {
+    let snapshot = encoded.snapshot();
     let mut history = if managed(root) {
         History::open(root)
     } else {
@@ -138,11 +140,11 @@ pub(super) fn save(
             }
         }
     }
-    history.stage_snapshot(snapshot, assets)?;
+    history.stage_snapshot(encoded, assets)?;
     history.save(retention).map_err(|e| e.to_string())?;
     // The top-level snapshot is a discovery and interchange cache. Revisions
     // and their media become visible together via history.json.
-    if let Err(error) = write_showfile_snapshot_with_manifest_to_dir(snapshot, root, hash, None) {
+    if let Err(error) = write_encoded_snapshot_to_dir(encoded, root, hash, None) {
         if !root.join(SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME).is_file() {
             return Err(error);
         }

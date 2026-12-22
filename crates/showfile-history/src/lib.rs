@@ -25,6 +25,8 @@ use tempfile::NamedTempFile;
 
 #[cfg(feature = "engine")]
 mod engine;
+#[cfg(feature = "engine")]
+pub use engine::EncodedSnapshot;
 
 const VERSION: u32 = 1;
 const INDEX: &str = "history.json";

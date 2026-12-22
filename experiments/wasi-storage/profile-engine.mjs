@@ -56,18 +56,19 @@ if (process.argv.includes("--revised")) {
     ["let mut showfile_snapshot = snapshot_from_save_state", "extract"],
     ["let draft_dir = prepare_working_draft_for_save", "prepare"],
     ["let saved_hash =\n        hash_showfile_snapshot_with_metadata", "hash"],
-    ["replace_working_draft_with_saved_snapshot(&showfile_snapshot", "draft"],
+    [
+      "let encoded = nightfall_showfile_history::EncodedSnapshot::new",
+      "encode snapshot",
+    ],
+    ["replace_working_draft_with_saved_snapshot(&encoded", "draft"],
     ["let saved_dir = showfile_dir_path(showfile_name)?;", "open history"],
     ["if let Err(error) = history::bind_saved", "bind draft"],
     ["Ok(ShowfileCleanSnapshotHash {", "post-save"],
   ]);
   instrument("history", [
-    ["history.stage_snapshot(snapshot, assets)?;", "stage revision"],
+    ["history.stage_snapshot(encoded, assets)?;", "stage revision"],
     ["history.save(retention).map_err", "publish"],
-    [
-      "if let Err(error) = write_showfile_snapshot_with_manifest_to_dir",
-      "discovery",
-    ],
+    ["if let Err(error) = write_encoded_snapshot_to_dir", "discovery"],
     ["if let Err(error) = history.collect", "collect"],
   ]);
   instrument("storage", [
@@ -75,7 +76,7 @@ if (process.argv.includes("--revised")) {
       "let json = serialize_showfile_snapshot_json(showfile_snapshot)?;",
       "serialize",
     ],
-    ["let write = || -> Result<(), std::io::Error>", "encode and write"],
+    ["let write = || -> Result<(), std::io::Error>", "write payload"],
     [
       "write_showfile_manifest_to_dir(show_data_dir, state_hash, based_on_state_hash)\n}\n\n/// Best-effort",
       "sidecar",

@@ -761,6 +761,33 @@ fn saved_baseline_matches_draft_revision_and_discovery() {
     nightfall::set_nightfall_data_dir(None);
 }
 
+/// A pre-encoded edit still needs a complete asset map before it can enter history.
+#[test]
+fn encoded_snapshot_rejects_missing_audio_without_replacing_the_head() {
+    use nightfall_showfile_history::{Assets, EncodedSnapshot, History};
+
+    let root = tempfile::tempdir().unwrap();
+    let mut history = History::create(&root.path().join("show")).unwrap();
+    let mut snapshot = ShowfileSnapshot {
+        metadata: current_showfile_metadata(),
+        ..Default::default()
+    };
+    let first = history
+        .stage_snapshot(&EncodedSnapshot::new(&snapshot).unwrap(), Assets::new())
+        .unwrap();
+    history.save(2).unwrap();
+    snapshot.timelines.push(Timeline {
+        identifiers: identifiers(1, "Missing audio"),
+        audio_path: "timeline-audio/missing.wav".into(),
+        ..Default::default()
+    });
+    let encoded = EncodedSnapshot::new(&snapshot).unwrap();
+    let error = history.stage_snapshot(&encoded, Assets::new()).unwrap_err();
+    assert!(error.contains("missing timeline audio asset"), "{error}");
+    assert!(history.save(2).is_err());
+    assert_eq!(history.saved(), &[first]);
+}
+
 /// Editing a cue must leave media untouched. Restoring selects the historical
 /// contents even if the import reused the same relative filename.
 #[test]
@@ -787,8 +814,9 @@ fn history_reuses_audio_and_restores_the_selected_asset() {
     });
     let save = |snapshot: &ShowfileSnapshot| {
         let hash = hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata).unwrap();
-        replace_working_draft_with_saved_snapshot(snapshot, &draft, hash).unwrap();
-        history::save(&saved, &draft, snapshot, hash, 2).unwrap();
+        let encoded = nightfall_showfile_history::EncodedSnapshot::new(snapshot).unwrap();
+        replace_working_draft_with_saved_snapshot(&encoded, &draft, hash).unwrap();
+        history::save(&saved, &draft, &encoded, hash, 2).unwrap();
         history::bind_saved(&saved, &draft).unwrap();
         assert!(!draft.join(audio).exists());
     };

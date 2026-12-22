@@ -25,7 +25,8 @@ pub(super) fn save_showfile(
     );
     let saved_hash =
         hash_showfile_snapshot_with_metadata(&showfile_snapshot, &showfile_snapshot.metadata)?;
-    replace_working_draft_with_saved_snapshot(&showfile_snapshot, &draft_dir, saved_hash)?;
+    let encoded = nightfall_showfile_history::EncodedSnapshot::new(&showfile_snapshot)?;
+    replace_working_draft_with_saved_snapshot(&encoded, &draft_dir, saved_hash)?;
 
     let saved_dir = showfile_dir_path(showfile_name)?;
     let saved_parent = saved_dir
@@ -43,17 +44,11 @@ pub(super) fn save_showfile(
         |settings| settings.backup_retention,
     );
     if history::managed(&saved_dir) {
-        history::save(
-            &saved_dir,
-            &draft_dir,
-            &showfile_snapshot,
-            saved_hash,
-            retention,
-        )?;
+        history::save(&saved_dir, &draft_dir, &encoded, saved_hash, retention)?;
     } else {
         // Only first publication or conversion of an old standalone show needs staging.
         let temp = temporary_showfile_dir(saved_parent, &showfile_folder_name(showfile_name)?);
-        history::save(&temp, &draft_dir, &showfile_snapshot, saved_hash, retention)?;
+        history::save(&temp, &draft_dir, &encoded, saved_hash, retention)?;
         if saved_dir.exists() {
             backup_show_data_directory(&saved_dir, retention)?;
         }

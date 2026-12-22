@@ -110,13 +110,67 @@ pub(super) fn write_showfile_json_with_manifest_to_dir(
     write_snapshot_to_dir(snapshot, directory, state_hash, None, false)
 }
 
-/// Publish a complete encoded snapshot before replacing its alternate encoding and discovery sidecar.
+/// Publish the exact gzip bytes used by the selected revision, with per-destination metadata.
+pub(super) fn write_encoded_snapshot_to_dir(
+    encoded: &nightfall_showfile_history::EncodedSnapshot<'_>,
+    show_data_dir: &Path,
+    state_hash: u64,
+    based_on_state_hash: Option<u64>,
+) -> Result<(), String> {
+    publish_snapshot(
+        show_data_dir,
+        state_hash,
+        based_on_state_hash,
+        true,
+        |file| file.write_all(encoded.bytes()),
+    )
+}
+
+/// Stream single-use drafts and exports directly to the temporary file.
 fn write_snapshot_to_dir(
     showfile_snapshot: &ShowfileSnapshot,
     show_data_dir: &Path,
     state_hash: u64,
     based_on_state_hash: Option<u64>,
     compressed: bool,
+) -> Result<(), String> {
+    let json = serialize_showfile_snapshot_json(showfile_snapshot)?;
+    if json.len() as u64 > MAX_SHOWFILE_JSON_BYTES {
+        let filename = if compressed {
+            SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME
+        } else {
+            SHOWFILE_SNAPSHOT_FILENAME
+        };
+        return Err(showfile_size_limit_error(
+            &show_data_dir.join(filename).display().to_string(),
+            MAX_SHOWFILE_JSON_BYTES,
+        ));
+    }
+    publish_snapshot(
+        show_data_dir,
+        state_hash,
+        based_on_state_hash,
+        compressed,
+        |file| {
+            if compressed {
+                let mut encoder = GzEncoder::new(file, Compression::default());
+                encoder.write_all(json.as_bytes())?;
+                encoder.finish()?;
+                Ok(())
+            } else {
+                file.write_all(json.as_bytes())
+            }
+        },
+    )
+}
+
+/// Close the writer before rename, then retire the alternate encoding and publish the sidecar.
+fn publish_snapshot(
+    show_data_dir: &Path,
+    state_hash: u64,
+    based_on_state_hash: Option<u64>,
+    compressed: bool,
+    write_payload: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
 ) -> Result<(), String> {
     std::fs::create_dir_all(show_data_dir).map_err(|error| {
         format!(
@@ -137,22 +191,9 @@ fn write_snapshot_to_dir(
         )
     };
     let path = show_data_dir.join(filename);
-    let json = serialize_showfile_snapshot_json(showfile_snapshot)?;
-    if json.len() as u64 > MAX_SHOWFILE_JSON_BYTES {
-        return Err(showfile_size_limit_error(
-            &path.display().to_string(),
-            MAX_SHOWFILE_JSON_BYTES,
-        ));
-    }
     let write = || -> Result<(), std::io::Error> {
         let mut temporary = tempfile::NamedTempFile::new_in(show_data_dir)?;
-        if compressed {
-            let mut encoder = GzEncoder::new(temporary.as_file_mut(), Compression::default());
-            encoder.write_all(json.as_bytes())?;
-            encoder.finish()?;
-        } else {
-            temporary.write_all(json.as_bytes())?;
-        }
+        write_payload(temporary.as_file_mut())?;
         temporary
             .into_temp_path()
             .persist(&path)
