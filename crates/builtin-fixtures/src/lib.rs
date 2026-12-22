@@ -47,9 +47,9 @@ const GENERIC_MAKE: &str = "Generic";
 #[derive(Debug)]
 pub struct BuiltinFixtureProfile {
     /// Manufacturer name.
-    make: &'static str,
+    pub make: &'static str,
     /// Model name.
-    model: &'static str,
+    pub model: &'static str,
     /// Version string recorded on fixtures created from this type; it changes whenever the
     /// description does, so shows can offer the newer revision.
     pub asset_etag: &'static str,
@@ -294,9 +294,9 @@ pub fn find_builtin_fixture_profile(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct RetiredBuiltinModel {
     /// Manufacturer name of the retired model.
-    make: &'static str,
+    pub make: &'static str,
     /// Model name the retired profile was offered under.
-    model: &'static str,
+    pub model: &'static str,
     /// Only mode the retired profile offered.
     mode: &'static str,
     /// Model of the built-in type that replaces it, with the same make.
