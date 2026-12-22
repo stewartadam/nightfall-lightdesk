@@ -57,7 +57,7 @@ test("new show optionally includes standalone sample data", async ({
       ),
     ),
   );
-  expect(snapshot.fixtures).toHaveLength(56);
+  expect(snapshot.fixtures.patch).toHaveLength(56);
   expect(snapshot.sceneObjects).toHaveLength(3);
   expect(snapshot.routes.output).toHaveLength(15);
   expect(
@@ -97,7 +97,9 @@ test("new show optionally includes standalone sample data", async ({
     expect((await response.body()).equals(bundledAudio)).toBe(true);
   }
   expect(
-    snapshot.fixtures.every((fixture: any) => !fixture.library_asset_etag),
+    snapshot.fixtures.types.every(
+      (fixtureType: any) => !fixtureType.library_asset_etag,
+    ),
   ).toBe(true);
   expect(snapshot.fxModule).toEqual([]);
   for (const id of [4, 5, 29]) {
@@ -314,7 +316,7 @@ test("new show optionally includes standalone sample data", async ({
       ),
     ),
   );
-  expect(empty.fixtures).toEqual([]);
+  expect(empty.fixtures).toEqual({ types: [], patch: [] });
   expect(empty.timelines).toEqual([]);
   await page.screenshot({ path: testInfo.outputPath("new-show-empty.png") });
 });

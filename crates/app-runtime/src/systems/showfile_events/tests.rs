@@ -327,18 +327,18 @@ fn parse_current_showfile_errors_include_source_line_and_column() {
     let mut world = setup_world();
     let snapshot = collect_snapshot(&mut world);
     let json = serialize_showfile_snapshot_json(&snapshot).expect("serialize current snapshot");
-    let fixtures_line = json
+    let cues_line = json
         .lines()
-        .position(|line| line.contains("\"fixtures\""))
+        .position(|line| line.contains("\"cues\""))
         .map(|index| index + 1)
-        .expect("current snapshot should contain fixtures");
-    let invalid_json = json.replacen("\"fixtures\": []", "\"fixtures\": {}", 1);
+        .expect("current snapshot should contain cues");
+    let invalid_json = json.replacen("\"cues\": []", "\"cues\": {}", 1);
 
     let error = parse_showfile_snapshot_json(&invalid_json, "invalid-current-showfile")
-        .expect_err("object-valued fixtures should fail showfile parsing");
+        .expect_err("object-valued cues should fail showfile parsing");
 
     assert!(
-        error.contains(&format!("at line {fixtures_line} column ")),
+        error.contains(&format!("at line {cues_line} column ")),
         "parse error should retain its source location: {error}"
     );
 }

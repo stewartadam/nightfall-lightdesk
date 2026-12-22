@@ -14,6 +14,7 @@
 mod action_references;
 mod assertion_sets;
 mod cue_tracking_modes;
+mod fixture_types;
 mod fx_waveform_fractions;
 mod goto_cues;
 mod intensity_master_flag;
@@ -48,6 +49,32 @@ pub(crate) fn demo_showfile() -> Value {
     serde_json::from_str(&json).expect("demo showfile should be valid JSON")
 }
 
+/// Returns the fixtures of a current-schema showfile as whole fixture objects, the shape
+/// schemas before 35 saved, so tests can inspect migrated profile data per fixture.
+#[cfg(test)]
+pub(crate) fn whole_fixtures(showfile: &Value) -> Value {
+    let stored: crate::stored_fixtures::StoredFixtures =
+        serde_json::from_value(showfile["fixtures"].clone())
+            .expect("fixtures should be in the shared-type shape");
+    serde_json::to_value(
+        stored
+            .into_fixtures()
+            .expect("every fixture type should exist"),
+    )
+    .expect("fixtures should serialize")
+}
+
+/// Serializes `snapshot` as a showfile of an older schema `version`, with fixtures in the
+/// whole-fixture shape schemas before 35 used.
+#[cfg(test)]
+pub(crate) fn legacy_showfile_json(snapshot: &crate::ShowfileSnapshot, version: u32) -> Value {
+    let mut showfile = serde_json::to_value(snapshot).expect("snapshot should serialize");
+    showfile["fixtures"] =
+        serde_json::to_value(&snapshot.fixtures).expect("fixtures should serialize");
+    showfile["metadata"]["showfileVersion"] = version.into();
+    showfile
+}
+
 /// Oldest schema version that can still be upgraded to [`CURRENT_SHOWFILE_VERSION`].
 pub(crate) const OLDEST_MIGRATABLE_SHOWFILE_VERSION: u32 = 17;
 
@@ -76,6 +103,7 @@ pub(crate) fn migrate_showfile_json(showfile: &mut Value, version: u32) -> Resul
             31 => part_lookahead::migrate_v31_to_v32(showfile)?,
             32 => profile_fixups::migrate_v32_to_v33(showfile)?,
             33 => goto_cues::migrate_v33_to_v34(showfile)?,
+            34 => fixture_types::migrate_v34_to_v35(showfile)?,
             _ => return Err(format!("no migration from showfile version {version}")),
         }
         version += 1;

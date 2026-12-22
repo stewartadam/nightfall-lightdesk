@@ -21,6 +21,7 @@ mod migrations;
 mod selection_refs;
 pub mod settings;
 mod snapshot;
+mod stored_fixtures;
 mod world;
 
 pub use apply::{
@@ -28,7 +29,7 @@ pub use apply::{
     apply_showfile_snapshot_to_world, initialize_showfile_resources, ordered_showfile_load_domains,
 };
 /// Current schema version written into newly saved showfile metadata.
-pub const CURRENT_SHOWFILE_VERSION: u32 = 34;
+pub const CURRENT_SHOWFILE_VERSION: u32 = 35;
 pub use ast_conv::ShowfileAstConverter;
 pub use command::{
     NewShowfileOptions, ShowfileCommand, ShowfileImportOptions, ShowfileImportPolicy,
@@ -202,8 +203,7 @@ mod tests {
     fn schema_17_showfile_with_output_disabled_rules_loads() {
         let uid = "4ae7db64-12d9-4a7f-982e-268791b84766";
         let snapshot = contributors::collect_save_contributions(&[]);
-        let mut showfile = serde_json::to_value(&snapshot).unwrap();
-        showfile["metadata"]["showfileVersion"] = 17.into();
+        let mut showfile = migrations::legacy_showfile_json(&snapshot, 17);
         showfile["bindings"] = serde_json::json!({
             "input": [],
             "output": [{
@@ -243,8 +243,7 @@ mod tests {
             }],
             ..Default::default()
         });
-        let mut showfile = serde_json::to_value(&snapshot).unwrap();
-        showfile["metadata"]["showfileVersion"] = 23.into();
+        let mut showfile = migrations::legacy_showfile_json(&snapshot, 23);
         let instruction = showfile["cues"][0]["instructions"][0]
             .as_object_mut()
             .unwrap();
@@ -271,8 +270,7 @@ mod tests {
                 }],
                 ..Default::default()
             });
-        let mut showfile = serde_json::to_value(&snapshot).unwrap();
-        showfile["metadata"]["showfileVersion"] = 28.into();
+        let mut showfile = migrations::legacy_showfile_json(&snapshot, 28);
         let parameters = showfile["fixtures"][0]["elements"][0]["parameters"]
             .as_array_mut()
             .unwrap();
@@ -296,8 +294,7 @@ mod tests {
     #[test]
     fn schema_24_showfile_with_flat_settings_loads() {
         let snapshot = contributors::collect_save_contributions(&[]);
-        let mut showfile = serde_json::to_value(&snapshot).unwrap();
-        showfile["metadata"]["showfileVersion"] = 24.into();
+        let mut showfile = migrations::legacy_showfile_json(&snapshot, 24);
         showfile["settings"] = serde_json::json!({
             "programmer_auto_select": true,
             "showfile_backup_retention": 3
@@ -334,8 +331,7 @@ mod tests {
             fixture.library_asset_etag = Some(format!("builtin:generic-strobe-matrix-{mode}:v1"));
             snapshot.fixtures.push(fixture);
         }
-        let mut showfile = serde_json::to_value(&snapshot).unwrap();
-        showfile["metadata"]["showfileVersion"] = 25.into();
+        let showfile = migrations::legacy_showfile_json(&snapshot, 25);
 
         let parsed = parse_showfile_snapshot_json(&showfile.to_string(), "schema-25").unwrap();
 
