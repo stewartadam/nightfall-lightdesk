@@ -4,3 +4,7 @@ minimumReleaseAge: 4320
 shellEmulator: true
 allowBuilds:
   esbuild: true
+# Security fix the dependent's exact pin doesn't reach: @remotion/cli pins
+# semver 7.5.3 (ReDoS fixed in 7.8.6). Drop once Remotion ships a fixed pin.
+overrides:
+  semver@>=7.0.0 <7.8.6: ^7.8.6

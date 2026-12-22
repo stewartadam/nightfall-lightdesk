@@ -13,3 +13,8 @@ minimumReleaseAge: 4320
 # package.json once Dockview ships the border-aware sizing fix.
 patchedDependencies:
   dockview-core@8.11.1: patches/dockview-core@8.11.1.patch
+# Security fix the dependent's range doesn't reach yet: parse5 8.1.1 fixes a
+# surrogate-pair DoS, but babel-plugin-jsx-dom-expressions still asks for ^7.
+# Drop once it allows parse5 8.
+overrides:
+  parse5: ^8.1.1

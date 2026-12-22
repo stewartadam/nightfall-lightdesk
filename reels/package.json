@@ -12,12 +12,12 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p kit/record/tsconfig.json"
   },
   "dependencies": {
-    "@remotion/bundler": "4.0.540",
-    "@remotion/cli": "4.0.540",
-    "@remotion/renderer": "4.0.540",
+    "@remotion/bundler": "4.0.550",
+    "@remotion/cli": "4.0.550",
+    "@remotion/renderer": "4.0.550",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "remotion": "4.0.540"
+    "remotion": "4.0.550"
   },
   "devDependencies": {
     "@types/react": "^19.2.0",
