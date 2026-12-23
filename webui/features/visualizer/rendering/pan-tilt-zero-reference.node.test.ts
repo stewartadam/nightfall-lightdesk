@@ -1570,6 +1570,48 @@ test("moving head spot decodes Generic color wheel red", () => {
   );
 });
 
+/** Verifies an open color wheel leaves a head's RGB mix as its beam color and a color slot filters it. */
+test("moving head color wheel filters its RGB mix", () => {
+  const headElement: FixtureElement = {
+    label: "Head",
+    parameters: [
+      parameter("Intensity"),
+      parameter("Red"),
+      parameter("Green"),
+      parameter("Blue"),
+      customParameter("Color Wheel"),
+    ],
+  };
+  const instance = buildMovingHeadFixture("fixture-rgb-open-wheel", [
+    headElement,
+  ]);
+  const dmx = extractElementDmxData(
+    { Intensity: 255, Red: 255, Green: 0, Blue: 0, "Color Wheel": 0 },
+    headElement,
+  ) as MovingHeadTestDmx;
+
+  updateMovingHeadColors(instance, new Map([["Head", dmx]]));
+
+  const beam = instance.emitters.get("MainEmitter")!.beamColor!;
+  assert.ok(
+    beam.red > 0.9 && beam.green < 0.01 && beam.blue < 0.01,
+    `expected the RGB red mix behind an open wheel, got ${beam.red},${beam.green},${beam.blue}`,
+  );
+
+  const filtered = extractElementDmxData(
+    { Intensity: 255, Red: 255, Green: 255, Blue: 0, "Color Wheel": 8 },
+    headElement,
+  ) as MovingHeadTestDmx;
+  updateMovingHeadColors(instance, new Map([["Head", filtered]]));
+  const redFiltered = instance.emitters.get("MainEmitter")!.beamColor!;
+  assert.ok(
+    redFiltered.red > 0.9 &&
+      redFiltered.green < 0.01 &&
+      redFiltered.blue < 0.01,
+    `expected the red slot to filter the yellow mix to red, got ${redFiltered.red},${redFiltered.green},${redFiltered.blue}`,
+  );
+});
+
 /** Verifies Generic half-color wheel slots split the beam instead of mixing RGB. */
 test("moving head spot decodes Generic color wheel split colors", () => {
   const spotElement: FixtureElement = {

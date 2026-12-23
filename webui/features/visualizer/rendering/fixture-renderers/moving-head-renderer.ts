@@ -119,17 +119,25 @@ const MIN_COLOR_OUTPUT = 0.001;
 function resolveMovingHeadBeamColor(
   dmx: MovingHeadElementDmx,
 ): ResolvedBeamColor {
-  // The wheel filters the white lamp the shared decoder reports for a head without RGB.
-  const colorWheelColor = resolveSpotColorWheel(dmx["Color Wheel"]);
-  if (colorWheelColor) {
-    return colorWheelColor;
-  }
-
-  if (
+  const hasRgb =
     dmx.red > MIN_COLOR_OUTPUT ||
     dmx.green > MIN_COLOR_OUTPUT ||
-    dmx.blue > MIN_COLOR_OUTPUT
-  ) {
+    dmx.blue > MIN_COLOR_OUTPUT;
+  // A wheel color filters the source: the RGB mix, or the white lamp of a head without RGB.
+  const colorWheelColor = resolveSpotColorWheel(dmx["Color Wheel"]);
+  if (colorWheelColor) {
+    const source = hasRgb
+      ? { red: dmx.red, green: dmx.green, blue: dmx.blue }
+      : { red: 1, green: 1, blue: 1 };
+    return {
+      primary: filterBeamColor(source, colorWheelColor.primary),
+      secondary:
+        colorWheelColor.secondary &&
+        filterBeamColor(source, colorWheelColor.secondary),
+    };
+  }
+
+  if (hasRgb) {
     return { primary: { red: dmx.red, green: dmx.green, blue: dmx.blue } };
   }
 
@@ -138,6 +146,15 @@ function resolveMovingHeadBeamColor(
   }
 
   return { primary: { red: 0, green: 0, blue: 0 } };
+}
+
+/** Passes `source` light through a color filter, channel by channel. */
+function filterBeamColor(source: BeamRgb, filter: BeamRgb): BeamRgb {
+  return {
+    red: source.red * filter.red,
+    green: source.green * filter.green,
+    blue: source.blue * filter.blue,
+  };
 }
 
 /** Wraps a single RGB value as a solid beam color. */
@@ -153,7 +170,11 @@ function splitBeamColor(
   return { primary, secondary };
 }
 
-/** Approximate the Generic 16-channel spot color wheel as solid or split RGB. */
+/**
+ * Approximate the Generic 16-channel spot color wheel as solid or split RGB. Open and
+ * scrolling positions filter nothing, so they return undefined and leave the beam its RGB
+ * mix or white lamp.
+ */
 function resolveSpotColorWheel(
   normalizedColorWheel: number | undefined,
 ): ResolvedBeamColor | undefined {
@@ -178,7 +199,7 @@ function resolveSpotColorWheel(
     colorWheelValue <= 7 ||
     (colorWheelValue >= 88 && colorWheelValue <= 95)
   ) {
-    return solidBeamColor(white);
+    return undefined;
   }
   if (colorWheelValue <= 16) return solidBeamColor(red);
   if (colorWheelValue <= 23) return solidBeamColor(yellow);
@@ -201,7 +222,7 @@ function resolveSpotColorWheel(
   if (colorWheelValue <= 167) return splitBeamColor(red, cyan);
   if (colorWheelValue <= 175) return splitBeamColor(red, yellow);
 
-  return solidBeamColor(white);
+  return undefined;
 }
 
 /**
