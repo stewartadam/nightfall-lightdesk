@@ -1109,7 +1109,7 @@ fn sample_data_build_seeds_rotating_wash_beam() {
 
     assert_eq!(fixture.make, "Generic");
     assert_eq!(fixture.model, "12-segment Rotating Wash Beam");
-    assert_eq!(fixture.elements.len(), 37);
+    assert_eq!(fixture.elements.len(), 38);
     assert_eq!(fixture.placement.position.x, -2.25);
     assert_eq!(fixture.placement.position.y, 0.25);
     assert_eq!(fixture.placement.position.z, -2.5);
@@ -1866,7 +1866,7 @@ fn sample_fixtures_are_generic_and_self_contained() {
         (601, 115),
         (602, 123),
         (1004, 72),
-        (1010, 37),
+        (1010, 38),
     ] {
         let fixture = provider
             .inner

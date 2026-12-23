@@ -832,11 +832,11 @@ test(
 
     await submitCommand(
       page,
-      `fix ${OWNED_WASH_BEAM.id}.(14>25) int @ 100 red @ 100`,
+      `fix ${OWNED_WASH_BEAM.id}.(15>26) int @ 100 red @ 100`,
     );
 
     await expect
-      .poll(() => rotatingWashBeamElementParameterState(page, fixtureUid, 14), {
+      .poll(() => rotatingWashBeamElementParameterState(page, fixtureUid, 15), {
         timeout: 5_000,
       })
       .toMatchObject({
@@ -1136,7 +1136,7 @@ const SELECTION_OUTLINE_CASES: SelectionOutlineCase[] = [
     title: "rotating wash beam",
     fixture: { ...OWNED_WASH_BEAM, id: 705, label: "Outline Wash Beam" },
     light: "int @ 100 red @ 100",
-    lightElements: ".(14>25)",
+    lightElements: ".(15>26)",
     outlined: WASH_BEAM_STRUCTURE,
   },
   {

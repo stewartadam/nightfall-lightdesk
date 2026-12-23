@@ -465,10 +465,18 @@ mod tests {
             "12-segment Rotating Wash Beam",
             FixtureLayout::RotatingWashBeam,
         );
+        // Shows saved with the dedicated wash layout predate the Head geometry, and a lost
+        // virtual dimmer leaves its colors with no relation to restore.
+        fixture.elements.retain(|element| element.label != "Head");
         for element in fixture.elements.iter_mut().skip(1) {
             element
                 .parameters
                 .retain(|parameter| parameter.attribute != Attribute::Intensity);
+            for parameter in &mut element.parameters {
+                for function in &mut parameter.functions {
+                    function.relations.clear();
+                }
+            }
         }
 
         normalize_fixture_profile(&mut fixture);

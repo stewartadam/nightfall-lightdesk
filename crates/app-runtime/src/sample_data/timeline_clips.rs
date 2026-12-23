@@ -74,11 +74,12 @@ const ROTATING_WASHES: FixtureRangeExpr = FixtureRangeExpr {
     start: 1010,
     end: 1015,
 };
-/// Rotating wash elements for the control channel (master intensity) and the 12 beams.
+/// Rotating wash elements for the control channel, the head holding the master dimmer, and
+/// the 12 beams.
 const WASH_CONTROL_AND_BEAMS: ElementSelectorExpr =
-    ElementSelectorExpr::Range { start: 1, end: 13 };
+    ElementSelectorExpr::Range { start: 1, end: 14 };
 /// Rotating wash elements for the 12-pixel top strip followed by the bottom strip.
-const WASH_STRIPS: ElementSelectorExpr = ElementSelectorExpr::Range { start: 14, end: 37 };
+const WASH_STRIPS: ElementSelectorExpr = ElementSelectorExpr::Range { start: 15, end: 38 };
 /// Pixels in each rotating wash LED strip.
 const WASH_STRIP_PIXELS: u32 = 12;
 
