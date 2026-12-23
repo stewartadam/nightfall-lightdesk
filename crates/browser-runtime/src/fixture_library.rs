@@ -15,7 +15,8 @@
 use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
 use nightfall_builtin_fixtures::{
-    BuiltinFixtureProfile, builtin_fixture_profiles, find_builtin_fixture_profile,
+    BuiltinFixtureProfile, BuiltinGeometryProvider, builtin_fixture_profiles,
+    find_builtin_fixture_profile,
 };
 use nightfall_engine::prelude::*;
 use nightfall_fixtures::library::commands::{
@@ -27,6 +28,7 @@ use nightfall_fixtures::library::commands::{
 use nightfall_fixtures::library::instantiate::{
     LibraryFixtureRequest, LibraryFixtureStore, LibraryFixtureTemplate,
 };
+use nightfall_fixtures::prelude::GeometryProviderResource;
 
 /// Serves fixture-library commands from the compiled built-in catalog.
 ///
@@ -35,9 +37,11 @@ use nightfall_fixtures::library::instantiate::{
 pub struct BuiltinFixtureLibraryPlugin;
 
 impl Plugin for BuiltinFixtureLibraryPlugin {
-    /// Registers the shared command contract and the built-in command handlers.
+    /// Registers the shared command contract, the built-in command handlers, and the
+    /// built-in geometry the visualizer draws patched fixtures with.
     fn build(&self, app: &mut App) {
         register_fixture_library_commands(app);
+        app.insert_resource(GeometryProviderResource::new(BuiltinGeometryProvider));
         app.add_systems(
             ApplyCommands,
             (
@@ -173,7 +177,7 @@ fn builtin_fixture_profile(
         info: profile.info(),
         requested_mode: Some(requested_mode.to_string()),
         fixture: Some(fixture),
-        geometry: None,
+        geometry: profile.geometry(requested_mode),
     })
 }
 

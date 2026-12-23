@@ -34,49 +34,51 @@
 </DMXProfiles>
 </PhysicalDescriptions>
 <Models>
+<Model Name="Housing" Length="1.04" Width="0.04" Height="0.06" PrimitiveType="Cube"/>
+<Model Name="Cell" Length="0.015" Width="0.02" Height="0.03" PrimitiveType="Cube"/>
 </Models>
 <Geometries>
-<Geometry Name="Body" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}">
-<Geometry Name="Pixel 1" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 2" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 3" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 4" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 5" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 6" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 7" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 8" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 9" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 10" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 11" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 12" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 13" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 14" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 15" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 16" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 17" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 18" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 19" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 20" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 21" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 22" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 23" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 24" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 25" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 26" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 27" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 28" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 29" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 30" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 31" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 32" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 33" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 34" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 35" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 36" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 37" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 38" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 39" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
-<Geometry Name="Pixel 40" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
+<Geometry Name="Body" Model="Housing" Position="{1,0,0,0}{0,1,0,0}{0,0,1,-0.03}{0,0,0,1}">
+<Beam Name="Pixel 1" Model="Cell" Position="{1,0,0,-0.4875}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 2" Model="Cell" Position="{1,0,0,-0.4625}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 3" Model="Cell" Position="{1,0,0,-0.4375}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 4" Model="Cell" Position="{1,0,0,-0.4125}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 5" Model="Cell" Position="{1,0,0,-0.3875}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 6" Model="Cell" Position="{1,0,0,-0.3625}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 7" Model="Cell" Position="{1,0,0,-0.3375}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 8" Model="Cell" Position="{1,0,0,-0.3125}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 9" Model="Cell" Position="{1,0,0,-0.2875}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 10" Model="Cell" Position="{1,0,0,-0.2625}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 11" Model="Cell" Position="{1,0,0,-0.2375}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 12" Model="Cell" Position="{1,0,0,-0.2125}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 13" Model="Cell" Position="{1,0,0,-0.1875}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 14" Model="Cell" Position="{1,0,0,-0.1625}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 15" Model="Cell" Position="{1,0,0,-0.1375}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 16" Model="Cell" Position="{1,0,0,-0.1125}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 17" Model="Cell" Position="{1,0,0,-0.0875}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 18" Model="Cell" Position="{1,0,0,-0.0625}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 19" Model="Cell" Position="{1,0,0,-0.0375}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 20" Model="Cell" Position="{1,0,0,-0.0125}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 21" Model="Cell" Position="{1,0,0,0.0125}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 22" Model="Cell" Position="{1,0,0,0.0375}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 23" Model="Cell" Position="{1,0,0,0.0625}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 24" Model="Cell" Position="{1,0,0,0.0875}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 25" Model="Cell" Position="{1,0,0,0.1125}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 26" Model="Cell" Position="{1,0,0,0.1375}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 27" Model="Cell" Position="{1,0,0,0.1625}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 28" Model="Cell" Position="{1,0,0,0.1875}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 29" Model="Cell" Position="{1,0,0,0.2125}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 30" Model="Cell" Position="{1,0,0,0.2375}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 31" Model="Cell" Position="{1,0,0,0.2625}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 32" Model="Cell" Position="{1,0,0,0.2875}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 33" Model="Cell" Position="{1,0,0,0.3125}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 34" Model="Cell" Position="{1,0,0,0.3375}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 35" Model="Cell" Position="{1,0,0,0.3625}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 36" Model="Cell" Position="{1,0,0,0.3875}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 37" Model="Cell" Position="{1,0,0,0.4125}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 38" Model="Cell" Position="{1,0,0,0.4375}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 39" Model="Cell" Position="{1,0,0,0.4625}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
+<Beam Name="Pixel 40" Model="Cell" Position="{1,0,0,0.4875}{0,0,-1,0}{0,1,0,-0.04}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.0075"/>
 </Geometry>
 </Geometries>
 <DMXModes>
