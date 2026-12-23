@@ -9,7 +9,7 @@
 //! Whether agents may connect, and the tokens they connect with.
 //!
 //! Access is a host preference stored next to the external control preferences, never in a
-//! showfile. Each token carries the scopes it grants, and the server checks every request's
+//! showfile. Each token says whether its agent may change the show, and the server checks every request's
 //! bearer token against a shared copy of the current tokens.
 
 use std::path::PathBuf;
@@ -28,49 +28,6 @@ use uuid::Uuid;
 /// Name of the host preference file holding agent access.
 const PREFERENCES_FILE: &str = "agent-access.json";
 
-/// What a token lets an agent do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
-pub enum AgentScope {
-    /// Read the patch, playbacks, cues and other show state.
-    Read,
-    /// Fire actions such as clips, cues, masters and tempo, which change live output.
-    Control,
-    /// Change the programmer and record cues.
-    Program,
-    /// Patch fixtures and edit controller mappings.
-    Patch,
-}
-
-impl AgentScope {
-    /// Every scope, in the order settings list them.
-    pub const ALL: [Self; 4] = [Self::Read, Self::Control, Self::Program, Self::Patch];
-
-    /// Returns the name settings and tool errors use for the scope.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Read => "read",
-            Self::Control => "control",
-            Self::Program => "program",
-            Self::Patch => "patch",
-        }
-    }
-
-    /// Returns the scopes an agent needs to invoke actions in `category`.
-    ///
-    /// Playback categories need control and programmer categories need program. Actions that
-    /// can run arbitrary work, such as macros, the command line and board buttons, and any
-    /// category this list does not know, need every write scope.
-    pub fn needed_for_action(category: &str) -> &'static [Self] {
-        match category {
-            "Clips" | "Faders" | "Masters" | "Tempo" | "Timeline" => &[Self::Control],
-            "Programmer" | "Park" => &[Self::Program],
-            _ => &[Self::Control, Self::Program, Self::Patch],
-        }
-    }
-}
-
 /// One token an agent presents as `Authorization: Bearer <token>`.
 ///
 /// The secret is shown once, in the result of the command that creates the token, and never
@@ -86,23 +43,20 @@ pub struct AgentToken {
     pub name: String,
     /// Hex SHA-256 hash of the secret the agent sends.
     pub secret_hash: String,
-    /// What the token lets the agent do.
-    pub scopes: Vec<AgentScope>,
+    /// Whether the agent may change the show and its output. Without it the agent only reads.
+    pub can_write: bool,
 }
 
 impl AgentToken {
     /// Creates a token with a fresh identity and an unguessable secret, and returns it with
     /// the secret, which only the creator ever sees.
-    fn generate(name: String, scopes: Vec<AgentScope>) -> (Self, String) {
-        let mut scopes = scopes;
-        scopes.sort();
-        scopes.dedup();
+    fn generate(name: String, can_write: bool) -> (Self, String) {
         let secret = format!("nf_{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
         let token = Self {
             id: Uuid::new_v4(),
             name,
             secret_hash: hash_secret(&secret),
-            scopes,
+            can_write,
         };
         (token, secret)
     }
@@ -126,8 +80,8 @@ pub struct AgentTokenInfo {
     pub id: Uuid,
     /// Name the user gave the token.
     pub name: String,
-    /// What the token lets the agent do.
-    pub scopes: Vec<AgentScope>,
+    /// Whether the agent may change the show and its output.
+    pub can_write: bool,
 }
 
 impl From<&AgentToken> for AgentTokenInfo {
@@ -136,7 +90,7 @@ impl From<&AgentToken> for AgentTokenInfo {
         Self {
             id: token.id,
             name: token.name.clone(),
-            scopes: token.scopes.clone(),
+            can_write: token.can_write,
         }
     }
 }
@@ -194,21 +148,13 @@ pub enum AgentAccessCommand {
         /// Whether agents may connect.
         enabled: bool,
     },
-    /// Creates a token with a name and the scopes it grants.
+    /// Creates a token with a name, for an agent that reads the show or one that also
+    /// changes it.
     CreateToken {
         /// Name shown in settings, such as the agent that uses the token.
         name: String,
-        /// What the token lets an agent do.
-        scopes: Vec<AgentScope>,
-    },
-    /// Changes what an existing token lets an agent do.
-    SetTokenScopes {
-        /// Token to change.
-        #[typeshare(serialized_as = "String")]
-        #[serde(with = "nightfall::serde_uuid_simple")]
-        id: Uuid,
-        /// What the token lets an agent do from now on.
-        scopes: Vec<AgentScope>,
+        /// Whether the agent may change the show and its output.
+        can_write: bool,
     },
     /// Revokes a token, so agents using it are turned away.
     RevokeToken {
@@ -247,30 +193,22 @@ pub struct AgentGrant {
     pub token_id: Uuid,
     /// Name of the token, used to attribute the agent's commands.
     pub name: String,
-    /// What the token lets the agent do.
-    pub scopes: Vec<AgentScope>,
+    /// Whether the agent may change the show and its output.
+    pub can_write: bool,
 }
 
 impl AgentGrant {
-    /// Fails with an explanation unless the grant includes `scope`.
-    pub fn require(&self, scope: AgentScope) -> Result<(), String> {
-        self.require_all(&[scope])
-    }
-
-    /// Fails with an explanation naming every scope in `scopes` the token lacks.
-    pub fn require_all(&self, scopes: &[AgentScope]) -> Result<(), String> {
-        let missing: Vec<&str> = scopes
-            .iter()
-            .filter(|scope| !self.scopes.contains(scope))
-            .map(|scope| scope.label())
-            .collect();
-        if missing.is_empty() {
+    /// Fails with an explanation unless the token lets its agent change the show.
+    ///
+    /// Every tool that changes anything calls this first. Tools that only read need a valid
+    /// token and nothing more.
+    pub fn require_write(&self) -> Result<(), String> {
+        if self.can_write {
             return Ok(());
         }
         Err(format!(
-            "The token \"{}\" needs the {} scope. Ask the user to create a token with it under AI agents in the I/O Transports panel.",
-            self.name,
-            missing.join(" and ")
+            "The token \"{}\" is read-only. Ask the user to create a token that allows changes under AI agents in the I/O Transports panel.",
+            self.name
         ))
     }
 }
@@ -308,7 +246,7 @@ impl SharedAgentAccess {
             .map(|found| AgentGrant {
                 token_id: found.id,
                 name: found.name.clone(),
-                scopes: found.scopes.clone(),
+                can_write: found.can_write,
             })
             .ok_or(AccessRefusal::UnknownToken)
     }
@@ -454,7 +392,7 @@ fn apply(
 ) -> Result<Option<String>, CommandError> {
     match command {
         AgentAccessCommand::SetEnabled { enabled } => settings.enabled = *enabled,
-        AgentAccessCommand::CreateToken { name, scopes } => {
+        AgentAccessCommand::CreateToken { name, can_write } => {
             let name = name.trim();
             if name.is_empty() {
                 return Err(CommandError::new(
@@ -462,20 +400,9 @@ fn apply(
                     "Give the token a name, such as the agent that will use it",
                 ));
             }
-            let (token, secret) = AgentToken::generate(name.to_string(), scopes.clone());
+            let (token, secret) = AgentToken::generate(name.to_string(), *can_write);
             settings.tokens.push(token);
             return Ok(Some(secret));
-        }
-        AgentAccessCommand::SetTokenScopes { id, scopes } => {
-            let token = settings
-                .tokens
-                .iter_mut()
-                .find(|token| token.id == *id)
-                .ok_or_else(|| token_not_found(*id))?;
-            let mut scopes = scopes.clone();
-            scopes.sort();
-            scopes.dedup();
-            token.scopes = scopes;
         }
         AgentAccessCommand::RevokeToken { id } => {
             let before = settings.tokens.len();
@@ -500,9 +427,9 @@ fn token_not_found(id: Uuid) -> CommandError {
 mod tests {
     use super::*;
 
-    /// Builds shared access holding one token with the given scopes, and returns it with the
-    /// token's secret.
-    fn shared_with(enabled: bool, scopes: Vec<AgentScope>) -> (SharedAgentAccess, String) {
+    /// Builds shared access holding one token, read-only unless `can_write`, and returns it
+    /// with the token's secret.
+    fn shared_with(enabled: bool, can_write: bool) -> (SharedAgentAccess, String) {
         let mut settings = AgentAccessSettings {
             enabled,
             tokens: Vec::new(),
@@ -511,7 +438,7 @@ mod tests {
             &mut settings,
             &AgentAccessCommand::CreateToken {
                 name: "Claude".into(),
-                scopes,
+                can_write,
             },
         )
         .expect("token should be created")
@@ -533,7 +460,7 @@ mod tests {
             &mut settings,
             &AgentAccessCommand::CreateToken {
                 name: "Claude".into(),
-                scopes: vec![AgentScope::Read],
+                can_write: false,
             },
         )
         .unwrap()
@@ -549,36 +476,43 @@ mod tests {
         );
     }
 
-    /// Verifies only a known token is granted, with its scopes, and only while access is on.
+    /// Verifies only a known token is granted, only while access is on, and that a read-only
+    /// token is refused changes.
     #[test]
     fn authorizes_known_tokens_while_enabled() {
-        let (shared, token) = shared_with(true, vec![AgentScope::Read, AgentScope::Control]);
+        let (shared, token) = shared_with(true, true);
         let grant = shared
             .authorize(Some(&token))
             .expect("known token should be granted");
         assert_eq!(grant.name, "Claude");
-        assert!(grant.require(AgentScope::Control).is_ok());
-        assert!(grant.require(AgentScope::Patch).is_err());
+        assert!(grant.require_write().is_ok());
+        let (reader, token) = shared_with(true, false);
+        let refused = reader
+            .authorize(Some(&token))
+            .expect("a read-only token is still granted")
+            .require_write()
+            .expect_err("a read-only token must not change the show");
+        assert!(refused.contains("read-only"));
         assert_eq!(
             shared.authorize(Some("nf_wrong")),
             Err(AccessRefusal::UnknownToken)
         );
         assert_eq!(shared.authorize(None), Err(AccessRefusal::MissingToken));
 
-        let (disabled, token) = shared_with(false, vec![AgentScope::Read]);
+        let (disabled, token) = shared_with(false, false);
         assert_eq!(
             disabled.authorize(Some(&token)),
             Err(AccessRefusal::Disabled)
         );
     }
 
-    /// Verifies tokens get distinct secrets, need a name, and can be rescoped and revoked.
+    /// Verifies tokens get distinct secrets, need a name, and can be revoked.
     #[test]
     fn manages_tokens() {
         let mut settings = AgentAccessSettings::default();
         let create = |name: &str| AgentAccessCommand::CreateToken {
             name: name.into(),
-            scopes: vec![AgentScope::Read, AgentScope::Read],
+            can_write: true,
         };
         apply(&mut settings, &create("One")).unwrap();
         apply(&mut settings, &create("Two")).unwrap();
@@ -587,21 +521,9 @@ mod tests {
             settings.tokens[0].secret_hash,
             settings.tokens[1].secret_hash
         );
-        assert_eq!(settings.tokens[0].scopes, vec![AgentScope::Read]);
+        assert!(settings.tokens[0].can_write);
 
         let id = settings.tokens[0].id;
-        apply(
-            &mut settings,
-            &AgentAccessCommand::SetTokenScopes {
-                id,
-                scopes: vec![AgentScope::Patch, AgentScope::Read],
-            },
-        )
-        .unwrap();
-        assert_eq!(
-            settings.tokens[0].scopes,
-            vec![AgentScope::Read, AgentScope::Patch]
-        );
         apply(&mut settings, &AgentAccessCommand::RevokeToken { id }).unwrap();
         assert_eq!(settings.tokens.len(), 1);
         assert!(apply(&mut settings, &AgentAccessCommand::RevokeToken { id }).is_err());

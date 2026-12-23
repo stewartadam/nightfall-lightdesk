@@ -22,7 +22,7 @@ use nightfall_undo::prelude::UndoManager;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::access::{AgentGrant, AgentScope};
+use crate::access::AgentGrant;
 use crate::bridge::{PendingReport, expect_report};
 
 /// Lists the actions agents may invoke, optionally only those in one category.
@@ -55,10 +55,6 @@ pub fn actions(world: &World, category: Option<&str>) -> Vec<Value> {
                 "category": descriptor.category,
                 "input": descriptor.input,
                 "parameters": parameters,
-                "scopes": AgentScope::needed_for_action(&descriptor.category)
-                    .iter()
-                    .map(|scope| scope.label())
-                    .collect::<Vec<_>>(),
             });
             if let Some(description) = &descriptor.description {
                 entry["description"] = json!(description);
@@ -98,17 +94,13 @@ fn describe_error(error: &InvocationError) -> String {
     format!("{} ({})", error.message, error.code)
 }
 
-/// Checks that the agent holding `grant` may invoke `action` and that its arguments fit the
-/// action's parameters and address objects that exist, explaining the first problem found.
+/// Checks that agents may invoke `action` and that its arguments fit the action's parameters
+/// and address objects that exist, explaining the first problem found.
 ///
 /// Live invocation resolves its targets but does not check numeric ranges, so agents are held
 /// to the same checks a stored binding gets before anything reaches the desk. Actions hosted
 /// by connected clients are refused: they run in operators' browsers, not on the desk.
-pub fn validate_action(
-    world: &World,
-    grant: &AgentGrant,
-    action: &ActionReference,
-) -> Result<(), String> {
+pub fn validate_action(world: &World, action: &ActionReference) -> Result<(), String> {
     if is_client_action(&action.id) {
         return Err(format!(
             "{} runs in the Web UI and cannot be invoked by agents",
@@ -121,12 +113,7 @@ pub fn validate_action(
     registry
         .validate_reference(action, ActionSurface::Agent)
         .and_then(|()| registry.validate_target(world, action))
-        .map_err(|error| describe_error(&error))?;
-    let category = registry
-        .get(&action.id)
-        .map(|descriptor| descriptor.category.as_str())
-        .unwrap_or_default();
-    grant.require_all(AgentScope::needed_for_action(category))
+        .map_err(|error| describe_error(&error))
 }
 
 /// What an agent's action did once dispatched.
@@ -159,7 +146,7 @@ pub fn invoke(
     input: ActionInput,
 ) -> Result<Invoked, String> {
     let action = resolve_action(world, &action)?;
-    validate_action(world, grant, &action)?;
+    validate_action(world, &action)?;
     let invocation =
         ActionInvocation::new(action, ActionSurface::Agent, input).with_source(&grant.name);
     match dispatch_invocation(world, invocation) {
@@ -345,64 +332,30 @@ mod tests {
         assert!(actions(&world, Some("Clips")).is_empty());
     }
 
-    /// Builds a grant for a test token with `scopes`.
-    fn grant(scopes: &[AgentScope]) -> AgentGrant {
-        AgentGrant {
-            token_id: uuid::Uuid::new_v4(),
-            name: "Test agent".into(),
-            scopes: scopes.to_vec(),
-        }
-    }
-
-    /// Verifies agent invocations are held to argument ranges, surface restrictions, the
-    /// token's scopes, and kept away from actions hosted by the Web UI.
+    /// Verifies agent invocations are held to argument ranges and surface restrictions, and
+    /// kept away from actions hosted by the Web UI.
     #[test]
     fn validates_agent_actions() {
         let world = world();
-        let control = grant(&[AgentScope::Control]);
         let action = |id: &str, arguments: Value| ActionReference::new(id, arguments);
-        let check = |grant: &AgentGrant, id: &str, arguments: Value| {
-            validate_action(&world, grant, &action(id, arguments))
-        };
-        assert!(check(&control, "tempo.set", json!({ "bpm": 128 })).is_ok());
-        let out_of_range = check(&control, "tempo.set", json!({ "bpm": 5 }));
+        let check = |id: &str, arguments: Value| validate_action(&world, &action(id, arguments));
+        assert!(check("tempo.set", json!({ "bpm": 128 })).is_ok());
+        let out_of_range = check("tempo.set", json!({ "bpm": 5 }));
         assert!(
             out_of_range
                 .unwrap_err()
                 .contains("action.invalid_arguments")
         );
-        let missing = check(&control, "tempo.set", json!({}));
+        let missing = check("tempo.set", json!({}));
         assert!(missing.unwrap_err().contains("action.missing_argument"));
-        let restricted = check(&control, "timeline.only", json!({}));
+        let restricted = check("timeline.only", json!({}));
         assert!(
             restricted
                 .unwrap_err()
                 .contains("action.surface_not_allowed")
         );
-        let read_only = check(
-            &grant(&[AgentScope::Read]),
-            "tempo.set",
-            json!({ "bpm": 128 }),
-        );
-        assert!(read_only.unwrap_err().contains("needs the control scope"));
-        let client = check(&control, "ui.open_panel", json!({}));
+        let client = check("ui.open_panel", json!({}));
         assert!(client.unwrap_err().contains("runs in the Web UI"));
-    }
-
-    /// Verifies actions that can run arbitrary work need every write scope, while playback
-    /// and programmer categories need only their own.
-    #[test]
-    fn action_scopes_follow_category() {
-        assert_eq!(
-            AgentScope::needed_for_action("Clips"),
-            [AgentScope::Control]
-        );
-        assert_eq!(
-            AgentScope::needed_for_action("Programmer"),
-            [AgentScope::Program]
-        );
-        assert_eq!(AgentScope::needed_for_action("Macros").len(), 3);
-        assert_eq!(AgentScope::needed_for_action("Something new").len(), 3);
     }
 
     /// Verifies agents give objects by ID, and learn which one is missing or that a UID is

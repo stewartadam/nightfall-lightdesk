@@ -131,8 +131,9 @@ async function callTool(
 }
 
 /**
- * Verifies an operator can let agents in with a scoped token, that an agent using it drives
- * the desk over MCP, and that revoking the token turns the agent away.
+ * Verifies an operator can let agents in with tokens, that an agent whose token allows
+ * changes drives the desk over MCP while a read-only one can only look, and that revoking a
+ * token turns its agent away.
  */
 test("AI agent tokens let agents drive the desk until revoked", async ({
   page,
@@ -145,28 +146,41 @@ test("AI agent tokens let agents drive the desk until revoked", async ({
   await toggle.setChecked(true);
   await expect(toggle).toBeChecked();
 
-  await section.getByRole("button", { name: "New token…" }).click();
   const dialog = page.getByRole("dialog", { name: "New agent token" });
-  await dialog.getByLabel("Token name").fill("Claude on this computer");
-  await dialog.getByRole("checkbox", { name: "Patch" }).uncheck();
-  await dialog.screenshot({
-    animations: "disabled",
-    path: testInfo.outputPath("agent-token-dialog.png"),
-  });
-  await dialog.getByRole("button", { name: "Create token" }).click();
-  const shown = dialog.getByRole("textbox", { name: "New token" });
-  await expect(shown).toHaveValue(/^nf_/);
-  const token = await shown.inputValue();
-  await dialog.screenshot({
-    animations: "disabled",
-    path: testInfo.outputPath("agent-token-created.png"),
-  });
-  await dialog.getByRole("button", { name: "Done" }).click();
-  await expect(dialog).not.toBeVisible();
+  /** Creates a token through the dialog and returns the secret it shows once. */
+  const createToken = async (name: string, allowChanges: boolean) => {
+    await section.getByRole("button", { name: "New token…" }).click();
+    const slug = name.toLowerCase().replaceAll(" ", "-");
+    await dialog.getByLabel("Token name").fill(name);
+    const allow = dialog.getByRole("checkbox", { name: "Allow changes" });
+    await expect(allow).toBeChecked();
+    await allow.setChecked(allowChanges);
+    await dialog.screenshot({
+      animations: "disabled",
+      path: testInfo.outputPath(`agent-token-dialog-${slug}.png`),
+    });
+    await dialog.getByRole("button", { name: "Create token" }).click();
+    const shown = dialog.getByRole("textbox", { name: "New token" });
+    await expect(shown).toHaveValue(/^nf_/);
+    const secret = await shown.inputValue();
+    await dialog.screenshot({
+      animations: "disabled",
+      path: testInfo.outputPath(`agent-token-created-${slug}.png`),
+    });
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(dialog).not.toBeVisible();
+    return secret;
+  };
+  const token = await createToken("Claude on this computer", true);
+  const readOnlyToken = await createToken("Show monitor", false);
 
   const tokens = section.getByRole("list", { name: "Agent tokens" });
-  await expect(tokens).toContainText("Claude on this computer");
-  await expect(tokens).toContainText("Read, Control, Program");
+  await expect(
+    tokens.getByRole("listitem").filter({ hasText: "Claude on this computer" }),
+  ).toContainText("Can change the show");
+  await expect(
+    tokens.getByRole("listitem").filter({ hasText: "Show monitor" }),
+  ).toContainText("Read only");
   await section.screenshot({
     animations: "disabled",
     path: testInfo.outputPath("agent-access-settings.png"),
@@ -180,8 +194,9 @@ test("AI agent tokens let agents drive the desk until revoked", async ({
   expect(savedText).not.toContain(token);
   const saved = JSON.parse(savedText);
   expect(saved.enabled).toBe(true);
-  expect(saved.tokens).toHaveLength(1);
-  expect(saved.tokens[0].scopes).toEqual(["read", "control", "program"]);
+  expect(
+    saved.tokens.map((entry: { can_write: boolean }) => entry.can_write),
+  ).toEqual([true, false]);
   // Connected clients never receive a token's secret.
   const published = await page.evaluate(() =>
     JSON.stringify((window as any).appStores.agentAccessState.get()),
@@ -228,6 +243,20 @@ test("AI agent tokens let agents drive the desk until revoked", async ({
     arguments: { clip: 9999 },
   });
   expect(missing).toContain("Clip 9999 does not exist");
+
+  // A read-only token reads the show but is refused any change.
+  const read = await callTool(page, url, readOnlyToken, "list_masters", {});
+  expect(JSON.parse(read).masters).toHaveLength((await listMasters()).length);
+  const refused = await callTool(page, url, readOnlyToken, "invoke_action", {
+    id: "tempo.set",
+    arguments: { bpm: 90 },
+  });
+  expect(refused).toContain("read-only");
+  expect(
+    await page.evaluate(
+      () => (window as any).appStores.showTempo.get()?.snapshot.target_bpm,
+    ),
+  ).toBeCloseTo(137, 0);
 
   await tokens
     .getByRole("button", { name: "Revoke token for Claude on this computer" })

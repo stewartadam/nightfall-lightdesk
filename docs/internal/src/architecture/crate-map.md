@@ -133,7 +133,7 @@ Cross-plugin crates combine several plugins, which plugin crates can't do themse
 
 | Crate | WASM | Description |
 |-------|------|-------------|
-| `agent-mcp` | No | The desk's MCP endpoint for AI agents: token access with scopes, and tools that read the show, invoke actions and undo the agent's own changes. |
+| `agent-mcp` | No | The desk's MCP endpoint for AI agents: read-only or read-write token access, and tools that read the show, invoke actions and undo the agent's own changes. |
 | `boards` | Demo | Boards: grids of buttons, button presses, and button status. |
 | `macros` | Demo | Macros: numbered command-line scripts, the backend runner that executes them line by line, and the `macro.start`, `macro.release`, and `macro.stop` actions. |
 | `mvr-import` | No | Imports a rig from an MVR file: the upload route, a preview of fixture types, IDs, patch and placement, and the commit that adds the fixtures as one undo step. |

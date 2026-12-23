@@ -44,7 +44,7 @@ The PIN keeps casual visitors on your network out; it does not protect against a
 **AI agents** lets AI agents such as Claude drive the desk through the Model Context Protocol (MCP). It starts off. Each agent connects with its own token, which you create here:
 
 1. Turn on **AI agents**. The section shows the address agents connect to, such as `http://localhost:3030/mcp`.
-1. Select **New token**, name it after the agent or computer that uses it, and choose what it may do: read the show, control playback, program, or patch.
+1. Select **New token**, name it after the agent or computer that uses it, and choose whether it may change the show. A token without **Allow changes** only reads the show.
 1. Select **Create token** and copy the token. Nightfall shows it only once.
 
 **Copy Claude Code command** copies a ready-made command that connects Claude Code on this computer. **Revoke** cuts off one token's agent at once. Turning **AI agents** off stops every agent but keeps the tokens.
