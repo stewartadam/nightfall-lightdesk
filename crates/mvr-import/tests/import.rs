@@ -17,12 +17,12 @@ use bevy_ecs::prelude::*;
 use nightfall::prelude::{Group, Identifiers};
 use nightfall_engine::prelude::*;
 use nightfall_fixture_library::FixtureLibraryManager;
-use nightfall_gdtf_import::testing::{ChannelSpec, GdtfBuilder, GeometrySpec, ModeSpec};
 use nightfall_fixtures::fixture_events::crud_events;
 use nightfall_fixtures::placement::PlacementPosition;
 use nightfall_fixtures::prelude::*;
 use nightfall_fixtures::websocket::SuppressFixtureChangedSnapshot;
 use nightfall_fixtures::{FixtureCommand, RouteEndpoint};
+use nightfall_gdtf_import::testing::{ChannelSpec, GdtfBuilder, GeometrySpec, ModeSpec};
 use nightfall_io::prelude::*;
 use nightfall_mvr_import::commands::{
     DeferredGroupStores, expand_rig_import_commits, release_deferred_group_stores,

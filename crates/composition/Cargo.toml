@@ -9,6 +9,7 @@ publish = false
 bevy_app.workspace = true
 nightfall-actions = { path = "../actions" }
 nightfall-boards = { path = "../boards" }
+nightfall-builtin-fixtures = { path = "../builtin-fixtures" }
 nightfall-clips = { path = "../clips" }
 nightfall-cues = { path = "../cues" }
 nightfall-controls = { path = "../controls" }

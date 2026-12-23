@@ -119,7 +119,7 @@ impl AstConvert for ProgrammerAstConverter {
                         .collect())
                 }
                 ast::GeneralCommandAst::StoreFixture(_) => {
-                    // Fixture store commands are handled by FixtureAstConverter
+                    // Fixture store commands are handled by BuiltinFixtureAstConverter
                     Err(DispatchError::NotApplicable)
                 }
                 ast::GeneralCommandAst::StoreBlueprint(store_bp_ast) => {

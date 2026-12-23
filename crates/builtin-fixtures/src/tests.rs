@@ -1,0 +1,614 @@
+// SPDX-License-Identifier: MPL-2.0
+
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+//! Tests of the shipped built-in fixture types.
+
+use std::collections::HashSet;
+
+use nightfall_dmx::DmxValueResolution;
+use nightfall_dmx::prelude::{Attribute, ParameterUnit};
+use nightfall_fixture_model::prelude::PhysicalUnit;
+use nightfall_fixtures::prelude::Fixture;
+
+use super::*;
+
+/// Calculates the non-virtual DMX footprint of a built-in fixture profile.
+fn footprint(fixture: &Fixture) -> u16 {
+    fixture
+        .elements
+        .iter()
+        .flat_map(|element| element.parameters.iter())
+        .filter(|parameter| parameter.dmx_break().is_some())
+        .map(|parameter| parameter.resolution.channel_width())
+        .sum()
+}
+
+/// Verifies every generic pixel profile preserves its element count, footprint, and channel order.
+#[test]
+fn generic_pixel_profiles_preserve_structure_and_channel_order() {
+    let rgbw_bar = create_builtin_fixture(1, "Generic", "12-segment RGBW Bar", "")
+        .expect("generic RGBW bar should be available");
+    assert_eq!(rgbw_bar.elements.len(), 12);
+    assert_eq!(footprint(&rgbw_bar), 48);
+    assert_eq!(rgbw_bar.elements[0].label, "Pixel 1");
+    assert_eq!(rgbw_bar.elements[11].label, "Pixel 12");
+    assert_eq!(
+        rgbw_bar.elements[0]
+            .parameters
+            .iter()
+            .map(|parameter| &parameter.attribute)
+            .collect::<Vec<_>>(),
+        vec![
+            &Attribute::Intensity,
+            &Attribute::Red,
+            &Attribute::Green,
+            &Attribute::Blue,
+            &Attribute::White,
+        ]
+    );
+
+    let rgb_tape = create_builtin_fixture(2, "Generic", "RGBPixelTape 180ch", "")
+        .expect("generic 180-channel RGB tape should be available");
+    assert_eq!(rgb_tape.elements.len(), 60);
+    assert_eq!(footprint(&rgb_tape), 180);
+    assert_eq!(rgb_tape.elements[0].label, "Pixel 1");
+    assert_eq!(rgb_tape.elements[59].label, "Pixel 60");
+    assert_eq!(
+        rgb_tape.elements[0]
+            .parameters
+            .iter()
+            .map(|parameter| &parameter.attribute)
+            .collect::<Vec<_>>(),
+        vec![
+            &Attribute::Intensity,
+            &Attribute::Red,
+            &Attribute::Green,
+            &Attribute::Blue,
+        ]
+    );
+
+    let rgb_tape_40 = create_builtin_fixture(3, "Generic", "RGBPixelTape 120ch RGB", "")
+        .expect("generic 120-channel RGB tape should be available");
+    assert_eq!(rgb_tape_40.elements.len(), 40);
+    assert_eq!(footprint(&rgb_tape_40), 120);
+    assert_eq!(rgb_tape_40.elements[0].label, "Pixel 1");
+    assert_eq!(rgb_tape_40.elements[39].label, "Pixel 40");
+    assert_eq!(
+        rgb_tape_40.elements[0]
+            .parameters
+            .iter()
+            .map(|parameter| &parameter.attribute)
+            .collect::<Vec<_>>(),
+        vec![
+            &Attribute::Intensity,
+            &Attribute::Red,
+            &Attribute::Green,
+            &Attribute::Blue,
+        ]
+    );
+}
+
+/// Verifies the generic moving-head profile keeps its single-element ten-channel layout.
+#[test]
+fn generic_moving_head_preserves_structure_and_channel_order() {
+    let fixture = create_builtin_fixture(1, "Generic", "Moving Head RGBW", "")
+        .expect("generic moving head should be available");
+    let parameters = &fixture.elements[0].parameters;
+
+    assert_eq!(fixture.elements.len(), 1);
+    assert_eq!(fixture.elements[0].label, "Head");
+    assert_eq!(parameters.len(), 8);
+    assert_eq!(footprint(&fixture), 10);
+    assert_eq!(
+        parameters
+            .iter()
+            .map(|parameter| &parameter.attribute)
+            .collect::<Vec<_>>(),
+        vec![
+            &Attribute::Intensity,
+            &Attribute::Pan,
+            &Attribute::Tilt,
+            &Attribute::Red,
+            &Attribute::Green,
+            &Attribute::Blue,
+            &Attribute::White,
+            &Attribute::Zoom,
+        ]
+    );
+    assert_eq!(parameters[1].resolution, DmxValueResolution::Fine);
+    assert_eq!(parameters[2].resolution, DmxValueResolution::Fine);
+}
+
+/// Verifies the GRB pixel tape profile has 40 elements and 120 non-virtual DMX channels.
+#[test]
+fn grb_pixel_tape_profile_matches_120_channel_order() {
+    let fixture = create_builtin_fixture(1, "Generic", "RGBPixelTape 120ch GRB", "GRB")
+        .expect("GRB pixel tape should be available");
+
+    assert_eq!(fixture.elements.len(), 40);
+    assert_eq!(footprint(&fixture), 120);
+    assert_eq!(fixture.elements[0].label, "Pixel 1");
+    assert_eq!(fixture.elements[39].label, "Pixel 40");
+    assert_eq!(
+        fixture.elements[0]
+            .parameters
+            .iter()
+            .map(|parameter| &parameter.attribute)
+            .collect::<Vec<_>>(),
+        vec![
+            &Attribute::Intensity,
+            &Attribute::Green,
+            &Attribute::Red,
+            &Attribute::Blue,
+        ]
+    );
+}
+
+/// Verifies that the strobe matrix element order and non-virtual footprint match the fixture profile.
+#[test]
+fn strobe_matrix_profile_matches_308_channel_order() {
+    let fixture = create_builtin_fixture(1, "Generic", "Strobe Matrix", "308ch").unwrap();
+
+    assert_eq!(fixture.elements.len(), 115);
+    assert_eq!(footprint(&fixture), 308);
+    assert_eq!(fixture.elements[0].label, "Tilt Axis");
+    assert_eq!(fixture.elements[1].label, "Rotation Speed");
+    assert_eq!(fixture.elements[2].label, "Reset");
+    assert_eq!(fixture.elements[3].label, "Strobe Dimmer 1");
+    assert_eq!(fixture.elements[18].label, "Strobe Dimmer 16");
+    assert_eq!(fixture.elements[19].label, "RGB Pixel 1");
+    assert_eq!(fixture.elements[114].label, "RGB Pixel 96");
+    assert_eq!(
+        fixture.elements[3]
+            .parameters
+            .iter()
+            .map(|parameter| &parameter.attribute)
+            .collect::<Vec<_>>(),
+        vec![&Attribute::Intensity, &Attribute::White]
+    );
+}
+
+/// Verifies the 312-channel variant has 20 white segments and no firmware strobe channels.
+#[test]
+fn strobe_matrix_profile_matches_312_channel_order() {
+    let fixture = create_builtin_fixture(1, "Generic", "Strobe Matrix", "312ch").unwrap();
+
+    assert_eq!(fixture.elements.len(), 119);
+    assert_eq!(footprint(&fixture), 312);
+    assert_eq!(fixture.elements[3].label, "Strobe Dimmer 1");
+    assert_eq!(fixture.elements[22].label, "Strobe Dimmer 20");
+    assert_eq!(fixture.elements[23].label, "RGB Pixel 1");
+    assert_eq!(fixture.elements[118].label, "RGB Pixel 96");
+}
+
+/// Verifies the 316-channel variant has 20 white segments and ends with the firmware strobes.
+///
+/// After the stock 312-channel map, slots 313-316 must be white strobe, white duration,
+/// RGB strobe, and RGB duration in that order, matching the patched firmware.
+#[test]
+fn strobe_matrix_profile_matches_316_channel_order() {
+    let fixture = create_builtin_fixture(1, "Generic", "Strobe Matrix", "316ch").unwrap();
+
+    assert_eq!(fixture.elements.len(), 123);
+    assert_eq!(footprint(&fixture), 316);
+    assert_eq!(fixture.elements[0].label, "Tilt Axis");
+    assert_eq!(fixture.elements[1].label, "Rotation Speed");
+    assert_eq!(fixture.elements[2].label, "Reset");
+    assert_eq!(fixture.elements[3].label, "Strobe Dimmer 1");
+    assert_eq!(fixture.elements[22].label, "Strobe Dimmer 20");
+    assert_eq!(fixture.elements[23].label, "RGB Pixel 1");
+    assert_eq!(fixture.elements[118].label, "RGB Pixel 96");
+    assert_eq!(fixture.elements[119].label, "White Strobe");
+    assert_eq!(fixture.elements[120].label, "White Strobe Duration");
+    assert_eq!(fixture.elements[121].label, "RGB Strobe");
+    assert_eq!(fixture.elements[122].label, "RGB Strobe Duration");
+    let strobe_attributes = fixture.elements[119..]
+        .iter()
+        .flat_map(|element| {
+            element
+                .parameters
+                .iter()
+                .map(|parameter| &parameter.attribute)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        strobe_attributes,
+        vec![
+            &Attribute::StrobeRate,
+            &Attribute::Custom {
+                label: "Strobe Duration".to_owned()
+            },
+            &Attribute::StrobeRate,
+            &Attribute::Custom {
+                label: "Strobe Duration".to_owned()
+            },
+        ]
+    );
+}
+
+/// Verifies the Generic RGB strobe bar preserves its segment layout and DMX footprint.
+#[test]
+fn rgb_strobe_bar_profile_matches_168_channel_footprint_and_element_order() {
+    let fixture = create_builtin_fixture(1, "Generic", "RGB Strobe Bar 168ch", "").unwrap();
+
+    assert_eq!(fixture.elements.len(), 72);
+    assert_eq!(footprint(&fixture), 168);
+    assert_eq!(fixture.elements[0].label, "White Segment 1");
+    assert_eq!(fixture.elements[23].label, "White Segment 24");
+    assert_eq!(
+        fixture.elements[0]
+            .parameters
+            .iter()
+            .map(|parameter| &parameter.attribute)
+            .collect::<Vec<_>>(),
+        vec![&Attribute::Intensity, &Attribute::White]
+    );
+    assert_eq!(fixture.elements[24].label, "Top RGB Segment 1");
+    assert_eq!(fixture.elements[47].label, "Top RGB Segment 24");
+    assert_eq!(fixture.elements[48].label, "Bottom RGB Segment 1");
+    assert_eq!(fixture.elements[71].label, "Bottom RGB Segment 24");
+}
+
+/// Verifies the Generic wash beam preserves its control, beam, and strip layout.
+#[test]
+fn rotating_wash_beam_profile_matches_194_channel_footprint_and_element_order() {
+    let fixture =
+        create_builtin_fixture(1, "Generic", "12-segment Rotating Wash Beam", "").unwrap();
+
+    assert_eq!(fixture.elements.len(), 37);
+    assert_eq!(footprint(&fixture), 194);
+    assert_eq!(fixture.elements[0].label, "Control");
+    assert_eq!(fixture.elements[1].label, "Beam 1");
+    assert_eq!(fixture.elements[12].label, "Beam 12");
+    assert_eq!(fixture.elements[13].label, "Top Strip Pixel 1");
+    assert_eq!(fixture.elements[24].label, "Top Strip Pixel 12");
+    assert_eq!(fixture.elements[25].label, "Bottom Strip Pixel 1");
+    assert_eq!(fixture.elements[36].label, "Bottom Strip Pixel 12");
+    assert_eq!(
+        fixture.elements[13]
+            .parameters
+            .iter()
+            .map(|parameter| &parameter.attribute)
+            .collect::<Vec<_>>(),
+        vec![
+            &Attribute::Intensity,
+            &Attribute::Red,
+            &Attribute::Green,
+            &Attribute::Blue,
+            &Attribute::White,
+            &Attribute::Yellow,
+        ]
+    );
+}
+
+/// Returns the evaluated physical zoom angle of a fixture's control element at a logical value.
+fn control_zoom_degrees(fixture: &Fixture, value: f32) -> f32 {
+    use nightfall_fixture_model::prelude::{FixtureEvaluator, FixtureModel};
+
+    let control = &fixture.elements[0].parameters;
+    let zoom = control
+        .iter()
+        .position(|parameter| parameter.attribute == Attribute::Zoom)
+        .unwrap();
+    let mut evaluator = FixtureEvaluator::new(FixtureModel::new([control.clone()], true));
+    let mut inputs = vec![None; control.len()];
+    inputs[zoom] = Some(value);
+    evaluator.read(&inputs)[zoom].unwrap().physical
+}
+
+/// Verifies the built-in wash's zoom is an angular function evaluated by the shared fixture
+/// evaluator: DMX 255 (fully zoomed in) is the narrowest 1° beam and DMX 0 the widest 34°.
+#[test]
+fn wash_beam_zoom_evaluates_from_widest_to_narrowest() {
+    let fixture =
+        create_builtin_fixture(1, "Generic", "12-segment Rotating Wash Beam", "").unwrap();
+    let physical = fixture.physical.clone().unwrap();
+    assert_eq!((physical.beam_angle, physical.field_angle), (1.0, 1.2));
+    assert_eq!(control_zoom_degrees(&fixture, 255.0), 1.0);
+    assert_eq!(control_zoom_degrees(&fixture, 0.0), 34.0);
+    let zoom = fixture.elements[0]
+        .parameters
+        .iter()
+        .find(|parameter| parameter.attribute == Attribute::Zoom)
+        .unwrap();
+    assert_eq!(zoom.functions[0].physical_unit, PhysicalUnit::Angle);
+    assert_eq!(zoom.native_unit, ParameterUnit::Percent);
+}
+
+/// Verifies the built-in moving spot's zoom states degrees: DMX 0 keeps its native 28° beam and
+/// DMX 255 narrows it to 4°, so the visualizer reads the beam angle from the evaluator instead
+/// of mapping a normalized level itself.
+#[test]
+fn moving_spot_zoom_evaluates_from_native_to_narrowest() {
+    let fixture = create_builtin_fixture(1, "Generic", "Moving Head RGBW", "").unwrap();
+    assert_eq!(fixture.physical.as_ref().unwrap().beam_angle, 28.0);
+    assert_eq!(control_zoom_degrees(&fixture, 0.0), 28.0);
+    assert_eq!(control_zoom_degrees(&fixture, 255.0), 4.0);
+    let zoom = fixture.elements[0]
+        .parameters
+        .iter()
+        .find(|parameter| parameter.attribute == Attribute::Zoom)
+        .unwrap();
+    assert_eq!(
+        zoom.functions[0].optical.map(|optical| optical.kind),
+        Some(nightfall_fixture_model::prelude::OpticalFunctionKind::Zoom)
+    );
+}
+
+/// Verifies the 16-channel spot keeps its hardware channel order, from fine pan and tilt
+/// through the ring controls.
+#[test]
+fn moving_spot_profile_matches_16_channel_order() {
+    let fixture = create_builtin_fixture(1, "Generic", "Moving Head Spot 16ch", "Spot")
+        .expect("Generic moving spot should be available");
+    let parameters = &fixture.elements[0].parameters;
+
+    assert_eq!(fixture.elements.len(), 1);
+    assert_eq!(fixture.elements[0].label, "Head");
+    assert_eq!(parameters.len(), 14);
+    assert_eq!(footprint(&fixture), 16);
+    assert_eq!(
+        parameters
+            .iter()
+            .map(|parameter| &parameter.attribute)
+            .collect::<Vec<_>>(),
+        vec![
+            &Attribute::Pan,
+            &Attribute::Tilt,
+            &Attribute::Custom {
+                label: "Pan/Tilt Speed".to_owned(),
+            },
+            &Attribute::Intensity,
+            &Attribute::StrobeShutter,
+            &Attribute::Custom {
+                label: "Color Wheel".to_owned(),
+            },
+            &Attribute::Gobo,
+            &Attribute::Prism,
+            &Attribute::Frost,
+            &Attribute::Focus,
+            &Attribute::Custom {
+                label: "Auto Run".to_owned(),
+            },
+            &Attribute::Custom {
+                label: "Reset".to_owned(),
+            },
+            &Attribute::Custom {
+                label: "Ring Color".to_owned(),
+            },
+            &Attribute::Custom {
+                label: "Ring Speed".to_owned(),
+            },
+        ],
+    );
+    assert_eq!(parameters[0].resolution, DmxValueResolution::Fine);
+    assert_eq!(parameters[1].resolution, DmxValueResolution::Fine);
+    assert_eq!(parameters[0].native_unit, ParameterUnit::Degrees);
+    assert_eq!(parameters[1].native_unit, ParameterUnit::Degrees);
+    assert_eq!(parameters[3].native_unit, ParameterUnit::Percent);
+    assert_eq!(parameters[0].max, 540.0);
+    assert_eq!(parameters[1].max, 270.0);
+}
+
+/// Ensures tilt-capable Generic built-ins share the same declared tilt range.
+#[test]
+fn generic_tilt_fixtures_share_270_degree_tilt_range() {
+    let spot = create_builtin_fixture(1, "Generic", "Moving Head Spot 16ch", "").unwrap();
+    let strobe = create_builtin_fixture(2, "Generic", "Strobe Matrix", "308ch").unwrap();
+    let wash = create_builtin_fixture(3, "Generic", "12-segment Rotating Wash Beam", "").unwrap();
+
+    let spot_tilt = spot.elements[0]
+        .parameters
+        .iter()
+        .find(|parameter| parameter.attribute == Attribute::Tilt)
+        .expect("spot should include tilt metadata");
+    let strobe_tilt = strobe.elements[0]
+        .parameters
+        .iter()
+        .find(|parameter| parameter.attribute == Attribute::Tilt)
+        .expect("strobe should include tilt metadata");
+    let wash_tilt = wash.elements[0]
+        .parameters
+        .iter()
+        .find(|parameter| parameter.attribute == Attribute::Tilt)
+        .expect("wash beam should include tilt metadata");
+
+    assert_eq!(spot_tilt.max, 270.0);
+    assert_eq!(strobe_tilt.max, 270.0);
+    assert_eq!(wash_tilt.max, 270.0);
+}
+
+/// Verifies every catalog entry is unique and instantiates in its advertised mode.
+#[test]
+fn builtin_catalog_profiles_instantiate_in_their_advertised_mode() {
+    let profiles = builtin_fixture_profiles();
+    assert_eq!(profiles.len(), 11);
+    let keys = profiles
+        .iter()
+        .map(|profile| (profile.make, profile.model))
+        .collect::<HashSet<_>>();
+    assert_eq!(keys.len(), profiles.len(), "catalog keys must be unique");
+
+    for profile in profiles {
+        for mode in profile.mode_names() {
+            let fixture = profile
+                .create_fixture(7, &mode)
+                .unwrap_or_else(|| panic!("{} {mode} should instantiate", profile.model));
+            assert_eq!(fixture.identifiers.id, 7);
+            assert_eq!(fixture.make, profile.make);
+            assert_eq!(fixture.model, profile.model);
+            assert_eq!(fixture.mode, mode);
+            assert!(
+                !fixture.elements.is_empty(),
+                "{} {mode} has no elements",
+                profile.model
+            );
+        }
+        assert!(
+            find_builtin_fixture_profile(profile.make, profile.model)
+                .is_some_and(|found| std::ptr::eq(found, profile)),
+            "{} should resolve to its own catalog entry",
+            profile.model
+        );
+    }
+}
+
+/// Verifies the RGBW bar offers per-segment control by default and a single-segment mode that
+/// drives the whole bar from four channels, and that library creation honors the requested mode.
+#[test]
+fn rgbw_bar_offers_segments_and_single_modes() {
+    let profile = find_builtin_fixture_profile("Generic", "12-segment RGBW Bar")
+        .expect("RGBW bar should be cataloged");
+    assert_eq!(profile.mode_names(), vec!["Segments", "Single"]);
+    assert_eq!(profile.default_mode(), "Segments");
+
+    let single = create_builtin_fixture(1, "Generic", "12-segment RGBW Bar", "Single")
+        .expect("single mode should instantiate");
+    assert_eq!(single.mode, "Single");
+    assert_eq!(single.elements.len(), 1);
+    assert_eq!(footprint(&single), 4);
+
+    let default = create_builtin_fixture(2, "Generic", "12-segment RGBW Bar", "")
+        .expect("empty mode should select the default");
+    assert_eq!(default.mode, "Segments");
+    assert_eq!(footprint(&default), 48);
+    assert!(create_builtin_fixture(3, "Generic", "12-segment RGBW Bar", "RGBW").is_none());
+}
+
+/// Verifies the retired 308ch and 312ch strobe models still create fixtures, as the matching
+/// Strobe Matrix mode with the same footprint they had, and only in their old `Strobe` mode.
+#[test]
+fn retired_strobe_models_resolve_to_strobe_matrix_modes() {
+    for (model, mode, channels) in [
+        ("Strobe Matrix 308ch", "308ch", 308),
+        ("Strobe Matrix 312ch", "312ch", 312),
+    ] {
+        for requested_mode in ["Strobe", ""] {
+            let fixture = create_builtin_fixture(5, "Generic", model, requested_mode)
+                .unwrap_or_else(|| panic!("{model} {requested_mode:?} should resolve"));
+            assert_eq!(fixture.model, "Strobe Matrix");
+            assert_eq!(fixture.mode, mode);
+            assert_eq!(footprint(&fixture), channels);
+        }
+        assert!(create_builtin_fixture(5, "Generic", model, "316ch").is_none());
+        assert!(create_builtin_fixture(5, "Other", model, "Strobe").is_none());
+    }
+}
+
+/// Verifies every retired built-in names a replacement mode its replacement profile offers,
+/// and that no retired name shadows a current catalog entry.
+#[test]
+fn retired_builtin_models_point_at_offered_modes() {
+    for retired in &RETIRED_BUILTIN_MODELS {
+        assert!(find_builtin_fixture_profile(retired.make, retired.model).is_none());
+        let replacement = find_builtin_fixture_profile(retired.make, retired.replacement_model)
+            .unwrap_or_else(|| panic!("{} replacement should be cataloged", retired.model));
+        assert!(
+            replacement
+                .mode_names()
+                .iter()
+                .any(|mode| mode == retired.replacement_mode),
+            "{} should map to an offered mode",
+            retired.model
+        );
+    }
+}
+
+/// Verifies a built-in profile refuses modes it never advertised.
+#[test]
+fn builtin_profile_rejects_unadvertised_mode() {
+    let profile = find_builtin_fixture_profile("Generic", "Moving Head Spot 16ch")
+        .expect("moving head spot should be cataloged");
+    assert!(profile.create_fixture(1, "Not A Mode").is_none());
+    assert!(find_builtin_fixture_profile("Generic", "Missing").is_none());
+}
+
+/// Verifies the transport summary labels built-ins and carries their version string.
+#[test]
+fn builtin_profile_info_reports_builtin_source() {
+    let profile = find_builtin_fixture_profile("Generic", "Moving Head Spot 16ch")
+        .expect("moving head spot should be cataloged");
+    let info = profile.info();
+    assert_eq!(info.source_format, BUILTIN_SOURCE_FORMAT);
+    assert_eq!(info.modes, vec!["Spot".to_string()]);
+    assert_eq!(info.asset_etag, "builtin:generic-moving-head-spot-16ch:v2");
+}
+
+/// Verifies every shipped description parses and converts each of its modes without a
+/// diagnostic, so no channel, link or geometry of a built-in is dropped.
+#[test]
+fn every_description_converts_without_diagnostics() {
+    for profile in builtin_fixture_profiles() {
+        let mut archive = description_archive(profile.description).unwrap();
+        let source = GdtfSource {
+            manufacturer: profile.make.to_string(),
+            model: profile.model.to_string(),
+            file_path: None,
+        };
+        for mode in profile.mode_names() {
+            let converted = convert_gdtf_mode(&mut archive, &source, &mode, 1).unwrap();
+            assert!(
+                converted.diagnostics.is_empty(),
+                "{} {mode}: {:?}",
+                profile.model,
+                converted.diagnostics
+            );
+            assert!(converted.geometry.is_some(), "{} {mode}", profile.model);
+        }
+    }
+}
+
+/// Verifies the RGB strobe bar keeps its hardware wiring: the top RGB segments come first,
+/// right to left, so the last top segment answers at the first DMX slot.
+#[test]
+fn rgb_strobe_bar_keeps_hardware_wiring() {
+    let fixture = create_builtin_fixture(1, "Generic", "RGB Strobe Bar 168ch", "").unwrap();
+    let first_slot = |element: usize| {
+        fixture.elements[element]
+            .parameters
+            .iter()
+            .find_map(|parameter| match &parameter.dmx_slots {
+                nightfall_fixture_model::prelude::DmxSlots::Explicit { offsets, .. } => {
+                    offsets.first().copied()
+                }
+                _ => None,
+            })
+    };
+    assert_eq!(first_slot(47), Some(1));
+    assert_eq!(first_slot(24), Some(70));
+    assert_eq!(first_slot(48), Some(73));
+}
+
+/// Verifies every built-in pan and tilt channel rests at the middle of its travel, so patched
+/// heads and tilting bars point straight ahead until something moves them.
+#[test]
+fn pan_and_tilt_rest_at_center() {
+    let mut checked = 0;
+    for profile in builtin_fixture_profiles() {
+        for mode in profile.mode_names() {
+            let fixture = profile.create_fixture(1, &mode).unwrap();
+            for parameter in fixture
+                .elements
+                .iter()
+                .flat_map(|element| &element.parameters)
+            {
+                if matches!(parameter.attribute, Attribute::Pan | Attribute::Tilt) {
+                    assert_eq!(
+                        parameter.default_dmx,
+                        Some(32_768),
+                        "{} {mode} {:?}",
+                        profile.model,
+                        parameter.attribute
+                    );
+                    checked += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(checked, 9);
+}

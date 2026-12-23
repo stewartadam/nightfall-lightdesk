@@ -14,7 +14,6 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use bevy_ecs::prelude::*;
 use nightfall_fixture_model::prelude::*;
-use nightfall_fixtures::library::catalog;
 use nightfall_fixtures::prelude::{Fixture, FixtureGeometry};
 use uuid::Uuid;
 
@@ -449,7 +448,7 @@ impl FixtureLibraryManager {
                     });
                 }
 
-                catalog::find_builtin_fixture_profile(make, model)
+                nightfall_builtin_fixtures::find_builtin_fixture_profile(make, model)
                     .and_then(|builtin| builtin.create_fixture(id, mode))
                     .map(|fixture| (fixture, None))
                     .ok_or_else(|| FixtureLibraryError::NotFound {
@@ -695,7 +694,7 @@ pub fn fixture_source_version(source_path: &Path) -> Result<String> {
 
 /// Return built-in profiles that should be available even when no fixture files are installed.
 fn builtin_fixture_profiles() -> impl Iterator<Item = FixtureProfile> {
-    catalog::builtin_fixture_profiles()
+    nightfall_builtin_fixtures::builtin_fixture_profiles()
         .iter()
         .map(|profile| FixtureProfile {
             source: FixtureSource::BuiltIn {

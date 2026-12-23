@@ -114,7 +114,7 @@ const CONSOLE_PATCH: &[(&[u32], u16, u16)] = &[
 pub(super) fn add_fixtures(world: &mut World) {
     for &(id, model, mode, [x, y, z], [rx, ry, rz]) in FIXTURE_LAYOUT {
         let mut fixture =
-            nightfall_fixtures::library::create_fixture_from_library(id, "Generic", model, mode)
+            nightfall_builtin_fixtures::create_builtin_fixture(id, "Generic", model, mode)
                 .expect("sample rig must use a compiled-in fixture profile");
         fixture.mode = mode.to_owned();
         fixture.placement = FixturePlacement {

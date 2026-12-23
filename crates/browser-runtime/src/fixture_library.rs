@@ -14,10 +14,10 @@
 
 use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
-use nightfall_engine::prelude::*;
-use nightfall_fixtures::library::catalog::{
+use nightfall_builtin_fixtures::{
     BuiltinFixtureProfile, builtin_fixture_profiles, find_builtin_fixture_profile,
 };
+use nightfall_engine::prelude::*;
 use nightfall_fixtures::library::commands::{
     FixtureLibraryCommand, FixtureLibraryCommandResult, FixtureLibraryCommandSuccess,
     GetFixtureProfileResponse, LibraryRevisionDetails, LibraryRevisionMode,

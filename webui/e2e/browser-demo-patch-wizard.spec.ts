@@ -166,7 +166,7 @@ test("embedded demo fixture library hides upload and delete for built-ins", asyn
         () => (window as any).appStores.fixtureLibrary.get().length,
       ),
     )
-    .toBe(12);
+    .toBe(11);
   await page.evaluate(() => {
     const api = (window as any).appStores.dockApi.get();
     const referencePanel = api.panels.find(
@@ -284,7 +284,7 @@ test("embedded demo patches a built-in fixture through the patch wizard", async 
         };
       }),
     )
-    .toEqual({ capability: "BuiltInOnly", libraryCount: 12 });
+    .toEqual({ capability: "BuiltInOnly", libraryCount: 11 });
 
   await openPatchPanel(page);
   await openVisualizer(page);

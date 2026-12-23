@@ -21,6 +21,7 @@
     ],
     "engine-core": [
       "nightfall-actions",
+      "nightfall-builtin-fixtures",
       "nightfall-compositor",
       "nightfall-engine",
       "nightfall-clips",

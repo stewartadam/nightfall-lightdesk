@@ -21,7 +21,6 @@ use std::fmt::Write as _;
 use std::io::{Cursor, Write as _};
 use std::path::Path;
 
-pub mod builtin_gdtf;
 pub mod invariants;
 pub mod reference;
 

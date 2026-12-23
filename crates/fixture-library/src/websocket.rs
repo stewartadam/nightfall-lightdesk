@@ -9,8 +9,8 @@
 //! WebSocket integration and semantic outcomes for fixture-library commands.
 
 use bevy_ecs::prelude::*;
+use nightfall_builtin_fixtures::BUILTIN_SOURCE_FORMAT;
 use nightfall_engine::prelude::*;
-use nightfall_fixtures::library::catalog::BUILTIN_SOURCE_FORMAT;
 use nightfall_fixtures::library::commands::{
     FixtureLibraryCommandResult, FixtureLibraryCommandSuccess, LibraryRevisionDetails,
     LibraryRevisionMode, fixture_profile_not_found, publish_available_fixtures,

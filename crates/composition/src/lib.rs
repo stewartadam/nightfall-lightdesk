@@ -20,6 +20,7 @@
 use bevy_app::{PluginGroup, PluginGroupBuilder};
 use nightfall_actions::ActionsPlugin;
 use nightfall_boards::prelude::BoardsPlugin;
+use nightfall_builtin_fixtures::BuiltinFixturePlugin;
 use nightfall_clips::ClipsPlugin;
 use nightfall_controls::ControlsPlugin;
 use nightfall_cues::prelude::CuePlugin;
@@ -88,6 +89,7 @@ impl PluginGroup for CorePlugins {
             .add(IoPlugin)
             .add(ActionsPlugin)
             .add(FixturePlugin)
+            .add(BuiltinFixturePlugin)
             .add(SceneObjectPlugin)
             .add(FixtureCompositorPlugin)
             .add(ClipsPlugin)
