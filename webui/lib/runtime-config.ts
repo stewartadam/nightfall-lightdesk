@@ -15,13 +15,20 @@ export const BROWSER_DEMO_SAMPLE_ID = "nightfall-demo-v1";
 const BROWSER_DEMO_SHOWFILE_PATH =
   "nightfall-demo.nightfall-show/showfile.json.gz";
 
-/** Resolve the immutable demo showfile beneath one deployed application base. */
+/**
+ * Resolve the demo showfile beneath one deployed application base. The file keeps the same
+ * path in every build, so the build ID goes in the query string: the embedded runtime caches
+ * the showfile without revalidating, and a new build must not reuse the previous one's copy.
+ */
 export function resolveBrowserDemoShowfileUrl(
   basePath: string,
   documentUrl: string,
+  buildId: string,
 ): string {
   const applicationBaseUrl = new URL(basePath, documentUrl);
-  return new URL(BROWSER_DEMO_SHOWFILE_PATH, applicationBaseUrl).href;
+  const showfileUrl = new URL(BROWSER_DEMO_SHOWFILE_PATH, applicationBaseUrl);
+  showfileUrl.searchParams.set("build", buildId);
+  return showfileUrl.href;
 }
 
 /** Returns whether the current page explicitly selected the embedded demo runtime. */
@@ -46,6 +53,9 @@ export function configuredEngineRuntime(
       showfileUrl: resolveBrowserDemoShowfileUrl(
         import.meta.env.BASE_URL,
         window.location.href,
+        // Read the build define here rather than through app-metadata, so node tests can
+        // import this module without the defines that only Vite builds provide.
+        __NIGHTFALL_APP_BUILD_ID__,
       ),
     };
   }

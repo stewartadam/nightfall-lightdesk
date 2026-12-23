@@ -16,7 +16,27 @@ test("browser demo showfile URL respects the deployment base", () => {
     resolveBrowserDemoShowfileUrl(
       "/demo/app/",
       "https://foo.example/current/page?engine=embedded-demo",
+      "abc123",
     ),
-    "https://foo.example/demo/app/nightfall-demo.nightfall-show/showfile.json.gz",
+    "https://foo.example/demo/app/nightfall-demo.nightfall-show/showfile.json.gz?build=abc123",
   );
+});
+
+/**
+ * Each build gets its own showfile URL, since the runtime reuses a cached showfile without
+ * revalidating and a rebuilt deployment serves new show data at the same path.
+ */
+test("browser demo showfile URL changes with the build", () => {
+  const first = resolveBrowserDemoShowfileUrl(
+    "/demo/app/",
+    "https://foo.example/demo/app/",
+    "build-one",
+  );
+  const second = resolveBrowserDemoShowfileUrl(
+    "/demo/app/",
+    "https://foo.example/demo/app/",
+    "build-two",
+  );
+  assert.notEqual(first, second);
+  assert.equal(new URL(first).pathname, new URL(second).pathname);
 });
