@@ -119,17 +119,18 @@ const MIN_COLOR_OUTPUT = 0.001;
 function resolveMovingHeadBeamColor(
   dmx: MovingHeadElementDmx,
 ): ResolvedBeamColor {
+  // The wheel filters the white lamp the shared decoder reports for a head without RGB.
+  const colorWheelColor = resolveSpotColorWheel(dmx["Color Wheel"]);
+  if (colorWheelColor) {
+    return colorWheelColor;
+  }
+
   if (
     dmx.red > MIN_COLOR_OUTPUT ||
     dmx.green > MIN_COLOR_OUTPUT ||
     dmx.blue > MIN_COLOR_OUTPUT
   ) {
     return { primary: { red: dmx.red, green: dmx.green, blue: dmx.blue } };
-  }
-
-  const colorWheelColor = resolveSpotColorWheel(dmx["Color Wheel"]);
-  if (colorWheelColor) {
-    return colorWheelColor;
   }
 
   if (dmx.intensity > VISIBLE_INTENSITY_THRESHOLD) {
