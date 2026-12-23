@@ -144,7 +144,6 @@ mod tests {
             elements: Vec::new(),
             physical: None,
             placement: FixturePlacement::default(),
-            layout: None,
             library_asset_etag: None,
             rig_source: None,
         }

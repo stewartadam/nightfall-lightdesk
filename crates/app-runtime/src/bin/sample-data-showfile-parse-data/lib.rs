@@ -197,7 +197,6 @@ fn add_fixture(world: &mut World) -> Result<FixtureRef, String> {
                 z: 0.0,
             },
         },
-        layout: None,
         library_asset_etag: None,
         rig_source: None,
     };

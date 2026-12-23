@@ -1829,7 +1829,7 @@ async fn output_sets_respect_runtime_output_state() {
 }
 
 /// Ensures the default rig contains the six built-in fixture families, drawn from their GDTF
-/// geometry rather than a dedicated layout, and that they survive serialization.
+/// geometry, and that they survive serialization.
 #[test]
 fn sample_fixtures_are_generic_and_self_contained() {
     let factory = WorldFactory::new(test_log_config(), false, false, true);
@@ -1843,11 +1843,6 @@ fn sample_fixtures_are_generic_and_self_contained() {
         assert_eq!(
             fixture.make, "Generic",
             "fixture {}",
-            fixture.identifiers.id
-        );
-        assert_eq!(
-            fixture.layout, None,
-            "fixture {} names a dedicated layout",
             fixture.identifiers.id
         );
         let text = format!("{} {}", fixture.model, fixture.identifiers.label).to_lowercase();

@@ -129,7 +129,7 @@ pub mod prelude {
         clear_stale_parameter_assertions, clear_unbound_parameter_assertions,
     };
     pub use crate::data_provider_ext::{FixtureDataProviderExt, ResolvedElementParameter};
-    pub use crate::fixture::{Fixture, FixtureElement, FixtureLayout};
+    pub use crate::fixture::{Fixture, FixtureElement};
     pub use crate::geometry::{
         AxisType, FixtureGeometry, FixtureTypeKey, GeometryModel, GeometryNode, GeometryProvider,
         GeometryProviderResource, GeometryType, MeshFormat, MeshResource, PrimitiveType,

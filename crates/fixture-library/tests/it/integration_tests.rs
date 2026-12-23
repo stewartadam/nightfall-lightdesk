@@ -263,7 +263,6 @@ fn generic_sample_profiles_are_self_contained() {
         let mode = &profile.mode_names()[0];
         let (fixture, geometry) = manager.create_fixture("Generic", model, mode, 1).unwrap();
         assert_eq!(fixture.make, "Generic");
-        assert_eq!(fixture.layout, None, "{model} draws from its geometry");
         assert!(geometry.is_some(), "{model} must come with its geometry");
         assert!(!fixture.elements.is_empty());
     }

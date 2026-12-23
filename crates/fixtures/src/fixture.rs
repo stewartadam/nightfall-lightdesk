@@ -27,9 +27,6 @@ pub struct Fixture {
     pub make: String,
     /// Fixture model
     pub model: String,
-    /// Explicit rendering and element wiring layout, independent of display names.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub layout: Option<FixtureLayout>,
     /// DMX mode name (used to look up geometry from library)
     pub mode: String,
     /// List of controllable elements available for the fixture.
@@ -53,19 +50,12 @@ pub struct Fixture {
 impl Fixture {
     /// Returns the 1-based element IDs in the order the hardware consumes DMX channels.
     ///
-    /// Routes that patch a whole fixture assign channels to elements in this order. A fixture
-    /// saved with a wired layout follows that layout's table. Otherwise, when every element has
-    /// a parameter at an explicit footprint slot, elements are ordered by their lowest
+    /// Routes that patch a whole fixture assign channels to elements in this order. When every
+    /// element has a parameter at an explicit footprint slot, elements are ordered by their lowest
     /// `(break, slot)`, ties keeping declaration order; wiring that runs right to left or starts
     /// in the middle of a bar follows from the profile's offsets alone. A sequentially packed
     /// footprint is wired in declaration order.
     pub fn element_ids_in_dmx_order(&self) -> Vec<u32> {
-        if let Some(order) = self.layout.and_then(FixtureLayout::dmx_element_order) {
-            return order
-                .into_iter()
-                .filter(|id| *id as usize <= self.elements.len())
-                .collect();
-        }
         let first_slots: Option<Vec<(u16, u16)>> = self
             .elements
             .iter()
@@ -110,57 +100,6 @@ pub struct FixtureElement {
     pub parameters: Vec<ParameterMetadata>,
 }
 
-/// Dedicated visualizer renderers and wiring tables that fixtures saved before built-ins moved
-/// to GDTF still name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[typeshare::typeshare]
-#[serde(rename_all = "kebab-case")]
-pub enum FixtureLayout {
-    /// Linear row of independently colored segments.
-    LedBar,
-    /// Moving head with a single emitter.
-    MovingHead,
-    /// Tilting matrix with RGB pixels and white strobe segments.
-    StrobeMatrix,
-    /// Bar with 24 white and 48 RGB segments in hardware wiring order.
-    RgbStrobeBar,
-    /// Twelve rotating beams with two decorative twelve-segment strips.
-    RotatingWashBeam,
-    /// Ten rotating RGBW segments without decorative strips.
-    LinearWashBar,
-}
-
-impl FixtureLayout {
-    /// Returns the 1-based element IDs in the order the hardware consumes DMX channels,
-    /// or `None` when elements are wired in declaration order.
-    ///
-    /// Fixtures saved with these layouts pack their footprint sequentially, so the table is
-    /// the only record of how their hardware is wired. The web UI mirrors this table in
-    /// `webui/lib/dmx.ts`; both sides are pinned by
-    /// `crates/fixtures/tests/data/fixture_layout_dmx_element_order.json`.
-    pub fn dmx_element_order(self) -> Option<Vec<u32>> {
-        match self {
-            FixtureLayout::RgbStrobeBar => Some(
-                (25..=48)
-                    .rev()
-                    .chain(49..=72)
-                    .chain((1..=24).rev())
-                    .collect(),
-            ),
-            FixtureLayout::RotatingWashBeam => Some(
-                std::iter::once(1)
-                    .chain((2..=13).rev())
-                    .chain(14..=37)
-                    .collect(),
-            ),
-            FixtureLayout::LedBar
-            | FixtureLayout::MovingHead
-            | FixtureLayout::StrobeMatrix
-            | FixtureLayout::LinearWashBar => None,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use nightfall_dmx::prelude::Attribute;
@@ -202,17 +141,5 @@ mod tests {
         assert_eq!(segmented(37, &wiring).element_ids_in_dmx_order(), wiring);
         assert_eq!(segmented(3, &[]).element_ids_in_dmx_order(), [1, 2, 3]);
         assert_eq!(segmented(3, &[3, 2]).element_ids_in_dmx_order(), [1, 2, 3]);
-    }
-
-    /// Verifies a fixture saved with a wired layout and a sequential footprint keeps that
-    /// layout's wiring table, since its offsets do not record the wiring.
-    #[test]
-    fn saved_wired_layouts_keep_their_table() {
-        let mut fixture = segmented(37, &[]);
-        fixture.layout = Some(FixtureLayout::RotatingWashBeam);
-        assert_eq!(
-            Some(fixture.element_ids_in_dmx_order()),
-            FixtureLayout::RotatingWashBeam.dmx_element_order()
-        );
     }
 }

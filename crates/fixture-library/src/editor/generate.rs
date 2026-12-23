@@ -13,7 +13,7 @@ use std::num::NonZeroU8;
 
 use gdtf::dmx_mode::DmxBreak;
 use nightfall_dmx::prelude::Attribute;
-use nightfall_fixtures::prelude::{Fixture, FixtureLayout, WireLayout};
+use nightfall_fixtures::prelude::{Fixture, WireLayout};
 use uuid::Uuid;
 
 use super::{BodyShape, edit, save, templates};
@@ -21,20 +21,8 @@ use super::{BodyShape, edit, save, templates};
 /// Generates a single-mode profile with generic geometry and linear functions.
 /// Rejects ambiguous channels so the operator can opt for external matching instead.
 pub fn generate_profile(fixture: &Fixture) -> Result<Vec<u8>, String> {
-    let shape = match fixture.layout {
-        Some(FixtureLayout::MovingHead) => BodyShape::MovingHead,
-        Some(FixtureLayout::LedBar) => BodyShape::Bar,
-        _ => BodyShape::Par,
-    };
-    let mut profile = templates::fixture_type(&fixture.model, &fixture.make, shape)?;
+    let mut profile = templates::fixture_type(&fixture.model, &fixture.make, body_shape(fixture))?;
     profile.dmx_modes[0].name = Some(edit::gdtf_name(&fixture.mode)?);
-    if fixture
-        .layout
-        .and_then(FixtureLayout::dmx_element_order)
-        .is_some()
-    {
-        return Err("Custom hardware wiring requires external matching".into());
-    }
     let parameters: Vec<_> = fixture
         .elements
         .iter()
@@ -101,6 +89,23 @@ pub fn generate_profile(fixture: &Fixture) -> Result<Vec<u8>, String> {
     save::description_archive(&description.to_string().map_err(|e| e.to_string())?)
 }
 
+/// Picks the generic body that best fits a fixture's channels: a moving head when it pans, a
+/// bar when it has several elements, and a par otherwise.
+fn body_shape(fixture: &Fixture) -> BodyShape {
+    let pans = fixture
+        .elements
+        .iter()
+        .flat_map(|element| &element.parameters)
+        .any(|parameter| parameter.attribute == Attribute::Pan);
+    if pans {
+        BodyShape::MovingHead
+    } else if fixture.elements.len() > 1 {
+        BodyShape::Bar
+    } else {
+        BodyShape::Par
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use nightfall_dmx::prelude::DmxValueResolution;
@@ -138,5 +143,33 @@ mod tests {
         let duplicate = fixture.elements[0].clone();
         fixture.elements.push(duplicate);
         assert!(generate_profile(&fixture).is_err());
+    }
+
+    /// Verifies the generic body follows the channels: panning fixtures get a yoke even with
+    /// several elements, other multi-element fixtures get a bar, and the rest get a par.
+    #[test]
+    fn body_follows_the_channels() {
+        let element = |attribute| FixtureElement {
+            label: "Element".into(),
+            parameters: vec![ParameterMetadata {
+                attribute,
+                ..Default::default()
+            }],
+        };
+        let shape = |attributes: Vec<Attribute>| {
+            body_shape(&Fixture {
+                elements: attributes.into_iter().map(element).collect(),
+                ..Default::default()
+            })
+        };
+        assert!(matches!(shape(vec![Attribute::Intensity]), BodyShape::Par));
+        assert!(matches!(
+            shape(vec![Attribute::Tilt, Attribute::Red]),
+            BodyShape::Bar
+        ));
+        assert!(matches!(
+            shape(vec![Attribute::Tilt, Attribute::Pan]),
+            BodyShape::MovingHead
+        ));
     }
 }

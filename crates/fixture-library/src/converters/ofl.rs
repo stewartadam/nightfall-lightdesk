@@ -66,7 +66,6 @@ pub fn convert_ofl_to_fixture(
         elements,
         physical,
         placement: FixturePlacement::default(),
-        layout: None,
         library_asset_etag: None,
         rig_source: None,
     };

@@ -59,53 +59,15 @@ export function parameterDmxBreak(
 }
 
 /**
- * Hardware wiring order of the layouts that fixtures saved with a sequential footprint still
- * name, whose DMX element order differs from their logical element order. Mirrors
- * `FixtureLayout::dmx_element_order` in `crates/fixtures/src/fixture.rs`; both are pinned by
- * `crates/fixtures/tests/data/fixture_layout_dmx_element_order.json`.
- */
-const FIXTURE_LAYOUT_DMX_ELEMENT_ORDER: Partial<
-  Record<`${types.FixtureLayout}`, () => number[]>
-> = {
-  "rgb-strobe-bar": () => [
-    ...inclusiveRange(48, 25),
-    ...inclusiveRange(49, 72),
-    ...inclusiveRange(24, 1),
-  ],
-  "rotating-wash-beam": () => [
-    1,
-    ...inclusiveRange(13, 2),
-    ...inclusiveRange(14, 37),
-  ],
-};
-
-/** Returns the integers from `from` to `to` inclusive, counting down when `to < from`. */
-function inclusiveRange(from: number, to: number): number[] {
-  const step = to < from ? -1 : 1;
-  const values: number[] = [];
-  for (let value = from; value !== to + step; value += step) {
-    values.push(value);
-  }
-  return values;
-}
-
-/**
  * Returns a fixture's 1-based element IDs in the order its hardware consumes DMX channels.
  *
- * Whole-fixture layouts place elements in this order. A fixture saved with a wired layout
- * follows that layout's table. Otherwise, when every element has a parameter at an explicit
- * footprint slot, elements are ordered by their lowest `(break, slot)`, ties
+ * Whole-fixture layouts place elements in this order. When every element has a parameter at an
+ * explicit footprint slot, elements are ordered by their lowest `(break, slot)`, ties
  * keeping declaration order, so bars wired right to left or from the middle follow from the
  * profile's offsets. Otherwise the footprint packs sequentially in declaration order. Mirrors
  * the engine's `Fixture::element_ids_in_dmx_order`.
  */
 export function fixtureElementIdsInDmxOrder(fixture: types.Fixture): number[] {
-  const wiringOrder = fixture.layout
-    ? FIXTURE_LAYOUT_DMX_ELEMENT_ORDER[fixture.layout]
-    : undefined;
-  if (wiringOrder) {
-    return wiringOrder().filter((id) => id <= fixture.elements.length);
-  }
   const ids = fixture.elements.map((_, index) => index + 1);
   const firstSlots = fixture.elements.map((element) => {
     let first: [number, number] | undefined;

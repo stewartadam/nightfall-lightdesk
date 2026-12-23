@@ -714,7 +714,6 @@ mod tests {
                 .collect(),
             physical: None,
             placement: Default::default(),
-            layout: None,
             library_asset_etag: None,
             rig_source: None,
         }
@@ -952,7 +951,6 @@ mod tests {
             ],
             physical: None,
             placement: Default::default(),
-            layout: None,
             library_asset_etag: None,
             rig_source: None,
         };
