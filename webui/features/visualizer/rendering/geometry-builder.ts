@@ -40,13 +40,13 @@ import type {
 import { bindEmitterOpticalParameters } from "../model/optical-bindings";
 import { excludeFromSelection } from "../model/selection-exclusion";
 import type { EmitterData, FixtureInstance } from "../model/types";
-import { EMITTER_RADIANCE } from "./emitter-radiance";
 import {
   createEmitterBatches,
   type EmitterBatch,
   filterRegularRow,
   updateEmitterBatches,
-} from "./fixture-renderers/emitter-batches";
+} from "./emitter-batches";
+import { EMITTER_RADIANCE } from "./emitter-radiance";
 import { createGdtfJoints, type GdtfJoint } from "./gdtf-joints";
 import { loadMesh } from "./mesh-loader";
 
@@ -334,9 +334,8 @@ export function buildGeometryTree(
     nodeObjects.set(node.name, obj);
 
     // Handle Beam geometry nodes - these are light emitters (pixels)
-    // Only create emitter meshes for beams that have a controlled element, which
-    // indicates they're controlled by the current DMX mode. Beams without
-    // controlled elements are not active in this mode and should not be rendered.
+    // Only beams with a controlled element are patched in the current DMX mode,
+    // so only they get a lit emitter.
     if (node.geometryType === "beam" && node.controlledElement) {
       // Create emitter mesh for this beam (rendered as a light source)
       // Add to the geometry node so it inherits the proper transform chain
@@ -352,6 +351,13 @@ export function buildGeometryTree(
         controlledElement: node.controlledElement,
         nodeGroup: obj,
       });
+    }
+    // A beam the mode leaves unpatched is still a lens on the fixture: draw its face
+    // dark, and keep it out of the selection outline like every other light.
+    else if (node.geometryType === "beam") {
+      const lens = createEmitterMesh(node);
+      lens.name = `${node.name}_unpatched`;
+      obj.add(lens);
     }
     // Handle other geometry nodes with models (non-beam nodes)
     else if (node.model) {

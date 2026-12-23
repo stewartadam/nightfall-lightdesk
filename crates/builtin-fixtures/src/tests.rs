@@ -301,17 +301,18 @@ fn rotating_wash_beam_profile_matches_194_channel_footprint_and_element_order() 
     let fixture =
         create_builtin_fixture(1, "Generic", "12-segment Rotating Wash Beam", "").unwrap();
 
-    assert_eq!(fixture.elements.len(), 37);
+    assert_eq!(fixture.elements.len(), 38);
     assert_eq!(footprint(&fixture), 194);
     assert_eq!(fixture.elements[0].label, "Control");
-    assert_eq!(fixture.elements[1].label, "Beam 1");
-    assert_eq!(fixture.elements[12].label, "Beam 12");
-    assert_eq!(fixture.elements[13].label, "Top Strip Pixel 1");
-    assert_eq!(fixture.elements[24].label, "Top Strip Pixel 12");
-    assert_eq!(fixture.elements[25].label, "Bottom Strip Pixel 1");
-    assert_eq!(fixture.elements[36].label, "Bottom Strip Pixel 12");
+    assert_eq!(fixture.elements[1].label, "Head");
+    assert_eq!(fixture.elements[2].label, "Beam 1");
+    assert_eq!(fixture.elements[13].label, "Beam 12");
+    assert_eq!(fixture.elements[14].label, "Top Strip Pixel 1");
+    assert_eq!(fixture.elements[25].label, "Top Strip Pixel 12");
+    assert_eq!(fixture.elements[26].label, "Bottom Strip Pixel 1");
+    assert_eq!(fixture.elements[37].label, "Bottom Strip Pixel 12");
     assert_eq!(
-        fixture.elements[13]
+        fixture.elements[14]
             .parameters
             .iter()
             .map(|parameter| &parameter.attribute)
@@ -325,6 +326,59 @@ fn rotating_wash_beam_profile_matches_194_channel_footprint_and_element_order() 
             &Attribute::Yellow,
         ]
     );
+}
+
+/// Verifies the Generic wash beam's master dimmer sits on a Head geometry that holds the 12
+/// beams but not the pixel strips, so the dimmer dims the beams while the strips, which tilt
+/// with the same axis, keep their own dimmers.
+#[test]
+fn rotating_wash_beam_master_dimmer_holds_only_the_beams() {
+    let profile = find_builtin_fixture_profile("Generic", "12-segment Rotating Wash Beam")
+        .expect("wash beam profile");
+    let fixture = profile.create_fixture(1, "Beam").expect("Beam mode");
+    let geometry = profile.geometry("Beam").expect("Beam mode geometry");
+
+    let head = &fixture.elements[1];
+    assert_eq!(head.label, "Head");
+    assert_eq!(
+        head.parameters
+            .iter()
+            .map(|parameter| (&parameter.attribute, parameter.is_virtual()))
+            .collect::<Vec<_>>(),
+        vec![(&Attribute::Intensity, false)],
+        "the head carries only the real master dimmer"
+    );
+
+    let ancestors = |name: &str| {
+        let mut index = geometry
+            .nodes
+            .iter()
+            .position(|node| node.name == name)
+            .unwrap_or_else(|| panic!("{name} should be a geometry"));
+        let mut names = Vec::new();
+        while let Ok(parent) = usize::try_from(geometry.nodes[index].parent_index) {
+            names.push(geometry.nodes[parent].name.clone());
+            index = parent;
+        }
+        names
+    };
+    for beam in ["Beam 1", "Beam 12"] {
+        assert!(
+            ancestors(beam).contains(&"Head".to_string()),
+            "{beam} sits under the head"
+        );
+    }
+    for strip in ["Top Strip Pixel 1", "Bottom Strip Pixel 12"] {
+        let above = ancestors(strip);
+        assert!(
+            !above.contains(&"Head".to_string()),
+            "{strip} sits outside the head"
+        );
+        assert!(
+            above.contains(&"Control".to_string()),
+            "{strip} still tilts"
+        );
+    }
 }
 
 /// Returns the evaluated physical zoom angle of a fixture's control element at a logical value.

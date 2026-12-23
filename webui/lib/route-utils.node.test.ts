@@ -7,8 +7,6 @@
  */
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import test from "node:test";
 import * as types from "../types/index";
 import { fixtureElementIdsInDmxOrder } from "./dmx";
@@ -767,41 +765,6 @@ test("buildFixturePatchMapFromRoutes rebases explicit slots for element filters"
       parameterAddresses: [[1, 5], [7]],
     },
   ]);
-});
-
-/** Loads the wiring-order golden file shared with the engine's `FixtureLayout` tests. */
-function goldenDmxElementOrder(): Record<string, number[]> {
-  const root = process.env.NIGHTFALL_REPO_ROOT;
-  assert.ok(root, "NIGHTFALL_REPO_ROOT is required");
-  return JSON.parse(
-    readFileSync(
-      join(
-        root,
-        "crates/fixtures/tests/data/fixture_layout_dmx_element_order.json",
-      ),
-      "utf8",
-    ),
-  );
-}
-
-/**
- * Pins the wiring tables of layouts that saved fixtures still name to the golden file the
- * engine's `FixtureLayout::dmx_element_order` test also checks; layouts absent from it keep
- * declaration order.
- */
-test("fixtureElementIdsInDmxOrder keeps saved layouts' wiring tables", () => {
-  const golden = goldenDmxElementOrder();
-  for (const layout of Object.values(types.FixtureLayout)) {
-    const expected = golden[layout];
-    const count = expected ? Math.max(...expected) : 4;
-    const fixture = makeSegmentedFixture("f", count);
-    fixture.layout = layout;
-    assert.deepEqual(
-      fixtureElementIdsInDmxOrder(fixture),
-      expected ?? [1, 2, 3, 4],
-      `wiring order for ${layout}`,
-    );
-  }
 });
 
 /** Wiring order of the built-in RGB strobe bar: right half of the top row, bottom row, whites. */

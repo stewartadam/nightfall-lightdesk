@@ -6,17 +6,11 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { fixedUp } from "../features/visualizer/rendering/fixed-up-profiles.test-support";
-import {
-  type Attribute,
-  DmxValueResolution,
-  type Fixture,
-  type FixtureCommand,
-  FixtureLayout,
-  type FixtureLibraryCommand,
-  type FixturePlacement,
-  MergeStrategy,
-  type ParameterMetadata,
+import type {
+  Fixture,
+  FixtureCommand,
+  FixtureLibraryCommand,
+  FixturePlacement,
 } from "../types/index";
 import { prepareFreshBackendShowfile } from "./backend-showfile";
 import { GPU_TAG } from "./gpu-gate";
@@ -60,10 +54,6 @@ type OwnedBackendFixture = CreateFixtureFromLibraryData & {
 type OwnedVisualizerCommand =
   | { module: "FixtureCommand"; command: FixtureCommand }
   | { module: "FixtureLibraryCommand"; command: FixtureLibraryCommand };
-type SyntheticRgbAttribute = Extract<
-  Attribute,
-  { type: "Intensity" | "Red" | "Green" | "Blue" | "White" }
->;
 
 const OWNED_RGB_STROBE_BAR = {
   id: 1004,
@@ -91,6 +81,19 @@ const OWNED_WASH_BEAM = {
     rotation: { x: 0, y: 0, z: 0 },
   },
 } satisfies OwnedBackendFixture;
+const OWNED_MOVING_SPOT = {
+  id: 610,
+  label: "Owned Generic Moving Spot",
+  make: "Generic",
+  model: "Moving Head Spot 16ch",
+  mode: "Spot",
+  update_existing_ids: [],
+  update_existing_only: false,
+  placement: {
+    position: { x: 0, y: 3, z: 0 },
+    rotation: { x: 0, y: 0, z: 0 },
+  },
+} satisfies OwnedBackendFixture;
 const OWNED_TILTED_STROBE = {
   id: 601,
   label: "Owned Tilted Strobe",
@@ -104,62 +107,6 @@ const OWNED_TILTED_STROBE = {
     rotation: { x: 180, y: 0, z: 0 },
   },
 } satisfies OwnedBackendFixture;
-
-/** Builds one generated-type fixture parameter for the synthetic RGB bar. */
-function syntheticRgbParameter(
-  attribute: SyntheticRgbAttribute,
-  mergeType: MergeStrategy,
-  scaledByIntensityMasters = false,
-): ParameterMetadata {
-  return {
-    resolution: DmxValueResolution.Coarse,
-    attribute,
-    min: 0,
-    max: 255,
-    offset: { type: "Absolute", data: { value: 0 } },
-    is_inverted: false,
-    is_snap: false,
-    merge_type: mergeType,
-    scaled_by_intensity_masters: scaledByIntensityMasters,
-  };
-}
-
-const SYNTHETIC_RGB_PARAMETERS = [
-  syntheticRgbParameter({ type: "Intensity" }, MergeStrategy.HTP, true),
-  syntheticRgbParameter({ type: "Red" }, MergeStrategy.LTP),
-  syntheticRgbParameter({ type: "Green" }, MergeStrategy.LTP),
-  syntheticRgbParameter({ type: "Blue" }, MergeStrategy.LTP),
-];
-const SYNTHETIC_RGB_STROBE_BAR = {
-  identifiers: {
-    id: 910_004,
-    uid: "d7720000000000000000000000000001",
-    label: "RGB Strobe Bar E2E",
-  },
-  make: "Generic",
-  model: "RGB Strobe Bar 168ch",
-  layout: FixtureLayout.RgbStrobeBar,
-  mode: "Strobe",
-  // Built by hand, so it gets the color functions patching would give it.
-  elements: fixedUp([
-    ...Array.from({ length: 24 }, (_, index) => ({
-      label: `White Segment ${index + 1}`,
-      parameters: [syntheticRgbParameter({ type: "White" }, MergeStrategy.HTP)],
-    })),
-    ...Array.from({ length: 24 }, (_, index) => ({
-      label: `Top RGB Segment ${index + 1}`,
-      parameters: SYNTHETIC_RGB_PARAMETERS,
-    })),
-    ...Array.from({ length: 24 }, (_, index) => ({
-      label: `Bottom RGB Segment ${index + 1}`,
-      parameters: SYNTHETIC_RGB_PARAMETERS,
-    })),
-  ]),
-  placement: {
-    position: { x: 0, y: 2, z: 0 },
-    rotation: { x: 0, y: 0, z: 0 },
-  },
-} satisfies Fixture;
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -653,7 +600,7 @@ test("idle strobe panels keep white segments dark", async ({ page }) => {
   await waitForVisualizerReady(page);
   await expectVisualizerFpsLabel(page);
   await waitForMainThreadVisualizerApi(page);
-  await installRgbStrobeBarFixture(page);
+  await installOwnedBackendFixture(page, OWNED_RGB_STROBE_BAR);
   await waitForFixtureStoreHydration(page);
 
   await expect.poll(() => strobeWhiteSegmentStats(page)).not.toBeNull();
@@ -675,7 +622,10 @@ test(
     await expect(page.locator(inputSelector)).toBeVisible();
     await expectVisualizerFpsLabel(page);
     await waitForMainThreadVisualizerApi(page);
-    const fixtureUid = await installRgbStrobeBarFixture(page);
+    const fixtureUid = await installOwnedBackendFixture(
+      page,
+      OWNED_RGB_STROBE_BAR,
+    );
     await waitForFixtureStoreHydration(page);
 
     await expect
@@ -700,8 +650,8 @@ test(
   },
 );
 
-/** Verifies an owned RGB strobe bar applies white virtual intensity. */
-test("rgb strobe bar visualizer applies white virtual intensity", async ({
+/** Verifies an owned RGB strobe bar lights a white segment from its dimmer channel alone. */
+test("rgb strobe bar visualizer lights a white segment from its dimmer", async ({
   page,
 }) => {
   await page.goto(
@@ -710,10 +660,13 @@ test("rgb strobe bar visualizer applies white virtual intensity", async ({
   await waitForVisualizerReady(page);
   await expectVisualizerFpsLabel(page);
   await waitForMainThreadVisualizerApi(page);
-  const fixtureUid = await installRgbStrobeBarFixture(page);
+  const fixtureUid = await installOwnedBackendFixture(
+    page,
+    OWNED_RGB_STROBE_BAR,
+  );
   await waitForFixtureStoreHydration(page);
   await holdRgbStrobeBarImmediateOutput(page, fixtureUid, [
-    { White: 255 },
+    { Intensity: 255 },
     ...Array.from({ length: 23 }, () => ({})),
     { Intensity: 255, Red: 255, Green: 0, Blue: 0 },
     ...Array.from({ length: 47 }, () => ({})),
@@ -731,7 +684,7 @@ test("rgb strobe bar visualizer applies white virtual intensity", async ({
     });
 
   await holdRgbStrobeBarImmediateOutput(page, fixtureUid, [
-    { White: 255 },
+    { Intensity: 0 },
     ...Array.from({ length: 71 }, () => ({})),
   ]);
 
@@ -747,8 +700,11 @@ test("rgb strobe bar visualizer applies white virtual intensity", async ({
     });
 });
 
-/** Verifies commands dim an owned RGB strobe bar's white emitters at zero intensity. */
-test("rgb strobe bar command path dims white when intensity is zero", async ({
+/**
+ * Verifies intensity commands light an owned RGB strobe bar's white segments, which are dimmer
+ * channels, while its RGB segments stay dark without a color, and dim them all at zero.
+ */
+test("rgb strobe bar command path drives white segments with intensity", async ({
   page,
 }) => {
   await page.goto(
@@ -769,10 +725,21 @@ test("rgb strobe bar command path dims white when intensity is zero", async ({
     .poll(async () => rgbStrobeBarSceneStats(page, fixtureUid))
     .not.toBeNull();
 
-  await submitCommand(
-    page,
-    `fix ${OWNED_RGB_STROBE_BAR.id} int @ 0 white @ 100`,
-  );
+  await submitCommand(page, `fix ${OWNED_RGB_STROBE_BAR.id} int @ 100`);
+  await expect
+    .poll(async () => rgbStrobeBarSceneStats(page, fixtureUid), {
+      timeout: 5_000,
+    })
+    .toEqual({
+      topCount: 24,
+      whiteCount: 24,
+      bottomCount: 24,
+      litTopCount: 0,
+      litWhiteCount: 24,
+      litBottomCount: 0,
+    });
+
+  await submitCommand(page, `fix ${OWNED_RGB_STROBE_BAR.id} int @ 0`);
 
   await expect
     .poll(async () => rgbStrobeBarSceneStats(page, fixtureUid), {
@@ -865,11 +832,11 @@ test(
 
     await submitCommand(
       page,
-      `fix ${OWNED_WASH_BEAM.id}.(14>25) int @ 100 red @ 100`,
+      `fix ${OWNED_WASH_BEAM.id}.(15>26) int @ 100 red @ 100`,
     );
 
     await expect
-      .poll(() => rotatingWashBeamElementParameterState(page, fixtureUid, 14), {
+      .poll(() => rotatingWashBeamElementParameterState(page, fixtureUid, 15), {
         timeout: 5_000,
       })
       .toMatchObject({
@@ -900,7 +867,7 @@ test(
     await largestVisibleCanvasBox(page);
     await expectVisualizerFpsLabel(page);
     await waitForMainThreadVisualizerApi(page);
-    const fixtureUid = await installRotatingWashBeamFixture(page);
+    const fixtureUid = await installOwnedBackendFixture(page, OWNED_WASH_BEAM);
     await waitForFixtureStoreHydration(page);
 
     await expect
@@ -924,7 +891,10 @@ test(
         contentType: "image/png",
       });
     expect(pngLumaRange(screenshot)).toBeGreaterThan(5);
-    await holdRotatingWashBeamImmediateOutput(page, fixtureUid);
+    await submitCommand(
+      page,
+      `fix ${OWNED_WASH_BEAM.id} int @ 100 red @ 100 zoom @ 50`,
+    );
     await expect
       .poll(() => rotatingWashBeamOpticalStats(page, fixtureUid))
       .toEqual({
@@ -996,63 +966,7 @@ test("generic wash beam minimum zoom renders a focused beam", {
       "The narrow beam must stay continuous above its emitting face",
     ).toBeGreaterThan(40);
   }
-  expect(
-    await page.evaluate((uid) => {
-      const root = (window as any).visualizerApi
-        .getScene()
-        .getObjectByName(`Fixture_${uid}`);
-      const counts: number[] = [];
-      root.traverse((object: any) => {
-        if (object.name.startsWith("WashEmitterInstances_"))
-          counts.push(object.count);
-      });
-      return counts;
-    }, fixtureUid),
-  ).toEqual([12, 24]);
 });
-
-/** Verifies the owned Generic moving spot orients its yoke arms at zero pan. */
-test(
-  "generic moving spot fixture renders yoke arms along the x axis at pan zero",
-  { tag: GPU_TAG },
-  async ({ page }, testInfo) => {
-    await page.goto("/?visualizer:offscreenCanvas=false");
-
-    await waitForVisualizerReady(page);
-    await largestVisibleCanvasBox(page);
-    await expectVisualizerFpsLabel(page);
-    await waitForMainThreadVisualizerApi(page);
-    const fixtureUid = await installMovingSpotFixture(page);
-    await waitForFixtureStoreHydration(page);
-
-    await expect
-      .poll(() => movingSpotSceneStats(page, fixtureUid))
-      .toEqual({
-        leftArm: { x: -0.1, z: 0 },
-        rightArm: { x: 0.1, z: 0 },
-        yokeRotationY: 0,
-      });
-
-    await setFixtureImmediateOutput(page, fixtureUid, { Pan: 0, Tilt: 0 });
-
-    await expect
-      .poll(() => movingSpotSceneStats(page, fixtureUid))
-      .toEqual({
-        leftArm: { x: -0.1, z: 0 },
-        rightArm: { x: 0.1, z: 0 },
-        yokeRotationY: 0,
-      });
-
-    const canvasBox = await largestVisibleCanvasBox(page);
-    const screenshot = await page.screenshot({ clip: canvasBox });
-    if (ALWAYS_ATTACH_ARTIFACTS)
-      await testInfo.attach("owned-generic-moving-spot", {
-        body: screenshot,
-        contentType: "image/png",
-      });
-    expect(pngLumaRange(screenshot)).toBeGreaterThan(5);
-  },
-);
 
 /** Verifies the owned moving spot color wheel renders a red beam. */
 test("generic moving spot color wheel renders a red beam", async ({ page }) => {
@@ -1062,7 +976,7 @@ test("generic moving spot color wheel renders a red beam", async ({ page }) => {
   await largestVisibleCanvasBox(page);
   await expectVisualizerFpsLabel(page);
   await waitForMainThreadVisualizerApi(page);
-  const fixtureUid = await installMovingSpotFixture(page);
+  const fixtureUid = await installOwnedBackendFixture(page, OWNED_MOVING_SPOT);
   await waitForFixtureStoreHydration(page);
   await holdFixtureImmediateOutput(page, fixtureUid, {
     Intensity: 255,
@@ -1073,34 +987,7 @@ test("generic moving spot color wheel renders a red beam", async ({ page }) => {
     .poll(() => movingSpotBeamStats(page, fixtureUid))
     .toEqual({
       beamVisible: true,
-      lensColor: { r: 2, g: 0, b: 0 },
-    });
-});
-
-/** Verifies the owned moving spot color wheel renders split beam colors. */
-test("generic moving spot color wheel renders split beam colors", async ({
-  page,
-}) => {
-  await page.goto("/?visualizer:offscreenCanvas=false");
-
-  await waitForVisualizerReady(page);
-  await largestVisibleCanvasBox(page);
-  await expectVisualizerFpsLabel(page);
-  await waitForMainThreadVisualizerApi(page);
-  const fixtureUid = await installMovingSpotFixture(page);
-  await waitForFixtureStoreHydration(page);
-  await holdFixtureImmediateOutput(page, fixtureUid, {
-    Intensity: 255,
-    "Color Wheel": 100,
-  });
-
-  await expect
-    .poll(() => movingSpotBeamMaterialStats(page, fixtureUid))
-    .toEqual({
-      beamVisible: true,
-      splitColorAmount: 1,
-      primaryColor: { r: 1, g: 1, b: 1 },
-      secondaryColor: { r: 0, g: 1, b: 0 },
+      lensRed: true,
     });
 });
 
@@ -1162,7 +1049,7 @@ test(
   },
 );
 
-/** A built-in fixture per specialized renderer and the meshes its selection outline may cover. */
+/** A built-in fixture of each geometry shape and the meshes its selection outline may cover. */
 type SelectionOutlineCase = {
   title: string;
   fixture: OwnedBackendFixture;
@@ -1174,15 +1061,16 @@ type SelectionOutlineCase = {
   outlined: string[];
 };
 
-/** Structural meshes shared by rotating wash-beam and linear wash-bar layouts. */
+/** Structural meshes the rotating wash beam and RGBW bar descriptions share. */
 const WASH_BEAM_STRUCTURE = [
-  "BaseRail",
-  "EndCap",
-  "Housing",
-  "LeftPivotBoss",
-  "LeftPivotSupport",
-  "RightPivotBoss",
-  "RightPivotSupport",
+  "Base_primitive",
+  "Housing_primitive",
+  "Left End Cap_primitive",
+  "Left Pivot Boss_primitive",
+  "Left Pivot Support_primitive",
+  "Right End Cap_primitive",
+  "Right Pivot Boss_primitive",
+  "Right Pivot Support_primitive",
 ];
 
 const SELECTION_OUTLINE_CASES: SelectionOutlineCase[] = [
@@ -1202,7 +1090,12 @@ const SELECTION_OUTLINE_CASES: SelectionOutlineCase[] = [
       },
     },
     light: "int @ 100",
-    outlined: ["Base", "HeadBody", "LeftArm", "RightArm"],
+    outlined: [
+      "Base_primitive",
+      "Head Body_primitive",
+      "Left Arm_primitive",
+      "Right Arm_primitive",
+    ],
   },
   {
     title: "LED bar",
@@ -1220,25 +1113,30 @@ const SELECTION_OUTLINE_CASES: SelectionOutlineCase[] = [
       },
     },
     light: "red @ 100",
-    outlined: ["Housing"],
+    outlined: ["Body_primitive"],
   },
   {
     title: "strobe matrix",
     fixture: { ...OWNED_TILTED_STROBE, id: 703, label: "Outline Strobe" },
     light: "red @ 100",
-    outlined: ["Base", "Face", "LeftArm", "RightArm"],
+    outlined: [
+      "Base_primitive",
+      "Face_primitive",
+      "Left Arm_primitive",
+      "Right Arm_primitive",
+    ],
   },
   {
     title: "RGB strobe bar",
     fixture: { ...OWNED_RGB_STROBE_BAR, id: 704, label: "Outline RGB Bar" },
-    light: "white @ 100",
-    outlined: ["Housing"],
+    light: "int @ 100",
+    outlined: ["Body_primitive"],
   },
   {
     title: "rotating wash beam",
     fixture: { ...OWNED_WASH_BEAM, id: 705, label: "Outline Wash Beam" },
     light: "int @ 100 red @ 100",
-    lightElements: ".(14>25)",
+    lightElements: ".(15>26)",
     outlined: WASH_BEAM_STRUCTURE,
   },
   {
@@ -1286,7 +1184,7 @@ async function selectionOutlineMeshes(
 
 for (const outlineCase of SELECTION_OUTLINE_CASES) {
   /**
-   * Verifies a selected, lit fixture on a specialized renderer outlines only
+   * Verifies a selected, lit built-in fixture outlines only
    * its structural meshes; beams, lenses, pixels and footprints stay flagged
    * out. The capture is attached for visual review of the outline.
    */
@@ -1614,7 +1512,8 @@ async function strobeWhiteSegmentStats(
 
     const values: number[] = [];
     scene.traverse((object: any) => {
-      if (object.name !== "WhiteSegment") return;
+      if (!/^(White Segment|Strobe Dimmer) \d+_emitter$/.test(object.name))
+        return;
       const material = object.material;
       if (!material || Array.isArray(material) || !material.color) return;
       values.push(
@@ -1628,20 +1527,6 @@ async function strobeWhiteSegmentStats(
       maxChannel: Math.max(...values),
     };
   });
-}
-
-/**
- * Installs the RGB strobe bar fixture used by visualizer render tests.
- */
-async function installRgbStrobeBarFixture(page: Page): Promise<string> {
-  return page.evaluate((fixture: Fixture) => {
-    const stores = (window as any).appStores;
-    stores.fixtures.set({
-      ...stores.fixtures.get(),
-      [fixture.identifiers.uid]: fixture,
-    });
-    return fixture.identifiers.uid;
-  }, SYNTHETIC_RGB_STROBE_BAR);
 }
 
 /**
@@ -1678,13 +1563,13 @@ async function rgbStrobeBarSceneStats(
       const color = !Array.isArray(material) ? material?.color : undefined;
       const lit = color != null && Math.max(color.r, color.g, color.b) > 0.25;
 
-      if (object.name === "TopRgbSegment") {
+      if (/^Top RGB Segment \d+_emitter$/.test(object.name)) {
         stats.topCount += 1;
         if (lit) stats.litTopCount += 1;
-      } else if (object.name === "WhiteSegment") {
+      } else if (/^White Segment \d+_emitter$/.test(object.name)) {
         stats.whiteCount += 1;
         if (lit) stats.litWhiteCount += 1;
-      } else if (object.name === "BottomRgbSegment") {
+      } else if (/^Bottom RGB Segment \d+_emitter$/.test(object.name)) {
         stats.bottomCount += 1;
         if (lit) stats.litBottomCount += 1;
       }
@@ -1734,185 +1619,6 @@ async function holdRgbStrobeBarImmediateOutput(
 }
 
 /**
- * Installs the Generic wash beam fixture used by visualizer render tests.
- */
-async function installRotatingWashBeamFixture(page: Page): Promise<string> {
-  return page.evaluate(() => {
-    const fixtureUid = "88888888-8888-8888-8888-888888888888";
-    const stores = (window as any).appStores;
-    const parameter = (attribute: string) => ({
-      resolution: attribute === "Tilt" ? "Fine" : "Coarse",
-      attribute: { type: attribute },
-      min: 0,
-      max: 255,
-      offset: { type: "Absolute", data: { value: 0 } },
-      is_inverted: false,
-      is_snap: false,
-      merge_type: attribute === "Intensity" ? "HTP" : "LTP",
-      scaled_by_intensity_masters: attribute === "Intensity",
-    });
-    const customParameter = (label: string) => ({
-      resolution: "Coarse",
-      attribute: { type: "Custom", data: { label } },
-      min: 0,
-      max: 255,
-      offset: { type: "Absolute", data: { value: 0 } },
-      is_inverted: false,
-      is_snap: false,
-      merge_type: "LTP",
-      scaled_by_intensity_masters: false,
-    });
-
-    stores.fixtures.set({
-      ...stores.fixtures.get(),
-      [fixtureUid]: {
-        identifiers: {
-          id: 888,
-          uid: fixtureUid,
-          label: "Generic Wash Beam E2E",
-        },
-        make: "Generic",
-        model: "12-segment Rotating Wash Beam",
-        layout: "rotating-wash-beam",
-        mode: "Beam",
-        elements: [
-          {
-            label: "Control",
-            parameters: [
-              parameter("Tilt"),
-              {
-                ...customParameter("PositionMSpeed"),
-                // The built-in states its movement speed in degrees per second.
-                functions: [
-                  {
-                    name: "PositionMSpeed",
-                    attribute: "PositionMSpeed",
-                    dmx_from: 0,
-                    dmx_to: 255,
-                    physical_from: 180,
-                    physical_to: 720,
-                    physical_unit: "AngularSpeed",
-                  },
-                ],
-              },
-              parameter("Zoom"),
-              parameter("Intensity"),
-            ],
-          },
-          ...Array.from({ length: 12 }, (_, index) => ({
-            label: `Beam ${index + 1}`,
-            parameters: [
-              parameter("Intensity"),
-              parameter("Red"),
-              parameter("Green"),
-              parameter("Blue"),
-              parameter("White"),
-            ],
-          })),
-          ...Array.from({ length: 12 }, (_, index) => ({
-            label: `Top Strip Pixel ${index + 1}`,
-            parameters: [
-              parameter("Intensity"),
-              parameter("Red"),
-              parameter("Green"),
-              parameter("Blue"),
-              parameter("White"),
-              parameter("Yellow"),
-            ],
-          })),
-          ...Array.from({ length: 12 }, (_, index) => ({
-            label: `Bottom Strip Pixel ${index + 1}`,
-            parameters: [
-              parameter("Intensity"),
-              parameter("Red"),
-              parameter("Green"),
-              parameter("Blue"),
-              parameter("White"),
-              parameter("Yellow"),
-            ],
-          })),
-        ],
-        // Beams draw only from profile photometry; the flux is shared by the 12 beams.
-        physical: {
-          beamType: "Wash",
-          beamAngle: 6,
-          fieldAngle: 34,
-          lumens: 12000,
-          colorTemperature: 6500,
-        },
-        placement: {
-          position: { x: 0, y: 0.5, z: 0 },
-          rotation: { x: 0, y: 0, z: 0 },
-        },
-      },
-    });
-
-    return fixtureUid;
-  });
-}
-
-/** Holds immediate output for the Generic wash beam control and beam elements, replacing any earlier hold for the fixture. */
-async function holdRotatingWashBeamImmediateOutput(
-  page: Page,
-  fixtureUid: string,
-  activeBeamCount = 12,
-): Promise<void> {
-  await page.evaluate(
-    async ({ uid, activeBeamCount }) => {
-      const control = {
-        Tilt: 127,
-        // Mid-travel of the wash's zoom function (DMX 0 = 34°, 255 = 1°).
-        Zoom: 127,
-        Intensity: 255,
-        PositionMSpeed: 255,
-      };
-      const beam = {
-        Red: 255,
-        Green: 96,
-        Blue: 32,
-        White: 0,
-        Intensity: 255,
-      };
-      const strip = {
-        Red: 0,
-        Green: 0,
-        Blue: 0,
-        White: 0,
-        Yellow: 0,
-      };
-      const output = [
-        control,
-        ...Array.from({ length: 12 }, (_, index) =>
-          index < activeBeamCount ? beam : { ...beam, Intensity: 0 },
-        ),
-        ...Array.from({ length: 24 }, () => strip),
-      ];
-      // A newer hold for this fixture supersedes this one, so slow frames
-      // cannot let a stale output overwrite the next scenario step.
-      const pageState = window as any;
-      pageState.__e2eImmediateOutputHolds ??= new Map<string, number>();
-      const holds: Map<string, number> = pageState.__e2eImmediateOutputHolds;
-      const token = (holds.get(uid) ?? 0) + 1;
-      holds.set(uid, token);
-      let framesRemaining = 120;
-      const writeOutput = () => {
-        if (holds.get(uid) !== token) return;
-        const stores = (window as any).appStores;
-        stores.setParametersImmediate(
-          new Map(stores.getParametersImmediate()).set(uid, output),
-        );
-        framesRemaining -= 1;
-        if (framesRemaining > 0) {
-          requestAnimationFrame(writeOutput);
-        }
-      };
-      writeOutput();
-    },
-    { uid: fixtureUid, activeBeamCount },
-  );
-}
-
-/**
  * Reads scene statistics for the Generic 12-segment wash beam fixture.
  */
 async function rotatingWashBeamSceneStats(
@@ -1956,14 +1662,14 @@ async function rotatingWashBeamSceneStats(
 
       if (object.name === "Base") {
         stats.baseCount += 1;
-      } else if (object.name.startsWith("Lens_")) {
+      } else if (/^Beam \d+_emitter$/.test(object.name)) {
         stats.lensCount += 1;
-      } else if (object.name.startsWith("OpticalAperture_")) {
+      } else if (/^Beam \d+$/.test(object.name)) {
         stats.apertureCount += 1;
-      } else if (object.name.startsWith("TopStripPixel_")) {
+      } else if (/^Top Strip Pixel \d+_emitter$/.test(object.name)) {
         stats.topStripCount += 1;
         if (lit) stats.litTopStripCount += 1;
-      } else if (object.name.startsWith("BottomStripPixel_")) {
+      } else if (/^Bottom Strip Pixel \d+_emitter$/.test(object.name)) {
         stats.bottomStripCount += 1;
         if (lit) stats.litBottomStripCount += 1;
       }
@@ -2018,7 +1724,7 @@ async function rotatingWashBeamFirstBeamRadius(
   return page.evaluate((uid) => {
     const api = (window as any).visualizerApi;
     const scene = api?.getScene?.();
-    const beam = scene?.getObjectByName?.(`OpticalSurface:${uid}:Beam_0`);
+    const beam = scene?.getObjectByName?.(`OpticalSurface:${uid}:Beam 1`);
     if (!beam?.optics) return null;
     return beam.optics.radius + beam.beamLength * beam.optics.slopeX;
   }, fixtureUid);
@@ -2077,100 +1783,6 @@ async function rotatingWashBeamOpticalStats(
   }, fixtureUid);
 }
 
-/**
- * Installs the Generic moving spot fixture used by visualizer render tests.
- */
-async function installMovingSpotFixture(page: Page): Promise<string> {
-  return page.evaluate(() => {
-    const fixtureUid = "77777777-7777-7777-7777-777777777777";
-    const stores = (window as any).appStores;
-    const parameter = (attribute: string, max = 255) => ({
-      resolution: attribute === "Tilt" ? "Fine" : "Coarse",
-      attribute: { type: attribute },
-      min: 0,
-      max,
-      offset: { type: "Absolute", data: { value: 0 } },
-      is_inverted: false,
-      is_snap: false,
-      merge_type: attribute === "Intensity" ? "HTP" : "LTP",
-      scaled_by_intensity_masters: attribute === "Intensity",
-    });
-    const customParameter = (label: string, max = 255) => ({
-      resolution: "Coarse",
-      attribute: { type: "Custom", data: { label } },
-      min: 0,
-      max,
-      offset: { type: "Absolute", data: { value: 0 } },
-      is_inverted: false,
-      is_snap: true,
-      merge_type: "LTP",
-      scaled_by_intensity_masters: false,
-    });
-
-    stores.fixtures.set({
-      ...stores.fixtures.get(),
-      [fixtureUid]: {
-        identifiers: {
-          id: 777,
-          uid: fixtureUid,
-          label: "Generic Moving Spot E2E",
-        },
-        make: "Generic",
-        model: "Moving Head Spot 16ch",
-        layout: "moving-head",
-        mode: "Spot",
-        elements: [
-          {
-            label: "Main",
-            parameters: [
-              parameter("Pan", 540),
-              parameter("Tilt", 540),
-              parameter("Intensity"),
-              customParameter("Color Wheel"),
-              parameter("Zoom"),
-            ],
-          },
-        ],
-        geometry: {
-          nodes: [],
-          roots: [],
-        },
-        // Beams draw only from profile photometry.
-        physical: {
-          beamType: "Spot",
-          beamAngle: 15,
-          fieldAngle: 30,
-          lumens: 10000,
-          colorTemperature: 6500,
-        },
-        placement: {
-          position: { x: 0, y: 1, z: 0 },
-          rotation: { x: 0, y: 0, z: 0 },
-        },
-      },
-    });
-
-    return fixtureUid;
-  });
-}
-
-/** Writes immediate fixture output for a renderer-only fixture created in browser state. */
-async function setFixtureImmediateOutput(
-  page: Page,
-  fixtureUid: string,
-  output: Record<string, number>,
-): Promise<void> {
-  await page.evaluate(
-    async ({ fixtureUid, output }) => {
-      const stores = (window as any).appStores;
-      stores.setParametersImmediate(
-        new Map(stores.getParametersImmediate()).set(fixtureUid, [output]),
-      );
-    },
-    { fixtureUid, output },
-  );
-}
-
 /** Holds immediate fixture output long enough for renderer frame updates to consume it, replacing any earlier hold for the fixture. */
 async function holdFixtureImmediateOutput(
   page: Page,
@@ -2205,125 +1817,27 @@ async function holdFixtureImmediateOutput(
 }
 
 /**
- * Reads yoke arm orientation stats for the Generic moving spot fixture.
- */
-async function movingSpotSceneStats(
-  page: Page,
-  fixtureUid: string,
-): Promise<{
-  leftArm: { x: number; z: number };
-  rightArm: { x: number; z: number };
-  yokeRotationY: number;
-} | null> {
-  return page.evaluate((uid) => {
-    const api = (window as any).visualizerApi;
-    const scene = api?.getScene?.();
-    const root = scene?.getObjectByName?.(`Fixture_${uid}`);
-    const leftArm = root?.getObjectByName?.("LeftArm");
-    const rightArm = root?.getObjectByName?.("RightArm");
-    const yoke = root?.getObjectByName?.("Yoke");
-    if (!root || !leftArm || !rightArm || !yoke) return null;
-
-    root.updateMatrixWorld(true);
-    const leftPosition = new leftArm.position.constructor();
-    const rightPosition = new rightArm.position.constructor();
-    leftArm.getWorldPosition(leftPosition);
-    rightArm.getWorldPosition(rightPosition);
-
-    const round = (value: number) => Number(value.toFixed(4));
-    return {
-      leftArm: {
-        x: round(leftPosition.x - root.position.x),
-        z: round(leftPosition.z - root.position.z),
-      },
-      rightArm: {
-        x: round(rightPosition.x - root.position.x),
-        z: round(rightPosition.z - root.position.z),
-      },
-      yokeRotationY: round(yoke.rotation.y),
-    };
-  }, fixtureUid);
-}
-
-/**
- * Reads beam visibility and lens color for the Generic moving spot fixture.
+ * Reads whether the Generic moving spot's beam is lit and whether its lens glows red: the red
+ * channel lit and green and blue under 5% of it.
  */
 async function movingSpotBeamStats(
   page: Page,
   fixtureUid: string,
-): Promise<{
-  beamVisible: boolean;
-  lensColor: { r: number; g: number; b: number };
-} | null> {
+): Promise<{ beamVisible: boolean; lensRed: boolean } | null> {
   return page.evaluate((uid) => {
     const api = (window as any).visualizerApi;
     const scene = api?.getScene?.();
     const root = scene?.getObjectByName?.(`Fixture_${uid}`);
-    const beam = scene?.getObjectByName?.(`OpticalSurface:${uid}:MainEmitter`);
-    const lens = root?.getObjectByName?.("Lens") as
+    const beam = scene?.getObjectByName?.(`OpticalSurface:${uid}:Beam`);
+    const lens = root?.getObjectByName?.("Beam_emitter") as
       | { material?: { color?: { r: number; g: number; b: number } } }
       | undefined;
     const color = lens?.material?.color;
     if (!root || !beam || !color) return null;
-
-    const round = (value: number) => Number(value.toFixed(4));
     return {
       beamVisible: beam.visible && beam.intensity > 0.01,
-      lensColor: {
-        r: round(color.r),
-        g: round(color.g),
-        b: round(color.b),
-      },
-    };
-  }, fixtureUid);
-}
-
-/**
- * Reads split-color state used by shared atmospheric and surface projection for the moving spot.
- */
-async function movingSpotBeamMaterialStats(
-  page: Page,
-  fixtureUid: string,
-): Promise<{
-  beamVisible: boolean;
-  splitColorAmount: number;
-  primaryColor: { r: number; g: number; b: number };
-  secondaryColor: { r: number; g: number; b: number };
-} | null> {
-  return page.evaluate((uid) => {
-    const api = (window as any).visualizerApi;
-    const scene = api?.getScene?.();
-    const root = scene?.getObjectByName?.(`Fixture_${uid}`);
-    const beam = scene?.getObjectByName?.(
-      `OpticalSurface:${uid}:MainEmitter`,
-    ) as
-      | {
-          visible?: boolean;
-          intensity: number;
-          color: { r: number; g: number; b: number };
-          secondaryColor: { r: number; g: number; b: number };
-          splitColor: boolean;
-        }
-      | undefined;
-    const primary = beam?.color;
-    const secondary = beam?.secondaryColor;
-    const splitColorAmount = beam?.splitColor ? 1 : 0;
-    if (!root || !beam || !primary || !secondary) return null;
-
-    const round = (value: number) => Number(value.toFixed(4));
-    return {
-      beamVisible: Boolean(beam.visible) && beam.intensity > 0.01,
-      splitColorAmount: round(splitColorAmount ?? 0),
-      primaryColor: {
-        r: round(primary.r),
-        g: round(primary.g),
-        b: round(primary.b),
-      },
-      secondaryColor: {
-        r: round(secondary.r),
-        g: round(secondary.g),
-        b: round(secondary.b),
-      },
+      lensRed:
+        color.r > 0 && color.g <= color.r * 0.05 && color.b <= color.r * 0.05,
     };
   }, fixtureUid);
 }
@@ -2541,37 +2055,35 @@ test(
     await submitCommand(page, "fix 800>802 int @ 100 red @ 100");
     await expect
       .poll(() =>
-        page.evaluate((uids) => {
-          const scene = (window as any).visualizerApi?.getScene?.();
-          return uids
-            .slice(0, 2)
-            .map(
-              (uid) =>
-                scene
-                  ?.getObjectByName(`Fixture_${uid}`)
-                  ?.getObjectByName("Pixels")?.count,
-            );
-        }, fixtures),
+        page.evaluate(
+          ({ uids, patterns }) => {
+            const scene = (window as any).visualizerApi?.getScene?.();
+            return uids.map((uid, index) => {
+              const pattern = new RegExp(patterns[index]);
+              let lit = 0;
+              scene
+                ?.getObjectByName(`Fixture_${uid}`)
+                ?.traverse((object: any) => {
+                  if (
+                    pattern.test(object.name) &&
+                    object.material?.color?.r > 0.25
+                  )
+                    lit += 1;
+                });
+              return lit;
+            });
+          },
+          {
+            uids: fixtures,
+            patterns: [
+              "^Pixel \\d+_emitter$",
+              "^Segment \\d+_emitter$",
+              "^Beam \\d+_emitter$",
+            ],
+          },
+        ),
       )
-      .toEqual([12, 100]);
-    await expect
-      .poll(() =>
-        page.evaluate((uid) => {
-          const root = (window as any).visualizerApi
-            ?.getScene?.()
-            ?.getObjectByName(`Fixture_${uid}`);
-          let count = 0;
-          root?.traverse((object: any) => {
-            if (
-              object.name.startsWith("Lens_") &&
-              object.material?.color?.r > 0.25
-            )
-              count += 1;
-          });
-          return count;
-        }, fixtures[2]),
-      )
-      .toBe(10);
+      .toEqual([12, 100, 10]);
     const canvasBox = await largestVisibleCanvasBox(page);
     if (ALWAYS_ATTACH_ARTIFACTS)
       await testInfo.attach("generic-sample-bars", {

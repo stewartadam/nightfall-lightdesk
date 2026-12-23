@@ -52,7 +52,6 @@ interface FixtureSyncSnapshot {
   model: string;
   beamType: string | undefined;
   physicalSignature: string;
-  layout: RenderableFixture["layout"];
   elementSignature: string;
   geometrySignature: string;
   position: { x: number; y: number; z: number };
@@ -84,7 +83,6 @@ function toFixtureSyncSnapshot(
     model: fixture.model,
     beamType: fixture.beamType,
     physicalSignature: fixture.physicalSignature,
-    layout: fixture.layout,
     elementSignature: buildElementSignature(fixture),
     geometrySignature: buildGeometrySignature(fixture),
     position: fixture.position,
@@ -101,7 +99,6 @@ function requiresFullFixtureSync(
     previous.model !== next.model ||
     previous.beamType !== next.beamType ||
     previous.physicalSignature !== next.physicalSignature ||
-    previous.layout !== next.layout ||
     previous.elementSignature !== next.elementSignature ||
     previous.geometrySignature !== next.geometrySignature
   );

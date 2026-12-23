@@ -11,16 +11,14 @@
  * Handles fixture lifecycle (add/remove/update) and synchronization with stores.
  */
 
-import { MathUtils, type Scene } from "three/webgpu";
+import type { Scene } from "three/webgpu";
 import { createLogger } from "../../../lib/logger";
-import type { RenderableFixture } from "../model/types";
+import type { FixtureInstance, RenderableFixture } from "../model/types";
 import {
-  buildFixtureWithoutGeometry,
-  buildFixtureWithRenderer,
-  disposeFixtureWithRenderer,
-  type ExtendedFixtureInstance,
-} from "./fixture-renderers";
-import { gdtfPlacementQuaternion } from "./geometry-builder";
+  buildGeometryTree,
+  disposeFixtureInstance,
+  gdtfPlacementQuaternion,
+} from "./geometry-builder";
 import { SCENE_RENDER_PROFILE } from "./render-profile";
 
 const log = createLogger("visualizer:fixture-manager");
@@ -30,11 +28,9 @@ const log = createLogger("visualizer:fixture-manager");
  * It synchronizes reactive fixture data from stores with Three.js objects.
  */
 export class FixtureManager {
-  private fixtureInstances: Map<string, ExtendedFixtureInstance> = new Map();
+  private fixtureInstances: Map<string, FixtureInstance> = new Map();
   /** Maps fixture UID -> element label -> element index (0-based) */
   private elementLabelMaps: Map<string, Map<string, number>> = new Map();
-  /** Maps fixture UID -> ordered element labels (for strobe panel updates) */
-  private elementLabelLists: Map<string, string[]> = new Map();
 
   /** Builds fixtures into the visualizer `scene`. */
   constructor(private readonly scene: Scene) {}
@@ -43,8 +39,9 @@ export class FixtureManager {
    * Synchronize fixtures in the scene with the provided fixture data.
    * Adds new fixtures, removes deleted ones, and updates existing ones.
    *
-   * If a fixture was previously created without geometry and geometry is now
-   * available, the fixture will be re-created with full GDTF geometry.
+   * Only fixtures whose profile carries GDTF geometry are drawn. A fixture whose geometry
+   * disappears or whose photometry changes is rebuilt, and one whose geometry arrives later is
+   * added on that sync.
    */
   syncFixtures(fixtures: readonly RenderableFixture[]): void {
     const startMs = performance.now();
@@ -73,13 +70,10 @@ export class FixtureManager {
         this.addFixture(fixture);
         addedCount += 1;
       } else {
-        const layoutChanged = existing.layout !== fixture.layout;
         const physicalChanged =
           existing.physicalSignature !== fixture.physicalSignature;
-        const geometryArrived =
-          !fixture.layout && !existing.geometry && !!fixture.geometry;
 
-        if (layoutChanged || geometryArrived || physicalChanged) {
+        if (!fixture.geometry || physicalChanged) {
           log.debug(
             `Re-creating fixture ${fixture.uid} after its rendering definition changed`,
           );
@@ -104,37 +98,16 @@ export class FixtureManager {
    * Add a new fixture to the scene.
    */
   private addFixture(fixture: RenderableFixture): void {
-    let instance: ExtendedFixtureInstance | null = null;
+    // A profile without geometry has nothing to draw; syncing again adds it once geometry arrives.
+    if (!fixture.geometry) return;
 
-    if (fixture.geometry) {
-      // Build from GDTF geometry
-      instance = buildFixtureWithRenderer(
-        fixture.uid,
-        fixture.geometry,
-        fixture.elements,
-        fixture.beamType,
-        SCENE_RENDER_PROFILE,
-        fixture.layout,
-        fixture.physical,
-      );
-    } else {
-      // Try to build without geometry (simple LED bars, strobe panels, etc.)
-      instance = buildFixtureWithoutGeometry(
-        fixture.uid,
-        fixture.elements,
-        fixture.beamType,
-        SCENE_RENDER_PROFILE,
-        fixture.layout,
-        fixture.physical,
-      );
-    }
-
-    if (!instance) {
-      // No renderer available for this fixture
-      return;
-    }
-
-    instance.layout = fixture.layout;
+    const instance = buildGeometryTree(
+      fixture.uid,
+      fixture.geometry,
+      fixture.elements,
+      SCENE_RENDER_PROFILE.emitterDisplayGain,
+    );
+    instance.elementLabels = fixture.elements.map((element) => element.label);
     instance.physicalSignature = fixture.physicalSignature;
 
     // Apply fixture placement transform
@@ -142,22 +115,13 @@ export class FixtureManager {
 
     // Build element label -> index map for DMX lookups
     const labelMap = new Map<string, number>();
-    const labelList: string[] = [];
     fixture.elements.forEach((element, index) => {
       labelMap.set(element.label, index);
-      labelList.push(element.label);
     });
     this.elementLabelMaps.set(fixture.uid, labelMap);
-    this.elementLabelLists.set(fixture.uid, labelList);
 
     this.scene.add(instance.group);
     this.fixtureInstances.set(fixture.uid, instance);
-
-    if (instance.rendererType !== "gdtf") {
-      log.debug(
-        `Using ${instance.rendererType} renderer for ${fixture.make} ${fixture.model}`,
-      );
-    }
   }
 
   /**
@@ -168,10 +132,9 @@ export class FixtureManager {
     if (!instance) return;
 
     this.scene.remove(instance.group);
-    disposeFixtureWithRenderer(instance);
+    disposeFixtureInstance(instance);
     this.fixtureInstances.delete(uid);
     this.elementLabelMaps.delete(uid);
-    this.elementLabelLists.delete(uid);
 
     log.debug(`Removed fixture ${uid}`);
   }
@@ -188,47 +151,25 @@ export class FixtureManager {
 
   /**
    * Apply FixturePlacement position and rotation to a fixture instance.
-   * Position is in meters, rotation is in degrees (Euler angles).
-   *
-   * For GDTF fixtures: The geometry tree is built in GDTF coordinate space (Z-up),
-   * so we apply a base rotation of -90° X to convert to Three.js space (Y-up).
-   *
-   * For non-GDTF fixtures (simple LED bars, etc.): Built directly in Three.js Y-up
-   * space, so we apply rotation directly without coordinate conversion.
+   * Position is in meters, rotation is in degrees (Euler angles). The geometry tree is built
+   * in GDTF coordinate space (Z-up), so the placement rotation also converts it to Three.js
+   * space (Y-up).
    */
   private applyPlacement(
-    instance: ExtendedFixtureInstance,
+    instance: FixtureInstance,
     fixture: RenderableFixture,
   ): void {
     const { position, rotation } = fixture;
 
     // Set position (already in meters)
     instance.group.position.set(position.x, position.y, position.z);
-    this.applyRotation(instance, rotation);
-  }
-
-  private applyRotation(
-    instance: ExtendedFixtureInstance,
-    rotation: { x: number; y: number; z: number },
-  ): void {
-    if (instance.rendererType === "gdtf") {
-      instance.group.quaternion.copy(gdtfPlacementQuaternion(rotation));
-    } else {
-      // Non-GDTF fixtures (LED bars, strobe panels) are built in Y-up space
-      // Apply rotation directly using ZYX order (same as V1 visualizer)
-      instance.group.rotation.set(
-        MathUtils.degToRad(rotation.x),
-        MathUtils.degToRad(rotation.y),
-        MathUtils.degToRad(rotation.z),
-        "ZYX",
-      );
-    }
+    instance.group.quaternion.copy(gdtfPlacementQuaternion(rotation));
   }
 
   /**
    * Get a fixture instance by UID.
    */
-  getFixtureInstance(uid: string): ExtendedFixtureInstance | undefined {
+  getFixtureInstance(uid: string): FixtureInstance | undefined {
     return this.fixtureInstances.get(uid);
   }
 
@@ -265,7 +206,7 @@ export class FixtureManager {
       log.trace(`setFixtureRotation uid=${uid} updated=false reason=missing`);
       return false;
     }
-    this.applyRotation(instance, rotation);
+    instance.group.quaternion.copy(gdtfPlacementQuaternion(rotation));
     log.trace(
       `setFixtureRotation uid=${uid} updated=true x=${rotation.x.toFixed(3)} y=${rotation.y.toFixed(3)} z=${rotation.z.toFixed(3)}`,
     );
@@ -275,7 +216,7 @@ export class FixtureManager {
   /**
    * Get all fixture instances.
    */
-  getAllFixtureInstances(): Map<string, ExtendedFixtureInstance> {
+  getAllFixtureInstances(): Map<string, FixtureInstance> {
     return this.fixtureInstances;
   }
 
@@ -285,14 +226,6 @@ export class FixtureManager {
    */
   getElementLabelMap(uid: string): Map<string, number> | undefined {
     return this.elementLabelMaps.get(uid);
-  }
-
-  /**
-   * Get ordered element labels for a fixture.
-   * Used for strobe panel updates where element order matters.
-   */
-  getElementLabelList(uid: string): string[] | undefined {
-    return this.elementLabelLists.get(uid);
   }
 
   /**

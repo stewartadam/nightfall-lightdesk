@@ -21,8 +21,8 @@ import { expect, frontendOnlyTest as test } from "./playwright-fixtures";
  */
 const OVERLOAD_FACE_TOLERANCE = 2;
 
-for (const kind of ["bar", "panel", "strobe-bar"] as const) {
-  /** Visible emitters without beam metadata produce colored haze glow, which disappears on blackout. */
+for (const kind of ["bar", "panel"] as const) {
+  /** GDTF glow cells, a pixel bar or a pixel panel, produce colored haze glow outside their faces that disappears on blackout. */
   test(`${kind} produces colored glow outside its emitting faces`, async ({
     page,
   }, testInfo) => {
@@ -39,15 +39,10 @@ for (const kind of ["bar", "panel", "strobe-bar"] as const) {
         renderWithPostProcessing,
         disposePostProcessing,
       } = (await window.__nightfallHarness.load("visualizer")).postProcessing;
-      const { buildSimpleLedBar, updateLedBarColors, disposeLedBar } = (
-        await window.__nightfallHarness.load("visualizer")
-      ).ledBarRenderer;
-      const {
-        buildStrobePanelFixture,
-        buildRgbStrobeBarFixture,
-        updateStrobePanelColors,
-        disposeStrobePanel,
-      } = (await window.__nightfallHarness.load("visualizer")).strobeRenderer;
+      const { buildGeometryTree, disposeFixtureInstance, updateEmitterColors } =
+        (await window.__nightfallHarness.load("visualizer")).geometryBuilder;
+      const { emitterGridGeometry } =
+        await window.__nightfallHarness.load("optics");
       const renderer = createRenderer({
         canvas: document.querySelector("canvas")!,
         devicePixelRatio: 1,
@@ -63,22 +58,18 @@ for (const kind of ["bar", "panel", "strobe-bar"] as const) {
         const camera = new T.PerspectiveCamera(40, 1.25, 0.1, 20);
         camera.position.set(0, 0, 2);
         camera.lookAt(0, 0, 0);
-        const elements = Array.from(
-          { length: kind === "bar" ? 60 : kind === "panel" ? 112 : 72 },
-          (_, i) => ({ label: String(i), parameters: [] }),
-        );
-        const fixture =
+        const geometry =
           kind === "bar"
-            ? buildSimpleLedBar("glow", elements)
-            : kind === "panel"
-              ? buildStrobePanelFixture("glow", elements)
-              : buildRgbStrobeBarFixture("glow", elements);
-        cleanup.push(() => {
-          if ("ledBarData" in fixture) disposeLedBar(fixture);
-          else disposeStrobePanel(fixture);
-        });
-        fixture.group.rotation.x =
-          kind === "bar" ? -Math.PI / 2 : kind === "panel" ? Math.PI : 0;
+            ? emitterGridGeometry({ columns: 60, pitch: 0.0167 })
+            : emitterGridGeometry({ columns: 16, rows: 7, pitch: 0.034 });
+        const elements = geometry.nodes.map((_, i) => ({
+          label: String(i),
+          parameters: [],
+        }));
+        const fixture = buildGeometryTree("glow", geometry, elements);
+        cleanup.push(() => disposeFixtureInstance(fixture));
+        // GDTF cells emit along local -Z; turn them to face the camera on +Z.
+        fixture.group.rotation.x = Math.PI;
         scene.add(fixture.group);
         const colors = new Map(
           elements.map((element, i) => [
@@ -87,22 +78,12 @@ for (const kind of ["bar", "panel", "strobe-bar"] as const) {
               red: kind === "bar" ? 1 : 0,
               green: 0,
               blue: kind === "bar" ? 0 : 1,
-              intensity:
-                (kind === "panel" && i >= 96) ||
-                (kind === "strobe-bar" && i < 24)
-                  ? 0
-                  : 1,
+              intensity: kind === "panel" && i >= 96 ? 0 : 1,
             },
           ]),
         );
-        /** Updates the production fixture colors and holds a face-on matrix pose for image comparison. */
-        const update = () => {
-          if ("ledBarData" in fixture) updateLedBarColors(fixture, colors);
-          else {
-            updateStrobePanelColors(fixture, colors);
-            fixture.strobePanelData.panelGroup.rotation.x = 0;
-          }
-        };
+        /** Pushes the current cell colors through the GDTF emitter path. */
+        const update = () => updateEmitterColors(fixture, colors);
         update();
         const bounds = new T.Box3().setFromObject(fixture.group);
         const center = bounds.getCenter(new T.Vector3());

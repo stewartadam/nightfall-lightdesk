@@ -13,7 +13,7 @@
 
 import type { Object3D, Scene } from "three/webgpu";
 import type { BeamOptics } from "../../../../types";
-import type { ExtendedFixtureInstance } from "../fixture-renderers";
+import type { FixtureInstance } from "../../model/types";
 import type { EmitterColor } from "../geometry-builder";
 import { gdtfWheelMediaUrl } from "../mesh-loader";
 import type { RenderProfile } from "../render-profile";
@@ -134,7 +134,7 @@ export class BeamManager {
    * Drops apertures whose fixture or emitter no longer exists after fixture instances change.
    * Aperture IDs use the format "fixtureUid:emitterName".
    */
-  syncWithFixtures(fixtures: Map<string, ExtendedFixtureInstance>): void {
+  syncWithFixtures(fixtures: Map<string, FixtureInstance>): void {
     this.volumeBatch.sync(fixtures);
   }
 

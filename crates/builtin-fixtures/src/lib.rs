@@ -228,7 +228,7 @@ static BUILTIN_FIXTURE_PROFILES: [BuiltinFixtureProfile; 11] = [
     builtin!(
         "12-segment Rotating Wash Beam",
         "generic-12-segment-rotating-wash-beam",
-        "v2"
+        "v3"
     ),
     builtin!(
         "Moving Head Spot 16ch",

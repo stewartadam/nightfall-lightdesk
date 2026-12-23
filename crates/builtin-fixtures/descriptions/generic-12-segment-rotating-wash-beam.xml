@@ -81,6 +81,7 @@
 <Geometry Name="Housing" Model="Housing" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
 <Geometry Name="Left End Cap" Model="End Cap" Position="{1,0,0,-0.496}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
 <Geometry Name="Right End Cap" Model="End Cap" Position="{1,0,0,0.496}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
+<Geometry Name="Head" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}">
 <Beam Name="Beam 1" Model="Lens" Position="{1,0,0,-0.422583}{0,0,-1,-0.1248}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="1000" ColorTemperature="0" BeamRadius="0.034"/>
 <Beam Name="Beam 2" Model="Lens" Position="{1,0,0,-0.34575}{0,0,-1,-0.1248}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="1000" ColorTemperature="0" BeamRadius="0.034"/>
 <Beam Name="Beam 3" Model="Lens" Position="{1,0,0,-0.268917}{0,0,-1,-0.1248}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="1000" ColorTemperature="0" BeamRadius="0.034"/>
@@ -93,6 +94,7 @@
 <Beam Name="Beam 10" Model="Lens" Position="{1,0,0,0.268917}{0,0,-1,-0.1248}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="1000" ColorTemperature="0" BeamRadius="0.034"/>
 <Beam Name="Beam 11" Model="Lens" Position="{1,0,0,0.34575}{0,0,-1,-0.1248}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="1000" ColorTemperature="0" BeamRadius="0.034"/>
 <Beam Name="Beam 12" Model="Lens" Position="{1,0,0,0.422583}{0,0,-1,-0.1248}{0,1,0,0}{0,0,0,1}" LampType="LED" BeamType="Wash" BeamAngle="1" FieldAngle="1.2" LuminousFlux="1000" ColorTemperature="0" BeamRadius="0.034"/>
+</Geometry>
 <Beam Name="Top Strip Pixel 1" Model="Strip Pixel" Position="{1,0,0,-0.422583}{0,0,-1,-0.1268}{0,1,0,0.08}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.013"/>
 <Beam Name="Top Strip Pixel 2" Model="Strip Pixel" Position="{1,0,0,-0.34575}{0,0,-1,-0.1268}{0,1,0,0.08}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.013"/>
 <Beam Name="Top Strip Pixel 3" Model="Strip Pixel" Position="{1,0,0,-0.268917}{0,0,-1,-0.1268}{0,1,0,0.08}{0,0,0,1}" LampType="LED" BeamType="Glow" BeamAngle="1" FieldAngle="1.2" LuminousFlux="100" ColorTemperature="0" BeamRadius="0.013"/>
@@ -138,7 +140,7 @@
 <ChannelFunction Name="Zoom" Attribute="Zoom" DMXFrom="0/1" Default="0/1" PhysicalFrom="34" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="5" Highlight="None" Geometry="Control">
+<DMXChannel DMXBreak="1" Offset="5" Highlight="None" Geometry="Head">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
 <ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>

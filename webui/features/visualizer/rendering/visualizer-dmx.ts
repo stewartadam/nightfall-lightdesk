@@ -15,6 +15,8 @@ import { cieChromaticityToFullBrightnessRgb } from "../../../lib/color-path-prev
 import {
   type CieColor,
   type FixtureElement,
+  type FixtureGeometry,
+  type GeometryNode,
   ParameterValuePolarity,
   PhysicalUnit,
 } from "../../../types";
@@ -23,6 +25,7 @@ import {
   type EvaluatedChannel,
   evaluateElementChannels,
   evaluateFixtureChannels,
+  type UnlinkedDimmer,
 } from "./channel-evaluation";
 import {
   applyPhysicalColor,
@@ -459,26 +462,110 @@ const NO_OUTPUT: Record<string, number> = Object.freeze({});
  * Channels are evaluated together so mode masters and relations can name
  * other elements. An element without output reads as its profile defaults,
  * which is what the fixture receives on the wire, so an unprogrammed moving
- * head's yoke still turns to its home position. Dimmers that master no relation dim the elements that
- * have no dimmer of their own (see {@link evaluateFixtureChannels}).
+ * head's yoke still turns to its home position.
+ *
+ * A real dimmer that masters no relation dims the part of the fixture its
+ * geometry holds, as GDTF defines: the elements on its own geometry and every
+ * geometry below it that have no dimmer of their own. A dimmer on one strobe
+ * segment therefore lights only that segment, while one on a moving bar's
+ * tilting head dims every beam on it. Without a geometry tree, such dimmers
+ * dim the whole fixture (see {@link evaluateFixtureChannels}).
  */
 export function extractFixtureDmxData(
   elements: FixtureElement[],
   outputs: (Record<string, number> | undefined)[],
+  geometry?: FixtureGeometry,
 ): LabelledElementDmx[] {
-  const { channels, dimmerLevel: fixtureIntensity } = evaluateFixtureChannels(
+  const { channels, dimmerLevel, unlinkedDimmers } = evaluateFixtureChannels(
     elements,
     outputs,
   );
+  const scopes =
+    geometry && unlinkedDimmers.length > 0
+      ? geometryScopes(elements, geometry)
+      : undefined;
   const result: LabelledElementDmx[] = [];
   for (let i = 0; i < elements.length; i++) {
     const output = outputs[i] ?? NO_OUTPUT;
+    const fixtureIntensity = scopes
+      ? scopedDimmerLevel(scopes[i], unlinkedDimmers, channels, dimmerLevel)
+      : dimmerLevel;
     result.push([
       elements[i].label,
       elementDmxData(channels[i], output, elements[i], fixtureIntensity),
     ]);
   }
   return result;
+}
+
+/** Elements on each element's geometry or above it, per geometry tree and element list. */
+const geometryScopeCache = new WeakMap<
+  FixtureGeometry,
+  WeakMap<FixtureElement[], (ReadonlySet<number> | null)[]>
+>();
+
+/**
+ * Returns, for each element, the indices of the elements whose geometry is the
+ * element's own or one of its ancestors in the GDTF tree; elements take the
+ * name of the geometry their channels sit on. An element the tree does not
+ * name gets null, so the visualizer cannot tell what dims it.
+ */
+function geometryScopes(
+  elements: FixtureElement[],
+  geometry: FixtureGeometry,
+): (ReadonlySet<number> | null)[] {
+  let byElements = geometryScopeCache.get(geometry);
+  if (!byElements) {
+    byElements = new WeakMap();
+    geometryScopeCache.set(geometry, byElements);
+  }
+  const cached = byElements.get(elements);
+  if (cached) return cached;
+
+  const elementByLabel = new Map(
+    elements.map((element, index) => [element.label, index]),
+  );
+  const nodeByName = new Map(
+    geometry.nodes.map((node, index) => [node.name, index]),
+  );
+  const scopes = elements.map((element) => {
+    const own = nodeByName.get(element.label);
+    if (own === undefined) return null;
+    const scope = new Set<number>();
+    let index: number = own;
+    // Parent indices always point back towards a root, but guard against a malformed tree.
+    for (let steps = 0; index >= 0 && steps < geometry.nodes.length; steps++) {
+      const node: GeometryNode = geometry.nodes[index];
+      const owner = elementByLabel.get(node.name);
+      if (owner !== undefined) scope.add(owner);
+      index = node.parentIndex;
+    }
+    return scope;
+  });
+  byElements.set(elements, scopes);
+  return scopes;
+}
+
+/**
+ * Returns the level of the unlinked dimmers that hold an element: the
+ * brightest of those on its geometry or above it, 0 when they have no output,
+ * or undefined when none does. An element the geometry tree does not name
+ * takes the whole fixture's level.
+ */
+function scopedDimmerLevel(
+  scope: ReadonlySet<number> | null,
+  dimmers: readonly UnlinkedDimmer[],
+  channels: (EvaluatedChannel | undefined)[][],
+  fixtureLevel: number | undefined,
+): number | undefined {
+  if (!scope) return fixtureLevel;
+  let level: number | undefined;
+  for (const dimmer of dimmers) {
+    if (!scope.has(dimmer.element)) continue;
+    const channel = channels[dimmer.element][dimmer.parameter];
+    level = Math.max(level ?? 0, channel?.level ?? 0);
+  }
+  return level;
 }
 
 /** Additive-color declarations per element, computed once per element object. */

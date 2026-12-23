@@ -69,7 +69,6 @@ export function useFixtures(): Accessor<readonly RenderableFixture[]> {
         beamType: fixture.physical?.beamType,
         physical: fixture.physical,
         physicalSignature: fixturePhysicalSignature(fixture.physical),
-        layout: fixture.layout,
       });
     }
 

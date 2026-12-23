@@ -231,15 +231,16 @@ fn test_store_fixture_rotating_wash_beam_conversion() {
             );
             assert_eq!(
                 fixture.elements.len(),
-                37,
-                "Expected 37 elements for Generic wash beam, got {}",
+                38,
+                "Expected 38 elements for Generic wash beam, got {}",
                 fixture.elements.len()
             );
             assert_eq!(fixture.elements[0].label, "Control");
-            assert_eq!(fixture.elements[1].label, "Beam 1");
-            assert_eq!(fixture.elements[12].label, "Beam 12");
-            assert_eq!(fixture.elements[13].label, "Top Strip Pixel 1");
-            assert_eq!(fixture.elements[25].label, "Bottom Strip Pixel 1");
+            assert_eq!(fixture.elements[1].label, "Head");
+            assert_eq!(fixture.elements[2].label, "Beam 1");
+            assert_eq!(fixture.elements[13].label, "Beam 12");
+            assert_eq!(fixture.elements[14].label, "Top Strip Pixel 1");
+            assert_eq!(fixture.elements[26].label, "Bottom Strip Pixel 1");
         }
         other => panic!("Expected StoreFixture command, got {:?}", other),
     }

@@ -20,14 +20,14 @@ import {
   getSelectionMeshes,
   SelectionHighlighter,
 } from "../model/selection-utils";
-import type { RenderableFixture, RenderableSceneObject } from "../model/types";
+import type {
+  FixtureInstance,
+  RenderableFixture,
+  RenderableSceneObject,
+} from "../model/types";
 import { BeamManager, BeamUpdater } from "./effects";
 import { FixtureColorState, type StrobeState } from "./fixture-color-state";
 import { FixtureManager } from "./fixture-manager";
-import {
-  type ExtendedFixtureInstance,
-  updateFixtureColors,
-} from "./fixture-renderers";
 import { updateGdtfJoints } from "./gdtf-joints";
 import { type EmitterColor, updateEmitterColors } from "./geometry-builder";
 import type {
@@ -85,7 +85,7 @@ export class SceneManager {
   private raycaster = new Raycaster();
   private mouseNdc = new Vector2();
   private readonly fixtureColors = new WeakMap<
-    ExtendedFixtureInstance,
+    FixtureInstance,
     FixtureColorState
   >();
 
@@ -241,7 +241,7 @@ export class SceneManager {
   /**
    * Get a fixture instance by UID.
    */
-  getFixtureInstance(uid: string): ExtendedFixtureInstance | undefined {
+  getFixtureInstance(uid: string): FixtureInstance | undefined {
     return this.fixtureManager.getFixtureInstance(uid);
   }
 
@@ -298,7 +298,7 @@ export class SceneManager {
   /**
    * Get all fixture instances.
    */
-  getAllFixtureInstances(): Map<string, ExtendedFixtureInstance> {
+  getAllFixtureInstances(): Map<string, FixtureInstance> {
     return this.fixtureManager.getAllFixtureInstances();
   }
 
@@ -475,28 +475,17 @@ export class SceneManager {
       performance.now() / 1000,
     );
 
-    // Use appropriate update function based on renderer type
-    if (instance.rendererType !== "gdtf") {
-      // Non-GDTF renderers (LED bar, strobe, moving head) use label-based keys
-      updateFixtureColors(instance, colorMap);
-      this.beamUpdater.updateFixtureBeam(fixtureUid, instance, colorMap);
-    } else {
-      // GDTF renderer uses label-based emitter mapping
-      updateEmitterColors(instance, colorMap);
-
-      // Move each GDTF joint from its own element's pan/tilt
-      if (instance.joints) {
-        updateGdtfJoints(instance.joints, colorMap, performance.now());
-      }
-
-      // Update beam for this fixture
-      this.beamUpdater.updateFixtureBeam(fixtureUid, instance, colorMap);
+    updateEmitterColors(instance, colorMap);
+    // Move each GDTF joint from its own element's pan/tilt
+    if (instance.joints) {
+      updateGdtfJoints(instance.joints, colorMap, performance.now());
     }
+    this.beamUpdater.updateFixtureBeam(fixtureUid, instance, colorMap);
   }
 
   /**
    * Update emitter colors from DMX parameter output.
-   * Handles both specialized renderers (LED bar, strobe, moving head) and default GDTF rendering.
+   * Colors each fixture's emitters, poses its GDTF joints and publishes its beams.
    * @param parametersImmediate Map of fixture UID to per-element output arrays
    * @param extractDmx Function to extract RGB+intensity+pan/tilt/zoom/frost from element output
    */
@@ -539,118 +528,61 @@ export class SceneManager {
         elements,
       );
 
-      // Use specialized renderer for LED bars, strobe panels, moving heads
-      if (instance.rendererType !== "gdtf") {
-        // For non-GDTF renderers, use index-based keys to handle empty/duplicate labels
-        const elementColors = new Map<
-          string,
-          Record<string, number | undefined> &
-            EmitterColor & {
-              pan?: number;
-              tilt?: number;
-              positionSpeed?: number;
-              zoom?: number;
-              frost?: number;
-              strobeShutter?: number;
-            }
-        >();
-        const rawElementDmx = new Map<string, ReturnType<typeof extractDmx>>();
-        for (let i = 0; i < elements.length; i++) {
-          const element = elements[i];
-          const output = elementOutputs[i];
-          if (!output) continue;
+      const elementColors = new Map<string, EmitterColor>();
+      const rawElementDmx: Array<{
+        element: FixtureElement;
+        dmx: ReturnType<typeof extractDmx>;
+      }> = [];
+      for (let i = 0; i < elements.length; i++) {
+        const element = elements[i];
+        const output = elementOutputs[i];
+        if (!output) continue;
 
-          const dmx = extractDmx(output, element, fixtureIntensity);
-          rawElementDmx.set(String(i), dmx);
-        }
-
-        const nowSeconds = performance.now() / 1000;
-        const fixtureStrobeShutter = getFixtureStrobeShutter(rawElementDmx);
-        for (const [key, dmx] of rawElementDmx) {
-          // Use index as key for non-GDTF renderers
-          // pan/tilt from extractDmx are normalized for renderer rotation ranges
-          elementColors.set(key, {
-            ...dmx,
-            red: dmx.red,
-            green: dmx.green,
-            blue: dmx.blue,
-            intensity: strobeAdjustedIntensity(
-              dmx.intensity,
-              dmx,
-              fixtureStrobeShutter,
-              nowSeconds,
-            ),
-            pan: dmx.pan,
-            tilt: dmx.tilt,
-            positionSpeed: dmx.positionSpeed,
-            zoom: dmx.zoom,
-            frost: dmx.frost,
-            white: dmx.white,
-            strobeShutter: dmx.strobeShutter,
-          });
-        }
-        updateFixtureColors(instance, elementColors);
-        this.beamUpdater.updateFixtureBeam(uid, instance, elementColors);
-      } else {
-        // Default GDTF renderer - use label-based mapping
-        const elementColors = new Map<string, EmitterColor>();
-        const rawElementDmx: Array<{
-          element: FixtureElement;
-          dmx: ReturnType<typeof extractDmx>;
-        }> = [];
-        for (let i = 0; i < elements.length; i++) {
-          const element = elements[i];
-          const output = elementOutputs[i];
-          if (!output) continue;
-
-          const dmx = extractDmx(output, element, fixtureIntensity);
-          rawElementDmx.push({ element, dmx });
-        }
-
-        const nowSeconds = performance.now() / 1000;
-        const fixtureStrobeShutter = getFixtureStrobeShutter(
-          new Map(
-            rawElementDmx.map(({ element, dmx }) => [element.label, dmx]),
-          ),
-        );
-        for (const { element, dmx } of rawElementDmx) {
-          elementColors.set(element.label, {
-            ...dmx,
-            red: dmx.red,
-            green: dmx.green,
-            blue: dmx.blue,
-            intensity: strobeAdjustedIntensity(
-              dmx.intensity,
-              dmx,
-              fixtureStrobeShutter,
-              nowSeconds,
-            ),
-            pan: dmx.pan,
-            tilt: dmx.tilt,
-            zoom: dmx.zoom,
-            zoomDegrees: dmx.zoomDegrees,
-            frost: dmx.frost,
-          });
-        }
-
-        // Only update emitters that exist
-        const emitterColors = new Map<string, EmitterColor>();
-        for (const [_nodeName, emitter] of instance.emitters) {
-          const color = elementColors.get(emitter.controlledElement);
-          if (color) {
-            emitterColors.set(emitter.controlledElement, color);
-          }
-        }
-        updateEmitterColors(instance, emitterColors);
-
-        // Move each GDTF joint from its own element's pan/tilt
-        if (instance.joints) {
-          updateGdtfJoints(instance.joints, elementColors, performance.now());
-        }
-
-        // Update beam for this fixture using shared BeamUpdater
-        this.beamUpdater.updateFixtureBeam(uid, instance, elementColors);
+        const dmx = extractDmx(output, element, fixtureIntensity);
+        rawElementDmx.push({ element, dmx });
       }
+
+      const nowSeconds = performance.now() / 1000;
+      const fixtureStrobeShutter = getFixtureStrobeShutter(
+        new Map(rawElementDmx.map(({ element, dmx }) => [element.label, dmx])),
+      );
+      for (const { element, dmx } of rawElementDmx) {
+        elementColors.set(element.label, {
+          ...dmx,
+          red: dmx.red,
+          green: dmx.green,
+          blue: dmx.blue,
+          intensity: strobeAdjustedIntensity(
+            dmx.intensity,
+            dmx,
+            fixtureStrobeShutter,
+            nowSeconds,
+          ),
+          pan: dmx.pan,
+          tilt: dmx.tilt,
+          zoom: dmx.zoom,
+          zoomDegrees: dmx.zoomDegrees,
+          frost: dmx.frost,
+        });
+      }
+
+      // Only update emitters that exist
+      const emitterColors = new Map<string, EmitterColor>();
+      for (const [_nodeName, emitter] of instance.emitters) {
+        const color = elementColors.get(emitter.controlledElement);
+        if (color) {
+          emitterColors.set(emitter.controlledElement, color);
+        }
+      }
+      updateEmitterColors(instance, emitterColors);
+
+      // Move each GDTF joint from its own element's pan/tilt
+      if (instance.joints) {
+        updateGdtfJoints(instance.joints, elementColors, performance.now());
+      }
+
+      // Update beam for this fixture using shared BeamUpdater
+      this.beamUpdater.updateFixtureBeam(uid, instance, elementColors);
     }
   }
 

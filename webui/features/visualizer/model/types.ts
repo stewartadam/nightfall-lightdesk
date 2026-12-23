@@ -16,12 +16,11 @@ import type {
   BeamType,
   FixtureElement,
   FixtureGeometry,
-  FixtureLayout,
   FixturePhysical,
   SceneObjectProperties,
   SceneObjectType,
 } from "../../../types";
-import type { EmitterBatch } from "../rendering/fixture-renderers/emitter-batches";
+import type { EmitterBatch } from "../rendering/emitter-batches";
 import type { GdtfJoint } from "../rendering/gdtf-joints";
 import type { EmitterColor } from "../rendering/geometry-builder";
 import type { OpticalParameterBinding } from "./optical-bindings";
@@ -53,8 +52,6 @@ export interface RenderableFixture {
   physical?: FixturePhysical;
   /** Change-detection key for `physical`, from {@link fixturePhysicalSignature}. */
   physicalSignature: string;
-  /** Explicit physical layout independent of fixture display names. */
-  layout?: FixtureLayout;
 }
 
 /**
@@ -101,6 +98,10 @@ export interface FixtureInstance {
   emitterBatches?: EmitterBatch[];
   /** Scale on luminous faces from the render profile the instance was built for. */
   emitterDisplayGain?: number;
+  /** Element labels by one-based fixture element index. */
+  elementLabels?: string[];
+  /** Photometry revision used when deciding whether fixture resources need rebuilding. */
+  physicalSignature?: string;
 }
 
 /**

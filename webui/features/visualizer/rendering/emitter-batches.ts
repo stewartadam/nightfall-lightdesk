@@ -16,8 +16,8 @@ import {
   Quaternion,
   Vector3,
 } from "three/webgpu";
-import { excludeFromSelection } from "../../model/selection-exclusion";
-import { FilteredEmitterRow } from "../effects/filtered-emitter-row";
+import { excludeFromSelection } from "../model/selection-exclusion";
+import { FilteredEmitterRow } from "./effects/filtered-emitter-row";
 
 /** One shared instanced draw and the hidden per-cell meshes whose colors it mirrors. */
 export interface EmitterBatch {

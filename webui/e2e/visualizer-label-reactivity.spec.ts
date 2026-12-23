@@ -55,7 +55,7 @@ async function openVisualizerLabelApp(page: Page): Promise<void> {
   await prepareStoreSeededTestApp(page);
 }
 
-/** Seeds one geometry-free moving-head fixture for label reactivity. */
+/** Seeds one moving-head fixture drawn from a single-box GDTF geometry for label reactivity. */
 async function seedVisualizerLabelFixture(
   page: Page,
 ): Promise<Omit<VisualizerLabelFixture, "panelId">> {
@@ -64,7 +64,29 @@ async function seedVisualizerLabelFixture(
     const uid = "e2evisualizerlabel0000000000000001";
     const position = { x: 2, y: 1, z: -1 };
     const rotation = { x: 0, y: 0, z: 0 };
-    stores.fixtureGeometries.set({});
+    stores.fixtureGeometries.set({
+      [uid]: {
+        nodes: [
+          {
+            name: "Body",
+            geometryType: "generic",
+            transform: {
+              elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+            },
+            model: {
+              name: "Body",
+              primitiveType: "cube",
+              length: 0.3,
+              width: 0.3,
+              height: 0.3,
+            },
+            parentIndex: -1,
+            children: [],
+          },
+        ],
+        roots: [0],
+      },
+    });
     stores.fixtures.set({
       [uid]: {
         identifiers: {
@@ -74,7 +96,6 @@ async function seedVisualizerLabelFixture(
         },
         make: "Generic",
         model: "Moving Head Spot 16ch",
-        layout: "moving-head",
         mode: "Spot",
         elements: [
           {

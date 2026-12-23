@@ -29,11 +29,11 @@ const PRIMARIES = [
 
 for (const { name, lit, off } of PRIMARIES) {
   /**
-   * Renders a pure-primary LED bar through the production renderer, post-processing and
+   * Renders a pure-primary GDTF pixel bar through the production renderer, post-processing and
    * bloom, and checks that every lit pixel keeps the primary's hue: the lit channel
    * dominates and the two unlit channels rise together instead of tinting the color.
    */
-  test(`pure ${name} LED bar keeps its hue through tone mapping and glow`, async ({
+  test(`pure ${name} pixel bar keeps its hue through tone mapping and glow`, async ({
     page,
   }, testInfo) => {
     const errors = await openOpticsFixture(page);
@@ -49,8 +49,11 @@ for (const { name, lit, off } of PRIMARIES) {
           renderWithPostProcessing,
           disposePostProcessing,
         } = visualizer.postProcessing;
-        const { buildSimpleLedBar, updateLedBarColors, disposeLedBar } =
-          visualizer.ledBarRenderer;
+        const {
+          buildGeometryTree,
+          disposeFixtureInstance,
+          updateEmitterColors,
+        } = visualizer.geometryBuilder;
         const renderer = createRenderer({
           canvas: document.querySelector("canvas")!,
           devicePixelRatio: 1,
@@ -64,13 +67,17 @@ for (const { name, lit, off } of PRIMARIES) {
           const scene = new T.Scene();
           scene.background = new T.Color(0);
           const camera = new T.PerspectiveCamera(40, 1.25, 0.1, 20);
-          const elements = Array.from({ length: 60 }, (_, i) => ({
+          const { emitterGridGeometry } =
+            await window.__nightfallHarness.load("optics");
+          const geometry = emitterGridGeometry({ columns: 60, pitch: 0.0167 });
+          const elements = geometry.nodes.map((_, i) => ({
             label: String(i),
             parameters: [],
           }));
-          const fixture = buildSimpleLedBar("hue", elements);
-          cleanup.push(() => disposeLedBar(fixture));
-          fixture.group.rotation.x = -Math.PI / 2;
+          const fixture = buildGeometryTree("hue", geometry, elements);
+          cleanup.push(() => disposeFixtureInstance(fixture));
+          // GDTF cells emit along local -Z; turn them to face the camera on +Z.
+          fixture.group.rotation.x = Math.PI;
           scene.add(fixture.group);
           const channels = [0, 0, 0];
           channels[lit] = 1;
@@ -85,7 +92,7 @@ for (const { name, lit, off } of PRIMARIES) {
               },
             ]),
           );
-          updateLedBarColors(fixture, colors);
+          updateEmitterColors(fixture, colors);
           const bounds = new T.Box3().setFromObject(fixture.group);
           const center = bounds.getCenter(new T.Vector3());
           camera.position.set(center.x, center.y, center.z + 2);

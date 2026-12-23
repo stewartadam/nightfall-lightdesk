@@ -83,6 +83,19 @@ export interface FixtureChannels {
    * has output, or undefined when the fixture has none.
    */
   dimmerLevel: number | undefined;
+  /**
+   * Element and parameter index of each real dimmer that masters no relation,
+   * in element order, for scoping each to the part of the fixture it sits on.
+   */
+  unlinkedDimmers: readonly UnlinkedDimmer[];
+}
+
+/** Position of a real dimmer that masters no relation within its fixture. */
+export interface UnlinkedDimmer {
+  /** Index of the dimmer's element. */
+  element: number;
+  /** Index of the dimmer within its element's parameters. */
+  parameter: number;
 }
 
 /** WASM evaluator of one fixture. */
@@ -184,6 +197,33 @@ function sharedEvaluator(
 }
 
 /**
+ * Maps the evaluator's flat parameter indices of unlinked dimmers back to
+ * their element and position within it.
+ */
+function unlinkedDimmerPositions(
+  elements: FixtureElement[],
+  flatIndices: ArrayLike<number>,
+): UnlinkedDimmer[] {
+  const positions: UnlinkedDimmer[] = [];
+  let element = 0;
+  let start = 0;
+  for (let i = 0; i < flatIndices.length; i++) {
+    const index = flatIndices[i];
+    while (
+      element < elements.length &&
+      index >= start + elements[element].parameters.length
+    ) {
+      start += elements[element].parameters.length;
+      element++;
+    }
+    if (element < elements.length) {
+      positions.push({ element, parameter: index - start });
+    }
+  }
+  return positions;
+}
+
+/**
  * Builds the evaluator and buffers for a fixture's elements, or returns
  * undefined while the model is loading or when it rejects the metadata.
  *
@@ -223,6 +263,10 @@ function compile(
         element.parameters.map(() => undefined),
       ),
       dimmerLevel: undefined,
+      unlinkedDimmers: unlinkedDimmerPositions(
+        elements,
+        evaluator.unlinked_dimmer_parameters,
+      ),
     },
     pool: elements.map((element) =>
       element.parameters.map((parameter) => ({
@@ -304,6 +348,7 @@ function unevaluated(elements: FixtureElement[]): FixtureChannels {
       element.parameters.map(() => undefined),
     ),
     dimmerLevel: undefined,
+    unlinkedDimmers: [],
   };
 }
 

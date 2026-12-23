@@ -218,10 +218,10 @@ fn spawn_rotating_wash_beam_probe_fixture(
 
             match (element_index + 1, attribute) {
                 (1, Attribute::Tilt) => probe.control_tilt = entity,
-                (2, Attribute::Red) => probe.beam_left_red = entity,
-                (13, Attribute::Red) => probe.beam_right_red = entity,
-                (14, Attribute::Red) => probe.top_strip_left_red = entity,
-                (37, Attribute::Yellow) => probe.bottom_strip_right_yellow = entity,
+                (3, Attribute::Red) => probe.beam_left_red = entity,
+                (14, Attribute::Red) => probe.beam_right_red = entity,
+                (15, Attribute::Red) => probe.top_strip_left_red = entity,
+                (38, Attribute::Yellow) => probe.bottom_strip_right_yellow = entity,
                 _ => {}
             }
         }

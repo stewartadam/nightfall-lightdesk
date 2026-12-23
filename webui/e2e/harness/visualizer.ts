@@ -24,9 +24,6 @@ export * as opticalRenderContext from "../../features/visualizer/rendering/effec
 export * as opticalSurfaceLighting from "../../features/visualizer/rendering/effects/optical-surface-lighting";
 export * as postProcessing from "../../features/visualizer/rendering/effects/post-processing";
 export * as prismOptics from "../../features/visualizer/rendering/effects/prism-optics";
-export * as ledBarRenderer from "../../features/visualizer/rendering/fixture-renderers/led-bar-renderer";
-export * as rendererRegistry from "../../features/visualizer/rendering/fixture-renderers/renderer-registry";
-export * as strobeRenderer from "../../features/visualizer/rendering/fixture-renderers/strobe-renderer";
 export * as geometryBuilder from "../../features/visualizer/rendering/geometry-builder";
 export * as gpuFrameTimer from "../../features/visualizer/rendering/gpu-frame-timer";
 export * as opticalReadouts from "../../features/visualizer/rendering/optical-readouts";

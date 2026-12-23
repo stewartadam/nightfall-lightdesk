@@ -377,7 +377,9 @@ test("default timeline 4 beat 47 visualizer playback benchmark", async ({
   if (process.env.NIGHTFALL_VISUALIZER_WASH_STRESS === "1") {
     const ids = await page.evaluate(() =>
       Object.values((window as any).appStores.fixtures.get())
-        .filter((fixture: any) => fixture.layout === "rotating-wash-beam")
+        .filter(
+          (fixture: any) => fixture.model === "12-segment Rotating Wash Beam",
+        )
         .map((fixture: any) => fixture.identifiers.id),
     );
     expect(ids.length).toBeGreaterThanOrEqual(6);

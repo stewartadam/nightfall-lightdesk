@@ -47,9 +47,6 @@ pub(crate) struct StoredFixtureType {
     /// Fingerprint of the library revision the type was parsed from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) library_asset_etag: Option<String>,
-    /// Built-in rendering and wiring layout.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) layout: Option<FixtureLayout>,
     /// Physical beam characteristics.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) physical: Option<FixturePhysical>,
@@ -99,7 +96,6 @@ impl StoredFixtureType {
             && self.model == fixture.model
             && self.mode == fixture.mode
             && self.library_asset_etag == fixture.library_asset_etag
-            && self.layout == fixture.layout
             && self.physical == fixture.physical
             && self.elements.len() == fixture.elements.len()
             && self
@@ -132,7 +128,6 @@ impl StoredFixtureType {
             model: fixture.model.clone(),
             mode: fixture.mode.clone(),
             library_asset_etag: fixture.library_asset_etag.clone(),
-            layout: fixture.layout,
             physical: fixture.physical.clone(),
             elements,
         }
@@ -190,7 +185,6 @@ impl StoredFixtures {
                     identifiers: patched.identifiers,
                     make: fixture_type.make.clone(),
                     model: fixture_type.model.clone(),
-                    layout: fixture_type.layout,
                     mode: fixture_type.mode.clone(),
                     elements: fixture_type.elements.clone(),
                     physical: fixture_type.physical.clone(),
