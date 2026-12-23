@@ -121,6 +121,8 @@ export class OpticalClusteredLightsNode extends LightsNode {
   private readonly priorityTexture: DataTexture;
   private readonly sortedIndex = new Map<PointLight, number>();
   private texturesChanged = false;
+  /** Gobo texture storage that the current material bindings reference. */
+  private boundGoboStorage: number;
   omittedPointLights = 0;
   renderedOmittedPointLights = 0;
 
@@ -170,6 +172,7 @@ export class OpticalClusteredLightsNode extends LightsNode {
     private readonly shadows?: OpticalShadowPool,
   ) {
     super();
+    this.boundGoboStorage = goboAtlas?.storageRevision ?? 0;
     this.updateBeforeType = NodeUpdateType.RENDER;
     this.grid = new ClusteredLightGrid(
       maxLights,
@@ -221,12 +224,21 @@ export class OpticalClusteredLightsNode extends LightsNode {
   }
 
   /**
-   * Fits the cluster grid to the framebuffer of the render about to start. Called before
-   * that render prepares its objects, so replacing storage cannot affect pending work.
+   * Fits the cluster grid to the framebuffer of the render about to start, and makes every lit
+   * material rebind when the grid or a gobo texture replaced its GPU storage. Three keeps the
+   * old bindings of render objects that did not change, such as the floor, and WebGPU drops
+   * every frame that uses them, freezing the view. Called before that render prepares its
+   * objects, so replacing storage cannot affect pending work.
    */
-  updateSize(): void {
-    if (this.renderer && this.grid.fitRenderer(this.renderer))
-      this.needsUpdate = true;
+  prepareStorage(): void {
+    let replaced =
+      this.renderer !== null && this.grid.fitRenderer(this.renderer);
+    const goboStorage = this.goboAtlas?.storageRevision ?? 0;
+    if (goboStorage !== this.boundGoboStorage) {
+      this.boundGoboStorage = goboStorage;
+      replaced = true;
+    }
+    if (replaced) this.needsUpdate = true;
   }
 
   /**
@@ -256,7 +268,7 @@ export class OpticalClusteredLightsNode extends LightsNode {
   }
 
   /**
-   * Allocates the grid on first use. Later size changes wait for {@link updateSize}: while
+   * Allocates the grid on first use. Later size changes wait for {@link prepareStorage}: while
    * rendering, replaced storage could still be referenced by unsubmitted commands.
    */
   private initGrid(renderer: WebGPURenderer): void {
@@ -569,14 +581,14 @@ export class OpticalSurfaceLighting extends Lighting {
 
   /**
    * Clears stale diagnostics even when an empty scene skips light-texture updates, and fits
-   * the cluster grid to this render's framebuffer before any of its objects are prepared.
+   * the node's GPU storage to this render before any of its objects are prepared.
    */
   override beginRender(scene: Scene): void {
     const node = this.getNode(scene);
     if (node instanceof OpticalClusteredLightsNode)
       node.renderedOmittedPointLights = 0;
     super.beginRender(scene);
-    if (node instanceof OpticalClusteredLightsNode) node.updateSize();
+    if (node instanceof OpticalClusteredLightsNode) node.prepareStorage();
   }
 
   /** Creates one clustered node per renderer-managed scene/camera lighting context. */

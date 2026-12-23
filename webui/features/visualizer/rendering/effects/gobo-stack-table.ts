@@ -28,6 +28,7 @@ export class GoboStackTable {
   private readonly free: number[] = [];
   private next = 0;
   private readonly reduced = new Set<string>();
+  private storageRevisionCounter = 0;
 
   /**
    * Allocates real GPU storage before any material binds the stack texture. Three binds a
@@ -37,6 +38,14 @@ export class GoboStackTable {
    */
   constructor() {
     this.texture.needsUpdate = true;
+  }
+
+  /**
+   * Increments whenever growth replaces the texture's GPU storage. Bindings made before then
+   * reference the destroyed storage and must be rebuilt.
+   */
+  get storageRevision(): number {
+    return this.storageRevisionCounter;
   }
 
   /** Reports active stacks whose masks exceed the sampling budget. */
@@ -57,6 +66,7 @@ export class GoboStackTable {
       // Renderers only reallocate GPU storage for a disposed texture; an
       // in-place image swap would upload the larger rows into the old size.
       this.texture.dispose();
+      this.storageRevisionCounter++;
       this.texture.image = { data, width: WIDTH, height: this.rows };
       this.texture.needsUpdate = true;
     }

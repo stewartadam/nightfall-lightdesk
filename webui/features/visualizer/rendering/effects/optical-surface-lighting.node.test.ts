@@ -15,6 +15,7 @@ import {
   PerspectiveCamera,
   PointLight,
 } from "three/webgpu";
+import { GoboAtlas } from "./gobo-atlas";
 import {
   FULL_CLUSTER_PRIORITY_LIGHTS,
   OpticalClusteredLightsNode,
@@ -73,6 +74,35 @@ test("optical textures own GPU storage before any material binds them", () => {
   assert.ok(internals(node).apertureTexture.version > 0);
   assert.ok(internals(node).priorityTexture.version > 0);
   node.dispose();
+});
+
+/**
+ * Growing either gobo texture destroys its GPU storage, so lit materials must rebind exactly once
+ * before the next draw; otherwise WebGPU rejects every frame and the view freezes.
+ */
+test("gobo storage growth makes lit materials rebind once", () => {
+  globalThis.fetch = () => new Promise<Response>(() => {});
+  const atlas = new GoboAtlas();
+  const node = new OpticalClusteredLightsNode(8, 4, atlas);
+  /** Reports whether preparing a render changes the key that materials cache bindings under. */
+  const rebinds = () => {
+    const before = node.customCacheKey();
+    node.prepareStorage();
+    return node.customCacheKey() !== before;
+  };
+  assert.equal(rebinds(), false);
+
+  atlas.load("gobo://first");
+  assert.equal(rebinds(), false, "a mask that fits needs no rebind");
+  for (let i = 0; i < 16; i++) atlas.load(`gobo://${i}`);
+  assert.equal(rebinds(), true, "mask atlas growth");
+  assert.equal(rebinds(), false);
+
+  for (let i = 0; i < 300; i++) atlas.stacks.reserve(`emitter${i}`);
+  assert.equal(rebinds(), true, "mask stack growth");
+  assert.equal(rebinds(), false);
+  node.dispose();
+  atlas.dispose();
 });
 
 /** Unchanged optical parameters must not re-upload the aperture texture every frame. */

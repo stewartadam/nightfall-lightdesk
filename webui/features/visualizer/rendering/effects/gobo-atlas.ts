@@ -46,6 +46,7 @@ export class GoboAtlas {
   private nextTile = 1;
   private readonly abort = new AbortController();
   private disposed = false;
+  private growths = 0;
 
   /** Reserves the first tile as an open aperture; remaining tiles contain imported masks. */
   constructor(private readonly maxSide = 4096) {
@@ -61,6 +62,15 @@ export class GoboAtlas {
     this.texture.generateMipmaps = true;
     this.texture.flipY = false;
     this.writeTile(0, new Uint8Array(TILE_SIZE * TILE_SIZE).fill(255));
+  }
+
+  /**
+   * Changes whenever growth replaces the GPU storage of the mask or stack texture. WebGPU
+   * rejects a whole frame that references destroyed storage, so every material binding these
+   * textures must rebind before the next draw.
+   */
+  get storageRevision(): number {
+    return this.growths + this.stacks.storageRevision;
   }
 
   /** Gives the current row stride so existing slot indices remain valid after growth. */
@@ -151,6 +161,7 @@ export class GoboAtlas {
     // Renderers only reallocate GPU storage (and its mip chain) for a disposed
     // texture; an in-place image swap would upload into the old size.
     this.texture.dispose();
+    this.growths++;
     this.texture.image = {
       data: this.pixels,
       width: this.side,
