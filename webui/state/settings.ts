@@ -8,6 +8,7 @@
 
 import { atom, computed } from "nanostores";
 import {
+  type AgentAccessState,
   type AudioSettings,
   BackupLinkStatus,
   type BackupState,
@@ -132,6 +133,15 @@ export const $backupState = atom<BackupState>({
   auto_take_over: true,
   backup: undefined,
   took_over_automatically_at_ms: undefined,
+});
+
+/** Host-owned AI agent access preferences, tokens and the endpoint agents connect to. */
+export const $agentAccessState = atom<AgentAccessState>({
+  available: false,
+  enabled: false,
+  tokens: [],
+  endpoint_path: "/mcp",
+  error: undefined,
 });
 
 /** Host-owned external control preferences and live listener status. */

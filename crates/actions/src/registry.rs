@@ -12,7 +12,9 @@ use std::any::{Any, TypeId};
 use std::collections::{BTreeMap, HashMap};
 
 use bevy_ecs::prelude::{Resource, World};
+use serde::Serialize;
 use serde::de::DeserializeOwned;
+use uuid::Uuid;
 
 use crate::descriptor::{
     ActionCatalogEntry, ActionDescriptor, ActionId, ActionInputKind, ActionObjectKind,
@@ -54,6 +56,20 @@ type ArgumentsCheck = Box<dyn Fn(&ActionReference) -> Result<(), InvocationError
 type TargetValidator =
     Box<dyn Fn(&World, &serde_json::Value) -> Result<(), InvocationError> + Send + Sync>;
 
+/// Finds the UID of the object an operator-facing ID names, failing when the value is not an ID
+/// of that kind.
+type UidResolver =
+    Box<dyn Fn(&World, &serde_json::Value) -> serde_json::Result<Option<Uuid>> + Send + Sync>;
+
+/// Finds the current operator-facing ID of the object with a UID.
+type IdResolver = Box<dyn Fn(&World, Uuid) -> Option<serde_json::Value> + Send + Sync>;
+
+/// Translates one object kind between operator-facing IDs and the UIDs arguments store.
+struct IdentifierTranslation {
+    resolve_uid: UidResolver,
+    resolve_id: IdResolver,
+}
+
 /// One deterministic interpretation of an action, keyed by its output type.
 struct RegisteredCapability {
     name: &'static str,
@@ -75,6 +91,7 @@ struct RegisteredAction {
 pub struct ActionRegistry {
     actions: BTreeMap<ActionId, RegisteredAction>,
     target_validators: HashMap<ActionObjectKind, TargetValidator>,
+    target_identifier_translation: HashMap<ActionObjectKind, IdentifierTranslation>,
 }
 
 /// Returns whether an action ID is reserved for actions hosted by connected clients.
@@ -632,6 +649,118 @@ impl ActionRegistry {
                 validator(world, target)
             }),
         );
+    }
+
+    /// Registers how one object kind translates between the ID operators use and the UID that
+    /// arguments store.
+    ///
+    /// The plugin that owns the objects registers it next to its target validator. `I` is the
+    /// ID as operators write it: a number for most kinds. Kinds whose arguments already store
+    /// the operator's ID, such as faders, need none.
+    ///
+    /// # Panics
+    ///
+    /// Panics when a translation is already registered for the kind.
+    pub fn register_identifier_translation<I>(
+        &mut self,
+        kind: ActionObjectKind,
+        resolve_uid: impl Fn(&World, I) -> Option<Uuid> + Send + Sync + 'static,
+        resolve_id: impl Fn(&World, Uuid) -> Option<I> + Send + Sync + 'static,
+    ) where
+        I: Serialize + DeserializeOwned + 'static,
+    {
+        assert!(
+            !self.target_identifier_translation.contains_key(&kind),
+            "an identifier translation for {kind} is already registered"
+        );
+        self.target_identifier_translation.insert(
+            kind,
+            IdentifierTranslation {
+                resolve_uid: Box::new(move |world, id| {
+                    serde_json::from_value::<I>(id.clone()).map(|id| resolve_uid(world, id))
+                }),
+                resolve_id: Box::new(move |world, uid| {
+                    resolve_id(world, uid).map(|id| serde_json::json!(id))
+                }),
+            },
+        );
+    }
+
+    /// Turns a reference written with operator-facing IDs into one that can be stored or
+    /// invoked, replacing each object's ID with its UID.
+    ///
+    /// Reports `<kind>.not_found` when no object has the ID, and `action.invalid_arguments`
+    /// when an object argument is not an ID of its kind. Arguments of kinds without a
+    /// translation, and actions without a registration, are left as they are for validation to
+    /// judge.
+    pub fn targets_from_ids(
+        &self,
+        world: &World,
+        action: &ActionReference,
+    ) -> Result<ActionReference, InvocationError> {
+        self.map_targets(action, |parameter, kind, translation, id| {
+            let uid = (translation.resolve_uid)(world, id).map_err(|error| {
+                invalid_argument(
+                    action,
+                    parameter,
+                    format!("expected the {kind}'s ID: {error}"),
+                )
+            })?;
+            let uid = uid.ok_or_else(|| {
+                let shown = id.as_str().map_or_else(|| id.to_string(), str::to_owned);
+                InvocationError::new(
+                    format!("{kind}.not_found"),
+                    format!("{} {shown} does not exist", parameter.label),
+                )
+                .with_details(serde_json::json!({ "parameter": parameter.name, "id": id }))
+            })?;
+            Ok(serde_json::json!(uid))
+        })
+    }
+
+    /// Turns a stored reference into one written with the IDs operators currently know its
+    /// objects by, for display.
+    ///
+    /// An object that no longer exists reads as null. The result converts back with
+    /// [`Self::targets_from_ids`] while its objects exist.
+    pub fn targets_to_ids(&self, world: &World, action: &ActionReference) -> ActionReference {
+        self.map_targets(action, |_, _, translation, uid| {
+            let id = serde_json::from_value::<Uuid>(uid.clone())
+                .ok()
+                .and_then(|uid| (translation.resolve_id)(world, uid));
+            Ok(serde_json::json!(id))
+        })
+        .unwrap_or_else(|_| action.clone())
+    }
+
+    /// Replaces every present argument whose object kind has an identifier translation.
+    fn map_targets(
+        &self,
+        action: &ActionReference,
+        replace: impl Fn(
+            &ActionParameter,
+            &ActionObjectKind,
+            &IdentifierTranslation,
+            &serde_json::Value,
+        ) -> Result<serde_json::Value, InvocationError>,
+    ) -> Result<ActionReference, InvocationError> {
+        let mut mapped = action.clone();
+        let Some(descriptor) = self.get(&action.id) else {
+            return Ok(mapped);
+        };
+        for parameter in &descriptor.parameters {
+            let ActionParameterKind::Object(kind) = &parameter.kind else {
+                continue;
+            };
+            let (Some(translation), Some(value)) = (
+                self.target_identifier_translation.get(kind),
+                argument(action, &parameter.name),
+            ) else {
+                continue;
+            };
+            mapped.arguments[&parameter.name] = replace(parameter, kind, translation, value)?;
+        }
+        Ok(mapped)
     }
 
     /// Checks, without side effects, that every object a reference addresses exists.

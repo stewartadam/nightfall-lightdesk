@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: MPL-2.0
+
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+//! MCP server that lets AI agents drive the desk.
+//!
+//! The server is an `/mcp` route on the backend's HTTP server. Agents connect with a token the
+//! user creates under External control, and the token's scopes decide what they may do.
+//! Agents work on the live show through the same command ingress, undo and shared programmer
+//! as every other client.
+
+use bevy_app::{App, Plugin};
+use nightfall_websocket::prelude::HttpRouteRegistry;
+
+mod access;
+mod bridge;
+mod lists;
+mod reads;
+mod server;
+
+pub use access::{
+    AgentAccessCommand, AgentAccessSettings, AgentAccessState, AgentScope, AgentToken,
+    AgentTokenCreated, AgentTokenInfo,
+};
+
+/// Path agents connect to on the backend's HTTP server.
+pub const ENDPOINT_PATH: &str = "/mcp";
+
+/// Serves the agent MCP endpoint and manages agent access.
+pub struct AgentMcpPlugin;
+
+impl Plugin for AgentMcpPlugin {
+    /// Loads saved agent access, registers its command and client feed, and connects the
+    /// endpoint to the engine.
+    ///
+    /// Runs after the engine's client bridge is built and before the HTTP server takes the
+    /// registered routes at startup.
+    fn build(&self, app: &mut App) {
+        access::build(app, ENDPOINT_PATH);
+        let bridge = bridge::build(app);
+        let access = app.world().resource::<access::SharedAgentAccess>().clone();
+        app.world_mut()
+            .resource_mut::<HttpRouteRegistry>()
+            .register(ENDPOINT_PATH, server::route(bridge, access));
+    }
+}

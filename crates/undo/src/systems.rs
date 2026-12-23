@@ -133,6 +133,8 @@ struct QueuedReplay {
     command_id: CommandId,
     undo_id: UndoId,
     origin: CommandOrigin,
+    /// Step the command must find at the top of the history, if it names one.
+    expected: Option<UndoId>,
 }
 
 impl HistoryReplays {
@@ -358,12 +360,14 @@ impl HistoryReplay {
         } = self;
         let mut remainder = pending;
         remainder.extend(in_flight.map(|step| step.entry));
+        // The reversing group keeps the step's identity, so a caller that made a change can
+        // still name it after undo moves it to the redo stack and redo moves it back.
         let reversing = (!captured.is_empty()).then(|| UndoGroup {
             entries: captured,
             description: source.group().description.clone(),
             timestamp: Instant::now(),
             is_gurq_preserved: source.group().is_gurq_preserved,
-            undo_id: UndoId::new(),
+            undo_id: source.group().undo_id,
         });
 
         let mut manager = world.resource_mut::<UndoManager>();
@@ -430,6 +434,7 @@ fn start_history_command(world: &mut World, queued: QueuedReplay) -> Option<Hist
         command_id,
         undo_id,
         origin,
+        expected,
     } = queued;
     let kind = direction.kind();
     if world.resource::<UndoManager>().generation() != generation {
@@ -443,6 +448,26 @@ fn start_history_command(world: &mut World, queued: QueuedReplay) -> Option<Hist
         )
         .expect("active history command should fail once");
         return None;
+    }
+
+    if let Some(expected) = expected {
+        let manager = world.resource::<UndoManager>();
+        let next = match direction {
+            Direction::Undo => manager.peek_undo(),
+            Direction::Redo => manager.peek_redo(),
+        };
+        if next.is_some_and(|group| group.undo_id != expected) {
+            finish_command_in_world(
+                world,
+                command_id,
+                CommandOutcome::failed(CommandError::new(
+                    format!("{kind}.step_not_latest"),
+                    format!("Stopped {kind}: someone else changed the show since that step"),
+                )),
+            )
+            .expect("active history command should fail once");
+            return None;
+        }
     }
 
     let mut manager = world.resource_mut::<UndoManager>();
@@ -556,9 +581,11 @@ pub fn handle_undo_commands(world: &mut World, state: &mut SystemState<UndoComma
             step.outcome = Some(outcome);
         }
         for event in events {
-            let direction = match event.command {
-                UndoCommand::Undo {} => Direction::Undo,
-                UndoCommand::Redo {} => Direction::Redo,
+            let (direction, expected) = match event.command {
+                UndoCommand::Undo {} => (Direction::Undo, None),
+                UndoCommand::Redo {} => (Direction::Redo, None),
+                UndoCommand::UndoStep { step } => (Direction::Undo, Some(step)),
+                UndoCommand::RedoStep { step } => (Direction::Redo, Some(step)),
                 UndoCommand::ClearHistory {} => {
                     tracing::debug!("Clearing undo/redo history");
                     world.resource_mut::<UndoManager>().clear();
@@ -573,6 +600,7 @@ pub fn handle_undo_commands(world: &mut World, state: &mut SystemState<UndoComma
                 command_id: event.command_id,
                 undo_id: event.undo_id,
                 origin: event.origin,
+                expected,
             });
         }
         replays.advance(world);
@@ -782,6 +810,54 @@ mod tests {
             }
         }
         panic!("history command {command_id} did not finish");
+    }
+
+    /// Verifies a step-guarded undo refuses when another change is now the latest, and undoes
+    /// the named step once it is back on top.
+    #[test]
+    fn undo_step_refuses_when_another_change_is_latest() {
+        let mut world = replay_world();
+        commit_group(
+            &mut world,
+            vec![Box::new(ObjectOperation::Store { id: 1, value: 1 })],
+        );
+        let mine = world.resource::<UndoManager>().peek_undo().unwrap().undo_id;
+        commit_group(
+            &mut world,
+            vec![Box::new(ObjectOperation::Store { id: 2, value: 2 })],
+        );
+        let mut state = SystemState::<UndoCommandReaders>::new(&mut world);
+
+        let guarded = send(&mut world, UndoCommand::UndoStep { step: mine });
+        let (outcome, replayed) = run_until_finished(&mut world, &mut state, guarded, false);
+        assert!(matches!(
+            outcome,
+            CommandOutcome::Failed(CommandError { ref code, .. }) if code == "undo.step_not_latest"
+        ));
+        assert!(replayed.is_empty());
+        assert_eq!(world.resource::<UndoManager>().undo_depth(), 2);
+
+        let other = send(&mut world, UndoCommand::Undo {});
+        run_until_finished(&mut world, &mut state, other, false);
+        let guarded = send(&mut world, UndoCommand::UndoStep { step: mine });
+        let (outcome, _) = run_until_finished(&mut world, &mut state, guarded, false);
+        assert_eq!(outcome, CommandOutcome::succeeded());
+        assert_eq!(world.resource::<UndoManager>().undo_depth(), 0);
+
+        let redo = send(&mut world, UndoCommand::RedoStep { step: mine });
+        let (outcome, _) = run_until_finished(&mut world, &mut state, redo, false);
+        assert_eq!(
+            outcome,
+            CommandOutcome::succeeded(),
+            "the step keeps its identity"
+        );
+        assert_eq!(
+            world
+                .resource::<UndoManager>()
+                .peek_undo()
+                .map(|group| group.undo_id),
+            Some(mine)
+        );
     }
 
     /// Verifies a conflict on the first entry leaves the undo group available and reports an

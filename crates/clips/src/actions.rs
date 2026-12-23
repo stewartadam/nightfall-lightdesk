@@ -180,6 +180,9 @@ pub fn register_clip_actions(app: &mut App) {
     app.register_action_target_validator::<Uuid, _>(CLIP_OBJECT_KIND, |world, uid| {
         resolve_clip_id(world, uid).map(drop)
     })
+    .register_identifier_translation(CLIP_OBJECT_KIND, resolve_clip_uid, |world, uid| {
+        resolve_clip_id(world, uid).ok()
+    })
     .invalidate_action_targets_when(clips_changed);
     register_clip_action(
         app,
@@ -348,6 +351,15 @@ fn resolve_clip_id(world: &World, uid: Uuid) -> Result<u32, InvocationError> {
         })
 }
 
+/// Finds the persistent UID of the clip with an operator-facing ID.
+fn resolve_clip_uid(world: &World, clip_id: u32) -> Option<Uuid> {
+    world
+        .try_query::<&Clip>()?
+        .iter(world)
+        .find(|clip| clip.identifiers.id == clip_id)
+        .map(|clip| clip.identifiers.uid)
+}
+
 /// Reads a clip's console level (percent) and whether it is running, from the live world.
 ///
 /// A clip that is not running, or whose playback has no instance controls yet, reads as
@@ -405,6 +417,24 @@ mod tests {
             },
             ..Default::default()
         });
+    }
+
+    /// Verifies a clip action written with a clip ID stores that clip's UID and reads back
+    /// as the ID.
+    #[test]
+    fn clip_arguments_convert_between_id_and_uid() {
+        let mut app = clip_action_app();
+        spawn_clip(&mut app, 3, Uuid::from_u128(3));
+        let uid = Uuid::from_u128(7);
+        spawn_clip(&mut app, 5, uid);
+        let by_id = ActionReference::new(CLIP_GO_ACTION_ID, serde_json::json!({ "clip": 5 }));
+
+        let registry = app.world().resource::<ActionRegistry>();
+        let stored = registry
+            .targets_from_ids(app.world(), &by_id)
+            .expect("clip 5 should resolve");
+        assert_eq!(stored, go_clip_action(uid));
+        assert_eq!(registry.targets_to_ids(app.world(), &stored), by_id);
     }
 
     /// Verifies clip actions lower to tracked clip commands instead of runtime operations.

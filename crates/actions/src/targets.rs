@@ -249,6 +249,56 @@ mod tests {
         );
     }
 
+    /// Verifies IDs resolve to the UID that is stored, and a stored reference shows the
+    /// object's current ID, so a renumbered object keeps its bindings under its new ID.
+    #[test]
+    fn ids_and_stored_targets_convert_both_ways() {
+        /// ID and UID of the test domain's only clip.
+        #[derive(Resource)]
+        struct IdentifiedClip(u32, Uuid);
+
+        let mut app = target_app();
+        let uid = Uuid::from_u128(7);
+        app.insert_resource(IdentifiedClip(5, uid));
+        app.register_identifier_translation(
+            TEST_CLIP_KIND,
+            |world, id: u32| {
+                let clip = world.resource::<IdentifiedClip>();
+                (clip.0 == id).then_some(clip.1)
+            },
+            |world, uid| {
+                let clip = world.resource::<IdentifiedClip>();
+                (clip.1 == uid).then_some(clip.0)
+            },
+        );
+        let by_id = |clip| ActionReference::new("test.clip", json!({ "clip": clip, "speed": 2.0 }));
+
+        let stored = registry(&app)
+            .targets_from_ids(app.world(), &by_id(json!(5)))
+            .expect("clip 5 should resolve");
+        assert_eq!(stored, by_id(json!(uid)));
+        app.world_mut().resource_mut::<IdentifiedClip>().0 = 8;
+        assert_eq!(
+            registry(&app).targets_to_ids(app.world(), &stored),
+            by_id(json!(8))
+        );
+
+        let missing = registry(&app)
+            .targets_from_ids(app.world(), &by_id(json!(5)))
+            .expect_err("no clip has ID 5 any more");
+        assert_eq!(missing.code, "clip.not_found");
+        assert_eq!(missing.message, "Clip 5 does not exist");
+        let not_an_id = registry(&app)
+            .targets_from_ids(app.world(), &by_id(json!(uid)))
+            .expect_err("a UID is not an ID");
+        assert_eq!(not_an_id.code, "action.invalid_arguments");
+        assert_eq!(
+            registry(&app).targets_to_ids(app.world(), &by_id(json!(Uuid::nil()))),
+            by_id(json!(null)),
+            "a deleted target has no ID"
+        );
+    }
+
     /// Verifies a second validator for the same object kind is refused.
     #[test]
     #[should_panic(expected = "already registered")]
