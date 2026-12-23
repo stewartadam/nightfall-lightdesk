@@ -25,10 +25,23 @@ if [ "$wasi" = wasip1 ] && [ ! -f out/engine/engine.js ]; then
 fi
 here=$(pwd)
 original=6d45278fe68b8823e94fcf6206c179ae05b2fdb1
+develop=7c698d068db345d5ac6cbfce878b83e4b1a1c636
 project=$(mktemp -d "${TMPDIR:-/tmp}/nightfall-$wasi.XXXXXXXX")
 echo "Building in $project"
-git -C ../.. archive "$original" -o "$project/source.tar"
+if [ "${WASI_MATCHED:-0}" = 1 ]; then
+  [ "$profile" = release ] && [ "$revised" = true ] || exit 2
+  # Use the prototype's WASI dependencies in conflicting manifests. Preserve
+  # develop's dependency versions and restore its extracted GDTF crate below.
+  tree=$(git -C ../.. merge-tree --write-tree -Xtheirs "$develop" "$original")
+  git -C ../.. archive "$tree" -o "$project/source.tar" crates Cargo.toml webui/public/nightfall-demo.nightfall-show
+  git -C ../.. archive "$develop" -o "$project/base.tar" Cargo.lock crates/workspace-hack/Cargo.toml rust-toolchain.toml .cargo desktop
+else
+  git -C ../.. archive "$original" -o "$project/source.tar"
+fi
 tar -xf "$project/source.tar" -C "$project"
+if [ -f "$project/base.tar" ]; then
+  tar -xf "$project/base.tar" -C "$project"
+fi
 demo=webui/public/nightfall-demo.nightfall-show/showfile.json.gz
 if ! gzip -t "$project/$demo" 2>/dev/null; then
   git -C ../.. lfs smudge "$demo" < "$project/$demo" > "$project/show.gz"
@@ -58,6 +71,12 @@ else
   node_modules/.bin/jco transpile "$wasm" \
     -o out/engine --name engine --async-mode jspi --async-wasi-imports \
     --no-nodejs-compat --quiet --async-exports nightfall:probe/runtime#boot nightfall:probe/runtime#command nightfall:probe/runtime#request nightfall:probe/runtime#tick nightfall:probe/runtime#drain
+fi
+if [ "${WASI_MATCHED:-0}" = 1 ]; then
+  module=out/engine/engine.core.wasm
+  if [ "$wasi" = wasip1 ]; then module=out/engine/p1.wasm; fi
+  wasm-opt "$module" -O -o "$module.opt"
+  mv "$module.opt" "$module"
 fi
 cp "$project/webui/public/nightfall-demo.nightfall-show/showfile.json.gz" out/engine/show.gz
 cp "${CARGO_HOME:-$HOME/.cargo}"/git/checkouts/gdtf-rs-*/*c3259e4*/Generic@RGBW8@test.gdtf out/engine/probe.gdtf

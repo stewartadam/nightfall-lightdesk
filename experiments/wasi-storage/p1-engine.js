@@ -54,11 +54,12 @@ export async function loadP1(dir, io, tmp, sync, json) {
       },
       /** Compare both boot paths on one P1 binary with identical commands. */
       async boot() {
-        await call(
+        const stages = await call(
           guest.nf_create,
           ["nightfall-demo-v1", json ?? "nightfall-demo"],
           json === undefined ? 1 : 0,
         );
+        if (stages.length) return decoder.decode(stages);
       },
       /** The instrumented export returns the shared command's stage timings. */
       async command(_session, envelope) {

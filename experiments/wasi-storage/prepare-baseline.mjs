@@ -26,6 +26,25 @@ function substitute(path, before, after) {
   writeFileSync(path, source.replace(before, after));
 }
 const p1 = process.argv.includes("--p1");
+if (process.env.WASI_MATCHED === "1") {
+  for (const crate of ["app-runtime", "browser-runtime", "showfile-storage"]) {
+    substitute(
+      `crates/${crate}/Cargo.toml`,
+      'nightfall-fixture-library = { path = "../fixture-library", features = ["test-support"] }',
+      'nightfall-fixture-library = { path = "../fixture-library" }\nnightfall-gdtf-import = { path = "../gdtf-import", features = ["test-support"] }',
+    );
+  }
+  substitute(
+    "crates/browser-runtime/Cargo.toml",
+    "mime_guess.workspace = true",
+    'mime_guess.workspace = true\nnightfall-builtin-fixtures = { path = "../builtin-fixtures" }',
+  );
+  substitute(
+    "crates/fixture-library/Cargo.toml",
+    "[dependencies]",
+    '[dependencies]\nnightfall-gdtf-import = { path = "../gdtf-import" }',
+  );
+}
 substitute(
   "crates/browser-runtime/src/lib.rs",
   "mod abi;",
@@ -44,7 +63,7 @@ if (p1) {
     abi,
     "ENGINE.with(|engine| *engine.borrow_mut() = Some(created));",
     `created.drain_output_core();
-            let _ = nightfall_showfile_storage::probe_finish();
+            set_result(nightfall_showfile_storage::probe_finish().into_bytes());
             ENGINE.with(|engine| *engine.borrow_mut() = Some(created));`,
   );
   substitute(

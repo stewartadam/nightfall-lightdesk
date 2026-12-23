@@ -12,15 +12,15 @@ if (existsSync(".git")) throw Error("Refusing to edit a working tree");
 const storage = "crates/showfile-storage/src";
 
 /** Insert checkpoints in the disposable prototype, failing on ambiguous anchors. */
-function instrument(module, checkpoints) {
-  const path = `${storage}/${module}.rs`;
+function instrument(module, checkpoints, directory = storage, owner = "crate") {
+  const path = `${directory}/${module}.rs`;
   let source = readFileSync(path, "utf8");
   for (const [anchor, stage] of checkpoints) {
     if (source.split(anchor).length !== 2)
       throw Error(`Unexpected ${module} anchor: ${anchor}`);
     source = source.replace(
       anchor,
-      `crate::probe_mark("${stage}");\n    ${anchor}`,
+      `${owner}::probe_mark("${stage}");\n    ${anchor}`,
     );
   }
   writeFileSync(path, source);
@@ -50,6 +50,35 @@ pub fn probe_finish() -> String {
 }
 `,
 );
+
+if (process.argv.includes("--p1") && process.argv.includes("--revised")) {
+  instrument(
+    "lib",
+    [
+      ["if sample_id.trim().is_empty()", "build app"],
+      ["match source {", "load source"],
+      ["set_construction_stage(3);", "settle runtime"],
+      [
+        "nightfall_showfile_storage::refresh_clean_snapshot_hash_after_showfile_bootstrap(\n        app.world_mut(),",
+        "refresh clean hash",
+      ],
+    ],
+    "crates/browser-runtime/src",
+    "nightfall_showfile_storage",
+  );
+  instrument("draft", [
+    ["let selected = super::history::selected(source_dir)?;", "read snapshot"],
+    [
+      "let source_hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata)?;",
+      "hash source",
+    ],
+    [
+      "replace_working_draft_from_source(\n        showfile_name,",
+      "prepare draft",
+    ],
+  ]);
+  instrument("load", [["let load_result = world", "apply stored snapshot"]]);
+}
 
 if (process.argv.includes("--revised")) {
   instrument("save", [
