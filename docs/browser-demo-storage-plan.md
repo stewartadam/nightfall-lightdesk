@@ -557,8 +557,12 @@ Show “Saved in this browser” with an Export action. Request [persistent stor
 
 ## Proposed P1 + OPFS PR stack
 
-Build from current `develop`. Keep this probe branch as evidence. Extract
-the shared Rust changes and port the P1 host against the current runtime.
+Base the production stack on `develop` after the separate showfile folder
+reorganization merges. Use its layout and APIs as authoritative. Compare
+the merged behavior with the acceptance criteria in PRs 1 and 2, port only
+missing pieces and drop any fully covered PR. Keep the numbers below as
+review references. The first remaining PR targets the updated `develop`.
+Keep this probe branch as evidence.
 Keep the benchmark overlays, P3 workaround, generated binaries and JSON
 control out of the shipping build. Use #677, #715 and #716 for behavior
 and reusable tests. Preserve the refreshed demo fixtures and versioned
@@ -572,8 +576,8 @@ open cannot silently redirect a save to a different store.
 | PR | Base | Review scope | Evidence required to merge |
 | --- | --- | --- | --- |
 | 0 · Browser compatibility probes | Probe branch only | Parameterize the engine tests by browser. Exercise actual worker operations before running the full engine. | Record browser versions and the first failing operation per engine using the matrix below. |
-| 1 · Revision store | develop | Extract the storage core from `44607d47`. Own immutable objects, index publication, native locking, retention and standalone recovery in `nightfall-showfile-history`. | Corrupt or missing objects cannot trigger destructive cleanup. Interrupted publication preserves the saved head. Recovery works without decoding the show schema. |
-| 2 · Shared show lifecycle | 1 | Wire revisions into the Rust save, draft, checkout, discovery, resource and export paths. Include hash and encoding reuse from `78efd5de` and `75d0dccd`. | Native conversion, restore, undo, Save As and export pass. A cue save reuses media. Replacing audio at the same path changes its ID. Test the current demo schema. |
+| 1 · Revision store gaps | develop after reorganization | Check immutable objects, index publication, native locking, retention and standalone recovery against `44607d47`. | Corrupt or missing objects cannot trigger destructive cleanup. Interrupted publication preserves the saved head. Recovery works without decoding the show schema. |
+| 2 · Shared lifecycle gaps | 1 | Verify save, draft, checkout, discovery, resource and export paths against the merged layout. Check hash and encoding reuse from `78efd5de` and `75d0dccd`. | Native conversion, restore, undo, Save As and export pass. A cue save reuses media. Replacing audio at the same path changes its ID. Test the current demo schema. |
 | 3 · P1 engine worker | 2 | Add the release build and one long-lived worker with a narrow command, tick, output and request interface. Keep storage out of the playback loop. | Compare startup publications, command IDs and errors with the existing demo. Verify warmed playback has zero storage calls and suspensions. |
 | 4 · OPFS adapter and writer ownership | 3 | Mount one root, acquire its Web Lock before opening files, scope directory caches to operations, close temporary writers before moving files and propagate failures. | Run the real Rust save and [recovery tests](#writer-recovery-and-media-io). Add quota failure, interrupted draft installation and immediate writer takeover. Verify no late move overwrites a subsequent save. |
 | 5 · Session and resource routing | 4 | Bind the service worker to the requesting client and show revision. Serve authorized, bounded reads through existing URLs. | Test first load, hard reload, old and new tabs, missing assets, range requests, cancellation and show switches under a deployed preview base path. |
@@ -582,11 +586,9 @@ open cannot silently redirect a save to a different store.
 | 8 · Uploaded media | 7 | Enable board images and timeline audio through shared asset resolution and the range route from PR 5. | Seek, replace, undo, save, reopen and export. Verify bounded reads and no full-track copy on a cue save. |
 | 9 · Preview rollout | 8 | Make P1 + OPFS the default for supported preview browsers. Retire superseded demo code after parity. Surface unavailable storage explicitly. | Pass the browser, performance and deployed-preview checks below. Verify rollback by serving the prior build without modifying stored shows. |
 
-**Desktop format decision in PR 2.** The preview switch cannot protect
-desktop files. Review the on-disk change independently before enabling
-conversion on native saves. Test the one-time backup and recovery from a
-failed conversion on a copy of a real show. Opening a show alone must leave
-its saved files untouched.
+**Check the merged format before integration.** Verify backup and recovery
+from failed conversion on a copy of a real show. Opening a show alone must
+leave its saved files untouched. Keep folder changes in the separate PR.
 
 PR 0 can proceed alongside the shared Rust changes. Resolve missing browser
 capabilities before committing to the host in PR 3. PRs 7 and 8 can both
