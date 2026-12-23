@@ -32,7 +32,7 @@ use crate::prelude::Programmer;
 use crate::undo::RestoreProgrammerState;
 
 /// Resolved values and Blueprint provenance collected for one fixture element.
-type ElementAssertionMaps = (
+pub type ElementAssertionMaps = (
     HashMap<Attribute, ValueSource>,
     HashMap<Attribute, OutboundBlueprintValueSource>,
 );
@@ -55,14 +55,14 @@ struct ElementParameterValues {
 /// Operator-facing identity retained alongside a materialized Blueprint value.
 #[typeshare::typeshare]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-struct OutboundBlueprintValueSource {
+pub struct OutboundBlueprintValueSource {
     /// Stable identity used by the authored programmer instruction.
     #[serde(with = "nightfall::serde_uuid_simple")]
     blueprint_uid: Uuid,
     /// Current mutable numeric address shown to the operator.
-    blueprint_id: u32,
+    pub blueprint_id: u32,
     /// Current mutable label shown to the operator.
-    blueprint_label: String,
+    pub blueprint_label: String,
     /// Future-looking selector retained by the live application.
     selector: BlueprintSelector,
 }
@@ -244,21 +244,22 @@ pub(crate) fn programmer_feed_changed(
     should_update
 }
 
-/// Send the current programmer state to websocket clients
-pub fn send_programmer(
-    programmer: &Res<Programmer>,
+/// Programmer values by fixture UID, then 0-based element index, with each attribute's
+/// Blueprint provenance.
+pub type ProgrammerValueMap = HashMap<Uuid, HashMap<usize, ElementAssertionMaps>>;
+
+/// Resolves the active programmer buffer into the values each fixture element holds.
+///
+/// Later instructions win per attribute, Blueprint references resolve to their current
+/// values, and fixtures that no longer exist are left out.
+pub fn programmer_values(
+    programmer: &Programmer,
     selection_resolver: &SpatialSelectionResolver,
-    fixture_data_provider: &Res<FixtureDataProviderExt>,
+    fixture_data_provider: &FixtureDataProviderExt,
     blueprint_data_provider: Option<&DataProvider<Blueprint>>,
-    broadcaster: &ClientEventSink,
-) {
-    // Map of fixture_uid -> element_index (0-based) -> attributes
-    let mut programmer_state: HashMap<Uuid, HashMap<usize, ElementAssertionMaps>> = HashMap::new();
-
-    // Get instructions from the active programmer buffer
-    let instructions = programmer.active_instructions();
-
-    for (_instruction_id, instruction) in instructions.iter() {
+) -> ProgrammerValueMap {
+    let mut programmer_state: ProgrammerValueMap = HashMap::new();
+    for (_instruction_id, instruction) in programmer.active_instructions().iter() {
         let (attribute_map, blueprint_source) = resolved_programmer_instruction_values(
             &instruction.assertions,
             blueprint_data_provider,
@@ -270,13 +271,10 @@ pub fn send_programmer(
             &selection_resolver
                 .resolve(&instruction.selection)
                 .into_value(),
-            fixture_data_provider.as_ref(),
+            fixture_data_provider,
         );
         for fixture_ref in resolved_selection.canonical_fixtures() {
-            // Determine which element this instruction targets
             let element_index = fixture_ref.index.map(|i| (i - 1) as usize).unwrap_or(0);
-
-            // Store per-element attributes
             let (parameters, blueprint_sources) = programmer_state
                 .entry(fixture_ref.fixture_uid)
                 .or_default()
@@ -292,6 +290,23 @@ pub fn send_programmer(
             }
         }
     }
+    programmer_state
+}
+
+/// Send the current programmer state to websocket clients
+pub fn send_programmer(
+    programmer: &Res<Programmer>,
+    selection_resolver: &SpatialSelectionResolver,
+    fixture_data_provider: &Res<FixtureDataProviderExt>,
+    blueprint_data_provider: Option<&DataProvider<Blueprint>>,
+    broadcaster: &ClientEventSink,
+) {
+    let programmer_state = programmer_values(
+        programmer,
+        selection_resolver,
+        fixture_data_provider,
+        blueprint_data_provider,
+    );
 
     // Build per-fixture outbound state with per-element arrays
     let programmer_state_vec: Vec<OutboundProgrammerElementState> = programmer_state

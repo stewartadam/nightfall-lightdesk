@@ -13,10 +13,13 @@ bevy_ecs.workspace = true
 nightfall = { path = "../common" }
 nightfall-actions = { path = "../actions" }
 nightfall-clips = { path = "../clips" }
+nightfall-cmd-parse = { path = "../cmd-parse" }
 nightfall-controls = { path = "../controls" }
 nightfall-cues = { path = "../cues" }
 nightfall-engine = { path = "../engine" }
 nightfall-fixtures = { path = "../fixtures" }
+nightfall-programming = { path = "../programming" }
+nightfall-selection-runtime = { path = "../selection-runtime" }
 nightfall-timeline = { path = "../timeline" }
 nightfall-undo = { path = "../undo" }
 nightfall-websocket = { path = "../websocket" }
@@ -29,6 +32,8 @@ tokio = { workspace = true, features = ["time"] }
 tracing.workspace = true
 typeshare.workspace = true
 uuid.workspace = true
+
+[dev-dependencies]
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 nightfall-workspace-hack = { version = "0.1", path = "../workspace-hack" }
