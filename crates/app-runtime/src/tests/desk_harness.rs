@@ -20,6 +20,9 @@ use nightfall_undo::prelude::UndoManager;
 
 use super::sample_app;
 
+/// Fewest frames [`DeskHarness::wait`] runs before it may give up on a command.
+const MIN_FRAMES_BEFORE_TIMEOUT: usize = 10;
+
 /// Sample world plus every command result seen so far, so tests can wait on any command.
 pub(super) struct DeskHarness {
     /// The desk's app, stepped one frame at a time.
@@ -99,17 +102,33 @@ impl DeskHarness {
             .map(|result| result.outcome.clone())
     }
 
-    /// Steps frames until a command finishes, giving up after two seconds.
+    /// Steps frames until a command finishes, giving up once two seconds and at least
+    /// [`MIN_FRAMES_BEFORE_TIMEOUT`] frames have passed.
+    ///
+    /// The frame minimum keeps a slow runner, where one frame can take seconds, from failing a
+    /// command that needs a second frame. On timeout, the failure names how many frames ran,
+    /// the slowest one, and what the command tracker still holds for the command.
     pub(super) fn wait(&mut self, command_id: CommandId) -> CommandOutcome {
-        let deadline = Instant::now() + Duration::from_secs(2);
+        let started = Instant::now();
+        let deadline = started + Duration::from_secs(2);
+        let (mut frames, mut slowest) = (0, Duration::ZERO);
         loop {
+            let frame = Instant::now();
             self.step();
+            frames += 1;
+            slowest = slowest.max(frame.elapsed());
             if let Some(outcome) = self.result(command_id) {
                 return outcome;
             }
             assert!(
-                Instant::now() < deadline,
-                "command {command_id} did not finish"
+                Instant::now() < deadline || frames < MIN_FRAMES_BEFORE_TIMEOUT,
+                "command {command_id} did not finish after {frames} frames in {:?} (slowest \
+                 frame {slowest:?}); tracker holds {:?}",
+                started.elapsed(),
+                self.app
+                    .world()
+                    .resource::<CommandTracker>()
+                    .active_command(command_id),
             );
             std::thread::sleep(Duration::from_millis(5));
         }

@@ -38,7 +38,12 @@ printf 'fixture 1 @ 100\nclip 1 start\n' | nightfall-cli
 
 If Nightfall listens on another port, set `NIGHTFALL_PORT` for the tool too, for example `NIGHTFALL_PORT=4000 nightfall-cli`.
 
+## Connect AI agents
+
+`nightfall-cli mcp` connects AI agents that only start MCP servers as local programs to a running Nightfall. [Working with AI agents](ai-agents.md) explains how to set one up.
+
 ## Related topics
 
 - [Basic command syntax](commands.md)
+- [Working with AI agents](ai-agents.md)
 - [Console](panels/console.md)

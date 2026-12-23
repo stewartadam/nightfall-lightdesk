@@ -49,7 +49,7 @@ The PIN keeps casual visitors on your network out; it does not protect against a
 
 **Copy Claude Code command** copies a ready-made command that connects Claude Code on this computer. **Revoke** cuts off one token's agent at once. Turning **AI agents** off stops every agent but keeps the tokens.
 
-An agent's changes are live on the rig, and each one is a step in the [Undo Stack](undo-stack.md) named after its token. Tokens are settings for this computer, separate from the showfile. An agent on another computer also needs **External control** turned on. Its token travels over plain HTTP like the pairing PIN, so use it only on networks you trust.
+An agent's changes are live on the rig, and each one is a step in the [Undo Stack](undo-stack.md) named after its token. Tokens are settings for this computer, separate from the showfile. An agent on another computer also needs **External control** turned on. Its token travels over plain HTTP like the pairing PIN, so use it only on networks you trust. [Working with AI agents](../ai-agents.md) covers scopes, connecting other agents, and working alongside one.
 
 ## Failover
 
