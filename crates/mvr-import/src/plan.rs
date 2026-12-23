@@ -598,6 +598,7 @@ pub fn plan_import(
     ImportPlan {
         preview: RigImportPreview {
             session,
+            plan: Uuid::nil(),
             file_name: rig.file_name.clone(),
             provider: rig.provider.clone(),
             fixture_types: type_previews,

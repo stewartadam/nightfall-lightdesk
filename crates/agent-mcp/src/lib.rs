@@ -21,6 +21,7 @@ mod bridge;
 mod lists;
 mod programming;
 mod reads;
+mod rig;
 mod server;
 
 pub use access::{
