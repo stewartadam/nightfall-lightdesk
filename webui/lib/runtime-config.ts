@@ -6,6 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+import { getEngineProtocol } from "./api";
 import type { EngineRuntimeConfig } from "./engine-runtime-protocol";
 import { isE2eBuild } from "./test-mode";
 
@@ -59,5 +60,9 @@ export function configuredEngineRuntime(
       ),
     };
   }
-  return { mode: "remote", websocketUrl };
+  return {
+    mode: "remote",
+    websocketUrl,
+    engineProtocol: getEngineProtocol(),
+  };
 }
