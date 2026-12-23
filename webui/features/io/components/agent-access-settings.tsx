@@ -27,56 +27,18 @@ import { commandClient } from "../../../lib/engine-commands";
 import { getLogger } from "../../../lib/logger";
 import { useStore } from "../../../lib/use-nanostore";
 import { $agentAccessState } from "../../../state/settings";
-import {
-  AgentScope,
-  type AgentTokenCreated,
-  type AgentTokenInfo,
-} from "../../../types";
+import type { AgentTokenCreated, AgentTokenInfo } from "../../../types";
 
 const log = getLogger(import.meta.url);
-
-/** Scopes in the order settings list them, with what each lets an agent do. */
-const SCOPES: { scope: AgentScope; label: string; description: string }[] = [
-  {
-    scope: AgentScope.Read,
-    label: "Read",
-    description: "See the patch, playbacks, cues and other show data",
-  },
-  {
-    scope: AgentScope.Control,
-    label: "Control",
-    description: "Fire clips and cues, set masters and tempo",
-  },
-  {
-    scope: AgentScope.Program,
-    label: "Program",
-    description: "Change the programmer and record cues",
-  },
-  {
-    scope: AgentScope.Patch,
-    label: "Patch",
-    description: "Patch fixtures and edit controller mappings",
-  },
-];
-
-/** Returns the user-facing names of a token's scopes. */
-function scopeNames(scopes: AgentScope[]): string {
-  return SCOPES.filter((entry) => scopes.includes(entry.scope))
-    .map((entry) => entry.label)
-    .join(", ");
-}
 
 /** Builds the command that adds this desk to Claude Code with a token. */
 function claudeCodeCommand(endpoint: string, token: string): string {
   return `claude mcp add --transport http nightfall ${endpoint} --header "Authorization: Bearer ${token}"`;
 }
 
-/** Every scope, which a new token starts with. */
-const ALL_SCOPES = SCOPES.map((entry) => entry.scope);
-
 /**
  * Turns AI agent access on or off and manages the tokens agents connect with. Each token
- * names the agent that uses it and the scopes it grants. Its secret is shown once, when it is
+ * names the agent that uses it and says whether that agent may change the show. Its secret is shown once, when it is
  * created, and a token can be revoked at any time.
  */
 export function AgentAccessSettings() {
@@ -131,7 +93,7 @@ export function AgentAccessSettings() {
   );
 }
 
-/** One token: its name and scopes, with a button to revoke it. */
+/** One token: its name and whether it allows changes, with a button to revoke it. */
 function AgentTokenRow(props: { token: AgentTokenInfo }) {
   /** Revokes the token, so agents using it are turned away. */
   const revoke = () =>
@@ -145,7 +107,7 @@ function AgentTokenRow(props: { token: AgentTokenInfo }) {
       <div class="min-w-0">
         <div class="truncate text-gray-100">{props.token.name}</div>
         <div class="text-gray-400">
-          {scopeNames(props.token.scopes) || "No access"}
+          {props.token.can_write ? "Can change the show" : "Read only"}
         </div>
       </div>
       <Button
@@ -162,7 +124,7 @@ function AgentTokenRow(props: { token: AgentTokenInfo }) {
 }
 
 /**
- * Asks for a token's name and scopes and creates it, then shows the secret once with
+ * Asks for a token's name and whether it allows changes and creates it, then shows the secret once with
  * buttons to copy it or a ready-made Claude Code command.
  */
 function CreateAgentTokenDialog(props: {
@@ -171,7 +133,7 @@ function CreateAgentTokenDialog(props: {
   onClose: () => void;
 }) {
   const [name, setName] = createSignal("");
-  const [scopes, setScopes] = createSignal<AgentScope[]>(ALL_SCOPES);
+  const [canWrite, setCanWrite] = createSignal(true);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [secret, setSecret] = createSignal<string | null>(null);
@@ -182,20 +144,12 @@ function CreateAgentTokenDialog(props: {
   /** Closes the dialog and forgets the form and the secret. */
   const close = () => {
     setName("");
-    setScopes(ALL_SCOPES);
+    setCanWrite(true);
     setError(null);
     setSecret(null);
     setCopied(null);
     props.onClose();
   };
-
-  /** Adds or removes one scope from the new token. */
-  const toggleScope = (scope: AgentScope, checked: boolean) =>
-    setScopes((current) =>
-      checked
-        ? [...current, scope]
-        : current.filter((entry) => entry !== scope),
-    );
 
   /** Copies text, marking `key` as copied for a moment. */
   const copy = async (key: string, text: string) => {
@@ -216,7 +170,7 @@ function CreateAgentTokenDialog(props: {
     try {
       const result = await commandClient.invoke("AgentAccessCommand", {
         type: "CreateToken",
-        data: { name: name(), scopes: scopes() },
+        data: { name: name(), can_write: canWrite() },
       });
       const created = commandOutputValue(result) as
         | AgentTokenCreated
@@ -258,28 +212,20 @@ function CreateAgentTokenDialog(props: {
                   onInput={(event) => setName(event.currentTarget.value)}
                 />
               </label>
-              <fieldset class="mt-3 space-y-1.5 text-xs">
-                <legend class="mb-1 text-gray-400">The agent can</legend>
-                <For each={SCOPES}>
-                  {(entry) => (
-                    <label class="flex items-start gap-2">
-                      <Checkbox
-                        checked={scopes().includes(entry.scope)}
-                        aria-label={entry.label}
-                        onChange={(event) =>
-                          toggleScope(entry.scope, event.currentTarget.checked)
-                        }
-                      />
-                      <span>
-                        <span class="text-gray-100">{entry.label}</span>
-                        <span class="block text-gray-400">
-                          {entry.description}
-                        </span>
-                      </span>
-                    </label>
-                  )}
-                </For>
-              </fieldset>
+              <label class="mt-3 flex items-start gap-2 text-xs">
+                <Checkbox
+                  checked={canWrite()}
+                  aria-label="Allow changes"
+                  onChange={(event) => setCanWrite(event.currentTarget.checked)}
+                />
+                <span>
+                  <span class="text-gray-100">Allow changes</span>
+                  <span class="block text-gray-400">
+                    The agent can run playback, program and patch. Without this
+                    it only reads the show.
+                  </span>
+                </span>
+              </label>
               <Show when={error()}>
                 {(message) => (
                   <p class="mt-2 text-xs text-red-300" role="alert">

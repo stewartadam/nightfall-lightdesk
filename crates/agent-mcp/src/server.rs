@@ -8,7 +8,7 @@
 
 //! The MCP endpoint and its tools.
 //!
-//! Every request must carry a valid agent token; the token's scopes decide which tools work.
+//! Every request must carry a valid agent token; a read-only token works only with the tools that read.
 //! Tools that change the show submit commands through client ingress, attributed to the
 //! token's name, so they get the same validation, undo capture and results as the Web UI.
 
@@ -35,7 +35,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
-use crate::access::{AgentGrant, AgentScope, SharedAgentAccess};
+use crate::access::{AgentGrant, SharedAgentAccess};
 use crate::bridge::{AgentBridge, CommandReport};
 use crate::lists;
 use crate::reads::{self, Invoked};
@@ -184,14 +184,14 @@ impl DeskTools {
 
     /// Lists the actions agents may invoke, with their input and parameters.
     #[tool(
-        description = "List the actions you can invoke, such as starting clips, setting master levels or tapping tempo. Each has an `input`: trigger (fire once), momentary (press and release) or absolute (set a level). Needs the read scope."
+        description = "List the actions you can invoke, such as starting clips, setting master levels or tapping tempo. Each has an `input`: trigger (fire once), momentary (press and release) or absolute (set a level)."
     )]
     async fn list_actions(
         &self,
         Extension(parts): Extension<axum::http::request::Parts>,
         Parameters(args): Parameters<ListActionsArgs>,
     ) -> Result<CallToolResult, String> {
-        grant(&parts)?.require(AgentScope::Read)?;
+        grant(&parts)?;
         let actions = self
             .bridge
             .read(move |world| reads::actions(world, args.category.as_deref()))
@@ -201,7 +201,7 @@ impl DeskTools {
 
     /// Lists the show's clips.
     #[tool(
-        description = "List clips by ID with name, what each plays (with the sequence's ID, for list_cues), and whether it is running and at what level. Needs the read scope."
+        description = "List clips by ID with name, what each plays (with the sequence's ID, for list_cues), and whether it is running and at what level."
     )]
     async fn list_clips(
         &self,
@@ -212,14 +212,14 @@ impl DeskTools {
 
     /// Lists the show's sequences with their cues.
     #[tool(
-        description = "List sequences by ID with their cues in playing order. A cue's ID is written sequence.cue, such as \"1.5\", which is how action arguments take it. Its `step` is its place in the sequence, counting from 1, which differs from its ID when cues are out of order. Needs the read scope."
+        description = "List sequences by ID with their cues in playing order. A cue's ID is written sequence.cue, such as \"1.5\", which is how action arguments take it. Its `step` is its place in the sequence, counting from 1, which differs from its ID when cues are out of order."
     )]
     async fn list_cues(
         &self,
         Extension(parts): Extension<axum::http::request::Parts>,
         Parameters(args): Parameters<ListCuesArgs>,
     ) -> Result<CallToolResult, String> {
-        grant(&parts)?.require(AgentScope::Read)?;
+        grant(&parts)?;
         let sequences = self
             .bridge
             .read(move |world| lists::sequences(world, args.sequence))
@@ -232,7 +232,7 @@ impl DeskTools {
 
     /// Lists the show's masters.
     #[tool(
-        description = "List masters by ID with name, kind (intensity or speed) and level in percent. Needs the read scope."
+        description = "List masters by ID with name, kind (intensity or speed) and level in percent."
     )]
     async fn list_masters(
         &self,
@@ -243,7 +243,7 @@ impl DeskTools {
 
     /// Lists the desk's faders.
     #[tool(
-        description = "List faders by ID with the ID of the clip or master each drives. A fader without either is unassigned. Needs the read scope."
+        description = "List faders by ID with the ID of the clip or master each drives. A fader without either is unassigned."
     )]
     async fn list_faders(
         &self,
@@ -253,7 +253,7 @@ impl DeskTools {
     }
 
     /// Lists the show's macros.
-    #[tool(description = "List macros by ID with their names. Needs the read scope.")]
+    #[tool(description = "List macros by ID with their names.")]
     async fn list_macros(
         &self,
         Extension(parts): Extension<axum::http::request::Parts>,
@@ -262,7 +262,7 @@ impl DeskTools {
     }
 
     /// Lists the show's timelines.
-    #[tool(description = "List timelines by ID with their names. Needs the read scope.")]
+    #[tool(description = "List timelines by ID with their names.")]
     async fn list_timelines(
         &self,
         Extension(parts): Extension<axum::http::request::Parts>,
@@ -272,7 +272,7 @@ impl DeskTools {
 
     /// Invokes one action and reports whether it succeeded.
     #[tool(
-        description = "Invoke an action from list_actions. Changes live output at once. Give `level` (0.0 to 1.0) for absolute actions, or `input` (trigger, press, release) for the others. Needs the scopes list_actions shows for the action. Reports the desk's result once the change has run."
+        description = "Invoke an action from list_actions. Changes live output at once. Give `level` (0.0 to 1.0) for absolute actions, or `input` (trigger, press, release) for the others. Needs a token that allows changes. Reports the desk's result once the change has run."
     )]
     async fn invoke_action(
         &self,
@@ -280,7 +280,7 @@ impl DeskTools {
         Parameters(args): Parameters<InvokeActionArgs>,
     ) -> Result<CallToolResult, String> {
         let grant = grant(&parts)?;
-        require_write(&grant)?;
+        grant.require_write()?;
         let input = match (args.level, args.input) {
             (Some(_), Some(_)) => return Err("Give either level or input, not both".into()),
             (Some(level), None) if (0.0..=1.0).contains(&level) => ActionInput::Scalar(level),
@@ -315,14 +315,14 @@ impl DeskTools {
 
     /// Lists patched fixtures with their addresses.
     #[tool(
-        description = "List patched fixtures by ID with name, make, model, DMX mode, and console universe and address. Filter by universe or search text. Needs the read scope."
+        description = "List patched fixtures by ID with name, make, model, DMX mode, and console universe and address. Filter by universe or search text."
     )]
     async fn get_patch(
         &self,
         Extension(parts): Extension<axum::http::request::Parts>,
         Parameters(args): Parameters<GetPatchArgs>,
     ) -> Result<CallToolResult, String> {
-        grant(&parts)?.require(AgentScope::Read)?;
+        grant(&parts)?;
         let fixtures = self
             .bridge
             .read(move |world| reads::patch(world, args.universe, args.search.as_deref()))
@@ -332,14 +332,14 @@ impl DeskTools {
 
     /// Undoes the last change if this token's agent made it.
     #[tool(
-        description = "Undo your own last change. Refused when the last change on the desk was made by someone else. Needs a write scope (control, program or patch)."
+        description = "Undo your own last change. Refused when the last change on the desk was made by someone else. Needs a token that allows changes."
     )]
     async fn undo(
         &self,
         Extension(parts): Extension<axum::http::request::Parts>,
     ) -> Result<CallToolResult, String> {
         let grant = grant(&parts)?;
-        require_write(&grant)?;
+        grant.require_write()?;
         let next = self.bridge.read(|world| reads::next_undo(world)).await?;
         let Some(next) = next else {
             return Err("There is nothing to undo".into());
@@ -361,14 +361,14 @@ impl DeskTools {
 
     /// Redoes the change this token's agent last undid.
     #[tool(
-        description = "Redo the change you last undid. Refused when the next redo is someone else's. Needs a write scope (control, program or patch)."
+        description = "Redo the change you last undid. Refused when the next redo is someone else's. Needs a token that allows changes."
     )]
     async fn redo(
         &self,
         Extension(parts): Extension<axum::http::request::Parts>,
     ) -> Result<CallToolResult, String> {
         let grant = grant(&parts)?;
-        require_write(&grant)?;
+        grant.require_write()?;
         let next = self.bridge.read(|world| reads::next_redo(world)).await?;
         let Some(next) = next else {
             return Err("There is nothing to redo".into());
@@ -408,7 +408,7 @@ impl DeskTools {
     where
         T: Serialize + Send + 'static,
     {
-        grant(parts)?.require(AgentScope::Read)?;
+        grant(parts)?;
         let rows = self.bridge.read(move |world| read(world)).await?;
         let mut payload = Map::new();
         payload.insert(key.to_owned(), json!(rows));
@@ -435,17 +435,6 @@ fn grant(parts: &axum::http::request::Parts) -> Result<AgentGrant, String> {
         .get::<AgentGrant>()
         .cloned()
         .ok_or_else(|| "The request was not authorized".to_string())
-}
-
-/// Fails unless the grant allows some kind of change.
-fn require_write(grant: &AgentGrant) -> Result<(), String> {
-    if [AgentScope::Control, AgentScope::Program, AgentScope::Patch]
-        .iter()
-        .any(|scope| grant.scopes.contains(scope))
-    {
-        return Ok(());
-    }
-    grant.require(AgentScope::Control)
 }
 
 /// Names the agent as the source of its commands.

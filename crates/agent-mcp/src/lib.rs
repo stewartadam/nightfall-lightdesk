@@ -9,7 +9,7 @@
 //! MCP server that lets AI agents drive the desk.
 //!
 //! The server is an `/mcp` route on the backend's HTTP server. Agents connect with a token the
-//! user creates under External control, and the token's scopes decide what they may do.
+//! user creates under External control, and a token is either read-only or may also change the show.
 //! Agents work on the live show through the same command ingress, undo and shared programmer
 //! as every other client.
 
@@ -23,8 +23,8 @@ mod reads;
 mod server;
 
 pub use access::{
-    AgentAccessCommand, AgentAccessSettings, AgentAccessState, AgentScope, AgentToken,
-    AgentTokenCreated, AgentTokenInfo,
+    AgentAccessCommand, AgentAccessSettings, AgentAccessState, AgentToken, AgentTokenCreated,
+    AgentTokenInfo,
 };
 
 /// Path agents connect to on the backend's HTTP server.
