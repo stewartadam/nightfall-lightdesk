@@ -165,6 +165,54 @@ function media({ reads, writes }) {
 
 const recovery = process.env.WASI_RECOVERY === "1";
 if (recovery) {
+  /** Exercise worker primitives independently so one missing API cannot hide another. */
+  test("P1 capabilities", async ({ page, context, browser, browserName }) => {
+    const server = await serve("p1-sync");
+    const other = await context.newPage();
+    try {
+      const url = `http://127.0.0.1:${server.address().port}/`;
+      await Promise.all([page.goto(url), other.goto(url)]);
+      const results = await page.evaluate(
+        () =>
+          new Promise((resolve, reject) => {
+            const worker = new Worker("/capabilities.js");
+            window.owner = worker;
+            worker.onerror = (e) => reject(Error(e.message));
+            worker.onmessage = (e) => resolve(e.data);
+          }),
+      );
+      /** Request the same lock without waiting for a busy owner. */
+      const acquire = () =>
+        other.evaluate(() =>
+          navigator.locks.request(
+            "probe",
+            { ifAvailable: true },
+            (lock) => !!lock,
+          ),
+        );
+      process.stdout.write(
+        `${browserName} ${browser.version()} ${JSON.stringify(results)}\n`,
+      );
+      if (results.lock === "ok") {
+        expect(await acquire()).toBe(false);
+        await page.evaluate(() => window.owner.terminate());
+        await expect.poll(acquire).toBe(true);
+        process.stdout.write("Cross-tab lock transfer passed\n");
+      }
+      expect(results).toEqual({
+        jspi: "ok",
+        writer: "ok",
+        readers: "ok",
+        move: "ok",
+        lock: "ok",
+      });
+    } finally {
+      server.close();
+      server.closeAllConnections();
+      await other.close();
+    }
+  });
+
   /** Check the index under the next owner's lock immediately after each teardown. */
   test("writer recovery under repeated teardown", async ({ page, context }) => {
     const server = await serve("p1-sync");
@@ -315,6 +363,12 @@ async function serve(host) {
   /** Stream WASM directly instead of copying it through the test protocol. */
   const server = createServer(async (request, response) => {
     const { pathname } = new URL(request.url, "http://localhost");
+    if (pathname === "/capabilities.js") {
+      response.setHeader("Content-Type", "application/javascript");
+      return response.end(
+        await readFile(path.join(import.meta.dirname, "capabilities.js")),
+      );
+    }
     if (pathname === "/")
       return response
         .writeHead(200, { "Content-Type": "text/html" })

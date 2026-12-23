@@ -598,10 +598,26 @@ export in PR 6 so reviewers can retrieve work from the first editable build.
 
 ### Browser and performance checks
 
-- On macOS, run Chromium, Firefox and WebKit through the repository
-  Playwright wrapper with the embedded-demo target. The existing engine
-  config pins Chromium. Make browser selection explicit in PR 0 and disable
-  CDP profiling outside Chromium. Check shipping Safari separately on the
+**Playwright Firefox 162.0 on Linux.** The worker resumed a suspending
+Wasm call, wrote and flushed a synchronous handle, read it back, replaced
+an existing OPFS file and transferred a Web Lock across tabs. A second
+simultaneous read-only handle on the same file failed with
+`NoModificationAllowedError`. The strict capability test therefore fails.
+Test overlapping resource requests before relying on concurrent reads in
+PR 5. If needed, share one physical reader with independent offsets and
+close it after the last logical descriptor releases it.
+
+All four Firefox recovery tests passed using the existing matched P1
+release. Termination before promotion preserved the old cue and retry
+succeeded. Termination at dispatch and tab close after promotion both
+reopened the new cue. All 100 synthetic takeover reads saw the complete
+replacement. The [media byte counts](#writer-recovery-and-media-io)
+matched Chromium. These tests did not measure playback speed.
+
+- Run the [worker capability test](../experiments/wasi-storage/README.md#browser-capabilities)
+  in Chromium, Firefox and WebKit through the repository Playwright wrapper
+  with the embedded-demo target. Select the engine with `WASI_BROWSER`.
+  CDP profiling requires Chromium. Check shipping Safari separately on the
   deployed preview. Record unsupported operations separately from test failures.
 - In a dedicated worker, execute a suspending Wasm call, open concurrent
   read-only sync handles, flush and close a writer, replace an existing OPFS

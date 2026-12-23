@@ -18,6 +18,29 @@ probe below also needs the older prototype. Fetch its source first in a shallow
 checkout with `git fetch origin claude/demo-reset-download` and verify that
 `git rev-parse --verify 6d45278f^{commit}` succeeds.
 
+## Browser capabilities
+
+Run this from a configured checkout. The probe serves its own worker and
+tiny inline Wasm module. No experimental Rust builds are required. The
+wrapper's preview mode expects an existing frontend build.
+
+```sh
+WASI_RECOVERY=1 WASI_BROWSER=firefox pnpm run test:webui-playwright --target embedded-demo --vite-mode preview --config ./experiments/wasi-storage/engine.config.mjs --grep 'P1 capabilities'
+```
+
+Use `WASI_BROWSER=webkit` on macOS. Install the matching Playwright build
+with `node scripts/run-playwright.mjs install webkit` if needed. Run browser
+launches outside the macOS sandbox with approval. Use `WASI_BROWSER=chromium`
+as the control. The experiment config reads this variable because the
+wrapper's `--browser` option only accepts Chromium and Firefox. Leave
+`WASI_PROFILE` unset outside Chromium.
+
+Capture the version, per-operation results and cross-tab lock result.
+The strict capability assertion fails if any operation fails, including a
+second simultaneous reader. A failure there alone still warrants running
+the engine tests below. Use the same browser variable for those runs.
+Playwright WebKit and shipping Safari require separate results.
+
 ## Writer recovery
 
 Build the matched revised release guests as described below. The recovery
