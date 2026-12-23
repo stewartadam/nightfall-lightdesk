@@ -555,12 +555,65 @@ Keep page-side timeline audio playback. Enable uploaded tracks once streaming an
 
 Show “Saved in this browser” with an Export action. Request [persistent storage](https://developer.mozilla.org/en-US/docs/Web/API/StorageManager/persist) from the page after the first successful explicit save. Report the result separately from save success. Warn that clearing site data removes local work and browsers may evict it. Avoid promising a specific retention period. See [browser storage policies](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria) and [WebKit’s policy](https://webkit.org/?p=14403).
 
-## Delivery and validation
+## Proposed P1 + OPFS PR stack
 
-1. **Establish a baseline.** Run the same user-facing tests against native and the WASI prototype. Record hidden actions, rejected commands and missing routes. Include a deployed PR preview to check base paths and service worker scope.
-2. **Test the revised layout in the browser.** Run the current Rust save path through the direct OPFS adapter. Capture per-path reads and writes and verify recovery on fresh workers. Keep the previous prototype until this passes.
-3. **Close preview gaps.** Enable the remaining shared file workflows incrementally. Remove the corresponding shortcuts and run each regression test on both targets. Keep desktop filesystem tests for details the browser cannot exercise.
-4. **Finish the demo experience.** Address template updates, recovery, storage messaging, reset and deletion separately. These should not hold up the core review workflow.
+Build from current `develop`. Keep this probe branch as evidence. Extract
+the shared Rust changes and port the P1 host against the current runtime.
+Keep the benchmark overlays, P3 workaround, generated binaries and JSON
+control out of the shipping build. Use #677, #715 and #716 for behavior
+and reusable tests. Preserve the refreshed demo fixtures and versioned
+template URL from #758 and #759.
+
+**First milestone — save a cue, close the tab, reopen and export it to
+desktop on an opt-in PR preview.** Keep the current demo as the default
+through PR 8. Use one preview switch for the entire runtime so a failed
+open cannot silently redirect a save to a different store.
+
+| PR | Base | Review scope | Evidence required to merge |
+| --- | --- | --- | --- |
+| 0 · Browser compatibility probes | Probe branch only | Parameterize the engine tests by browser. Exercise actual worker operations before running the full engine. | Record browser versions and the first failing operation per engine using the matrix below. |
+| 1 · Revision store | develop | Extract the storage core from `44607d47`. Own immutable objects, index publication, native locking, retention and standalone recovery in `nightfall-showfile-history`. | Corrupt or missing objects cannot trigger destructive cleanup. Interrupted publication preserves the saved head. Recovery works without decoding the show schema. |
+| 2 · Shared show lifecycle | 1 | Wire revisions into the Rust save, draft, checkout, discovery, resource and export paths. Include hash and encoding reuse from `78efd5de` and `75d0dccd`. | Native conversion, restore, undo, Save As and export pass. A cue save reuses media. Replacing audio at the same path changes its ID. Test the current demo schema. |
+| 3 · P1 engine worker | 2 | Add the release build and one long-lived worker with a narrow command, tick, output and request interface. Keep storage out of the playback loop. | Compare startup publications, command IDs and errors with the existing demo. Verify warmed playback has zero storage calls and suspensions. |
+| 4 · OPFS adapter and writer ownership | 3 | Mount one root, acquire its Web Lock before opening files, scope directory caches to operations, close temporary writers before moving files and propagate failures. | Run the real Rust save and [recovery tests](#writer-recovery-and-media-io). Add quota failure, interrupted draft installation and immediate writer takeover. Verify no late move overwrites a subsequent save. |
+| 5 · Session and resource routing | 4 | Bind the service worker to the requesting client and show revision. Serve authorized, bounded reads through existing URLs. | Test first load, hard reload, old and new tabs, missing assets, range requests, cancellation and show switches under a deployed preview base path. |
+| 6 · Editable preview and interchange | 5 | Connect New, Open, Save, Save As, draft recovery, import and export to shared commands. Treat the bundled template as read-only. Explain a busy store and report successful saves only after publication. | Complete the first milestone in both transfer directions. Verify an independent copy, failed-save dirty state and an unchanged template after a bundle update. |
+| 7 · Fixture library | 6 | Enable shared GDTF and OFL validation, catalog updates and patching. Remove the built-in-only shortcut for capable sessions. | Upload, patch, reopen and export. Check meshes, gobos, duplicates and invalid archives against native behavior. |
+| 8 · Uploaded media | 7 | Enable board images and timeline audio through shared asset resolution and the range route from PR 5. | Seek, replace, undo, save, reopen and export. Verify bounded reads and no full-track copy on a cue save. |
+| 9 · Preview rollout | 8 | Make P1 + OPFS the default for supported preview browsers. Retire superseded demo code after parity. Surface unavailable storage explicitly. | Pass the browser, performance and deployed-preview checks below. Verify rollback by serving the prior build without modifying stored shows. |
+
+**Desktop format decision in PR 2.** The preview switch cannot protect
+desktop files. Review the on-disk change independently before enabling
+conversion on native saves. Test the one-time backup and recovery from a
+failed conversion on a copy of a real show. Opening a show alone must leave
+its saved files untouched.
+
+PR 0 can proceed alongside the shared Rust changes. Resolve missing browser
+capabilities before committing to the host in PR 3. PRs 7 and 8 can both
+target PR 6 if reviewed independently. Reset, bulk download, storage usage
+and deletion can follow the rollout in a separate PR. Keep individual show
+export in PR 6 so reviewers can retrieve work from the first editable build.
+
+### Browser and performance checks
+
+- On macOS, run Chromium, Firefox and WebKit through the repository
+  Playwright wrapper with the embedded-demo target. The existing engine
+  config pins Chromium. Make browser selection explicit in PR 0 and disable
+  CDP profiling outside Chromium. Check shipping Safari separately on the
+  deployed preview. Record unsupported operations separately from test failures.
+- In a dedicated worker, execute a suspending Wasm call, open concurrent
+  read-only sync handles, flush and close a writer, replace an existing OPFS
+  file, and transfer a Web Lock between tabs. An exposed method alone does
+  not establish the required semantics. Run recovery and matched playback
+  on each engine that passes. If a required browser fails, revisit the
+  failing operation before adding a second backend or changing support.
+- Repeat the [matched comparison](#matched-release-comparison--december-23-2026)
+  on the integration revision with four balanced rotations. Separate template
+  import from saved-show reopen. Report media bytes, time to usable UI,
+  compressed size, memory, cue ticks and p95 Go latency with concurrent edits.
+  Compare within each browser on the same machine. Investigate the measured
+  startup and command latency gaps before switching defaults. Record the
+  accepted tradeoffs in PR 9.
 
 ### Acceptance scenarios
 
