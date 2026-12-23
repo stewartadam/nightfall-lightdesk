@@ -140,11 +140,11 @@ test("park tags parked values and Properties unparks them", async ({
   await openPanel(page, "Properties");
   const section = page.getByTestId("parked-parameters-section").first();
   await expect(section).toBeVisible();
-  await expect(section).toContainText(`${ownedFixtureId} Red`);
+  await expect(section).toContainText(`${ownedFixtureId}.1 Red`);
   await page.screenshot({ path: test.info().outputPath("park-fixtures.png") });
 
   await section
-    .getByRole("button", { name: `Unpark ${ownedFixtureId} Red` })
+    .getByRole("button", { name: `Unpark ${ownedFixtureId}.1 Red` })
     .click();
   await expect.poll(() => parkedCount(page)).toBe(0);
   await expect(section).toContainText("Nothing is parked.");

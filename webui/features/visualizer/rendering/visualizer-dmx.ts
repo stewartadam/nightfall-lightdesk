@@ -450,11 +450,16 @@ const physicalState: PhysicalState = resetPhysicalState({
 /** Visualizer values of one element, keyed by its label. */
 export type LabelledElementDmx = [label: string, dmx: Record<string, number>];
 
+/** Output of an element the console reports nothing for, so it reads as its defaults. */
+const NO_OUTPUT: Record<string, number> = Object.freeze({});
+
 /**
- * Extracts visualizer values for every element of a fixture that has output.
+ * Extracts visualizer values for every element of a fixture.
  *
  * Channels are evaluated together so mode masters and relations can name
- * other elements. Dimmers that master no relation dim the elements that
+ * other elements. An element without output reads as its profile defaults,
+ * which is what the fixture receives on the wire, so an unprogrammed moving
+ * head's yoke still turns to its home position. Dimmers that master no relation dim the elements that
  * have no dimmer of their own (see {@link evaluateFixtureChannels}).
  */
 export function extractFixtureDmxData(
@@ -467,8 +472,7 @@ export function extractFixtureDmxData(
   );
   const result: LabelledElementDmx[] = [];
   for (let i = 0; i < elements.length; i++) {
-    const output = outputs[i];
-    if (!output) continue;
+    const output = outputs[i] ?? NO_OUTPUT;
     result.push([
       elements[i].label,
       elementDmxData(channels[i], output, elements[i], fixtureIntensity),

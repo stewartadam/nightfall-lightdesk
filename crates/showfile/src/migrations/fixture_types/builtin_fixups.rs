@@ -266,6 +266,15 @@ mod tests {
         create_builtin_fixture(1, "Generic", model, "").expect("built-in model")
     }
 
+    /// Builds a built-in wash fixture as shows saved before the built-ins moved to GDTF stored
+    /// it: the current profile with the wiring layout those shows carried, which the fix-ups key
+    /// on.
+    fn saved_with_layout(model: &str, layout: FixtureLayout) -> Fixture {
+        let mut fixture = created(model);
+        fixture.layout = Some(layout);
+        fixture
+    }
+
     /// Returns the evaluated physical zoom angle of a fixture's control element at a logical value.
     fn control_zoom_degrees(fixture: &Fixture, value: f32) -> f32 {
         use nightfall_fixture_model::prelude::{FixtureEvaluator, FixtureModel};
@@ -379,8 +388,10 @@ mod tests {
     /// fixtures while keeping operator zoom settings such as inversion and offset.
     #[test]
     fn wash_beam_normalization_restores_zoom_optics_and_keeps_operator_settings() {
-        let mut fixture = created("12-segment Rotating Wash Beam");
-        let expected_physical = fixture.physical.clone();
+        let mut fixture = saved_with_layout(
+            "12-segment Rotating Wash Beam",
+            FixtureLayout::RotatingWashBeam,
+        );
         fixture.physical = None;
         let zoom = fixture.elements[0]
             .parameters
@@ -393,7 +404,7 @@ mod tests {
 
         normalize_fixture_profile(&mut fixture);
 
-        assert_eq!(fixture.physical, expected_physical);
+        assert_eq!(fixture.physical, Some(rotating_wash_physical()));
         let zoom = fixture.elements[0]
             .parameters
             .iter()
@@ -415,7 +426,8 @@ mod tests {
     #[test]
     fn linear_wash_bar_normalization_matches_new_bar_and_keeps_operator_settings() {
         let created = created("10-segment Rotating RGBW Bar");
-        let mut stored = created.clone();
+        let mut stored =
+            saved_with_layout("10-segment Rotating RGBW Bar", FixtureLayout::LinearWashBar);
         stored.physical = None;
         let zoom = stored.elements[0]
             .parameters
@@ -428,7 +440,7 @@ mod tests {
 
         normalize_fixture_profile(&mut stored);
 
-        assert_eq!(stored.physical, created.physical);
+        assert_eq!(stored.physical, Some(rotating_wash_physical()));
         let zoom = |fixture: &Fixture| {
             fixture.elements[0]
                 .parameters
@@ -449,7 +461,10 @@ mod tests {
     /// duplicate insertion or duplicate relations.
     #[test]
     fn wash_beam_normalization_restores_missing_virtual_dimmer_once() {
-        let mut fixture = created("12-segment Rotating Wash Beam");
+        let mut fixture = saved_with_layout(
+            "12-segment Rotating Wash Beam",
+            FixtureLayout::RotatingWashBeam,
+        );
         for element in fixture.elements.iter_mut().skip(1) {
             element
                 .parameters

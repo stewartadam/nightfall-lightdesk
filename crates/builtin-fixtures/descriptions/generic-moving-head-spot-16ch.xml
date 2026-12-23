@@ -24,6 +24,19 @@
 </Attributes>
 </AttributeDefinitions>
 <Wheels>
+<Wheel Name="Color Wheel">
+<Slot Name="Open" Color="0.3127,0.3290,100"/>
+<Slot Name="Red" Color="0.6401,0.3300,21.3"/>
+<Slot Name="Yellow" Color="0.4193,0.5053,92.8"/>
+<Slot Name="Blue" Color="0.1500,0.0600,7.2"/>
+<Slot Name="Green" Color="0.3000,0.6000,71.5"/>
+<Slot Name="Orange" Color="0.5585,0.3948,33.5"/>
+<Slot Name="Pink" Color="0.4232,0.2554,31.2"/>
+<Slot Name="Purple" Color="0.1910,0.0826,10.8"/>
+<Slot Name="Cyan" Color="0.2247,0.3287,78.7"/>
+<Slot Name="Warm White" Color="0.3603,0.3805,83.9"/>
+<Slot Name="Lime" Color="0.3418,0.5156,80.3"/>
+</Wheel>
 </Wheels>
 <PhysicalDescriptions>
 <Emitters>
@@ -32,23 +45,35 @@
 </DMXProfiles>
 </PhysicalDescriptions>
 <Models>
+<Model Name="Lens" Length="0.12" Width="0.12" Height="0.02" PrimitiveType="Cube"/>
+<Model Name="Head Body" Length="0.16" Width="0.16" Height="0.2" PrimitiveType="Cube"/>
+<Model Name="Arm" Length="0.04" Width="0.04" Height="0.25" PrimitiveType="Cube"/>
+<Model Name="Base" Length="0.25" Width="0.25" Height="0.08" PrimitiveType="Cube"/>
 </Models>
 <Geometries>
 <Geometry Name="Body" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}">
-<Beam Name="Head" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}" LampType="LED" BeamType="Spot" BeamAngle="8" FieldAngle="15" LuminousFlux="8000" ColorTemperature="6500" BeamRadius="0.06"/>
+<Geometry Name="Base" Model="Base" Position="{1,0,0,0}{0,1,0,0}{0,0,1,-0.04}{0,0,0,1}"/>
+<Axis Name="Yoke" Position="{0,1,0,0}{-1,0,0,0}{0,0,1,-0.08}{0,0,0,1}">
+<Geometry Name="Left Arm" Model="Arm" Position="{1,0,0,-0.1}{0,1,0,0}{0,0,1,-0.125}{0,0,0,1}"/>
+<Geometry Name="Right Arm" Model="Arm" Position="{1,0,0,0.1}{0,1,0,0}{0,0,1,-0.125}{0,0,0,1}"/>
+<Axis Name="Head" Position="{1,0,0,0}{0,-0.707107,-0.707107,0}{0,0.707107,-0.707107,-0.32}{0,0,0,1}">
+<Geometry Name="Head Body" Model="Head Body" Position="{1,0,0,0}{0,1,0,0}{0,0,1,0}{0,0,0,1}"/>
+<Beam Name="Beam" Model="Lens" Position="{1,0,0,0}{0,1,0,0}{0,0,1,-0.0903}{0,0,0,1}" LampType="LED" BeamType="Spot" BeamAngle="8" FieldAngle="15" LuminousFlux="8000" ColorTemperature="6500" BeamRadius="0.06"/>
+</Axis>
+</Axis>
 </Geometry>
 </Geometries>
 <DMXModes>
 <DMXMode Name="Spot" Geometry="Body">
 <DMXChannels>
-<DMXChannel DMXBreak="1" Offset="1,2" Highlight="None" Geometry="Head">
-<LogicalChannel Attribute="Pan" Snap="No" Master="None">
-<ChannelFunction Name="Pan" Attribute="Pan" DMXFrom="0/2" Default="32768/2" PhysicalFrom="0" PhysicalTo="540"/>
-</LogicalChannel>
-</DMXChannel>
 <DMXChannel DMXBreak="1" Offset="3,4" Highlight="None" Geometry="Head">
 <LogicalChannel Attribute="Tilt" Snap="No" Master="None">
 <ChannelFunction Name="Tilt" Attribute="Tilt" DMXFrom="0/2" Default="32768/2" PhysicalFrom="0" PhysicalTo="270"/>
+</LogicalChannel>
+</DMXChannel>
+<DMXChannel DMXBreak="1" Offset="1,2" Highlight="None" Geometry="Yoke">
+<LogicalChannel Attribute="Pan" Snap="No" Master="None">
+<ChannelFunction Name="Pan" Attribute="Pan" DMXFrom="0/2" Default="32768/2" PhysicalFrom="0" PhysicalTo="540"/>
 </LogicalChannel>
 </DMXChannel>
 <DMXChannel DMXBreak="1" Offset="5" Highlight="None" Geometry="Head">
@@ -69,7 +94,31 @@
 </DMXChannel>
 <DMXChannel DMXBreak="1" Offset="8" Highlight="None" Geometry="Head">
 <LogicalChannel Attribute="Color Wheel" Snap="Yes" Master="None">
-<ChannelFunction Name="Color Wheel" Attribute="Color Wheel" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+<ChannelFunction Name="Color Wheel" Attribute="Color Wheel" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Wheel="Color Wheel">
+<ChannelSet Name="Open" DMXFrom="0/1" WheelSlotIndex="1"/>
+<ChannelSet Name="Red" DMXFrom="8/1" WheelSlotIndex="2"/>
+<ChannelSet Name="Yellow" DMXFrom="17/1" WheelSlotIndex="3"/>
+<ChannelSet Name="Blue" DMXFrom="24/1" WheelSlotIndex="4"/>
+<ChannelSet Name="Green" DMXFrom="32/1" WheelSlotIndex="5"/>
+<ChannelSet Name="Orange" DMXFrom="40/1" WheelSlotIndex="6"/>
+<ChannelSet Name="Pink" DMXFrom="48/1" WheelSlotIndex="7"/>
+<ChannelSet Name="Purple" DMXFrom="56/1" WheelSlotIndex="8"/>
+<ChannelSet Name="Cyan" DMXFrom="64/1" WheelSlotIndex="9"/>
+<ChannelSet Name="Warm White" DMXFrom="72/1" WheelSlotIndex="10"/>
+<ChannelSet Name="Lime" DMXFrom="80/1" WheelSlotIndex="11"/>
+<ChannelSet Name="Open" DMXFrom="88/1" WheelSlotIndex="1"/>
+<ChannelSet Name="Open/Green" DMXFrom="96/1" WheelSlotIndex="1"/>
+<ChannelSet Name="Green/Warm White" DMXFrom="104/1" WheelSlotIndex="5"/>
+<ChannelSet Name="Warm White/Blue" DMXFrom="112/1" WheelSlotIndex="10"/>
+<ChannelSet Name="Blue/Pink" DMXFrom="120/1" WheelSlotIndex="4"/>
+<ChannelSet Name="Pink/Purple" DMXFrom="128/1" WheelSlotIndex="7"/>
+<ChannelSet Name="Purple/Orange" DMXFrom="136/1" WheelSlotIndex="8"/>
+<ChannelSet Name="Orange/Yellow" DMXFrom="144/1" WheelSlotIndex="6"/>
+<ChannelSet Name="Blue/Green" DMXFrom="152/1" WheelSlotIndex="4"/>
+<ChannelSet Name="Red/Cyan" DMXFrom="160/1" WheelSlotIndex="2"/>
+<ChannelSet Name="Red/Yellow" DMXFrom="168/1" WheelSlotIndex="2"/>
+<ChannelSet Name="Open" DMXFrom="176/1" WheelSlotIndex="1"/>
+</ChannelFunction>
 </LogicalChannel>
 </DMXChannel>
 <DMXChannel DMXBreak="1" Offset="9" Highlight="None" Geometry="Head">

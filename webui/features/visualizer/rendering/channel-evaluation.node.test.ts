@@ -653,3 +653,29 @@ test("inverted outputs map to the DMX value the console sends", () => {
   assert.equal(channel?.dmx, 51);
   assert.equal(channel?.value, 51);
 });
+
+/**
+ * Verifies a parameter the console reports no output for reads as its profile default, the
+ * value the fixture receives on the wire, while a parameter without a default stays unread.
+ */
+test("parameters without output read as their profile default", () => {
+  const tilt: ParameterMetadata = {
+    ...parameter({ type: "Tilt" }, [
+      fn("Tilt", 0, 255, { physical_from: 0, physical_to: 270 }),
+    ]),
+    default_dmx: 128,
+  };
+  const [tiltChannel, dimmerChannel] = evaluateElementChannels(
+    {
+      label: "Head",
+      parameters: [
+        tilt,
+        parameter({ type: "Intensity" }, [fn("Dimmer", 0, 255)]),
+      ],
+    },
+    {},
+  );
+  assert.equal(tiltChannel?.dmx, 128);
+  near(tiltChannel?.physical, 135.5, "default tilt", 0.6);
+  assert.equal(dimmerChannel, undefined);
+});

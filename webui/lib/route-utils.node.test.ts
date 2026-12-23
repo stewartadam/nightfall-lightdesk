@@ -784,99 +784,123 @@ function goldenDmxElementOrder(): Record<string, number[]> {
   );
 }
 
-/** Builds a fixture with `count` single-intensity elements and an optional layout. */
+/**
+ * Pins the wiring tables of layouts that saved fixtures still name to the golden file the
+ * engine's `FixtureLayout::dmx_element_order` test also checks; layouts absent from it keep
+ * declaration order.
+ */
+test("fixtureElementIdsInDmxOrder keeps saved layouts' wiring tables", () => {
+  const golden = goldenDmxElementOrder();
+  for (const layout of Object.values(types.FixtureLayout)) {
+    const expected = golden[layout];
+    const count = expected ? Math.max(...expected) : 4;
+    const fixture = makeSegmentedFixture("f", count);
+    fixture.layout = layout;
+    assert.deepEqual(
+      fixtureElementIdsInDmxOrder(fixture),
+      expected ?? [1, 2, 3, 4],
+      `wiring order for ${layout}`,
+    );
+  }
+});
+
+/** Wiring order of the built-in RGB strobe bar: right half of the top row, bottom row, whites. */
+const STROBE_BAR_WIRING = [
+  ...Array.from({ length: 24 }, (_, index) => 48 - index),
+  ...Array.from({ length: 24 }, (_, index) => 49 + index),
+  ...Array.from({ length: 24 }, (_, index) => 24 - index),
+];
+
+/**
+ * Builds a fixture with one intensity parameter per element. With `wiring`, element
+ * `wiring[n]` sits at footprint slot `n + 1`; without it every parameter packs sequentially.
+ */
 function makeSegmentedFixture(
   uid: string,
   count: number,
-  layout?: types.FixtureLayout,
+  wiring?: number[],
 ): types.Fixture {
+  const slotOf = new Map(wiring?.map((element, index) => [element, index + 1]));
   return {
     identifiers: { id: 1, uid, label: "Segmented" },
     make: "Test",
     model: "Segmented",
     mode: `${count}ch`,
-    layout,
-    elements: Array.from({ length: count }, (_, index) => ({
-      label: `Segment ${index + 1}`,
-      parameters: [makeParam({ type: "Intensity" })],
-    })),
+    elements: Array.from({ length: count }, (_, index) => {
+      const slot = slotOf.get(index + 1);
+      const parameter = makeParam({ type: "Intensity" });
+      if (slot !== undefined) {
+        parameter.dmx_slots = {
+          type: "Explicit",
+          data: { dmx_break: 1, offsets: [slot] },
+        };
+      }
+      return { label: `Segment ${index + 1}`, parameters: [parameter] };
+    }),
   };
 }
 
 /**
- * Pins the web UI's element wiring order to the golden file the engine's
- * `FixtureLayout::dmx_element_order` test also checks, and verifies layouts absent from it
- * keep declaration order.
+ * Verifies elements follow their profile offsets when every element has an explicit slot, and
+ * declaration order when the footprint is sequential or only partly explicit.
  */
-test("fixtureElementIdsInDmxOrder matches the engine's wiring-order golden file", () => {
-  const golden = goldenDmxElementOrder();
-  for (const layout of Object.values(types.FixtureLayout)) {
-    const expected = golden[layout];
-    const count = expected ? Math.max(...expected) : 4;
-    const order = fixtureElementIdsInDmxOrder(
-      makeSegmentedFixture("f", count, layout),
-    );
-    assert.deepEqual(
-      order,
-      expected ?? [1, 2, 3, 4],
-      `wiring order for ${layout}`,
-    );
-  }
+test("fixtureElementIdsInDmxOrder follows the profile's footprint slots", () => {
+  assert.deepEqual(
+    fixtureElementIdsInDmxOrder(
+      makeSegmentedFixture("f", 72, STROBE_BAR_WIRING),
+    ),
+    STROBE_BAR_WIRING,
+  );
   assert.deepEqual(
     fixtureElementIdsInDmxOrder(makeSegmentedFixture("f", 3)),
     [1, 2, 3],
   );
+  const partlyExplicit = makeSegmentedFixture("f", 3, [3, 2]);
+  assert.deepEqual(fixtureElementIdsInDmxOrder(partlyExplicit), [1, 2, 3]);
 });
 
 /**
- * Verifies whole-fixture console and transport patches place RGB strobe bar and rotating
- * wash beam elements at the addresses of their hardware wiring order rather than their
- * logical element order.
+ * Verifies whole-fixture console and transport patches place the elements of a bar wired out
+ * of element order at the addresses of its hardware wiring order rather than its logical
+ * element order.
  */
-test("buildFixturePatchMapFromRoutes lays wired layouts out in DMX order", () => {
-  const golden = goldenDmxElementOrder();
-  for (const layout of [
-    types.FixtureLayout.RgbStrobeBar,
-    types.FixtureLayout.RotatingWashBeam,
-  ]) {
-    const order = golden[layout];
-    const fixtures = {
-      a: makeSegmentedFixture("a", Math.max(...order), layout),
-    };
-    const snapshot: RouteLists = {
-      input: [],
-      disabled: [],
-      output: [
-        consoleRoute(["a"], 1, 1),
-        {
-          source: { type: "Fixture", data: { uids: ["a"] } },
-          target: {
-            type: "Transport",
-            data: {
-              target: "sacn",
-              universe: { start: 3, end: 3 },
-              address: 101,
-            },
+test("buildFixturePatchMapFromRoutes lays wired fixtures out in DMX order", () => {
+  const fixtures = {
+    a: makeSegmentedFixture("a", 72, STROBE_BAR_WIRING),
+  };
+  const snapshot: RouteLists = {
+    input: [],
+    disabled: [],
+    output: [
+      consoleRoute(["a"], 1, 1),
+      {
+        source: { type: "Fixture", data: { uids: ["a"] } },
+        target: {
+          type: "Transport",
+          data: {
+            target: "sacn",
+            universe: { start: 3, end: 3 },
+            address: 101,
           },
-          priority: 0,
-          clone: false,
         },
+        priority: 0,
+        clone: false,
+      },
+    ],
+  };
+
+  const patchMap = buildFixturePatchMapFromRoutes(snapshot, fixtures);
+
+  for (const [position, elementId] of STROBE_BAR_WIRING.entries()) {
+    const entries = patchMap.a[String(elementId)];
+    assert.deepEqual(
+      entries.map((entry) => [entry.universe, entry.address]),
+      [
+        [3, 101 + position],
+        [1, 1 + position],
       ],
-    };
-
-    const patchMap = buildFixturePatchMapFromRoutes(snapshot, fixtures);
-
-    for (const [position, elementId] of order.entries()) {
-      const entries = patchMap.a[String(elementId)];
-      assert.deepEqual(
-        entries.map((entry) => [entry.universe, entry.address]),
-        [
-          [3, 101 + position],
-          [1, 1 + position],
-        ],
-        `${layout} element ${elementId}`,
-      );
-    }
+      `element ${elementId}`,
+    );
   }
 });
 

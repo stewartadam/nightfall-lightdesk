@@ -12,8 +12,8 @@ use std::collections::HashSet;
 
 use nightfall_dmx::DmxValueResolution;
 use nightfall_dmx::prelude::{Attribute, ParameterUnit};
-use nightfall_fixture_model::prelude::{MergeStrategy, PhysicalUnit};
-use nightfall_fixtures::prelude::{Fixture, GeometryType};
+use nightfall_fixture_model::prelude::{DmxSlots, MergeStrategy, PhysicalUnit};
+use nightfall_fixtures::prelude::{AxisType, Fixture, GeometryType};
 
 use super::*;
 
@@ -113,25 +113,23 @@ fn generic_pixel_profiles_preserve_structure_and_channel_order() {
     );
 }
 
-/// Verifies the generic moving-head profile keeps its single-element ten-channel layout.
+/// Verifies the generic moving head drives its Head (intensity, tilt, color, zoom) as element 1
+/// and pans a separate Yoke element, keeping the ten-channel footprint and 16-bit pan and tilt.
 #[test]
-fn generic_moving_head_preserves_structure_and_channel_order() {
+fn generic_moving_head_pans_its_yoke_and_keeps_channel_order() {
     let fixture = create_builtin_fixture(1, "Generic", "Moving Head RGBW", "")
         .expect("generic moving head should be available");
-    let parameters = &fixture.elements[0].parameters;
-
-    assert_eq!(fixture.elements.len(), 1);
-    assert_eq!(fixture.elements[0].label, "Head");
-    assert_eq!(parameters.len(), 8);
+    let labels: Vec<_> = fixture.elements.iter().map(|e| e.label.as_str()).collect();
+    assert_eq!(labels, ["Head", "Yoke"]);
     assert_eq!(footprint(&fixture), 10);
+
+    let head = &fixture.elements[0].parameters;
     assert_eq!(
-        parameters
-            .iter()
+        head.iter()
             .map(|parameter| &parameter.attribute)
             .collect::<Vec<_>>(),
         vec![
             &Attribute::Intensity,
-            &Attribute::Pan,
             &Attribute::Tilt,
             &Attribute::Red,
             &Attribute::Green,
@@ -140,8 +138,41 @@ fn generic_moving_head_preserves_structure_and_channel_order() {
             &Attribute::Zoom,
         ]
     );
-    assert_eq!(parameters[1].resolution, DmxValueResolution::Fine);
-    assert_eq!(parameters[2].resolution, DmxValueResolution::Fine);
+    assert_eq!(head[1].resolution, DmxValueResolution::Fine);
+
+    let yoke = &fixture.elements[1].parameters;
+    assert_eq!(yoke.len(), 1);
+    assert_eq!(yoke[0].attribute, Attribute::Pan);
+    assert_eq!(yoke[0].resolution, DmxValueResolution::Fine);
+}
+
+/// Verifies both moving heads put Head first in their element list, so a selection of element 1
+/// still reaches the lamp, color and tilt, and that pan and tilt each turn their own joint.
+#[test]
+fn moving_heads_list_the_head_first_and_joint_pan_and_tilt() {
+    for model in ["Moving Head RGBW", "Moving Head Spot 16ch"] {
+        let profile = builtin_fixture_profiles()
+            .iter()
+            .find(|profile| profile.model == model)
+            .expect("moving head should be built in");
+        for mode in profile.mode_names() {
+            let fixture = profile
+                .create_fixture(1, &mode)
+                .expect("mode should instantiate");
+            let labels: Vec<_> = fixture.elements.iter().map(|e| e.label.as_str()).collect();
+            assert_eq!(labels, ["Head", "Yoke"], "{model} {mode}");
+            let geometry = profile.geometry(&mode).expect("mode should have geometry");
+            for (joint, axis) in [("Yoke", AxisType::Pan), ("Head", AxisType::Tilt)] {
+                let node = geometry
+                    .nodes
+                    .iter()
+                    .find(|node| node.name == joint)
+                    .unwrap_or_else(|| panic!("{model} {mode} should have {joint}"));
+                assert_eq!(node.axes, [axis], "{model} {mode}: {joint}");
+                assert_eq!(node.controlled_element.as_deref(), Some(joint));
+            }
+        }
+    }
 }
 
 /// Verifies the GRB pixel tape profile has 40 elements and 120 non-virtual DMX channels.
@@ -350,17 +381,28 @@ fn moving_spot_zoom_evaluates_from_native_to_narrowest() {
     );
 }
 
-/// Verifies the 16-channel spot keeps its hardware channel order, from fine pan and tilt
-/// through the ring controls.
+/// Verifies the 16-channel spot keeps its 16-channel footprint with fine pan on the Yoke and
+/// the Head's channels from fine tilt through the ring controls.
 #[test]
 fn moving_spot_profile_matches_16_channel_order() {
     let fixture = create_builtin_fixture(1, "Generic", "Moving Head Spot 16ch", "Spot")
         .expect("Generic moving spot should be available");
+    let pan = &fixture.elements[1].parameters[0];
     let parameters = &fixture.elements[0].parameters;
 
-    assert_eq!(fixture.elements.len(), 1);
+    assert_eq!(fixture.elements.len(), 2);
     assert_eq!(fixture.elements[0].label, "Head");
-    assert_eq!(parameters.len(), 14);
+    assert_eq!(fixture.elements[1].label, "Yoke");
+    assert_eq!(fixture.elements[1].parameters.len(), 1);
+    assert_eq!(pan.attribute, Attribute::Pan);
+    assert_eq!(
+        pan.dmx_slots,
+        DmxSlots::Explicit {
+            dmx_break: 1,
+            offsets: vec![1, 2]
+        }
+    );
+    assert_eq!(parameters.len(), 13);
     assert_eq!(footprint(&fixture), 16);
     assert_eq!(
         parameters
@@ -368,7 +410,6 @@ fn moving_spot_profile_matches_16_channel_order() {
             .map(|parameter| &parameter.attribute)
             .collect::<Vec<_>>(),
         vec![
-            &Attribute::Pan,
             &Attribute::Tilt,
             &Attribute::Custom {
                 label: "PositionMSpeed".to_owned(),
@@ -396,13 +437,13 @@ fn moving_spot_profile_matches_16_channel_order() {
             },
         ],
     );
+    assert_eq!(pan.resolution, DmxValueResolution::Fine);
     assert_eq!(parameters[0].resolution, DmxValueResolution::Fine);
-    assert_eq!(parameters[1].resolution, DmxValueResolution::Fine);
+    assert_eq!(pan.native_unit, ParameterUnit::Degrees);
     assert_eq!(parameters[0].native_unit, ParameterUnit::Degrees);
-    assert_eq!(parameters[1].native_unit, ParameterUnit::Degrees);
-    assert_eq!(parameters[3].native_unit, ParameterUnit::Percent);
-    assert_eq!(parameters[0].max, 540.0);
-    assert_eq!(parameters[1].max, 270.0);
+    assert_eq!(parameters[2].native_unit, ParameterUnit::Percent);
+    assert_eq!(pan.max, 540.0);
+    assert_eq!(parameters[0].max, 270.0);
 }
 
 /// Ensures tilt-capable Generic built-ins share the same declared tilt range.
@@ -583,9 +624,7 @@ fn rgb_strobe_bar_keeps_hardware_wiring() {
             .parameters
             .iter()
             .find_map(|parameter| match &parameter.dmx_slots {
-                nightfall_fixture_model::prelude::DmxSlots::Explicit { offsets, .. } => {
-                    offsets.first().copied()
-                }
+                DmxSlots::Explicit { offsets, .. } => offsets.first().copied(),
                 _ => None,
             })
     };
@@ -648,15 +687,12 @@ fn node_positions(geometry: &FixtureGeometry) -> Vec<[f32; 3]> {
     world.iter().map(|m| [m[12], m[13], m[14]]).collect()
 }
 
-/// Verifies every built-in except the moving heads has a drawn body and draws each element
+/// Verifies every built-in has a drawn body and draws each element
 /// that sets a color with a shaped beam, no two beams in one place, so the visualizer can draw them
 /// from their geometry alone.
 #[test]
 fn emitting_elements_are_drawn_by_placed_beams() {
     for profile in builtin_fixture_profiles() {
-        if profile.layout == FixtureLayout::MovingHead {
-            continue;
-        }
         for mode in profile.mode_names() {
             let context = format!("{} {mode}", profile.model);
             let fixture = profile
@@ -769,4 +805,34 @@ fn movement_speed_channels_state_degrees_per_second() {
             "{model}"
         );
     }
+}
+
+/// Verifies the 16ch spot's color wheel is a real GDTF wheel: each position names its slot and
+/// carries the slot's filter color, open at DMX 0, so the visualizer lights the beam white at
+/// rest and colors it from the profile rather than a renderer-side table.
+#[test]
+fn moving_spot_color_wheel_positions_carry_slot_colors() {
+    let fixture = create_builtin_fixture(1, "Generic", "Moving Head Spot 16ch", "Spot").unwrap();
+    let wheel = fixture.elements[0]
+        .parameters
+        .iter()
+        .find(|parameter| {
+            parameter.attribute
+                == Attribute::Custom {
+                    label: "Color Wheel".to_owned(),
+                }
+        })
+        .expect("spot should have a color wheel");
+    let sets = &wheel.functions[0].sets;
+    assert_eq!(sets.len(), 23);
+    let open = sets[0].color.expect("open slot should be white");
+    assert_eq!((sets[0].name.as_str(), sets[0].dmx_from), ("Open", 0));
+    assert!((open.x - 0.3127).abs() < 0.001 && open.luminance == 100.0);
+    let red = &sets[1];
+    assert_eq!(
+        (red.name.as_str(), red.dmx_from, red.dmx_to),
+        ("Red", 8, 16)
+    );
+    assert!(red.color.is_some_and(|color| color.x > 0.6));
+    assert!(sets.iter().all(|set| set.color.is_some()));
 }

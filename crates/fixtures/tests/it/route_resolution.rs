@@ -12,7 +12,6 @@ use moonshine_kind::Instance;
 use nightfall::prelude::*;
 use nightfall_dmx::prelude::*;
 use nightfall_fixture_model::prelude::*;
-use nightfall_fixtures::library::virtual_dimmer::virtual_dimmer_parameter;
 use nightfall_fixtures::prelude::*;
 use nightfall_fixtures::route_resolution::{
     derive_console_addresses, resolve_input_routes, resolve_output_routes,
@@ -111,48 +110,16 @@ fn spawn_generic_rgb_strobe_bar_probe_fixture(
     world: &mut World,
     uid: Uuid,
 ) -> RgbStrobeBarProbeEntities {
-    let white_param = param(Attribute::White);
-    let white_params = vec![virtual_dimmer_parameter(), white_param];
-    let rgb_params = vec![
-        virtual_dimmer_parameter(),
-        param(Attribute::Red),
-        param(Attribute::Green),
-        param(Attribute::Blue),
-    ];
-
-    let mut elements = Vec::new();
-    for index in 1..=24 {
-        elements.push(FixtureElement {
-            label: format!("White Segment {}", index),
-            parameters: white_params.clone(),
-        });
-    }
-    for index in 1..=24 {
-        elements.push(FixtureElement {
-            label: format!("Top RGB Segment {}", index),
-            parameters: rgb_params.clone(),
-        });
-    }
-    for index in 1..=24 {
-        elements.push(FixtureElement {
-            label: format!("Bottom RGB Segment {}", index),
-            parameters: rgb_params.clone(),
-        });
-    }
-
-    let fixture = Fixture {
-        identifiers: Identifiers {
-            id: 999,
-            uid,
-            label: "rgb-strobe-bar".to_string(),
-        },
-        make: "Generic".to_string(),
-        model: "Renamed fixture".to_string(),
-        layout: Some(nightfall_fixtures::fixture::FixtureLayout::RgbStrobeBar),
-        mode: "Strobe".to_string(),
-        elements: elements.clone(),
-        ..Default::default()
-    };
+    let mut fixture = nightfall_builtin_fixtures::create_builtin_fixture(
+        999,
+        "Generic",
+        "RGB Strobe Bar 168ch",
+        "",
+    )
+    .expect("expected built-in Generic RGB strobe bar profile");
+    fixture.identifiers.uid = uid;
+    fixture.model = "Renamed fixture".to_owned();
+    let elements = fixture.elements.clone();
 
     let mut probe = RgbStrobeBarProbeEntities {
         top_left_red: Entity::PLACEHOLDER,
@@ -189,8 +156,8 @@ fn spawn_generic_rgb_strobe_bar_probe_fixture(
             match (element_index + 1, attribute) {
                 (48, Attribute::Red) => probe.top_left_red = entity,
                 (49, Attribute::Red) => probe.bottom_left_red = entity,
-                (24, Attribute::White) => probe.white_right = entity,
-                (1, Attribute::White) => probe.white_left = entity,
+                (24, Attribute::Intensity) => probe.white_right = entity,
+                (1, Attribute::Intensity) => probe.white_left = entity,
                 _ => {}
             }
         }
@@ -282,12 +249,22 @@ fn spawn_moving_spot_probe_fixture(world: &mut World, uid: Uuid) -> MovingSpotPr
         ring_speed: Entity::PLACEHOLDER,
     };
 
-    let element_ref = FixtureRef {
-        fixture_uid: uid,
-        index: Some(1),
-    };
-
-    for parameter_metadata in fixture.elements[0].parameters.clone() {
+    let parameters: Vec<_> = fixture
+        .elements
+        .iter()
+        .enumerate()
+        .flat_map(|(index, element)| {
+            let element_ref = FixtureRef {
+                fixture_uid: uid,
+                index: Some(index as u32 + 1),
+            };
+            element
+                .parameters
+                .iter()
+                .map(move |parameter| (element_ref.clone(), parameter.clone()))
+        })
+        .collect();
+    for (element_ref, parameter_metadata) in parameters {
         let parameter_entity = world
             .spawn(Parameter {
                 metadata: parameter_metadata.clone(),

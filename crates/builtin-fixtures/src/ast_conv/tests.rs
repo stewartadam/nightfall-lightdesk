@@ -245,7 +245,7 @@ fn test_store_fixture_rotating_wash_beam_conversion() {
     }
 }
 
-/// Verifies the RGBW moving head is created in its Spot mode as a single head element.
+/// Verifies the RGBW moving head is created in its Spot mode with a head and a yoke element.
 #[test]
 fn test_store_fixture_moving_spot_conversion() {
     let ast = generate_ast("store fix 4 \"Generic\" \"Moving Head RGBW\" Spot")
@@ -265,8 +265,8 @@ fn test_store_fixture_moving_spot_conversion() {
             );
             assert_eq!(
                 fixture.elements.len(),
-                1,
-                "Expected 1 element for moving spot, got {}",
+                2,
+                "Expected head and yoke elements for moving spot, got {}",
                 fixture.elements.len()
             );
             assert!(

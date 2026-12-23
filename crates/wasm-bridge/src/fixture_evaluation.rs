@@ -80,13 +80,22 @@ impl FixtureChannelEvaluator {
     ///
     /// Outputs are the logical values the console reports (clamped and
     /// inverted, without calibration offset), `NaN` without output; relations
-    /// involving virtual channels are already applied to them.
+    /// involving virtual channels are already applied to them. A parameter
+    /// without output reads as its profile default, which is what the fixture
+    /// receives on the wire, so a moving head nobody has programmed is drawn
+    /// at its home position rather than its geometry's rest pose.
     pub fn evaluate(&mut self, outputs: &[f64], readings: &mut [f64]) -> f64 {
         let parameters = self.evaluator.model().parameters();
         for ((input, output), metadata) in self.inputs.iter_mut().zip(outputs).zip(parameters) {
             // Inversion mirrors the logical range, so it also recovers the
             // console's value from its reported output.
-            *input = (!output.is_nan()).then(|| metadata.logical_output(*output as f32));
+            *input = if output.is_nan() {
+                metadata
+                    .default_dmx
+                    .map(|dmx| metadata.logical_value_from_dmx(dmx))
+            } else {
+                Some(metadata.logical_output(*output as f32))
+            };
         }
         let evaluated = self.evaluator.read(&self.inputs);
         let (chunks, _) = readings.as_chunks_mut::<READING_STRIDE>();

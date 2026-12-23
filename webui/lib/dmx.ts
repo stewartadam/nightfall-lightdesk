@@ -59,9 +59,9 @@ export function parameterDmxBreak(
 }
 
 /**
- * Hardware wiring order of fixture layouts whose DMX element order differs from their
- * logical element order. Mirrors `FixtureLayout::dmx_element_order` in
- * `crates/fixtures/src/fixture.rs`; both are pinned by
+ * Hardware wiring order of the layouts that fixtures saved with a sequential footprint still
+ * name, whose DMX element order differs from their logical element order. Mirrors
+ * `FixtureLayout::dmx_element_order` in `crates/fixtures/src/fixture.rs`; both are pinned by
  * `crates/fixtures/tests/data/fixture_layout_dmx_element_order.json`.
  */
 const FIXTURE_LAYOUT_DMX_ELEMENT_ORDER: Partial<
@@ -92,16 +92,49 @@ function inclusiveRange(from: number, to: number): number[] {
 /**
  * Returns a fixture's 1-based element IDs in the order its hardware consumes DMX channels.
  *
- * Whole-fixture layouts place elements in this order: declaration order for most fixtures,
- * or the physical wiring sequence of layouts such as the RGB strobe bar and rotating wash
- * beam, matching the engine's `FixtureLayout::dmx_element_order`.
+ * Whole-fixture layouts place elements in this order. A fixture saved with a wired layout
+ * follows that layout's table. Otherwise, when every element has a parameter at an explicit
+ * footprint slot, elements are ordered by their lowest `(break, slot)`, ties
+ * keeping declaration order, so bars wired right to left or from the middle follow from the
+ * profile's offsets. Otherwise the footprint packs sequentially in declaration order. Mirrors
+ * the engine's `Fixture::element_ids_in_dmx_order`.
  */
 export function fixtureElementIdsInDmxOrder(fixture: types.Fixture): number[] {
   const wiringOrder = fixture.layout
     ? FIXTURE_LAYOUT_DMX_ELEMENT_ORDER[fixture.layout]
     : undefined;
-  if (wiringOrder) return wiringOrder();
-  return fixture.elements.map((_, index) => index + 1);
+  if (wiringOrder) {
+    return wiringOrder().filter((id) => id <= fixture.elements.length);
+  }
+  const ids = fixture.elements.map((_, index) => index + 1);
+  const firstSlots = fixture.elements.map((element) => {
+    let first: [number, number] | undefined;
+    for (const parameter of element.parameters) {
+      const slots = parameter.dmx_slots;
+      if (slots?.type !== "Explicit" || slots.data.offsets.length === 0) {
+        continue;
+      }
+      const slot: [number, number] = [
+        slots.data.dmx_break,
+        Math.min(...slots.data.offsets),
+      ];
+      if (
+        !first ||
+        slot[0] < first[0] ||
+        (slot[0] === first[0] && slot[1] < first[1])
+      ) {
+        first = slot;
+      }
+    }
+    return first;
+  });
+  if (firstSlots.some((slot) => slot === undefined)) return ids;
+  const keys = firstSlots as [number, number][];
+  return ids.sort((a, b) => {
+    const [breakA, slotA] = keys[a - 1];
+    const [breakB, slotB] = keys[b - 1];
+    return breakA - breakB || slotA - slotB;
+  });
 }
 
 /** Normalizes a parameter or filter name for case-insensitive attribute matching. */
