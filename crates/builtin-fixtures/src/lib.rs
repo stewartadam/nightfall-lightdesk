@@ -248,11 +248,11 @@ static BUILTIN_FIXTURE_PROFILES: [BuiltinFixtureProfile; 11] = [
         "v2",
         LedBar
     ),
-    builtin!("Strobe Matrix", "generic-strobe-matrix", "v2", StrobeMatrix),
+    builtin!("Strobe Matrix", "generic-strobe-matrix", "v3", StrobeMatrix),
     builtin!(
         "RGB Strobe Bar 168ch",
         "generic-rgb-strobe-bar-168ch",
-        "v2",
+        "v3",
         RgbStrobeBar
     ),
     builtin!(

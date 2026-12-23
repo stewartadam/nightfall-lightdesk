@@ -40,7 +40,11 @@ fn assert_white_segment_is_htp_dimmer(element: &nightfall_fixtures::prelude::Fix
         );
     };
     assert_eq!(parameter.attribute, Attribute::Intensity);
-    assert!(parameter.dmx_break().is_some(), "{} dimmer should be patched", element.label);
+    assert!(
+        parameter.dmx_break().is_some(),
+        "{} dimmer should be patched",
+        element.label
+    );
     assert_eq!(parameter.merge_type, MergeStrategy::HTP);
 }
 

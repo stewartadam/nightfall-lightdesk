@@ -25,23 +25,23 @@ use nightfall_undo::prelude::UndoCommand;
 
 use super::{WorldBootstrap, WorldFactory, sample_app, test_log_config};
 
-/// Sample world plus every command result seen so far, watching fixture 601's first white
+/// Sample world plus every command result seen so far, watching fixture 601's first white segment
 /// channel, which the sample show patches with a virtual dimmer.
 struct ParkHarness {
     app: App,
     results: Vec<CommandResult>,
-    white: Instance<Parameter>,
+    segment: Instance<Parameter>,
 }
 
 impl ParkHarness {
-    /// Builds a sample world and finds fixture 601's first white parameter.
+    /// Builds a sample world and finds fixture 601's first white segment dimmer.
     fn new() -> Self {
         Self::with_app(sample_app())
     }
 
-    /// Wraps an existing world and finds fixture 601's first white parameter in it.
+    /// Wraps an existing world and finds fixture 601's first white segment dimmer in it.
     fn with_app(app: App) -> Self {
-        let white = {
+        let segment = {
             let fixtures = app.world().resource::<FixtureDataProviderExt>();
             let fixture_uid = fixtures
                 .inner
@@ -57,14 +57,14 @@ impl ParkHarness {
                         fixture_uid,
                         index: Some(4),
                     },
-                    &Attribute::White,
+                    &Attribute::Intensity,
                 )
-                .expect("fixture 601 element 4 should expose white")
+                .expect("fixture 601 element 4 should expose its white segment dimmer")
         };
         Self {
             app,
             results: Vec::new(),
-            white,
+            segment,
         }
     }
 
@@ -139,12 +139,12 @@ impl ParkHarness {
         }
     }
 
-    /// Returns the value fixture 601's first white channel outputs now.
-    fn white(&self) -> f32 {
+    /// Returns the value fixture 601's first white segment dimmer outputs now.
+    fn segment(&self) -> f32 {
         self.app
             .world()
-            .get::<Parameter>(self.white.entity())
-            .expect("white parameter entity should exist")
+            .get::<Parameter>(self.segment.entity())
+            .expect("segment dimmer parameter entity should exist")
             .values
             .current_value
     }
@@ -161,10 +161,10 @@ impl ParkHarness {
 async fn parked_parameters_hold_output_until_unparked_and_undo() {
     let mut harness = ParkHarness::new();
     assert_eq!(
-        harness.eval("fix 601 white @ 100 int @ 100"),
+        harness.eval("fix 601 int @ 100"),
         CommandOutcome::succeeded()
     );
-    assert_eq!(harness.white(), 255.0);
+    assert_eq!(harness.segment(), 255.0);
 
     let park = harness.submit(EngineCommand::Eval("park fixture 601".to_string()));
     assert_eq!(harness.finish(park), CommandOutcome::succeeded());
@@ -173,42 +173,39 @@ async fn parked_parameters_hold_output_until_unparked_and_undo() {
         "every parameter of 601 should park"
     );
 
+    assert_eq!(harness.eval("fix 601 int @ 0"), CommandOutcome::succeeded());
     assert_eq!(
-        harness.eval("fix 601 white @ 0 int @ 0"),
-        CommandOutcome::succeeded()
-    );
-    assert_eq!(
-        harness.white(),
+        harness.segment(),
         255.0,
-        "a parked channel ignores both its own value and the virtual dimmer"
+        "a parked channel ignores its own value"
     );
 
     assert_eq!(harness.eval("clear"), CommandOutcome::succeeded());
-    assert_eq!(harness.white(), 255.0, "clear does not unpark");
+    assert_eq!(harness.segment(), 255.0, "clear does not unpark");
 
     assert_eq!(
-        harness.eval("unpark fixture 601 white"),
+        harness.eval("unpark fixture 601 int"),
         CommandOutcome::succeeded()
     );
     assert_eq!(
-        harness.white(),
+        harness.segment(),
         0.0,
         "an unparked channel follows playback, which no longer drives it"
     );
-    assert!(harness.parked_count() > 0, "only white should unpark");
+    assert!(harness.parked_count() > 0, "only intensity should unpark");
 
     let undo = harness.submit(UndoCommand::Undo {});
     assert_eq!(harness.finish(undo), CommandOutcome::succeeded());
     assert_eq!(
-        harness.white(),
+        harness.segment(),
         255.0,
-        "undoing the unpark parks white again"
+        "undoing the unpark parks intensity again"
     );
 
     let unpark_all = harness.submit(ParkCommand::UnparkAll);
     assert_eq!(harness.finish(unpark_all), CommandOutcome::succeeded());
     assert_eq!(harness.parked_count(), 0);
-    assert_eq!(harness.white(), 0.0);
+    assert_eq!(harness.segment(), 0.0);
 }
 
 /// `park … @ value` holds parameters at that value, read as a percentage like a programmer
@@ -217,25 +214,22 @@ async fn parked_parameters_hold_output_until_unparked_and_undo() {
 async fn park_at_a_value_holds_that_value() {
     let mut harness = ParkHarness::new();
     assert_eq!(
-        harness.eval("fix 601 white @ 100 int @ 100"),
+        harness.eval("fix 601 int @ 100"),
         CommandOutcome::succeeded()
     );
     assert_eq!(
-        harness.eval("park fixture 601.4 white @ 50"),
+        harness.eval("park fixture 601.4 int @ 50"),
         CommandOutcome::succeeded()
     );
     assert_eq!(harness.parked_count(), 1);
     assert_eq!(
-        harness.white(),
+        harness.segment(),
         127.5,
-        "white holds at 50%, not its 100% output"
+        "the segment holds at 50%, not its 100% output"
     );
 
-    assert_eq!(
-        harness.eval("fix 601 white @ 0"),
-        CommandOutcome::succeeded()
-    );
-    assert_eq!(harness.white(), 127.5);
+    assert_eq!(harness.eval("fix 601 int @ 0"), CommandOutcome::succeeded());
+    assert_eq!(harness.segment(), 127.5);
 
     let outcome = harness.eval("unpark fixture 601 @ 50");
     assert!(
@@ -262,15 +256,15 @@ async fn park_without_a_selection_fails() {
 async fn parked_parameters_round_trip_through_showfiles() {
     let mut harness = ParkHarness::new();
     assert_eq!(
-        harness.eval("fix 601 white @ 100 int @ 100"),
+        harness.eval("fix 601 int @ 100"),
         CommandOutcome::succeeded()
     );
     assert_eq!(
-        harness.eval("park fixture 601 white"),
+        harness.eval("park fixture 601 int"),
         CommandOutcome::succeeded()
     );
     let parked = harness.parked_count();
-    assert!(parked > 0, "every white element of 601 should park");
+    assert!(parked > 0, "every intensity of 601 should park");
 
     let snapshot = nightfall_showfile::snapshot_from_world(harness.app.world_mut())
         .expect("snapshot should save");
@@ -295,7 +289,7 @@ async fn parked_parameters_round_trip_through_showfiles() {
         harness.app.world().resource::<ParkedParameters>(),
     );
     assert_eq!(
-        loaded.white(),
+        loaded.segment(),
         255.0,
         "the loaded show holds the parked value"
     );

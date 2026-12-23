@@ -204,13 +204,13 @@ struct Observation {
 /// rerun the schedule for real on both desks.
 const SCRIPT: &[&str] = &[
     "fixture 601 @ 100",
-    "fix 601 white @ 100 int @ 100",
+    "fix 601 int @ 100",
     "store cue 1.50",
     "clear",
     "clip 1 start",
     "clip 1 go",
     "clip 3 start",
-    "park fixture 601 white @ 50",
+    "park fixture 601 int @ 50",
     "tempo 128",
     "rename clip 3 903",
     "undo",
