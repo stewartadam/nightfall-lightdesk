@@ -2055,37 +2055,35 @@ test(
     await submitCommand(page, "fix 800>802 int @ 100 red @ 100");
     await expect
       .poll(() =>
-        page.evaluate((uids) => {
-          const scene = (window as any).visualizerApi?.getScene?.();
-          return uids
-            .slice(0, 2)
-            .map(
-              (uid) =>
-                scene
-                  ?.getObjectByName(`Fixture_${uid}`)
-                  ?.getObjectByName("Pixels")?.count,
-            );
-        }, fixtures),
+        page.evaluate(
+          ({ uids, patterns }) => {
+            const scene = (window as any).visualizerApi?.getScene?.();
+            return uids.map((uid, index) => {
+              const pattern = new RegExp(patterns[index]);
+              let lit = 0;
+              scene
+                ?.getObjectByName(`Fixture_${uid}`)
+                ?.traverse((object: any) => {
+                  if (
+                    pattern.test(object.name) &&
+                    object.material?.color?.r > 0.25
+                  )
+                    lit += 1;
+                });
+              return lit;
+            });
+          },
+          {
+            uids: fixtures,
+            patterns: [
+              "^Pixel \\d+_emitter$",
+              "^Segment \\d+_emitter$",
+              "^Beam \\d+_emitter$",
+            ],
+          },
+        ),
       )
-      .toEqual([12, 100]);
-    await expect
-      .poll(() =>
-        page.evaluate((uid) => {
-          const root = (window as any).visualizerApi
-            ?.getScene?.()
-            ?.getObjectByName(`Fixture_${uid}`);
-          let count = 0;
-          root?.traverse((object: any) => {
-            if (
-              object.name.startsWith("Lens_") &&
-              object.material?.color?.r > 0.25
-            )
-              count += 1;
-          });
-          return count;
-        }, fixtures[2]),
-      )
-      .toBe(10);
+      .toEqual([12, 100, 10]);
     const canvasBox = await largestVisibleCanvasBox(page);
     if (ALWAYS_ATTACH_ARTIFACTS)
       await testInfo.attach("generic-sample-bars", {
