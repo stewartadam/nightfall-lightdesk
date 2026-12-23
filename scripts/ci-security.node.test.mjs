@@ -1438,3 +1438,24 @@ test("PR metadata acquisition rejects paths and malformed commit IDs", (t) => {
     assert.equal(existsSync(join(directory, "release-metadata")), false);
   }
 });
+
+/**
+ * The release signs with its own inline copy of the app's entitlements, because the signing job has
+ * no checkout. Both copies must grant the same keys, including the one that lets FX modules run
+ * under the hardened runtime.
+ */
+test("release signing grants the entitlements the app declares", () => {
+  const grantedKeys = (plist) =>
+    [...plist.matchAll(/<key>([^<]+)<\/key>\s*<true\/>/g)].map(
+      ([, key]) => key,
+    );
+  const signing = release.jobs.sign.steps.find((step) =>
+    step.run?.includes("--entitlements"),
+  ).run;
+  const declared = readFileSync(
+    new URL("../desktop/app-tauri/Entitlements.plist", import.meta.url),
+    "utf8",
+  );
+  assert.deepEqual(grantedKeys(signing), grantedKeys(declared));
+  assert.ok(grantedKeys(declared).includes("com.apple.security.cs.allow-jit"));
+});

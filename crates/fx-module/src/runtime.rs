@@ -21,9 +21,10 @@ use nightfall_fixtures::prelude::{
 };
 use thiserror::Error;
 use uuid::Uuid;
-use wasmtime::component::{Component, HasSelf, Linker};
+use wasmtime::component::{HasSelf, Linker};
 use wasmtime::{Config, Engine, ResourceLimiter, Store, Trap};
 
+use crate::code_memory::{self, CodeMapping, LoadedComponent};
 use crate::{
     FxModuleError, FxModuleErrorCode, FxModuleHost, FxModuleInitInput, FxModuleLayer,
     FxModuleLayerInstruction, FxModuleMaterializedTransition, FxModuleRenderInput, SelectedCell,
@@ -108,6 +109,7 @@ fn shared_engine() -> &'static Engine {
     ENGINE.get_or_init(|| {
         let mut config = Config::new();
         config.epoch_interruption(true);
+        code_memory::configure(&mut config);
         let engine = Engine::new(&config).expect("fx module engine configuration should be valid");
         let ticker = engine.clone();
         std::thread::Builder::new()
@@ -130,15 +132,14 @@ fn epoch_ticks(limit: Duration) -> u64 {
 
 /// Compiled fx module component bytes ready for instantiation.
 pub struct FxModuleComponent {
-    component: Component,
+    loaded: LoadedComponent,
 }
 
 impl FxModuleComponent {
     /// Load and compile a fx module component from raw bytes.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, FxModuleRuntimeError> {
-        let component = Component::new(shared_engine(), bytes)
-            .map_err(|error| FxModuleRuntimeError::Validation(error.to_string()))?;
-        Ok(Self { component })
+        let loaded = LoadedComponent::compile(shared_engine(), bytes, |error| error.to_string())?;
+        Ok(Self { loaded })
     }
 
     /// Load and compile a fx module component from a file path.
@@ -149,11 +150,11 @@ impl FxModuleComponent {
             source,
         })?;
 
-        let component = Component::new(shared_engine(), &bytes).map_err(|error| {
-            FxModuleRuntimeError::Validation(format_component_validation_error(path, &error))
+        let loaded = LoadedComponent::compile(shared_engine(), &bytes, |error| {
+            format_component_validation_error(path, error)
         })?;
 
-        Ok(Self { component })
+        Ok(Self { loaded })
     }
 
     /// Instantiate this component with the provided host capabilities.
@@ -177,7 +178,7 @@ impl FxModuleComponent {
         );
         store.limiter(|state| &mut state.limits);
         store.set_epoch_deadline(epoch_ticks(LIFECYCLE_TIME_LIMIT));
-        let bindings = bindings::FxModule::instantiate(&mut store, &self.component, &linker)
+        let bindings = bindings::FxModule::instantiate(&mut store, &self.loaded.component, &linker)
             .map_err(|error| {
                 if error.is::<Trap>() || error.is::<GuestLimitExceeded>() {
                     stopped_error("instantiate", LIFECYCLE_TIME_LIMIT, error)
@@ -186,7 +187,11 @@ impl FxModuleComponent {
                 }
             })?;
 
-        Ok(FxModuleInstance { store, bindings })
+        Ok(FxModuleInstance {
+            store,
+            bindings,
+            _code: self.loaded.mapping.clone(),
+        })
     }
 }
 
@@ -194,6 +199,8 @@ impl FxModuleComponent {
 pub struct FxModuleInstance<H: 'static> {
     store: Store<RuntimeStore<H>>,
     bindings: bindings::FxModule,
+    /// Holds the code the store runs. Declared last so that the store is dropped first.
+    _code: CodeMapping,
 }
 
 impl<H: FxModuleHost + 'static> FxModuleInstance<H> {
