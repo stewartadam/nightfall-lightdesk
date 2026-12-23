@@ -7,6 +7,7 @@
  */
 
 import { gunzipSync, unzipSync } from "fflate";
+import { loadBindgen } from "./bindgen-engine";
 import { loadP1 } from "./p1-engine";
 import { mount } from "./p3-direct";
 import { benchmark, runtimeFixture } from "./responsiveness";
@@ -120,7 +121,7 @@ async function moveInMemory(src, from, dst, to) {
 }
 
 /** Observe both hosts' suspending imports without changing the returned promise. */
-async function loadEngine(host, dir, io, tmp) {
+async function loadEngine(host, dir, io, tmp, json) {
   const { sample } = io;
   const compile = WebAssembly.compileStreaming;
   /** Capture streaming compilation including overlapping download of the main module. */
@@ -131,30 +132,33 @@ async function loadEngine(host, dir, io, tmp) {
     return module;
   };
   const Original = WebAssembly.Suspending;
-  WebAssembly.Suspending = new Proxy(Original, {
-    /** Wrap each generated import when the component is instantiated. */
-    construct(target, [fn]) {
-      /** Time both synchronous results and promises, including missing file probes. */
-      return new target(function measuredImport(...args) {
-        const start = performance.now();
-        const result = fn.apply(this, args);
-        if (result instanceof Promise) {
-          /** Observe settlement without throwing on rejected imports. */
-          const done = () => sample("jspiPromise", performance.now() - start);
-          result.then(done, done);
-        } else sample("jspiImmediate");
-        return result;
-      });
-    },
-  });
+  if (host !== "bindgen")
+    WebAssembly.Suspending = new Proxy(Original, {
+      /** Wrap each generated import when the component is instantiated. */
+      construct(target, [fn]) {
+        /** Time both synchronous results and promises, including missing file probes. */
+        return new target(function measuredImport(...args) {
+          const start = performance.now();
+          const result = fn.apply(this, args);
+          if (result instanceof Promise) {
+            /** Observe settlement without throwing on rejected imports. */
+            const done = () => sample("jspiPromise", performance.now() - start);
+            result.then(done, done);
+          } else sample("jspiImmediate");
+          return result;
+        });
+      },
+    });
   try {
-    if (host === "p1" || host === "p1-sync")
-      return await loadP1(dir, io, tmp, host === "p1-sync");
+    if (host === "bindgen")
+      return { engine: await loadBindgen(json), drain: () => {} };
+    if (host === "p1" || host === "p1-sync" || host === "p1-json")
+      return await loadP1(dir, io, tmp, host !== "p1", json);
     if (host !== "p3" && host !== "p3-sync") throw Error("Unknown WASI host");
     const drain = mount(dir, io, tmp);
     return { drain, engine: (await import("./out/engine/engine.js")).runtime };
   } finally {
-    WebAssembly.Suspending = Original;
+    if (host !== "bindgen") WebAssembly.Suspending = Original;
     WebAssembly.compileStreaming = compile;
   }
 }
@@ -169,21 +173,32 @@ async function run({ root, phase, host, cacheDirectories, parity }) {
   const base = memory ? await memoryCopy(disk) : disk;
   const dir = await folder(base, "data");
   const runtime = phase === "demo" || phase === "large";
+  const bindgen = host === "bindgen";
+  const fromJson = bindgen || host === "p1-json";
+  if (fromJson && !runtime)
+    throw Error("The in-memory demo requires a runtime workload");
   let fixture;
+  let json;
   if (runtime || phase === (revised ? "convert" : "edit")) {
     const response = await fetch("./show.gz");
     if (!response.ok) throw Error("missing demo");
     const raw = await response.arrayBuffer();
     if (runtime) fixture = runtimeFixture(raw, phase);
-    await seed(dir, `${show}/showfile.json.gz`, fixture?.bytes ?? raw);
-    await seed(dir, `${show}/${audio}`, new Uint8Array(16 << 20).fill(37));
-    // The revision validator requires both tracks named by the bundled snapshot.
-    if (revised)
-      await seed(
-        dir,
-        `${show}/timeline-audio/87db6c536c244243894b725cef5e6301/rap.mp3`,
-        Uint8Array.of(42),
+    if (fromJson)
+      json = new TextDecoder().decode(
+        gunzipSync(new Uint8Array(fixture.bytes)),
       );
+    else {
+      await seed(dir, `${show}/showfile.json.gz`, fixture?.bytes ?? raw);
+      await seed(dir, `${show}/${audio}`, new Uint8Array(16 << 20).fill(37));
+      // The revision validator requires both tracks named by the bundled snapshot.
+      if (revised)
+        await seed(
+          dir,
+          `${show}/timeline-audio/87db6c536c244243894b725cef5e6301/rap.mp3`,
+          Uint8Array.of(42),
+        );
+    }
   }
   let reads = {};
   let writes = {};
@@ -221,6 +236,7 @@ async function run({ root, phase, host, cacheDirectories, parity }) {
       },
     },
     tmp,
+    json,
   );
   const loadMs = performance.now() - loadStart;
   const compileMs = waits.compileStreaming;
@@ -260,10 +276,12 @@ async function run({ root, phase, host, cacheDirectories, parity }) {
   }
   const session = await step(verify ? "reload" : "open", () => engine.boot());
   const command = (module, type, data) =>
-    engine.command(
-      session,
-      JSON.stringify({ module, command: { type, data } }),
-    );
+    bindgen
+      ? engine.command(session, module, type, data)
+      : engine.command(
+          session,
+          JSON.stringify({ module, command: { type, data } }),
+        );
   if (runtime) {
     const report = await benchmark(engine, session, command, fixture, () => {
       reads = {};

@@ -162,6 +162,57 @@ Both guests retained about 140 MiB of linear memory capacity on the demo and
 255 MiB on the larger patch from boot to completion. Live allocations, browser
 memory and production network download times remain unmeasured.
 
+### Comparison with the non-WASI demo
+
+**Keep P1 as the WASI candidate, but investigate startup and large-show
+playback before switching the demo.** Stored P1 took about 5 s longer to
+open the demo and 5.8 s longer on the doubled patch. Its median cue frame
+took about 15% longer on both sizes. Selection and programmer medians
+stayed within 1 ms of the current demo. P3 opened the stored demo about
+2 s faster than P1 but exceeded the cue budget much more often.
+
+All 32 Chromium tests passed on two Linux CPUs. Compare within this run
+because absolute times changed since the earlier measurements. Each host
+ran once in each position per size. Pool 640 frames or 160 successful
+commands per cell. Times are median / p95 milliseconds. Throughput counts
+worker ticks per second, excluding UI rendering and page messaging.
+
+| Show and host | Idle | Cue fades | Sparkles FX | Select 40 | Adjust red | Cue ticks/s | Cue >16.67 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Demo current | 2.8 / 5.9 | 10.6 / 19.5 | 5.8 / 9.2 | 4.6 / 8.5 | 6.1 / 10.0 | 85.3 | 8.6% |
+| Demo P1 JSON | 3.1 / 6.7 | 12.1 / 18.6 | 5.9 / 8.8 | 4.7 / 8.3 | 5.2 / 8.0 | 79.5 | 10.8% |
+| Demo P1 OPFS | 3.5 / 7.2 | 12.2 / 20.3 | 5.9 / 9.7 | 4.2 / 7.5 | 5.2 / 9.8 | 75.3 | 15.0% |
+| Demo P3 OPFS | 5.2 / 8.1 | 16.1 / 24.6 | 9.2 / 14.2 | 7.2 / 10.5 | 10.3 / 14.6 | 57.8 | 45.9% |
+| Large current | 4.4 / 9.1 | 13.0 / 19.0 | 7.5 / 11.4 | 6.2 / 10.8 | 8.2 / 15.2 | 74.0 | 12.8% |
+| Large P1 JSON | 5.1 / 10.2 | 16.5 / 28.0 | 9.7 / 17.5 | 5.9 / 9.7 | 8.3 / 14.9 | 55.2 | 47.7% |
+| Large P1 OPFS | 5.2 / 11.0 | 15.0 / 24.8 | 8.9 / 15.1 | 6.3 / 12.0 | 7.8 / 14.3 | 61.1 | 36.4% |
+| Large P3 OPFS | 7.9 / 13.3 | 20.9 / 29.4 | 13.8 / 23.3 | 10.6 / 16.1 | 13.7 / 21.5 | 46.2 | 85.3% |
+
+Median startup and linear memory capacity after open, demo / large.
+Module load includes local transfer, compilation and instantiation.
+
+| Host | Raw main Wasm (MB) | Load (s) | Open (s) | Capacity (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| Current | 28.1 | 0.36 / 0.45 | 5.23 / 5.77 | 100 / 173 |
+| P1 JSON | 60.8 | 1.08 / 1.06 | 2.11 / 2.78 | 104 / 184 |
+| P1 OPFS | 60.8 | 0.99 / 1.15 | 10.25 / 11.56 | 140 / 255 |
+| P3 OPFS | 62.4 | 1.08 / 1.16 | 8.14 / 10.50 | 140 / 255 |
+
+The current demo uses develop 3bbe1179 with wasm-bindgen and wasm-opt.
+The revised probes adapt 6d45278f with Cargo release builds and different
+bindings. Source, optimization and packaging differences prevent attributing
+the gaps to the ABI alone. The server streams uncompressed Wasm. JSON
+preparation and OPFS seeding precede timing, so these numbers exclude
+production download and first-visit setup.
+
+Both P1 modes use the same binary. Opening the seeded compressed show cost
+8.1–8.8 s more than opening prepared JSON. Profile that entire path,
+including decompression and validation, before blaming filesystem calls.
+The warmed loops observed no payload I/O or JSPI promises. The cue gap
+persisted with P1 storage disabled, so compare matched source and build
+settings before optimizing the adapter for playback. Four runs leave
+substantial variation, especially for large P1 JSON cue medians (15.3–19.4 ms).
+
 **Next experiment** — Replace a track and interrupt publication before and
 after index replacement. Check recovery in a fresh worker, quota errors and
 exclusive handle release. Verify browser support before committing to a host.

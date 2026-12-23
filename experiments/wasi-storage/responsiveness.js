@@ -51,8 +51,10 @@ function summarize(samples) {
   };
 }
 
-/** Count parameter deltas in the prototype's length-prefixed CBOR publications. */
+/** Count parameter deltas outside the timer in each adapter's native output format. */
 function countDeltas(bytes) {
+  if (Array.isArray(bytes))
+    return bytes.filter((frame) => frame[0] === 2).length;
   let count = 0;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   for (let i = 0; i < bytes.length; ) {

@@ -91,6 +91,29 @@ WASI_RUNTIME=1 pnpm run test:webui-playwright --target embedded-demo --vite-mode
 WASI_RUNTIME=1 WASI_REVERSE=1 pnpm run test:webui-playwright --target embedded-demo --vite-mode preview --config ./experiments/wasi-storage/engine.config.mjs
 ```
 
+To include the non-WASI demo, build `pnpm run wasm:demo` in a separate,
+configured checkout of develop (3bbe1179 for the recorded comparison).
+Point `WASI_BASELINE` at its release package. From this repository root,
+rotate the four hosts so each occupies each position once per show size.
+The large show runs in reverse host order within each pass.
+
+```sh
+set -eo pipefail
+export WASI_BASELINE=/path/to/develop/webui/assets/browser-runtime
+for n in 0 1 2 3; do
+  WASI_RUNTIME=1 WASI_ROTATION=$n pnpm run test:webui-playwright --target embedded-demo --vite-mode preview --config ./experiments/wasi-storage/engine.config.mjs | tee experiments/wasi-storage/out/current-$n.log
+done
+node experiments/wasi-storage/summarize-runtime.mjs experiments/wasi-storage/out/current-*.log
+```
+
+Check for eight groups with four runs each. The summary pools samples for
+median and nearest-rank p95, retains each run's median and reports the
+median of each startup and capacity metric. The server decompresses the
+demo Wasm before the test so all main modules stream uncompressed.
+`bindgen` calls the generated BrowserEngine API directly. `p1-json` uses the
+same P1 binary as `p1-sync` with storage disabled. Both in-memory cases
+receive prepared JSON. Only stored hosts open a seeded OPFS show.
+
 Each test uses a fresh worker and OPFS root. The large show duplicates all
 56 fixtures with deterministic new IDs. The same original fixtures participate
 in playback. Both guests receive a simulated 60 Hz delta with no pacing delay.
@@ -102,7 +125,8 @@ The worker alternates selections of 40 elements and adjusts red on the active
 selection. Discard four commands and retain 40 per operation.
 
 The `runtime` JSON reports milliseconds. Frame samples include a guest tick
-and copying length-prefixed publications to the worker. `ticks` isolates the
+and copying publications to the worker (native arrays for the demo,
+length-prefixed bytes for WASI). `ticks` isolates the
 tick call, `hz` estimates maximum worker throughput and `overBudget` counts
 samples exceeding 16.67 ms. No rendering or page messaging is measured.
 Command samples include encoding, dispatch and waiting for successful
@@ -112,7 +136,7 @@ promises. Startup, clip setup and release are separate.
 `loadMs` covers obtaining the engine module through instantiation. Streaming
 compilation (`compileMs`) overlaps the local HTTP transfer (`fetchMs`).
 Do not sum them. `wasmBytes` covers the main Wasm response only. The
-`open` row measures stored engine creation including any storage work.
+`open` row measures engine creation including any storage work.
 `pagesStart` and `pagesEnd` measure guest linear memory capacity in 64 KiB
 pages after opening and after all commands. Browser and JavaScript memory,
 live allocations and worker bundle download are outside these metrics.

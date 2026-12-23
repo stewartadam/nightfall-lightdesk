@@ -7,13 +7,15 @@
  */
 
 import { createReadStream } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
+import { gunzipSync } from "node:zlib";
 import { expect, test } from "@playwright/test";
 
 const runtime = process.env.WASI_RUNTIME === "1";
+const baseline = process.env.WASI_BASELINE;
 const parity = process.env.WASI_PARITY === "1";
 const matrix = parity
   ? [
@@ -30,11 +32,16 @@ const matrix = parity
     ];
 const reverse = process.env.WASI_REVERSE === "1";
 if (parity && reverse) matrix.reverse();
+const hosts = baseline
+  ? ["bindgen", "p1-json", "p1-sync", "p3-sync"]
+  : ["p1-sync", "p3-sync"];
+const rotation = Number(process.env.WASI_ROTATION ?? 0);
+if (!Number.isInteger(rotation) || rotation < 0 || rotation >= hosts.length)
+  throw Error("WASI_ROTATION must index a runtime host");
+const order = hosts.slice(rotation).concat(hosts.slice(0, rotation));
 const cases = [
-  ["p1-sync", "demo"],
-  ["p3-sync", "demo"],
-  ["p3-sync", "large"],
-  ["p1-sync", "large"],
+  ...order.map((host) => [host, "demo"]),
+  ...order.toReversed().map((host) => [host, "large"]),
 ];
 if (reverse) cases.reverse();
 for (const [host, size] of runtime ? cases : []) {
@@ -110,6 +117,10 @@ async function checkEngine(
   size,
 ) {
   const out = path.join(import.meta.dirname, "out");
+  // Serve all main modules uncompressed. Keep package decompression out of startup.
+  const pkg =
+    host === "bindgen" && path.resolve(baseline, "nightfall_browser_runtime");
+  const wasm = pkg && gunzipSync(await readFile(`${pkg}_bg.wasm.gz`));
   /** Stream WASM directly instead of copying it through the test protocol. */
   const server = createServer(async (request, response) => {
     const { pathname } = new URL(request.url, "http://localhost");
@@ -129,6 +140,9 @@ async function checkEngine(
       types[path.extname(pathname)] ?? "application/octet-stream",
     );
     try {
+      if (pkg && pathname === "/engine/bindgen.wasm") return response.end(wasm);
+      if (pkg && pathname === "/engine/bindgen.js")
+        return await pipeline(createReadStream(`${pkg}.js`), response);
       await pipeline(createReadStream(path.join(out, pathname)), response);
     } catch {
       response.destroy();
@@ -159,6 +173,7 @@ async function checkEngine(
       expect(report.wasmBytes).toBeGreaterThan(0);
       expect(report.compileMs).toBeGreaterThan(0);
       expect(report.fixtures).toBe(size === "demo" ? 56 : 112);
+      expect(report.elements).toBe(size === "demo" ? 2646 : 5292);
       expect(report.pagesEnd).toBeGreaterThan(0);
       for (const stage of ["idle", "cue", "fx", "selection", "programmer"]) {
         expect(report[stage].p95).toBeGreaterThan(0);

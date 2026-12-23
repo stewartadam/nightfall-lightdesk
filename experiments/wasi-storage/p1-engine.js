@@ -9,7 +9,7 @@
 import { instantiateP1 } from "./direct";
 
 /** Adapt the prototype's one-engine buffer ABI to the common benchmark operations. */
-export async function loadP1(dir, io, tmp, sync) {
+export async function loadP1(dir, io, tmp, sync, json) {
   const { guest, drain } = await instantiateP1(dir, io, tmp, sync);
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
@@ -52,9 +52,13 @@ export async function loadP1(dir, io, tmp, sync) {
       pages() {
         return guest.memory.buffer.byteLength / 65536;
       },
-      /** Select the same stored demo as the P3 reactor. */
+      /** Compare both boot paths on one P1 binary with identical commands. */
       async boot() {
-        await call(guest.nf_create, ["nightfall-demo-v1", "nightfall-demo"], 1);
+        await call(
+          guest.nf_create,
+          ["nightfall-demo-v1", json ?? "nightfall-demo"],
+          json === undefined ? 1 : 0,
+        );
       },
       /** The instrumented export returns the shared command's stage timings. */
       async command(_session, envelope) {
