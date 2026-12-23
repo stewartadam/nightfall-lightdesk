@@ -17,7 +17,7 @@ export async function direct(root, io) {
 }
 
 /** Provide the filesystem subset used by the trusted Rust probes only. */
-export async function instantiateP1(root, io, tmp, sync = true) {
+export async function instantiateP1(root, io, tmp, sync = true, source) {
   const { timed, directories, parent, move } = operations(io);
   const preopens = { "/data": {} };
   const descriptors = new Map([[3, { dir: root, path: "/data" }]]);
@@ -287,7 +287,9 @@ export async function instantiateP1(root, io, tmp, sync = true) {
       directories.clear();
     }
   });
-  const module = await WebAssembly.compileStreaming(fetch("./p1.wasm"));
+  const module = await WebAssembly.compileStreaming(
+    source ?? fetch("./p1.wasm"),
+  );
   const instance = await WebAssembly.instantiate(module, imports);
   memory = instance.exports.memory;
   wasi.initialize({ exports: { memory } });

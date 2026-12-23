@@ -326,6 +326,58 @@ with the full track. JSPI promises held at 51 in both cases. P3 used
 Operation timers overlap stages. The copy happens on standalone open,
 separate from the earlier cue saves that reused immutable media.
 
+### Playback with the visualizer and concurrent edits
+
+**The renderer saturated this machine.** Across nine [demo sessions](../experiments/wasi-storage/README.md#playback-in-the-browser-demo)
+the worker visualizer submitted only 0.65–0.92 frames/s during cue playback
+and 0.20–0.29 during edits. That leaves just three or four full renderer
+intervals per editing phase. These measurements describe CPU contention
+on this host. Repeat on a GPU before drawing conclusions about presentation
+or treating the percentages as a general P1 cost.
+
+Chromium 160 ran headless on four Linux CPUs without an exposed GPU,
+with SwiftShader enabled, low beam quality and a 326 × 499 canvas in a
+1100 × 720 viewport. All hosts used the same release UI from the probe
+branch and the 56-fixture show. Engines used the matched release settings
+above. The app P1 guest preserves startup publications and command IDs.
+It uses JSPI for boot and synchronous exports for playback and edits.
+Each host occupied each position once. The browser restarted after the
+first two successful sessions. Only completed sessions are included.
+
+Times are pooled median / p95 in milliseconds. Tick measures engine
+execution. Go, selection and red measure command submission from the page
+through successful response, excluding pointer input and paint. Each cell
+for a command contains 36 samples. Page intervals measure animation callbacks.
+
+| Host and workload | Tick | Go | Select 40 | Adjust red | Page interval |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Non-WASI cues | 80 / 129 | 313 / 443 | — | — | 20 / 83 |
+| P1 JSON cues | 90 / 195 | 394 / 710 | — | — | 21 / 98 |
+| P1 OPFS cues | 92 / 158 | 365 / 588 | — | — | 20 / 85 |
+| Non-WASI with edits | 73 / 146 | 294 / 481 | 510 / 1,192 | 395 / 862 | 24 / 221 |
+| P1 JSON with edits | 76 / 177 | 366 / 970 | 534 / 902 | 356 / 766 | 22 / 218 |
+| P1 OPFS with edits | 74 / 148 | 307 / 972 | 484 / 702 | 389 / 659 | 22 / 201 |
+
+Stored P1's median cue tick was 15% longer than non-WASI in this run.
+Individual session medians overlapped (81–104 versus 71–84 ms). During
+edits median ticks were within 1%, but p95 Go latency doubled on both P1
+paths. Each command also triggers a tick. The editing phase always came
+second and took 15–19 seconds versus 12–13 seconds for cues alone.
+The workloads have different mixes of ticks and different time to warm up.
+
+| Host | Gzip Wasm (MB) | Worker init (s) | Page to fixtures and clips (s) | End capacity (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| Non-WASI | 7.53 | 12.80 | 21.77 | 99.9 |
+| P1 JSON | 10.52 | 13.42 | 22.49 | 133.8 |
+| P1 OPFS | 10.52 | 30.94 | 40.44 | 129.1 |
+
+Median worker init includes module loading and construction. Page timing
+starts at navigation and includes worker init. OPFS seeding with the 16 MiB
+track precedes navigation. Capacity measures guest linear memory only.
+The worker keeps one instance alive throughout playback. Wasmtime's pooling
+allocator targets repeated instance creation in Wasmtime. Chromium uses its
+own WebAssembly runtime, so this setting cannot affect the measured path.
+
 ## Proposed direction
 
 Use per-show revisions and immutable media in the shared Rust lifecycle. For the next browser integration, test a dedicated worker using WASI Preview 1, JSPI for asynchronous operations and synchronous OPFS file handles. Keep a single browser store. Reconsider the host boundary if the supported preview browsers, build tools or failure handling make this impractical.

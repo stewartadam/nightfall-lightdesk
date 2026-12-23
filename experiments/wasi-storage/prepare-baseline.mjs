@@ -58,23 +58,26 @@ if (p1) {
     "std::fs::read(file.into_temp_path())",
   );
   const abi = "crates/browser-runtime/src/abi.rs";
+  // The real app needs startup publications and its own command IDs.
+  const app = process.env.WASI_APP === "1";
   substitute(abi, '"/nightfall"', '"/data"');
   substitute(
     abi,
     "ENGINE.with(|engine| *engine.borrow_mut() = Some(created));",
-    `created.drain_output_core();
+    `${app ? "" : "created.drain_output_core();"}
             set_result(nightfall_showfile_storage::probe_finish().into_bytes());
             ENGINE.with(|engine| *engine.borrow_mut() = Some(created));`,
   );
-  substitute(
-    abi,
-    `let envelope = serde_json::from_slice(bytes)
+  if (!app)
+    substitute(
+      abi,
+      `let envelope = serde_json::from_slice(bytes)
             .map_err(|error| format!("Invalid command envelope: {error}"))?;
         engine.enqueue_command_core(envelope)`,
-    `let envelope = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
+      `let envelope = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
         set_result(super::probe_command::run(engine, envelope)?.into_bytes());
         Ok(())`,
-  );
+    );
 }
 substitute(
   "crates/browser-runtime/Cargo.toml",

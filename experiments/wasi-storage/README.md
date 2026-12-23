@@ -188,6 +188,36 @@ Do not sum them. `wasmBytes` covers the main Wasm response only. The
 pages after opening and after all commands. Browser and JavaScript memory,
 live allocations and worker bundle download are outside these metrics.
 
+### Playback in the browser demo
+
+Use the matched non-WASI release package above for `WASI_BASELINE`. Start
+with the repository setup, bridge, types and experiment dependencies installed.
+Run from the repository root with Binaryen 130 on PATH. This creates an
+experimental preview under `webui/dist/probe`. Never deploy this directory.
+
+```sh
+set -eo pipefail
+(cd experiments/wasi-storage && WASI_MATCHED=1 WASI_APP=1 sh build-engine.sh --release --revised --p1)
+node scripts/copy-browser-demo-audio.mjs
+node experiments/wasi-storage/build-app.mjs
+pnpm run test:webui-playwright --target embedded-demo --vite-mode preview --config ./experiments/wasi-storage/app.config.mjs --workers=1 | tee experiments/wasi-storage/out/app.log
+node experiments/wasi-storage/summarize-app.mjs experiments/wasi-storage/out/app.log
+```
+
+The app guest preserves initial publications and command IDs. Only boot
+supports suspension. Use the trusted playback and programmer workload in
+fresh Playwright contexts. This adapter cannot handle general file commands.
+The test bundle substitutes a factory and tick recorder in the embedded
+worker. Both guests use the same scheduler, decoder and visualizer.
+
+Each rotation changes host order. Each session warms sequence 1 for six
+advances, then measures twelve Go commands alone and twelve with alternating
+40-element selections and red edits. Each iteration waits up to the next
+one-second boundary unless commands take longer. The summary gives median
+and nearest-rank p95 pairs, with individual run values for renderer submission
+rate and parameter update counts. Page callback intervals and visualizer
+submission rates measure separate loops. Neither measures GPU presentation.
+
 ### Phase 3 parity and profiling
 
 Use the same two release builds as above. From the repository root run the

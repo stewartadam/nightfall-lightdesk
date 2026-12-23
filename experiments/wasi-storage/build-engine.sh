@@ -19,7 +19,9 @@ case "$*" in
   "--revised --p1") revised=true; wasi=wasip1 ;;
   *) echo "Usage: sh build-engine.sh [--release] [--revised [--p1]]" >&2; exit 2 ;;
 esac
-if [ "$wasi" = wasip1 ] && [ ! -f out/engine/engine.js ]; then
+if [ "${WASI_APP:-0}" = 1 ]; then
+  [ "$wasi" = wasip1 ] && [ "${WASI_MATCHED:-0}" = 1 ] || exit 2
+elif [ "$wasi" = wasip1 ] && [ ! -f out/engine/engine.js ]; then
   echo "Build the revised P3 engine with the same profile first" >&2
   exit 2
 fi
@@ -67,6 +69,12 @@ fi
 )
 target=$(cd "$project" && cargo metadata --format-version 1 --no-deps | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).target_directory")
 wasm="$target/wasm32-$wasi/$profile/nightfall_browser_runtime.wasm"
+if [ "${WASI_APP:-0}" = 1 ]; then
+  mkdir -p out/engine
+  wasm-opt "$wasm" -O -o out/engine/app-p1.wasm
+  gzip -9 -c out/engine/app-p1.wasm > out/engine/app-p1.wasm.gz
+  exit 0
+fi
 if [ "$wasi" = wasip1 ]; then
   cp "$wasm" out/engine/p1.wasm
 else
