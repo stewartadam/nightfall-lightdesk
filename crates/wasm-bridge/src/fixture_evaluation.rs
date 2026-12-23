@@ -73,6 +73,19 @@ impl FixtureChannelEvaluator {
         self.evaluator.model().len()
     }
 
+    /// Returns the indices, in element order across the fixture, of the real
+    /// dimmers that master no relation. The visualizer scopes each to the
+    /// part of the fixture its geometry holds.
+    #[wasm_bindgen(getter)]
+    pub fn unlinked_dimmer_parameters(&self) -> Vec<u32> {
+        self.evaluator
+            .model()
+            .unlinked_dimmers()
+            .iter()
+            .map(|&index| index as u32)
+            .collect()
+    }
+
     /// Evaluates `outputs`, one per parameter in element order, into
     /// `readings` ([`READING_STRIDE`] values per parameter), returning the
     /// fixture-level dimmer (see [`FixtureEvaluator::fixture_dimmer_level`])

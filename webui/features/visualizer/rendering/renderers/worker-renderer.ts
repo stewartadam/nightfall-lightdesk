@@ -28,6 +28,7 @@ import {
 import type { SelectionTarget } from "../../../../lib/selection-targets";
 import { forwardWorkerUncaughtErrors } from "../../../../lib/uncaught-error";
 import {
+  fixtureGeometries,
   fixtures as fixturesStore,
   getParametersImmediate,
   type VisualizerStats,
@@ -540,6 +541,7 @@ export class WorkerRendererProxy implements IVisualizerRenderer {
         const snapshot = this.dmxSnapshot.read(
           getParametersImmediate(),
           fixturesStore.get(),
+          fixtureGeometries.get(),
         );
         if (this.dmxSnapshot.revision !== this.postedDmxRevision) {
           this.postedDmxRevision = this.dmxSnapshot.revision;

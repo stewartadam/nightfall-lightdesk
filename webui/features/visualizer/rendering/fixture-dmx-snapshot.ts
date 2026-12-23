@@ -8,17 +8,24 @@
 
 import { measurePerformanceScope } from "../../../lib/performance-marks";
 import type { ParameterOutputSnapshot } from "../../../state/appStores";
-import type { FixtureElement } from "../../../types";
+import type { FixtureElement, FixtureGeometry } from "../../../types";
 import { isFixtureEvaluationLoaded } from "./channel-evaluation";
 import type { FixtureElementDmxMap } from "./renderers/renderer-api";
 import { extractFixtureDmxData, resetDmxPool } from "./visualizer-dmx";
 
 type FixtureDefinitions = Record<string, { elements: FixtureElement[] }>;
 
+/** GDTF geometry trees by fixture UID, which scope each fixture's dimmers. */
+type FixtureGeometries = Record<string, FixtureGeometry | undefined>;
+
+/** Shared empty geometry map, so callers without geometry keep the snapshot reusable. */
+const NO_GEOMETRIES: FixtureGeometries = Object.freeze({});
+
 /** Converts immutable engine snapshots once while allowing time-dependent optics to run every frame. */
 export class FixtureDmxSnapshot {
   private parameters?: ParameterOutputSnapshot;
   private fixtures?: FixtureDefinitions;
+  private geometries?: FixtureGeometries;
   private evaluationLoaded = false;
   private readonly values = new Map<string, FixtureElementDmxMap>();
   /** Inputs each fixture's records were converted from, so unchanged fixtures are not redone. */
@@ -53,12 +60,18 @@ export class FixtureDmxSnapshot {
    * A fixture whose output array and definition are the same objects as at its
    * last conversion keeps its records, since the engine snapshot replaces only
    * the outputs that changed. A newly loaded fixture model converts everything.
+   * A fixture's geometry tree decides which elements its dimmers dim.
    */
-  read(parameters: ParameterOutputSnapshot, fixtures: FixtureDefinitions) {
+  read(
+    parameters: ParameterOutputSnapshot,
+    fixtures: FixtureDefinitions,
+    geometries: FixtureGeometries = NO_GEOMETRIES,
+  ) {
     const evaluationLoaded = this.evaluationReady();
     if (
       parameters === this.parameters &&
       fixtures === this.fixtures &&
+      geometries === this.geometries &&
       evaluationLoaded === this.evaluationLoaded
     )
       return this.values;
@@ -66,6 +79,7 @@ export class FixtureDmxSnapshot {
     this.revisionCounter++;
     this.parameters = parameters;
     this.fixtures = fixtures;
+    this.geometries = geometries;
     this.evaluationLoaded = evaluationLoaded;
     measurePerformanceScope("visualizer.dmx-snapshot.rebuild", () => {
       const previous = this.converted;
@@ -77,14 +91,21 @@ export class FixtureDmxSnapshot {
         const outputs = parameters.get(uid);
         if (!outputs) continue;
         const fixture = fixtures[uid];
+        const geometry = geometries[uid];
         const last = previous.get(uid);
         const converted =
-          reusable && last?.outputs === outputs && last.fixture === fixture
+          reusable &&
+          last?.outputs === outputs &&
+          last.fixture === fixture &&
+          last.geometry === geometry
             ? last
             : {
                 outputs,
                 fixture,
-                dmx: dmxMap(extractFixtureDmxData(fixture.elements, outputs)),
+                geometry,
+                dmx: dmxMap(
+                  extractFixtureDmxData(fixture.elements, outputs, geometry),
+                ),
               };
         this.converted.set(uid, converted);
         if (converted.dmx) this.values.set(uid, converted.dmx);
@@ -98,6 +119,8 @@ export class FixtureDmxSnapshot {
 interface ConvertedFixture {
   outputs: readonly Record<string, number>[];
   fixture: { elements: FixtureElement[] };
+  /** Geometry tree the dimmers were scoped with. */
+  geometry: FixtureGeometry | undefined;
   /** Records by element label, or `null` when no element has output. */
   dmx: FixtureElementDmxMap | null;
 }

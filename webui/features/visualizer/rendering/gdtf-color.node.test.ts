@@ -15,6 +15,9 @@ import {
   type Attribute,
   DmxValueResolution,
   type FixtureElement,
+  type FixtureGeometry,
+  type GeometryNode,
+  GeometryType,
   MergeStrategy,
   type ParameterFunction,
   type ParameterMetadata,
@@ -23,6 +26,7 @@ import {
 import { loadFixtureEvaluation } from "./channel-evaluation";
 import { fixedUpElement } from "./fixed-up-profiles.test-support";
 import {
+  extractFixtureDmxData,
   extractVisualizerDmx as extractRawVisualizerDmx,
   resetDmxPool,
 } from "./visualizer-dmx";
@@ -258,4 +262,76 @@ test("shutter functions strobe only in strobe ranges", () => {
     0,
     "a 0 Hz strobe stays steady",
   );
+});
+
+/** Builds an identity-placed geometry node for a dimmer-scope test tree. */
+function node(
+  name: string,
+  parentIndex: number,
+  geometryType: GeometryType,
+): GeometryNode {
+  return {
+    name,
+    geometryType,
+    transform: {
+      elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    },
+    parentIndex,
+  };
+}
+
+/** A white strobe segment, a red segment and a body above both, like the RGB strobe bar. */
+const STROBE_SEGMENTS: FixtureElement[] = [
+  { label: "White Segment 1", parameters: [parameter({ type: "Intensity" })] },
+  { label: "RGB Segment 1", parameters: [parameter({ type: "Red" })] },
+].map(fixedUpElement);
+
+/**
+ * Verifies a dimmer on one light only dims that light when the geometry tree shows it holds
+ * nothing else: a white segment at zero leaves its red neighbour lit, while without a tree
+ * the dimmer still masters the whole fixture.
+ */
+test("a dimmer dims only the geometry it sits on and below", () => {
+  resetDmxPool();
+  const geometry: FixtureGeometry = {
+    nodes: [
+      node("Body", -1, GeometryType.Generic),
+      node("White Segment 1", 0, GeometryType.Beam),
+      node("RGB Segment 1", 0, GeometryType.Beam),
+    ],
+    roots: [0],
+  };
+  const outputs: Record<string, number>[] = [{ Intensity: 0 }, { Red: 255 }];
+
+  const [, red] = extractFixtureDmxData(STROBE_SEGMENTS, outputs, geometry);
+  near(red[1].intensity, 1, "red segment beside a dark white segment");
+
+  const [, unscoped] = extractFixtureDmxData(STROBE_SEGMENTS, outputs);
+  near(unscoped[1].intensity, 0, "without geometry the dimmer masters all");
+});
+
+/**
+ * Verifies a dimmer on a head dims the lights below it in the geometry tree, as a moving
+ * bar's master dimmer dims every beam on its tilting head.
+ */
+test("a dimmer on a head dims the lights below it", () => {
+  resetDmxPool();
+  const elements = [
+    { label: "Head", parameters: [parameter({ type: "Intensity" })] },
+    { label: "Beam 1", parameters: [parameter({ type: "Red" })] },
+  ].map(fixedUpElement);
+  const geometry: FixtureGeometry = {
+    nodes: [
+      node("Head", -1, GeometryType.Axis),
+      node("Beam 1", 0, GeometryType.Beam),
+    ],
+    roots: [0],
+  };
+
+  const [, dimmed] = extractFixtureDmxData(
+    elements,
+    [{ Intensity: 64 }, { Red: 255 }],
+    geometry,
+  );
+  near(dimmed[1].intensity, 0.25, "beam at its head's dimmer level");
 });

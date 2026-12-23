@@ -17,6 +17,7 @@ import type { Scene } from "three/webgpu";
 import { createLogger } from "../../../../lib/logger";
 import type { VisualizerStats } from "../../../../state/appStores";
 import {
+  fixtureGeometries,
   fixtures as fixturesStore,
   getParametersImmediate,
 } from "../../../../state/appStores";
@@ -463,6 +464,7 @@ export class MainThreadRenderer extends BaseVisualizerRenderer {
     const snapshot = this.dmxSnapshot.read(
       getParametersImmediate(),
       fixturesStore.get(),
+      fixtureGeometries.get(),
     );
     for (const [uid, dmx] of snapshot) this.setElementDmx(uid, dmx);
   }

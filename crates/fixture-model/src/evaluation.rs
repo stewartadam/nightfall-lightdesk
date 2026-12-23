@@ -194,6 +194,14 @@ impl FixtureModel {
         &self.parameters
     }
 
+    /// Returns the indices of the real dimmers that master no relation, in
+    /// parameter order. The profile states nothing about what such a dimmer
+    /// controls through relations, so its geometry decides (see
+    /// [`FixtureEvaluator::fixture_dimmer_level`]).
+    pub fn unlinked_dimmers(&self) -> &[usize] {
+        &self.unlinked_dimmers
+    }
+
     /// Returns the index of an element's parameter, or `None` when either is out of range.
     pub fn index(&self, element: usize, parameter: usize) -> Option<usize> {
         let start = *self.element_starts.get(element)?;
