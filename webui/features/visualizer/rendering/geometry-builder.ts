@@ -40,13 +40,13 @@ import type {
 import { bindEmitterOpticalParameters } from "../model/optical-bindings";
 import { excludeFromSelection } from "../model/selection-exclusion";
 import type { EmitterData, FixtureInstance } from "../model/types";
-import { EMITTER_RADIANCE } from "./emitter-radiance";
 import {
   createEmitterBatches,
   type EmitterBatch,
   filterRegularRow,
   updateEmitterBatches,
-} from "./fixture-renderers/emitter-batches";
+} from "./emitter-batches";
+import { EMITTER_RADIANCE } from "./emitter-radiance";
 import { createGdtfJoints, type GdtfJoint } from "./gdtf-joints";
 import { loadMesh } from "./mesh-loader";
 

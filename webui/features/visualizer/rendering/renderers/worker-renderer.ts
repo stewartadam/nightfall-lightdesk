@@ -237,7 +237,6 @@ export class WorkerRendererProxy implements IVisualizerRenderer {
           ...fixture,
           geometry: unwrap(fixture.geometry),
           elements: unwrap(fixture.elements),
-          layout: unwrap(fixture.layout),
         })),
       ),
     );

@@ -11,9 +11,8 @@
  * Encapsulates beam update logic for use in both main thread and worker modes.
  */
 
-import type { EmitterData } from "../../model/types";
+import type { EmitterData, FixtureInstance } from "../../model/types";
 import { VISIBLE_INTENSITY_THRESHOLD } from "../emitter-radiance";
-import type { ExtendedFixtureInstance } from "../fixture-renderers";
 import type { EmitterColor } from "../geometry-builder";
 import { apertureId } from "./aperture-id";
 import type { BeamManager } from "./beam-manager";
@@ -85,7 +84,7 @@ export class BeamUpdater {
    * Sync beams with current fixture instances.
    * Call this when fixtures are added/removed.
    */
-  syncWithFixtures(fixtures: Map<string, ExtendedFixtureInstance>): void {
+  syncWithFixtures(fixtures: Map<string, FixtureInstance>): void {
     this.beamManager.syncWithFixtures(fixtures);
     const live = new Set<EmitterData>();
     for (const [uid, fixture] of fixtures)
@@ -132,7 +131,7 @@ export class BeamUpdater {
    */
   updateFixtureBeam(
     uid: string,
-    instance: ExtendedFixtureInstance,
+    instance: FixtureInstance,
     elementColors: Map<string, BeamColorData>,
   ): void {
     if (!this.enabled) return;

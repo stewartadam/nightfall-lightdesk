@@ -12,7 +12,14 @@
  * `/e2e/fixtures/optics.html`; the Node-side counterpart is `webui/e2e/optics-harness.ts`.
  */
 
-import { WebGPURenderer } from "three/webgpu";
+import { Matrix4, WebGPURenderer } from "three/webgpu";
+import {
+  BeamType,
+  type FixtureGeometry,
+  type GeometryNode,
+  GeometryType,
+  PrimitiveType,
+} from "../../types";
 import { WEBGPU_UNAVAILABLE } from "./optics-constants";
 
 /** Name of the backend a renderer actually initialized. */
@@ -242,4 +249,54 @@ export async function waitForGoboSlots(
   const states = slots.map((slot) => slot.status);
   if (states.some((state) => state !== "ready"))
     throw new Error(`Gobo slots did not load: ${states.join(", ")}`);
+}
+
+/**
+ * Builds GDTF geometry for a flat grid of emitting cells, the shape LED bars and pixel panels
+ * take: `columns` by `rows` cube cells `pitch` metres apart, centred on the origin in the XY
+ * plane, each a beam node of `beamType` controlled by element `String(index)` in row-major
+ * order. Cells face local -Z, the GDTF beam direction.
+ */
+export function emitterGridGeometry(options: {
+  columns: number;
+  rows?: number;
+  pitch: number;
+  beamType?: BeamType;
+}): FixtureGeometry {
+  const { columns, rows = 1, pitch, beamType = BeamType.Glow } = options;
+  const nodes: GeometryNode[] = [];
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const index = row * columns + column;
+      nodes.push({
+        name: `Cell ${index}`,
+        geometryType: GeometryType.Beam,
+        controlledElement: String(index),
+        parentIndex: -1,
+        transform: {
+          elements: new Matrix4()
+            .makeTranslation(
+              (column - (columns - 1) / 2) * pitch,
+              ((rows - 1) / 2 - row) * pitch,
+              0,
+            )
+            .toArray(),
+        },
+        model: {
+          name: "Cell",
+          primitiveType: PrimitiveType.Cube,
+          length: pitch * 0.9,
+          width: pitch * 0.9,
+          height: 0.004,
+        },
+        beam: {
+          radius: pitch * 0.45,
+          throwRatio: 1,
+          rectangleRatio: 1,
+          physical: { beamType, beamAngle: 2, fieldAngle: 4, lumens: 200 },
+        },
+      });
+    }
+  }
+  return { nodes, roots: nodes.map((_, index) => index) };
 }

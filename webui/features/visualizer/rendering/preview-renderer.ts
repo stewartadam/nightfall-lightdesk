@@ -38,16 +38,11 @@ import type {
   FixtureGeometry,
   GetFixtureProfileResponse,
 } from "../../../types";
-import type { RenderableFixture } from "../model/types";
+import type { FixtureInstance, RenderableFixture } from "../model/types";
 import { BeamManager, BeamUpdater } from "./effects";
-import type { ExtendedFixtureInstance } from "./fixture-renderers";
 import {
-  buildFixtureWithoutGeometry,
-  buildFixtureWithRenderer,
-  disposeFixtureWithRenderer,
-  updateFixtureColors,
-} from "./fixture-renderers";
-import {
+  buildGeometryTree,
+  disposeFixtureInstance,
   type EmitterColor,
   meshSwapGeneration,
   updateEmitterColors,
@@ -78,7 +73,7 @@ const PREVIEW_EMITTER_COLOR: EmitterColor = {
  * per-element colors so beams can be published from the same values.
  */
 function colorPreviewEmitters(
-  instance: ExtendedFixtureInstance,
+  instance: FixtureInstance,
 ): Map<string, EmitterColor> {
   const elementColors = new Map<string, EmitterColor>();
   if (instance.emitters.size === 0) return elementColors;
@@ -86,11 +81,7 @@ function colorPreviewEmitters(
   for (const [, emitter] of instance.emitters) {
     elementColors.set(emitter.controlledElement, PREVIEW_EMITTER_COLOR);
   }
-  if (instance.rendererType === "gdtf") {
-    updateEmitterColors(instance, elementColors);
-  } else {
-    updateFixtureColors(instance, elementColors);
-  }
+  updateEmitterColors(instance, elementColors);
   return elementColors;
 }
 
@@ -104,12 +95,8 @@ export interface PreviewFixtureDefinition {
   model: string;
   /** Optional GDTF geometry for geometry-backed previews. */
   geometry: FixtureGeometry | null;
-  /** Fixture elements used by specialized renderers. */
+  /** Fixture elements whose labels bind the geometry's emitters. */
   elements: RenderableFixture["elements"];
-  /** Optional beam type for renderer defaults. */
-  beamType?: RenderableFixture["beamType"];
-  /** Explicit physical layout for built-in fixtures. */
-  layout?: RenderableFixture["layout"];
 }
 
 /**
@@ -126,8 +113,6 @@ export function profileToPreviewFixture(
     model: fixture.model,
     geometry: profile.geometry ?? null,
     elements: fixture.elements,
-    beamType: fixture.physical?.beamType,
-    layout: fixture.layout,
   };
 }
 
@@ -143,7 +128,7 @@ export interface PreviewRendererState {
   directionalLight: DirectionalLight;
   /** Publishes the previewed fixture's apertures through the visualizer's shared beam batch. */
   beamUpdater: BeamUpdater;
-  fixtureInstance: ExtendedFixtureInstance | null;
+  fixtureInstance: FixtureInstance | null;
   isPaused: boolean;
   /** Frames still to draw at full rate after the scene, size or view last changed. */
   activeFrames: number;
@@ -270,37 +255,26 @@ export function setPreviewFixture(
   // Dispose existing fixture
   if (state.fixtureInstance) {
     state.scene.remove(state.fixtureInstance.group);
-    disposeFixtureWithRenderer(state.fixtureInstance);
+    disposeFixtureInstance(state.fixtureInstance);
     state.fixtureInstance = null;
     state.beamUpdater.syncWithFixtures(new Map());
   }
 
   // Load new fixture if provided
   if (fixture) {
-    const instance = fixture.geometry
-      ? buildFixtureWithRenderer(
-          "preview",
-          fixture.geometry,
-          fixture.elements,
-          fixture.beamType,
-          PREVIEW_RENDER_PROFILE,
-          fixture.layout,
-        )
-      : buildFixtureWithoutGeometry(
-          "preview",
-          fixture.elements,
-          fixture.beamType,
-          PREVIEW_RENDER_PROFILE,
-          fixture.layout,
-        );
-
-    if (!instance) {
+    if (!fixture.geometry) {
       // The old fixture is gone either way, so draw the empty scene now.
       state.framed = false;
       markPreviewChanged(state);
       return;
     }
 
+    const instance = buildGeometryTree(
+      "preview",
+      fixture.geometry,
+      fixture.elements,
+      PREVIEW_RENDER_PROFILE.emitterDisplayGain,
+    );
     state.fixtureInstance = instance;
     const elementColors = colorPreviewEmitters(instance);
     state.scene.add(instance.group);
@@ -454,7 +428,7 @@ export function disposePreviewRenderer(state: PreviewRendererState): void {
   // Dispose fixture
   if (state.fixtureInstance) {
     state.scene.remove(state.fixtureInstance.group);
-    disposeFixtureWithRenderer(state.fixtureInstance);
+    disposeFixtureInstance(state.fixtureInstance);
   }
   // Removes the shared beam draw before the scene traversal below disposes what remains.
   state.beamUpdater.dispose();

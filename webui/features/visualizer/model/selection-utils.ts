@@ -16,15 +16,14 @@ import type { Object3D } from "three";
 import { Mesh } from "three/webgpu";
 import { getLogger } from "../../../lib/logger";
 import type { SelectionTarget } from "../../../lib/selection-targets";
-import type { ExtendedFixtureInstance } from "../rendering/fixture-renderers";
 import { isExcludedFromSelection } from "./selection-exclusion";
-import type { SceneObjectInstance } from "./types";
+import type { FixtureInstance, SceneObjectInstance } from "./types";
 
 const log = getLogger(import.meta.url);
 
 /** Resolve a selection target's fixture-element label from explicit label or index. */
 function resolveTargetElementLabel(
-  instance: ExtendedFixtureInstance,
+  instance: FixtureInstance,
   target: SelectionTarget,
 ): string | undefined {
   if (target.elementLabel) return target.elementLabel;
@@ -37,7 +36,7 @@ function resolveTargetElementLabel(
 
 /** Return an emitter object whose controlled element matches a label. */
 function findEmitterForElementLabel(
-  instance: ExtendedFixtureInstance,
+  instance: FixtureInstance,
   elementLabel: string,
 ): Object3D | undefined {
   for (const emitter of instance.emitters.values()) {
@@ -51,9 +50,7 @@ function findEmitterForElementLabel(
  * Walks the fixture group and skips any mesh a renderer flagged with
  * `excludeFromSelection` (beams, lenses, emitter pixels, debug markers).
  */
-export const getSelectionMeshes = (
-  instance: ExtendedFixtureInstance,
-): Object3D[] => {
+export const getSelectionMeshes = (instance: FixtureInstance): Object3D[] => {
   const meshes: Object3D[] = [];
   instance.group.traverse((child) => {
     if (child instanceof Mesh && !isExcludedFromSelection(child)) {
@@ -65,35 +62,11 @@ export const getSelectionMeshes = (
 
 /** Get the most specific highlightable objects for a selection target. */
 export function getSelectionTargetObjects(
-  instance: ExtendedFixtureInstance,
+  instance: FixtureInstance,
   target: SelectionTarget,
 ): Object3D[] {
   const elementLabel = resolveTargetElementLabel(instance, target);
   if (!elementLabel) return getSelectionMeshes(instance);
-
-  if (instance.rendererType === "led-bar" && instance.ledBarData) {
-    const cellIndex = instance.ledBarData.elementToCellIndex.get(elementLabel);
-    const mesh =
-      cellIndex !== undefined
-        ? instance.ledBarData.cellSelectionMeshes[cellIndex]
-        : undefined;
-    if (mesh) return [mesh];
-  }
-
-  if (instance.rendererType === "strobe-panel" && instance.strobePanelData) {
-    const pixelIndex =
-      instance.strobePanelData.pixelElementLabels.indexOf(elementLabel);
-    if (pixelIndex >= 0) {
-      const mesh = instance.strobePanelData.pixelMeshes[pixelIndex];
-      if (mesh) return [mesh];
-    }
-    const segmentIndex =
-      instance.strobePanelData.whiteSegmentElementLabels.indexOf(elementLabel);
-    if (segmentIndex >= 0) {
-      const mesh = instance.strobePanelData.whiteSegmentMeshes[segmentIndex];
-      if (mesh) return [mesh];
-    }
-  }
 
   const emitter = findEmitterForElementLabel(instance, elementLabel);
   if (emitter) return [emitter];
@@ -124,19 +97,19 @@ export class SelectionHighlighter {
   private programmerValueObjects: Object3D[] = [];
   private activeTargetObjects: Object3D[] = [];
   private highlightEnabled = true;
-  private fixtureInstances: Map<string, ExtendedFixtureInstance>;
+  private fixtureInstances: Map<string, FixtureInstance>;
   private sceneObjectInstances: Map<string, SceneObjectInstance> = new Map();
   private currentSelection: Set<string> = new Set();
   private currentEditSelection: Set<string> = new Set();
   private currentProgrammerValues: Set<string> = new Set();
   private currentTargets: SelectionTarget[] = [];
 
-  constructor(fixtureInstances: Map<string, ExtendedFixtureInstance>) {
+  constructor(fixtureInstances: Map<string, FixtureInstance>) {
     this.fixtureInstances = fixtureInstances;
   }
 
   /** Update fixture instances and re-apply the current highlight state. */
-  setFixtureInstances(instances: Map<string, ExtendedFixtureInstance>): void {
+  setFixtureInstances(instances: Map<string, FixtureInstance>): void {
     this.fixtureInstances = instances;
     this.updateSelectedObjects();
   }
