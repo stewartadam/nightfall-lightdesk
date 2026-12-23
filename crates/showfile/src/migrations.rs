@@ -13,6 +13,7 @@
 
 mod action_references;
 mod assertion_sets;
+mod builtin_rotations;
 mod cue_tracking_modes;
 mod fixture_types;
 mod fx_waveform_fractions;
@@ -105,6 +106,7 @@ pub(crate) fn migrate_showfile_json(showfile: &mut Value, version: u32) -> Resul
             33 => goto_cues::migrate_v33_to_v34(showfile)?,
             34 => fixture_types::migrate_v34_to_v35(showfile)?,
             35 => legacy_layouts::migrate_v35_to_v36(showfile)?,
+            36 => builtin_rotations::migrate_v36_to_v37(showfile)?,
             _ => return Err(format!("no migration from showfile version {version}")),
         }
         version += 1;
