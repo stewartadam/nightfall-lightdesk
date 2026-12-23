@@ -758,7 +758,11 @@ fn movement_speed_channels_state_degrees_per_second() {
         let [function] = parameter.functions.as_slice() else {
             panic!("{model} speed should have one function");
         };
-        assert_eq!(function.physical_unit, PhysicalUnit::AngularSpeed, "{model}");
+        assert_eq!(
+            function.physical_unit,
+            PhysicalUnit::AngularSpeed,
+            "{model}"
+        );
         assert_eq!(
             (function.physical_from, function.physical_to),
             (180.0, 720.0),
