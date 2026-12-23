@@ -26,6 +26,7 @@ import {
 import type { FixtureElement, FixturePhysical } from "../../../../types";
 import { excludeFromSelection } from "../../model/selection-exclusion";
 import type { EmitterData, FixtureInstance } from "../../model/types";
+import { fixturePositionSpeed } from "../gdtf-joints";
 import {
   createEmitterBatches,
   type EmitterBatch,
@@ -65,7 +66,6 @@ const STRIP_BOTTOM_Y = -0.08;
 const TILT_RANGE_DEGREES = 270;
 const TILT_UP_REFERENCE_DEGREES = -90;
 const DEFAULT_TILT_SPEED_DEG_PER_SEC = 180;
-const MAX_TILT_SPEED_DEG_PER_SEC = 720;
 const FLAT_EMITTER_COLOR = new Color();
 
 interface EmitterColorData {
@@ -74,7 +74,7 @@ interface EmitterColorData {
   blue: number;
   intensity: number;
   tilt?: number;
-  tiltSpeed?: number;
+  positionSpeed?: number;
   zoom?: number;
   /** Full beam angle when the zoom channel carries degree metadata. */
   zoomDegrees?: number;
@@ -273,7 +273,6 @@ export function updateRotatingWashBeamColors(
   const zoomDegrees = control?.zoomDegrees;
   const frost = control?.frost ?? 0;
   const tilt = control?.tilt ?? 0;
-  const tiltSpeed = control?.tiltSpeed;
   data.targetTilt = MathUtils.degToRad(
     TILT_UP_REFERENCE_DEGREES + tilt * TILT_RANGE_DEGREES,
   );
@@ -286,13 +285,7 @@ export function updateRotatingWashBeamColors(
 
   if (deltaSeconds > 0) {
     const speed =
-      tiltSpeed === undefined
-        ? DEFAULT_TILT_SPEED_DEG_PER_SEC
-        : MathUtils.lerp(
-            DEFAULT_TILT_SPEED_DEG_PER_SEC,
-            MAX_TILT_SPEED_DEG_PER_SEC,
-            MathUtils.clamp(tiltSpeed, 0, 1),
-          );
+      fixturePositionSpeed(elementColors) ?? DEFAULT_TILT_SPEED_DEG_PER_SEC;
     const maxStep = MathUtils.degToRad(speed * deltaSeconds);
     const tiltDelta = data.targetTilt - data.currentTilt;
     data.currentTilt += MathUtils.clamp(tiltDelta, -maxStep, maxStep);

@@ -1780,7 +1780,21 @@ async function installRotatingWashBeamFixture(page: Page): Promise<string> {
             label: "Control",
             parameters: [
               parameter("Tilt"),
-              customParameter("Tilt Speed"),
+              {
+                ...customParameter("PositionMSpeed"),
+                // The built-in states its movement speed in degrees per second.
+                functions: [
+                  {
+                    name: "PositionMSpeed",
+                    attribute: "PositionMSpeed",
+                    dmx_from: 0,
+                    dmx_to: 255,
+                    physical_from: 180,
+                    physical_to: 720,
+                    physical_unit: "AngularSpeed",
+                  },
+                ],
+              },
               parameter("Zoom"),
               parameter("Intensity"),
             ],
@@ -1850,7 +1864,7 @@ async function holdRotatingWashBeamImmediateOutput(
         // Mid-travel of the wash's zoom function (DMX 0 = 34°, 255 = 1°).
         Zoom: 127,
         Intensity: 255,
-        "Tilt Speed": 255,
+        PositionMSpeed: 255,
       };
       const beam = {
         Red: 255,

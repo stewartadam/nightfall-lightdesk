@@ -13,7 +13,7 @@
 <Attribute Name="Frost1" Pretty="Frost1" Feature="Control.Control" PhysicalUnit="None"/>
 <Attribute Name="Gobo1" Pretty="Gobo1" Feature="Control.Control" PhysicalUnit="None"/>
 <Attribute Name="Pan" Pretty="Pan" Feature="Control.Control" PhysicalUnit="Angle"/>
-<Attribute Name="Pan/Tilt Speed" Pretty="Pan/Tilt Speed" Feature="Control.Control" PhysicalUnit="None"/>
+<Attribute Name="PositionMSpeed" Pretty="Pos MSpeed" Feature="Control.Control" PhysicalUnit="AngularSpeed"/>
 <Attribute Name="Prism1" Pretty="Prism1" Feature="Control.Control" PhysicalUnit="None"/>
 <Attribute Name="Reset" Pretty="Reset" Feature="Control.Control" PhysicalUnit="None"/>
 <Attribute Name="Ring Color" Pretty="Ring Color" Feature="Control.Control" PhysicalUnit="None"/>
@@ -52,8 +52,8 @@
 </LogicalChannel>
 </DMXChannel>
 <DMXChannel DMXBreak="1" Offset="5" Highlight="None" Geometry="Head">
-<LogicalChannel Attribute="Pan/Tilt Speed" Snap="No" Master="None">
-<ChannelFunction Name="Pan/Tilt Speed" Attribute="Pan/Tilt Speed" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+<LogicalChannel Attribute="PositionMSpeed" Snap="No" Master="None">
+<ChannelFunction Name="PositionMSpeed" Attribute="PositionMSpeed" DMXFrom="0/1" Default="0/1" PhysicalFrom="180" PhysicalTo="720"/>
 </LogicalChannel>
 </DMXChannel>
 <DMXChannel DMXBreak="1" Offset="6" Highlight="None" Geometry="Head">

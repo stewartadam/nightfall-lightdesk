@@ -513,7 +513,7 @@ export class SceneManager {
       intensity: number;
       pan?: number;
       tilt?: number;
-      tiltSpeed: number;
+      positionSpeed?: number;
       zoom?: number;
       zoomDegrees?: number;
       frost: number;
@@ -548,7 +548,7 @@ export class SceneManager {
             EmitterColor & {
               pan?: number;
               tilt?: number;
-              tiltSpeed?: number;
+              positionSpeed?: number;
               zoom?: number;
               frost?: number;
               strobeShutter?: number;
@@ -582,7 +582,7 @@ export class SceneManager {
             ),
             pan: dmx.pan,
             tilt: dmx.tilt,
-            tiltSpeed: dmx.tiltSpeed,
+            positionSpeed: dmx.positionSpeed,
             zoom: dmx.zoom,
             frost: dmx.frost,
             white: dmx.white,

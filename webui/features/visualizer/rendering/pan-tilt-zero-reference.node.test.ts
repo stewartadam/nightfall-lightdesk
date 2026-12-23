@@ -385,7 +385,7 @@ function controlFirstStrobeElements(whiteSegmentCount = 16): FixtureElement[] {
     element("Tilt Axis", ["Tilt"]),
     {
       label: "Rotation Speed",
-      parameters: [customParameter("Rotation Speed")],
+      parameters: [positionSpeedParameter()],
     },
     { label: "Reset", parameters: [] },
     ...Array.from({ length: whiteSegmentCount }, (_, index) =>
@@ -433,7 +433,7 @@ function rotatingWashBeamElements(): FixtureElement[] {
       label: "Control",
       parameters: [
         parameter("Tilt", 270),
-        customParameter("Tilt Speed"),
+        positionSpeedParameter(),
         parameter("Zoom"),
         parameter("Intensity"),
       ],
@@ -1200,128 +1200,91 @@ test("generic wash beam apertures keep independent optical output", () => {
 });
 
 /**
- * Verifies the Generic wash beam zero/default speed matches the moving-head baseline.
+ * Returns a position speed channel whose profile states 180-720 degrees per second, as the
+ * built-in fixtures do.
  */
-test("generic wash beam zero tilt speed uses moving-head baseline", () => {
-  const controlElement = rotatingWashBeamElements()[0];
-  const controlDmx = extractElementDmxData(
-    { "Tilt Speed": 128 },
-    controlElement,
-  );
-  const spotSpeedDmx = extractElementDmxData(
-    { "Pan/Tilt Speed": 128 },
-    { label: "Head", parameters: [customParameter("Pan/Tilt Speed")] },
-  );
-  const strobeSpeedDmx = extractElementDmxData(
-    { "Rotation Speed": 128 },
-    {
-      label: "Rotation Speed",
-      parameters: [customParameter("Rotation Speed")],
-    },
-  );
-  const ambiguousCustomDmx = extractElementDmxData(
-    { Custom: 255 },
-    controlElement,
-  );
-  approx(controlDmx["Tilt Speed"], 128 / 255);
-  approx(controlDmx.tiltSpeed, 128 / 255);
-  approx(spotSpeedDmx.tiltSpeed, 128 / 255);
-  approx(strobeSpeedDmx.tiltSpeed, 128 / 255);
-  approx(ambiguousCustomDmx.tiltSpeed, 3 / 13);
-  assert.equal(ambiguousCustomDmx["Tilt Speed"], undefined);
-
-  const zeroSpeed = buildRotatingWashBeamFixture(
-    "fixture-rotating-wash-beam-zero-speed",
-    rotatingWashBeamElements(),
-  );
-  const defaultSpeed = buildRotatingWashBeamFixture(
-    "fixture-rotating-wash-beam-default-speed",
-    rotatingWashBeamElements(),
-  );
-  const fast = buildRotatingWashBeamFixture(
-    "fixture-rotating-wash-beam-fast",
-    rotatingWashBeamElements(),
-  );
-  const initialControl = {
-    red: 0,
-    green: 0,
-    blue: 0,
-    intensity: 1,
-    tilt: 0,
-    tiltSpeed: 1,
-    zoom: 0.5,
+function positionSpeedParameter(
+  unit = PhysicalUnit.AngularSpeed,
+): FixtureElement["parameters"][number] {
+  return {
+    ...customParameter("PositionMSpeed"),
+    functions: [
+      {
+        name: "PositionMSpeed",
+        attribute: "PositionMSpeed",
+        dmx_from: 0,
+        dmx_to: 255,
+        physical_from: 180,
+        physical_to: 720,
+        physical_unit: unit,
+      },
+    ],
   };
+}
 
-  updateRotatingWashBeamColors(zeroSpeed, new Map([["0", initialControl]]));
-  updateRotatingWashBeamColors(defaultSpeed, new Map([["0", initialControl]]));
-  updateRotatingWashBeamColors(fast, new Map([["0", initialControl]]));
+/**
+ * Verifies a position speed channel is read in the degrees per second its profile states,
+ * whichever element carries it, and ignored when the profile gives it no speed unit.
+ */
+test("position speed comes from the profile's degrees per second", () => {
+  const speed = (element: FixtureElement) =>
+    extractElementDmxData({ PositionMSpeed: 255 }, element).positionSpeed;
+  approx(
+    speed({ label: "Control", parameters: [positionSpeedParameter()] })!,
+    720,
+  );
+  approx(
+    speed({ label: "Rotation Speed", parameters: [positionSpeedParameter()] })!,
+    720,
+  );
+  assert.equal(
+    speed({
+      label: "Control",
+      parameters: [positionSpeedParameter(PhysicalUnit.None)],
+    }),
+    undefined,
+  );
+  assert.equal(
+    speed({ label: "Control", parameters: [customParameter("Tilt Speed")] }),
+    undefined,
+  );
+});
 
-  zeroSpeed.rotatingWashBeamData.lastUpdateTime = performance.now() - 500;
-  defaultSpeed.rotatingWashBeamData.lastUpdateTime = performance.now() - 500;
-  fast.rotatingWashBeamData.lastUpdateTime = performance.now() - 1000;
-
-  updateRotatingWashBeamColors(
-    zeroSpeed,
-    new Map([
-      [
-        "0",
-        {
-          red: 0,
-          green: 0,
-          blue: 0,
-          intensity: 1,
-          tilt: 135 / 270,
-          tiltSpeed: 0,
-          zoom: 0.5,
-        },
-      ],
-    ]),
-  );
-  updateRotatingWashBeamColors(
-    defaultSpeed,
-    new Map([
-      [
-        "0",
-        {
-          red: 0,
-          green: 0,
-          blue: 0,
-          intensity: 1,
-          tilt: 135 / 270,
-          zoom: 0.5,
-        },
-      ],
-    ]),
-  );
-  updateRotatingWashBeamColors(
-    fast,
-    new Map([
-      [
-        "0",
-        {
-          red: 0,
-          green: 0,
-          blue: 0,
-          intensity: 1,
-          tilt: 135 / 270,
-          tiltSpeed: 1,
-          zoom: 0.5,
-        },
-      ],
-    ]),
-  );
+/**
+ * Verifies the Generic wash beam tilts at the fixture's position speed, and at the
+ * moving-head baseline of 180 degrees per second when the profile states none.
+ */
+test("generic wash beam tilts at the fixture's position speed", () => {
+  const tiltAfter = (seconds: number, positionSpeed?: number) => {
+    const fixture = buildRotatingWashBeamFixture(
+      "fixture-rotating-wash-beam-speed",
+      rotatingWashBeamElements(),
+    );
+    const control = {
+      red: 0,
+      green: 0,
+      blue: 0,
+      intensity: 1,
+      tilt: 0,
+      zoom: 0.5,
+    };
+    updateRotatingWashBeamColors(fixture, new Map([["0", control]]));
+    fixture.rotatingWashBeamData.lastUpdateTime =
+      performance.now() - seconds * 1000;
+    updateRotatingWashBeamColors(
+      fixture,
+      new Map([["0", { ...control, tilt: 135 / 270, positionSpeed }]]),
+    );
+    return fixture.rotatingWashBeamData.tiltGroup.rotation.x;
+  };
 
   const initialTilt = MathUtils.degToRad(-90);
   const targetTilt = MathUtils.degToRad(45);
-  const zeroSpeedTilt = zeroSpeed.rotatingWashBeamData.tiltGroup.rotation.x;
-  const defaultSpeedTilt =
-    defaultSpeed.rotatingWashBeamData.tiltGroup.rotation.x;
-  const fastTilt = fast.rotatingWashBeamData.tiltGroup.rotation.x;
-
-  assert.ok(zeroSpeedTilt > initialTilt && zeroSpeedTilt < targetTilt);
-  approx(zeroSpeedTilt, MathUtils.degToRad(0), 0.03);
-  approx(defaultSpeedTilt, MathUtils.degToRad(0), 0.03);
-  approx(fastTilt, targetTilt);
+  approx(tiltAfter(0.5), MathUtils.degToRad(0), 0.03);
+  approx(tiltAfter(0.5, 180), MathUtils.degToRad(0), 0.03);
+  const slowest = tiltAfter(0.5, 180);
+  assert.ok(slowest > initialTilt && slowest < targetTilt);
+  approx(tiltAfter(0.25, 720), targetTilt, 0.03);
 });
 
 /**
@@ -1444,7 +1407,7 @@ test("strobe tilt refreshes every emitter world matrix", () => {
       ["Tilt Axis", { red: 0, green: 0, blue: 0, intensity: 0, tilt: -0.25 }],
       [
         "Rotation Speed",
-        { red: 0, green: 0, blue: 0, intensity: 0, tiltSpeed: 0 },
+        { red: 0, green: 0, blue: 0, intensity: 0, positionSpeed: 180 },
       ],
     ]),
   );

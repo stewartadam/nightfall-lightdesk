@@ -371,7 +371,7 @@ fn moving_spot_profile_matches_16_channel_order() {
             &Attribute::Pan,
             &Attribute::Tilt,
             &Attribute::Custom {
-                label: "Pan/Tilt Speed".to_owned(),
+                label: "PositionMSpeed".to_owned(),
             },
             &Attribute::Intensity,
             &Attribute::StrobeShutter,
@@ -734,4 +734,39 @@ fn geometry_provider_answers_only_for_the_current_revision() {
 
     fixture.library_asset_etag = Some("builtin:generic-100-segment-led-bar:v1".to_string());
     assert!(BuiltinGeometryProvider.get_geometry(&fixture).is_none());
+}
+
+/// Verifies every built-in with a movement speed channel uses GDTF's PositionMSpeed and states
+/// it in degrees per second, from the 180 the visualizer moves at by default up to 720.
+#[test]
+fn movement_speed_channels_state_degrees_per_second() {
+    let speed = Attribute::Custom {
+        label: "PositionMSpeed".to_owned(),
+    };
+    for (model, mode) in [
+        ("Moving Head Spot 16ch", "Spot"),
+        ("Strobe Matrix", "316ch"),
+        ("12-segment Rotating Wash Beam", "Beam"),
+    ] {
+        let fixture = create_builtin_fixture(1, "Generic", model, mode).expect("built-in");
+        let parameter = fixture
+            .elements
+            .iter()
+            .flat_map(|element| &element.parameters)
+            .find(|parameter| parameter.attribute == speed)
+            .unwrap_or_else(|| panic!("{model} should have a PositionMSpeed channel"));
+        let [function] = parameter.functions.as_slice() else {
+            panic!("{model} speed should have one function");
+        };
+        assert_eq!(
+            function.physical_unit,
+            PhysicalUnit::AngularSpeed,
+            "{model}"
+        );
+        assert_eq!(
+            (function.physical_from, function.physical_to),
+            (180.0, 720.0),
+            "{model}"
+        );
+    }
 }

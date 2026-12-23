@@ -304,7 +304,7 @@ export function updateFixtureColors(
       blue: number;
       intensity: number;
       tilt?: number;
-      tiltSpeed?: number;
+      positionSpeed?: number;
       pan?: number;
       zoom?: number;
       frost?: number;

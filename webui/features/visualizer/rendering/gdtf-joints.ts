@@ -68,7 +68,22 @@ export type JointInput = {
   panRotation?: number;
   /** Continuous tilt rotation in degrees per second. */
   tiltRotation?: number;
+  /** Pan and tilt movement speed in degrees per second, from the profile. */
+  positionSpeed?: number;
 };
+
+/**
+ * Returns the fixture's pan and tilt movement speed in degrees per second: the first element
+ * whose profile states one, since a speed channel moves every joint of the fixture.
+ */
+export function fixturePositionSpeed(
+  inputs: ReadonlyMap<string, { positionSpeed?: number }>,
+): number | undefined {
+  for (const input of inputs.values()) {
+    if (input.positionSpeed !== undefined) return input.positionSpeed;
+  }
+  return undefined;
+}
 
 /**
  * Creates one joint for every node with movement axes, bound to the node's
@@ -134,7 +149,8 @@ function nearestTurn(angle: number, target: number): number {
  * a continuous rotation speed is set.
  *
  * With `speedDegPerSec` set, each positioned axis moves at most that far per
- * elapsed second of the supplied clock; the first update snaps to the
+ * elapsed second of the supplied clock (by default the fixture's position speed, or
+ * 180°/s when its profile states none); the first update snaps to the
  * target. Pass `null` to apply targets immediately. Joints whose element has
  * no input keep their pose, and the time they spend held does not count
  * toward their next movement or spin. A node's orientation is its rest pose
@@ -144,7 +160,8 @@ export function updateGdtfJoints(
   joints: GdtfJoint[],
   inputs: Map<string, JointInput>,
   nowMs: number,
-  speedDegPerSec: number | null = DEFAULT_JOINT_SPEED_DEG_PER_SEC,
+  speedDegPerSec: number | null = fixturePositionSpeed(inputs) ??
+    DEFAULT_JOINT_SPEED_DEG_PER_SEC,
 ): void {
   for (const joint of joints) {
     const input = inputs.get(joint.element);
