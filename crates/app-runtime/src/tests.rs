@@ -1282,7 +1282,9 @@ async fn sample_data_fanned_timing_skips_white_strobe_segments() {
             cue.identifiers.label
         );
         assert!(
-            !labels.iter().any(|label| label.starts_with("Strobe Dimmer")),
+            !labels
+                .iter()
+                .any(|label| label.starts_with("Strobe Dimmer")),
             "{} should leave the white strobe segments out",
             cue.identifiers.label
         );
