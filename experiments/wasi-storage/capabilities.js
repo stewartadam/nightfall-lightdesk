@@ -20,6 +20,7 @@ async function check(name, operation) {
 
 /** Exercise each capability on the same kind of dedicated worker as P1. */
 async function probe() {
+  await check("root", () => navigator.storage.getDirectory());
   await check("jspi", async () => {
     // (module (import "m" "f" (func $f (result i32))) (func (export "g") (result i32) call $f))
     const bytes = new Uint8Array([

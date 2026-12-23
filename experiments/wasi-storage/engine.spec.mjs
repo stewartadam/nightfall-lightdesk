@@ -12,7 +12,25 @@ import { createServer } from "node:http";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { gunzipSync } from "node:zlib";
-import { expect, test } from "@playwright/test";
+import { test as base, expect } from "@playwright/test";
+
+const test =
+  process.env.WASI_PERSISTENT === "1"
+    ? base.extend({
+        /** Give each test a disposable profile so WebKit can open OPFS. */
+        context: async ({ playwright, browserName, headless }, use) => {
+          const context = await playwright[browserName].launchPersistentContext(
+            "",
+            { headless },
+          );
+          try {
+            await use(context);
+          } finally {
+            await context.close();
+          }
+        },
+      })
+    : base;
 
 const runtime = process.env.WASI_RUNTIME === "1";
 const baseline = process.env.WASI_BASELINE;
@@ -200,6 +218,7 @@ if (recovery) {
         process.stdout.write("Cross-tab lock transfer passed\n");
       }
       expect(results).toEqual({
+        root: "ok",
         jspi: "ok",
         writer: "ok",
         readers: "ok",

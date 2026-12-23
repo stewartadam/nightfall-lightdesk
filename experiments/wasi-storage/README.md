@@ -35,6 +35,12 @@ as the control. The experiment config reads this variable because the
 wrapper's `--browser` option only accepts Chromium and Firefox. Leave
 `WASI_PROFILE` unset outside Chromium.
 
+Compare WebKit's default context with a fresh persistent profile by adding
+`WASI_PERSISTENT=1` to the capability command. The latter launches a new
+temporary browser profile per test and closes it afterward. Use the same
+setting with `WASI_BROWSER=webkit` for writer recovery on macOS. The default
+context failed at `navigator.storage.getDirectory()` on WebKit 27.2.
+
 Capture the version, per-operation results and cross-tab lock result.
 The strict capability assertion fails if any operation fails, including a
 second simultaneous reader. A failure there alone still warrants running

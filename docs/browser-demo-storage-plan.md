@@ -598,6 +598,38 @@ export in PR 6 so reviewers can retrieve work from the first editable build.
 
 ### Browser and performance checks
 
+**Local capability results · December 23, 2026.** Playwright 1.66.0 on
+macOS 27.2.1 (arm64), starting at `4f24b4d5`. Playwright installed its
+mac15-arm64 fallback build for WebKit 27.2 (revision 2405). These are
+Playwright results only. Shipping Safari still needs a deployed preview test.
+
+| Dedicated worker operation | Chromium 160.0.8195.19 | Firefox 162.0 | WebKit default | WebKit persistent |
+| --- | --- | --- | --- | --- |
+| Suspend Wasm and resume with 42 via JSPI | Pass | Pass | Pass | Pass |
+| Open OPFS root with `getDirectory()` | Pass | Pass | `UnknownError` | Pass |
+| Open sync writer, write, flush and close | Pass | Pass | Blocked at root | Pass |
+| Read back 42 through the first sync reader | Pass | Pass | Blocked at root | Pass |
+| Open a second read-only handle while the first stays open | Pass | `NoModificationAllowedError` | Blocked at root | `InvalidStateError` |
+| Move over an existing file and verify its contents | Pass | Pass | Blocked at root | Pass |
+| Acquire a Web Lock and exclude another tab | Pass | Pass | Pass | Pass |
+| Transfer the lock after worker termination | Pass | Pass | Pass | Pass |
+
+Changing only the browser context to a fresh temporary persistent profile
+(`WASI_PERSISTENT=1`) let WebKit reach the file operations. The default
+profile's three storage errors all arose before opening a file. Only
+Chromium passed the strict probe. Exercise overlapping reads on both
+Firefox and WebKit before PR 5 assumes independent physical handles.
+
+**Playwright WebKit writer recovery.** All four tests passed with
+`WASI_BROWSER=webkit WASI_PERSISTENT=1` and the matched P1 release
+on `7c698d06` (P3 built first, Binaryen 130). Termination before promotion
+preserved cue 1.1 and retry saved 1.5. Termination requested at dispatch
+and tab close after promotion both reopened cue 1.5. The new owner read
+the complete replacement in 100 of 100 synthetic races. Dispatch may
+precede termination by enough time for the move to finish. The
+[media counts](#writer-recovery-and-media-io) matched Chromium and Firefox,
+including zero media bytes read or written on the cue-only save.
+
 **Playwright Firefox 162.0 on Linux.** The worker resumed a suspending
 Wasm call, wrote and flushed a synchronous handle, read it back, replaced
 an existing OPFS file and transferred a Web Lock across tabs. A second
@@ -692,6 +724,7 @@ payload bytes at the adapter, excluding setup and independent verification.
 | Renumber cue and save unchanged media | 0 | 0 |
 
 Prioritize the standalone import and the full media read on reopen. A
-cue-only save already reuses the media. These tests cover one file in
-Chromium. They do not establish power-loss durability, atomic directory
-moves, quota failure handling or recovery in other browsers.
+cue-only save already reuses the media. The [cross-browser runs](#browser-and-performance-checks)
+also exercised single-file promotion in Firefox and persistent WebKit.
+They do not establish power-loss durability, atomic directory moves,
+quota failure handling or recovery in shipping Safari.
