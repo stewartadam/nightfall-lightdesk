@@ -7,5 +7,8 @@
 	<!-- Lets the hardened runtime open audio inputs, which LTC timecode input reads. -->
 	<key>com.apple.security.device.audio-input</key>
 	<true/>
+	<!-- Lets the hardened runtime execute FX modules, which are compiled into MAP_JIT memory at load. -->
+	<key>com.apple.security.cs.allow-jit</key>
+	<true/>
 </dict>
 </plist>

@@ -5179,6 +5179,7 @@ dependencies = [
  "async-channel",
  "bevy_app",
  "bevy_ecs",
+ "libc",
  "moonshine-kind",
  "nightfall",
  "nightfall-clips",

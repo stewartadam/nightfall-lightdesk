@@ -39,6 +39,7 @@ use uuid::Uuid;
 
 /// AST conversion for fx module command parsing.
 pub mod ast_conv;
+mod code_memory;
 /// ECS event handling for stored fx module commands.
 pub mod events;
 /// Runtime playback and layer materialization for active fx module objects.

@@ -38,6 +38,9 @@ wasmtime = { version = "51.0", default-features = false, features = ["addr2line"
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 nightfall-workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
+[target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
+libc = "0.2"
+
 [lints]
 workspace = true
 
