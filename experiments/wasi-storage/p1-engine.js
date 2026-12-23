@@ -13,6 +13,7 @@ export async function loadP1(dir, io, tmp, sync) {
   const { guest, drain } = await instantiateP1(dir, io, tmp, sync);
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
+  const tick = WebAssembly.promising(guest.nf_tick);
   /** Copy the result before the next export can reuse or grow guest memory. */
   async function call(fn, inputs, ...tail) {
     const args = [];
@@ -39,6 +40,18 @@ export async function loadP1(dir, io, tmp, sync) {
   return {
     drain,
     engine: {
+      /** Advance one frame in the worker's single engine. */
+      tick(_session, delta) {
+        return tick(delta);
+      },
+      /** Copy the prototype's length-prefixed publications before the next tick. */
+      drain() {
+        return call(guest.nf_drain_output, []);
+      },
+      /** Match the P3 guest's linear memory capacity measurement. */
+      pages() {
+        return guest.memory.buffer.byteLength / 65536;
+      },
       /** Select the same stored demo as the P3 reactor. */
       async boot() {
         await call(guest.nf_create, ["nightfall-demo-v1", "nightfall-demo"], 1);

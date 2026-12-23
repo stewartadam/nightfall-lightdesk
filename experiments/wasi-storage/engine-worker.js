@@ -9,6 +9,7 @@
 import { gunzipSync, unzipSync } from "fflate";
 import { loadP1 } from "./p1-engine";
 import { mount } from "./p3-direct";
+import { benchmark, runtimeFixture } from "./responsiveness";
 
 const log = (message) => self.postMessage({ message });
 console.error = (...args) => log(args.join(" ").slice(0, 450));
@@ -121,6 +122,14 @@ async function moveInMemory(src, from, dst, to) {
 /** Observe both hosts' suspending imports without changing the returned promise. */
 async function loadEngine(host, dir, io, tmp) {
   const { sample } = io;
+  const compile = WebAssembly.compileStreaming;
+  /** Capture streaming compilation including overlapping download of the main module. */
+  WebAssembly.compileStreaming = async (source) => {
+    const start = performance.now();
+    const module = await compile(source);
+    sample("compileStreaming", performance.now() - start);
+    return module;
+  };
   const Original = WebAssembly.Suspending;
   WebAssembly.Suspending = new Proxy(Original, {
     /** Wrap each generated import when the component is instantiated. */
@@ -146,6 +155,7 @@ async function loadEngine(host, dir, io, tmp) {
     return { drain, engine: (await import("./out/engine/engine.js")).runtime };
   } finally {
     WebAssembly.Suspending = Original;
+    WebAssembly.compileStreaming = compile;
   }
 }
 
@@ -158,10 +168,14 @@ async function run({ root, phase, host, cacheDirectories, parity }) {
   const memory = phase === "memory";
   const base = memory ? await memoryCopy(disk) : disk;
   const dir = await folder(base, "data");
-  if (phase === (revised ? "convert" : "edit")) {
+  const runtime = phase === "demo" || phase === "large";
+  let fixture;
+  if (runtime || phase === (revised ? "convert" : "edit")) {
     const response = await fetch("./show.gz");
     if (!response.ok) throw Error("missing demo");
-    await seed(dir, `${show}/showfile.json.gz`, await response.arrayBuffer());
+    const raw = await response.arrayBuffer();
+    if (runtime) fixture = runtimeFixture(raw, phase);
+    await seed(dir, `${show}/showfile.json.gz`, fixture?.bytes ?? raw);
     await seed(dir, `${show}/${audio}`, new Uint8Array(16 << 20).fill(37));
     // The revision validator requires both tracks named by the bundled snapshot.
     if (revised)
@@ -181,6 +195,8 @@ async function run({ root, phase, host, cacheDirectories, parity }) {
     calls[operation] = (calls[operation] ?? 0) + 1;
     if (ms) waits[operation] = (waits[operation] ?? 0) + ms;
   }
+  const tmp = await folder(base, "tmp");
+  const loadStart = performance.now();
   const { engine, drain } = await loadEngine(
     host,
     dir,
@@ -204,8 +220,10 @@ async function run({ root, phase, host, cacheDirectories, parity }) {
         writes[path] = (writes[path] ?? 0) + n;
       },
     },
-    await folder(base, "tmp"),
+    tmp,
   );
+  const loadMs = performance.now() - loadStart;
+  const compileMs = waits.compileStreaming;
   /** Include pending host writes in the measured duration. */
   async function step(name, fn) {
     reads = {};
@@ -246,6 +264,38 @@ async function run({ root, phase, host, cacheDirectories, parity }) {
       session,
       JSON.stringify({ module, command: { type, data } }),
     );
+  if (runtime) {
+    const report = await benchmark(engine, session, command, fixture, () => {
+      reads = {};
+      writes = {};
+      calls = {};
+      return () => {
+        if (
+          Object.keys(reads).length ||
+          Object.keys(writes).length ||
+          calls.jspiPromise
+        )
+          throw Error(
+            `Unexpected storage or suspension: ${JSON.stringify({ reads, writes, calls })}`,
+          );
+      };
+    });
+    const wasm = performance
+      .getEntriesByType("resource")
+      .find((entry) => entry.name.endsWith(".wasm"));
+    log(
+      JSON.stringify({
+        runtime: phase,
+        host,
+        loadMs,
+        compileMs,
+        wasmBytes: wasm?.encodedBodySize,
+        fetchMs: wasm?.duration,
+        ...report,
+      }),
+    );
+    return;
+  }
   const request = (method, path, body = "") =>
     engine.request(
       session,

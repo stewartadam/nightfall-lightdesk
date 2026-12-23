@@ -79,6 +79,44 @@ work after the command returns. `calls` counts selected adapter operations
 operation. JSPI promise lifetimes include host work and can overlap other waits.
 They do not isolate the cost of suspension. Never add these values to stage times.
 
+### Engine responsiveness
+
+Build both revised release guests as above. The P3 guest needs the `tick`,
+`drain` and `pages` exports. P1 uses the prototype's existing exports.
+Run without competing builds. Capture both wrapper logs or save each run's
+`engine-io` attachments before starting the next run.
+
+```sh
+WASI_RUNTIME=1 pnpm run test:webui-playwright --target embedded-demo --vite-mode preview --config ./experiments/wasi-storage/engine.config.mjs
+WASI_RUNTIME=1 WASI_REVERSE=1 pnpm run test:webui-playwright --target embedded-demo --vite-mode preview --config ./experiments/wasi-storage/engine.config.mjs
+```
+
+Each test uses a fresh worker and OPFS root. The large show duplicates all
+56 fixtures with deterministic new IDs. The same original fixtures participate
+in playback. Both guests receive a simulated 60 Hz delta with no pacing delay.
+Warm up idle, sequence 1 and Sparkles FX clip 33 before collecting results.
+Discard eight initial frames per workload and retain 160. Advance the sequence
+every 40 measured ticks, excluding the Go commands. Stop each clip and allow
+120 ticks for release. Parameter delta messages verify playback activity.
+The worker alternates selections of 40 elements and adjusts red on the active
+selection. Discard four commands and retain 40 per operation.
+
+The `runtime` JSON reports milliseconds. Frame samples include a guest tick
+and copying length-prefixed publications to the worker. `ticks` isolates the
+tick call, `hz` estimates maximum worker throughput and `overBudget` counts
+samples exceeding 16.67 ms. No rendering or page messaging is measured.
+Command samples include encoding, dispatch and waiting for successful
+completion. The measured loops reject file payload I/O and observed JSPI
+promises. Startup, clip setup and release are separate.
+
+`loadMs` covers obtaining the engine module through instantiation. Streaming
+compilation (`compileMs`) overlaps the local HTTP transfer (`fetchMs`).
+Do not sum them. `wasmBytes` covers the main Wasm response only. The
+`open` row measures stored engine creation including any storage work.
+`pagesStart` and `pagesEnd` measure guest linear memory capacity in 64 KiB
+pages after opening and after all commands. Browser and JavaScript memory,
+live allocations and worker bundle download are outside these metrics.
+
 ### Phase 3 parity and profiling
 
 Use the same two release builds as above. From the repository root run the

@@ -287,10 +287,8 @@ export async function instantiateP1(root, io, tmp, sync = true) {
       directories.clear();
     }
   });
-  const { instance } = await WebAssembly.instantiateStreaming(
-    fetch("./p1.wasm"),
-    imports,
-  );
+  const module = await WebAssembly.compileStreaming(fetch("./p1.wasm"));
+  const instance = await WebAssembly.instantiate(module, imports);
   memory = instance.exports.memory;
   wasi.initialize({ exports: { memory } });
   return { guest: instance.exports, drain: () => directories.clear() };

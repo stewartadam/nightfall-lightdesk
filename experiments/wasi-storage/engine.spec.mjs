@@ -13,6 +13,7 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { expect, test } from "@playwright/test";
 
+const runtime = process.env.WASI_RUNTIME === "1";
 const parity = process.env.WASI_PARITY === "1";
 const matrix = parity
   ? [
@@ -27,8 +28,22 @@ const matrix = parity
       ["p1", true],
       ["p1-sync", true],
     ];
-if (parity && process.env.WASI_REVERSE === "1") matrix.reverse();
-for (const [host, cacheDirectories] of matrix) {
+const reverse = process.env.WASI_REVERSE === "1";
+if (parity && reverse) matrix.reverse();
+const cases = [
+  ["p1-sync", "demo"],
+  ["p3-sync", "demo"],
+  ["p3-sync", "large"],
+  ["p1-sync", "large"],
+];
+if (reverse) cases.reverse();
+for (const [host, size] of runtime ? cases : []) {
+  /** Compare worker throughput and command completion on freshly seeded shows. */
+  test(`runtime ${host} ${size}`, async ({ page, browser }, testInfo) => {
+    await checkEngine(page, browser, testInfo, host, true, size);
+  });
+}
+for (const [host, cacheDirectories] of runtime ? [] : matrix) {
   const mode = cacheDirectories ? "cached" : "uncached";
   /** Compare the same stored show across WASI hosts in fresh workers. */
   test(`${cacheDirectories ? "comparison" : "control"} ${host} cue saves with ${mode} directory handles`, async ({
@@ -86,7 +101,14 @@ async function profile(browser, testInfo) {
 }
 
 /** Exercise the revised engine in separate conversion, edit and verification workers. */
-async function checkEngine(page, browser, testInfo, host, cacheDirectories) {
+async function checkEngine(
+  page,
+  browser,
+  testInfo,
+  host,
+  cacheDirectories,
+  size,
+) {
   const out = path.join(import.meta.dirname, "out");
   /** Stream WASM directly instead of copying it through the test protocol. */
   const server = createServer(async (request, response) => {
@@ -120,14 +142,35 @@ async function checkEngine(page, browser, testInfo, host, cacheDirectories) {
     const url = new URL(
       `http://127.0.0.1:${server.address().port}/engine.html?host=${host}`,
     );
-    const memory = !parity && host !== "p1-sync";
+    const memory = !size && !parity && host !== "p1-sync";
     if (parity) url.searchParams.set("parity", "1");
     if (memory) url.searchParams.set("memory", "1");
     if (cacheDirectories) url.searchParams.set("cache", "1");
+    if (size) url.searchParams.set("runtime", size);
     await page.goto(url.href);
     await expect(log).toContainText("Done", { timeout: 560000 });
     const lines = (await log.innerText()).split("\n");
     expect(lines).toContain("PASS");
+    if (size) {
+      const report = JSON.parse(
+        lines.find((line) => line.startsWith('{"runtime":')),
+      );
+      expect(report.host).toBe(host);
+      expect(report.wasmBytes).toBeGreaterThan(0);
+      expect(report.compileMs).toBeGreaterThan(0);
+      expect(report.fixtures).toBe(size === "demo" ? 56 : 112);
+      expect(report.pagesEnd).toBeGreaterThan(0);
+      for (const stage of ["idle", "cue", "fx", "selection", "programmer"]) {
+        expect(report[stage].p95).toBeGreaterThan(0);
+        expect(report[stage].samples.length).toBe(
+          stage === "selection" || stage === "programmer" ? 40 : 160,
+        );
+      }
+      expect(report.idle.deltas).toBe(0);
+      expect(report.cue.deltas).toBeGreaterThan(10);
+      expect(report.fx.deltas).toBeGreaterThan(80);
+      return;
+    }
     const steps = new Map();
     for (const line of lines) {
       if (!line.startsWith('{"phase":')) continue;

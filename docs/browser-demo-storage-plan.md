@@ -107,6 +107,61 @@ its writer at stream EOF before the history sync barrier. Its reader releases
 the shared lock on the final chunk, cancellation or failure. Check shared
 read support on other browsers before relying on this behavior.
 
+### Engine responsiveness
+
+**Keep P1 with synchronous OPFS handles as the integration baseline.** On the
+demo show, P1 had enough average throughput for 60 Hz cue playback but still
+missed the 16.67 ms budget on 38% of cue frames. P3 missed it on 78%.
+For Sparkles FX the corresponding shares were 0.3% and 20.6%. P1 also had
+lower selection and programmer latency. Preserve a small application boundary
+around boot, tick, output, commands and requests so a later P3 migration can
+reuse the show layout, storage policy and worker protocol.
+
+The [responsiveness probe](../experiments/wasi-storage/README.md#engine-responsiveness)
+ran on Linux with two CPUs and Chromium 160.0.8195.19. All eight runs passed.
+We reused the release P1 guest and rebuilt P3 with matching frame exports.
+Both used JSPI and synchronous OPFS. The demo contains 56 fixtures and 2,646
+elements. The large variant doubles the patch while leaving the active cue
+and effect targets unchanged. Each case ran twice in opposite order.
+The timed loops observed no file payload I/O or JSPI promises.
+
+Pool the raw samples across both runs for each cell. Times are median / p95
+milliseconds, with 320 frames per playback workload and 80 successful
+commands per interaction. Frame time includes the engine tick and copying
+publications to the worker. Command time includes dispatch through completion.
+
+| Workload | Demo P1 | Demo P3 | Large P1 | Large P3 |
+| --- | ---: | ---: | ---: | ---: |
+| Idle | 4.3 / 8.4 | 7.0 / 13.2 | 5.6 / 10.5 | 11.2 / 17.9 |
+| Cue fades | 15.1 / 25.4 | 19.7 / 39.2 | 18.2 / 27.6 | 25.8 / 41.3 |
+| Sparkles FX | 7.3 / 10.9 | 12.7 / 22.6 | 12.2 / 19.8 | 17.3 / 24.0 |
+| Select 40 elements | 5.4 / 8.5 | 9.0 / 12.3 | 6.8 / 11.1 | 12.9 / 17.9 |
+| Adjust red level | 6.4 / 10.4 | 13.0 / 20.0 | 9.4 / 14.6 | 16.8 / 21.5 |
+
+Before copying publications, demo cue ticks alone took 14.7 / 24.7 ms on P1
+and 19.5 / 39.0 ms on P3. This places most of the difference inside the tick
+call, including its bindings. The worker advanced simulated time by 1/60 s
+without sleeping. Dividing frame count by summed frame time gives the
+following throughput in ticks per second. These estimates exclude Go commands,
+rendering, page messaging and scheduling. Neither host guarantees smooth
+60 Hz playback on this machine.
+
+| Worker throughput | Demo P1 | Demo P3 | Large P1 | Large P3 |
+| --- | ---: | ---: | ---: | ---: |
+| Idle | 213 | 123 | 166 | 86 |
+| Cue fades | 60 | 44 | 54 | 36 |
+| Sparkles FX | 132 | 69 | 74 | 55 |
+
+Main Wasm responses were 60,834,267 bytes for P1 and 62,366,304 for P3.
+Streaming compilation including overlapping localhost transfer took 1.09–2.27 s
+on P1 and 0.97–1.66 s on P3. Total module loading through instantiation
+took 1.11–2.31 s and 1.03–1.73 s respectively. Stored engine creation from
+the seeded demo added 13.88–13.95 s on P1 and 10.18–10.47 s on P3. With only
+two starts per size and host, these timings do not establish a startup winner.
+Both guests retained about 140 MiB of linear memory capacity on the demo and
+255 MiB on the larger patch from boot to completion. Live allocations, browser
+memory and production network download times remain unmeasured.
+
 **Next experiment** — Replace a track and interrupt publication before and
 after index replacement. Check recovery in a fresh worker, quota errors and
 exclusive handle release. Verify browser support before committing to a host.

@@ -57,7 +57,7 @@ if [ "$wasi" = wasip1 ]; then
 else
   node_modules/.bin/jco transpile "$wasm" \
     -o out/engine --name engine --async-mode jspi --async-wasi-imports \
-    --no-nodejs-compat --quiet --async-exports nightfall:probe/runtime#boot nightfall:probe/runtime#command nightfall:probe/runtime#request
+    --no-nodejs-compat --quiet --async-exports nightfall:probe/runtime#boot nightfall:probe/runtime#command nightfall:probe/runtime#request nightfall:probe/runtime#tick nightfall:probe/runtime#drain
 fi
 cp "$project/webui/public/nightfall-demo.nightfall-show/showfile.json.gz" out/engine/show.gz
 cp "${CARGO_HOME:-$HOME/.cargo}"/git/checkouts/gdtf-rs-*/*c3259e4*/Generic@RGBW8@test.gdtf out/engine/probe.gdtf

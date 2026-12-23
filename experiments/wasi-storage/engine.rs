@@ -16,6 +16,9 @@ wit_bindgen::generate!({
     interface runtime {
         resource session;
         boot: func() -> result<session, string>;
+        tick: func(handle: borrow<session>, delta: f64) -> f64;
+        drain: func(handle: borrow<session>) -> list<u8>;
+        pages: func() -> u32;
         command: func(handle: borrow<session>, envelope: string) -> result<string, string>;
         request: func(handle: borrow<session>, head: string, body: list<u8>) -> result<list<u8>, string>;
     }
@@ -43,6 +46,27 @@ impl Guest for Reactor {
         // Opening the show can also write a draft. Keep those marks out of the first command.
         let _ = nightfall_showfile_storage::probe_finish();
         Ok(Session::new(State(RefCell::new(engine))))
+    }
+
+    /// Advance a single frame with the same host delta as the prototype.
+    fn tick(handle: SessionBorrow<'_>, delta: f64) -> f64 {
+        handle.get::<State>().0.borrow_mut().tick_core(delta)
+    }
+
+    /// Return the same length-prefixed publications as the P1 worker.
+    fn drain(handle: SessionBorrow<'_>) -> Vec<u8> {
+        let frames = handle.get::<State>().0.borrow().drain_output_core();
+        let mut bytes = Vec::with_capacity(frames.iter().map(|frame| frame.len() + 4).sum());
+        for frame in frames {
+            bytes.extend_from_slice(&(frame.len() as u32).to_le_bytes());
+            bytes.extend_from_slice(&frame);
+        }
+        bytes
+    }
+
+    /// Report linear memory capacity in 64 KiB pages outside the timed loop.
+    fn pages() -> u32 {
+        core::arch::wasm32::memory_size(0) as u32
     }
 
     /// Return stage timings only after the matching command has succeeded.
