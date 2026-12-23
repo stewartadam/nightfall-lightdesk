@@ -155,6 +155,27 @@ test("color wheel slots filter a white lamp", () => {
   near(red.blue, 0, "red slot blue");
 });
 
+/**
+ * Verifies an element whose only channel is a dimmer, like a strobe's white tube segment,
+ * emits white light at the dimmer's level rather than staying dark for lack of color channels.
+ */
+test("a dimmer-only lamp emits white at its level", () => {
+  resetDmxPool();
+  const element: FixtureElement = {
+    label: "White Segment 1",
+    parameters: [parameter({ type: "Intensity" })],
+  };
+
+  const half = extractVisualizerDmx({ Intensity: 128 }, element);
+  near(half.red, 1, "lamp red");
+  near(half.green, 1, "lamp green");
+  near(half.blue, 1, "lamp blue");
+  near(half.intensity, 0.5, "dimmer level");
+
+  const off = extractVisualizerDmx({ Intensity: 0 }, element);
+  near(off.intensity, 0, "dark at zero");
+});
+
 /** Verifies an additive fixture with its emitters at zero stays dark behind a color wheel. */
 test("additive emitters at zero stay dark behind a wheel", () => {
   resetDmxPool();
