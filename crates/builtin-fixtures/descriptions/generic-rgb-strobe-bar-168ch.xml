@@ -9,7 +9,6 @@
 <Attribute Name="ColorAdd_B" Pretty="ColorAdd_B" Feature="Control.Control" PhysicalUnit="ColorComponent"/>
 <Attribute Name="ColorAdd_G" Pretty="ColorAdd_G" Feature="Control.Control" PhysicalUnit="ColorComponent"/>
 <Attribute Name="ColorAdd_R" Pretty="ColorAdd_R" Feature="Control.Control" PhysicalUnit="ColorComponent"/>
-<Attribute Name="ColorAdd_W" Pretty="ColorAdd_W" Feature="Control.Control" PhysicalUnit="ColorComponent"/>
 <Attribute Name="Dimmer" Pretty="Dimmer" Feature="Control.Control" PhysicalUnit="None"/>
 </Attributes>
 </AttributeDefinitions>
@@ -17,7 +16,6 @@
 </Wheels>
 <PhysicalDescriptions>
 <Emitters>
-<Emitter Name="W" Color="0.313,0.329,100" DominantWaveLength="0"/>
 <Emitter Name="R" Color="0.64,0.33,21.3" DominantWaveLength="0"/>
 <Emitter Name="G" Color="0.3,0.6,71.5" DominantWaveLength="0"/>
 <Emitter Name="B" Color="0.15,0.06,7.2" DominantWaveLength="0"/>
@@ -116,244 +114,124 @@
 <DMXModes>
 <DMXMode Name="Strobe" Geometry="Body">
 <DMXChannels>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 1">
+<DMXChannel DMXBreak="1" Offset="168" Highlight="255/1" Geometry="White Segment 1">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="168" Highlight="None" Geometry="White Segment 1">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 2">
+<DMXChannel DMXBreak="1" Offset="167" Highlight="255/1" Geometry="White Segment 2">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="167" Highlight="None" Geometry="White Segment 2">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 3">
+<DMXChannel DMXBreak="1" Offset="166" Highlight="255/1" Geometry="White Segment 3">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="166" Highlight="None" Geometry="White Segment 3">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 4">
+<DMXChannel DMXBreak="1" Offset="165" Highlight="255/1" Geometry="White Segment 4">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="165" Highlight="None" Geometry="White Segment 4">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 5">
+<DMXChannel DMXBreak="1" Offset="164" Highlight="255/1" Geometry="White Segment 5">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="164" Highlight="None" Geometry="White Segment 5">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 6">
+<DMXChannel DMXBreak="1" Offset="163" Highlight="255/1" Geometry="White Segment 6">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="163" Highlight="None" Geometry="White Segment 6">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 7">
+<DMXChannel DMXBreak="1" Offset="162" Highlight="255/1" Geometry="White Segment 7">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="162" Highlight="None" Geometry="White Segment 7">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 8">
+<DMXChannel DMXBreak="1" Offset="161" Highlight="255/1" Geometry="White Segment 8">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="161" Highlight="None" Geometry="White Segment 8">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 9">
+<DMXChannel DMXBreak="1" Offset="160" Highlight="255/1" Geometry="White Segment 9">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="160" Highlight="None" Geometry="White Segment 9">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 10">
+<DMXChannel DMXBreak="1" Offset="159" Highlight="255/1" Geometry="White Segment 10">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="159" Highlight="None" Geometry="White Segment 10">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 11">
+<DMXChannel DMXBreak="1" Offset="158" Highlight="255/1" Geometry="White Segment 11">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="158" Highlight="None" Geometry="White Segment 11">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 12">
+<DMXChannel DMXBreak="1" Offset="157" Highlight="255/1" Geometry="White Segment 12">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="157" Highlight="None" Geometry="White Segment 12">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 13">
+<DMXChannel DMXBreak="1" Offset="156" Highlight="255/1" Geometry="White Segment 13">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="156" Highlight="None" Geometry="White Segment 13">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 14">
+<DMXChannel DMXBreak="1" Offset="155" Highlight="255/1" Geometry="White Segment 14">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="155" Highlight="None" Geometry="White Segment 14">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 15">
+<DMXChannel DMXBreak="1" Offset="154" Highlight="255/1" Geometry="White Segment 15">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="154" Highlight="None" Geometry="White Segment 15">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 16">
+<DMXChannel DMXBreak="1" Offset="153" Highlight="255/1" Geometry="White Segment 16">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="153" Highlight="None" Geometry="White Segment 16">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 17">
+<DMXChannel DMXBreak="1" Offset="152" Highlight="255/1" Geometry="White Segment 17">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="152" Highlight="None" Geometry="White Segment 17">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 18">
+<DMXChannel DMXBreak="1" Offset="151" Highlight="255/1" Geometry="White Segment 18">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="151" Highlight="None" Geometry="White Segment 18">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 19">
+<DMXChannel DMXBreak="1" Offset="150" Highlight="255/1" Geometry="White Segment 19">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="150" Highlight="None" Geometry="White Segment 19">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 20">
+<DMXChannel DMXBreak="1" Offset="149" Highlight="255/1" Geometry="White Segment 20">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="149" Highlight="None" Geometry="White Segment 20">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 21">
+<DMXChannel DMXBreak="1" Offset="148" Highlight="255/1" Geometry="White Segment 21">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="148" Highlight="None" Geometry="White Segment 21">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 22">
+<DMXChannel DMXBreak="1" Offset="147" Highlight="255/1" Geometry="White Segment 22">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="147" Highlight="None" Geometry="White Segment 22">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 23">
+<DMXChannel DMXBreak="1" Offset="146" Highlight="255/1" Geometry="White Segment 23">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
-<DMXChannel DMXBreak="1" Offset="146" Highlight="None" Geometry="White Segment 23">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="White Segment 24">
+<DMXChannel DMXBreak="1" Offset="145" Highlight="255/1" Geometry="White Segment 24">
 <LogicalChannel Attribute="Dimmer" Snap="No" Master="None">
-<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="255/1" PhysicalFrom="0" PhysicalTo="1" DMXProfile="Curve 1"/>
-</LogicalChannel>
-</DMXChannel>
-<DMXChannel DMXBreak="1" Offset="145" Highlight="None" Geometry="White Segment 24">
-<LogicalChannel Attribute="ColorAdd_W" Snap="No" Master="None">
-<ChannelFunction Name="ColorAdd_W" Attribute="ColorAdd_W" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1" Emitter="W"/>
+<ChannelFunction Name="Dimmer" Attribute="Dimmer" DMXFrom="0/1" Default="0/1" PhysicalFrom="0" PhysicalTo="1"/>
 </LogicalChannel>
 </DMXChannel>
 <DMXChannel DMXBreak="1" Offset="None" Highlight="255/1" Geometry="Top RGB Segment 1">
@@ -1318,30 +1196,6 @@
 </DMXChannel>
 </DMXChannels>
 <Relations>
-<Relation Name="Relation 0" Master="White Segment 1_Dimmer" Follower="White Segment 1_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
-<Relation Name="Relation 1" Master="White Segment 2_Dimmer" Follower="White Segment 2_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
-<Relation Name="Relation 2" Master="White Segment 3_Dimmer" Follower="White Segment 3_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
-<Relation Name="Relation 3" Master="White Segment 4_Dimmer" Follower="White Segment 4_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
-<Relation Name="Relation 4" Master="White Segment 5_Dimmer" Follower="White Segment 5_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
-<Relation Name="Relation 5" Master="White Segment 6_Dimmer" Follower="White Segment 6_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
-<Relation Name="Relation 6" Master="White Segment 7_Dimmer" Follower="White Segment 7_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
-<Relation Name="Relation 7" Master="White Segment 8_Dimmer" Follower="White Segment 8_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
-<Relation Name="Relation 8" Master="White Segment 9_Dimmer" Follower="White Segment 9_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
-<Relation Name="Relation 9" Master="White Segment 10_Dimmer" Follower="White Segment 10_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
-<Relation Name="Relation 10" Master="White Segment 11_Dimmer" Follower="White Segment 11_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
-<Relation Name="Relation 11" Master="White Segment 12_Dimmer" Follower="White Segment 12_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
-<Relation Name="Relation 12" Master="White Segment 13_Dimmer" Follower="White Segment 13_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
-<Relation Name="Relation 13" Master="White Segment 14_Dimmer" Follower="White Segment 14_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
-<Relation Name="Relation 14" Master="White Segment 15_Dimmer" Follower="White Segment 15_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
-<Relation Name="Relation 15" Master="White Segment 16_Dimmer" Follower="White Segment 16_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
-<Relation Name="Relation 16" Master="White Segment 17_Dimmer" Follower="White Segment 17_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
-<Relation Name="Relation 17" Master="White Segment 18_Dimmer" Follower="White Segment 18_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
-<Relation Name="Relation 18" Master="White Segment 19_Dimmer" Follower="White Segment 19_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
-<Relation Name="Relation 19" Master="White Segment 20_Dimmer" Follower="White Segment 20_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
-<Relation Name="Relation 20" Master="White Segment 21_Dimmer" Follower="White Segment 21_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
-<Relation Name="Relation 21" Master="White Segment 22_Dimmer" Follower="White Segment 22_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
-<Relation Name="Relation 22" Master="White Segment 23_Dimmer" Follower="White Segment 23_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
-<Relation Name="Relation 23" Master="White Segment 24_Dimmer" Follower="White Segment 24_ColorAdd_W.ColorAdd_W.ColorAdd_W" Type="Multiply"/>
 <Relation Name="Relation 24" Master="Top RGB Segment 1_Dimmer" Follower="Top RGB Segment 1_ColorAdd_R.ColorAdd_R.ColorAdd_R" Type="Multiply"/>
 <Relation Name="Relation 25" Master="Top RGB Segment 1_Dimmer" Follower="Top RGB Segment 1_ColorAdd_G.ColorAdd_G.ColorAdd_G" Type="Multiply"/>
 <Relation Name="Relation 26" Master="Top RGB Segment 1_Dimmer" Follower="Top RGB Segment 1_ColorAdd_B.ColorAdd_B.ColorAdd_B" Type="Multiply"/>
