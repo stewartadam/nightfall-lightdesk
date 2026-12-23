@@ -14,6 +14,7 @@ import { pipeline } from "node:stream/promises";
 import { gunzipSync } from "node:zlib";
 import { test as base, expect } from "@playwright/test";
 
+const recovery = process.env.WASI_RECOVERY === "1";
 const test =
   process.env.WASI_PERSISTENT === "1"
     ? base.extend({
@@ -64,7 +65,7 @@ const cases = [
 if (reverse) cases.reverse();
 for (const [host, size] of runtime ? cases : []) {
   /** Compare worker throughput and command completion on freshly seeded shows. */
-  test(`runtime ${host} ${size}`, async ({ page, browser }, testInfo) => {
+  base(`runtime ${host} ${size}`, async ({ page, browser }, testInfo) => {
     const stop =
       process.env.WASI_PROFILE === "1" && (await profile(browser, testInfo));
     try {
@@ -76,11 +77,9 @@ for (const [host, size] of runtime ? cases : []) {
 }
 for (const [host, cacheDirectories] of runtime ? [] : matrix) {
   const mode = cacheDirectories ? "cached" : "uncached";
+  const title = `${cacheDirectories ? "comparison" : "control"} ${host} cue saves with ${mode} directory handles`;
   /** Compare the same stored show across WASI hosts in fresh workers. */
-  test(`${cacheDirectories ? "comparison" : "control"} ${host} cue saves with ${mode} directory handles`, async ({
-    page,
-    browser,
-  }, testInfo) => {
+  base(title, async ({ page, browser }, testInfo) => {
     const stop =
       process.env.WASI_PROFILE === "1" && (await profile(browser, testInfo));
     try {
@@ -181,7 +180,6 @@ function media({ reads, writes }) {
   );
 }
 
-const recovery = process.env.WASI_RECOVERY === "1";
 if (recovery) {
   /** Exercise worker primitives independently so one missing API cannot hide another. */
   test("P1 capabilities", async ({ page, context, browser, browserName }) => {
