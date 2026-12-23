@@ -389,6 +389,58 @@ and 2,088 writes. That interval is almost entirely OPFS calls. The faster
 debug open reflects storage timing on the day, with no evidence of a build
 effect. Raw logs from both batches are kept outside the repository.
 
+### Matched run on Apple silicon · December 23, 2026
+
+**A quiet machine shows a small P1 cost that the cloud runs could not
+resolve.** P1 cue medians were 5–8% above non-WASI in release and about
+14% in debug. The cost was the same with and without storage, so it belongs
+to the WASI build and not to OPFS. This corrects the reading above that
+stored P1 sat within run-to-run variation. P3 took 1.9 times as long as
+non-WASI per demo cue frame in release and 2.4 times in debug.
+
+All 72 tests passed on an Apple M5 Max with 18 cores and 36 GB, on AC
+power, with Chromium 160.0.8195.19. Release builds used Binaryen 134
+`wasm-opt -O`. The release batch used the harness at `b9d25a86` and the
+debug batch the dev profile described above. Each batch ran four headless
+rotations. One extra release rotation ran in a headed browser. No compilers
+ran during the timed loops.
+
+Cue frame time in ms, pooled median / p95.
+
+| Show and host | Release headless | Release headed, one run | Debug headless |
+| --- | ---: | ---: | ---: |
+| Demo non-WASI | 3.0 / 4.2 | 3.05 / 4.1 | 4.2 / 6.0 |
+| Demo P1 JSON | 3.15 / 4.4 | 3.3 / 4.5 | 4.8 / 7.7 |
+| Demo P1 OPFS | 3.25 / 4.4 | 3.05 / 4.4 | 4.8 / 7.3 |
+| Demo P3 OPFS | 5.7 / 8.1 | 5.4 / 7.5 | 9.9 / 14.2 |
+| Large non-WASI | 3.6 / 4.7 | 3.6 / 4.6 | 4.9 / 6.7 |
+| Large P1 JSON | 3.9 / 5.2 | 3.9 / 5.1 | 5.6 / 7.8 |
+| Large P1 OPFS | 3.9 / 5.5 | 3.9 / 4.9 | 5.6 / 8.2 |
+| Large P3 OPFS | 6.6 / 9.2 | 6.5 / 8.3 | 9.6 / 13.7 |
+
+Per-run demo cue medians stayed within 2.85–3.1 ms for non-WASI and
+3.05–3.3 ms for stored P1 in release. No frame exceeded 16.67 ms on any
+host, except 0.47% of large-show cue frames on P3 in debug.
+
+Median open, demo / large, in seconds.
+
+| Host | Release | Debug |
+| --- | ---: | ---: |
+| Non-WASI | 0.55 / 0.77 | 0.60 / 0.85 |
+| P1 JSON | 0.55 / 0.77 | 0.60 / 0.85 |
+| P1 OPFS | 1.02 / 1.23 | 1.10 / 1.32 |
+| P3 OPFS | 1.68 / 1.98 | 1.91 / 2.35 |
+
+P1 draft preparation took a median 0.36 s on both show sizes, against
+2.3–3.1 s in the cloud release batch. Most of the stored open penalty
+measured in the cloud came from slow storage. The copy is still redundant.
+
+**Headed and headless results matched, and this harness cannot compare
+GPU with software rendering.** The test page holds a text log and a worker
+with no canvas or WebGL. Rendering did not load the CPU in any run above.
+Measuring that needs a test that plays the demo UI with the visualizer
+on screen.
+
 ## Proposed direction
 
 Use per-show revisions and immutable media in the shared Rust lifecycle. For the next browser integration, test a dedicated worker using WASI Preview 1, JSPI for asynchronous operations and synchronous OPFS file handles. Keep a single browser store. Reconsider the host boundary if the supported preview browsers, build tools or failure handling make this impractical.
