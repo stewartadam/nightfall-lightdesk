@@ -1,6 +1,6 @@
 # Browser demo storage unification plan
 
-Dec 10, 2026 · @Stewart Adam · Revised Dec 22, 2026 · Draft for discussion
+Dec 10, 2026 · @Stewart Adam · Revised Dec 23, 2026 · Draft for discussion
 
 ## Purpose and scope
 
@@ -10,7 +10,11 @@ Today a reviewer can open a PR preview and still be unable to test the change be
 
 **A passing preview should exercise the code the PR changes.** Share commands, validation, lifecycle decisions, file formats and UI. Isolate differences in how each host picks, persists and serves files. A preview can verify what gets saved and exported. Only native tests can verify desktop directory replacement, permissions, watchers and filesystem recovery.
 
-## Handoff · December 22, 2026
+## Handoff · December 23, 2026
+
+See the [matched release comparison](#matched-release-comparison--december-23-2026)
+for the current playback and startup results. Earlier timings below describe
+the experiments that led to this comparison.
 
 Start on `codex/browser-storage-probes`. It branches from `codex/showfile-revision-storage` at `44607d47`, based on `develop` at `ef83996`. The storage commit can be reviewed independently. See `experiments/wasi-storage/README.md` for reproduction steps.
 
@@ -218,6 +222,109 @@ after index replacement. Check recovery in a fresh worker, quota errors and
 exclusive handle release. Verify browser support before committing to a host.
 All three hosts used JSPI and OPFS. A bridge without JSPI and IndexedDB remain
 untested in this comparison.
+
+### Matched release comparison · December 23, 2026
+
+**P1's earlier 15% cue penalty did not repeat. Opening a stored show still
+copies the track into a draft.** Compared with non-WASI, stored P1 took
+3.6% longer per median demo cue frame and 4.0% longer on the doubled patch.
+P3 took 53% and 43% longer respectively. Keep P1 for experiments and pause
+production integration for discussion. The first startup issue to address
+is the draft copy. None of the hosts sustained 60 Hz cue playback here.
+
+All 32 [rotation tests](../experiments/wasi-storage/README.md#engine-responsiveness)
+passed in Chromium 160.0.8195.19 on Linux with a four-CPU quota and 16 GiB
+of RAM. Each host occupied each position once per size. The large show
+reversed each order. All three used develop `7c698d06`, Rust nightly
+2026-12-08, Cargo release and Binaryen 130 `wasm-opt -O`. The WASI builds
+overlay the prototype and revision lifecycle on that base. P1 JSON and
+P1 OPFS use identical Wasm. Both OPFS hosts use synchronous file handles.
+The bindings, target libraries and enabled engine features still differ.
+The earlier runs also used a different machine. This comparison cannot
+assign the change from 15% to any one build flag or source change.
+
+Worker times in ms, pooled median / p95 of 640 frames or 160 commands.
+Tick excludes publication drain. Late means over 16.67 ms including drain.
+Rendering, page messaging and real-time pacing are outside the test.
+
+| Show and host | Idle | Cue | FX | Select 40 | Adjust red | Cue tick median | Cue ticks/s | Late cues |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Demo non-WASI | 5.3 / 10.8 | 16.7 / 25.9 | 9.1 / 16.8 | 7.8 / 15.5 | 11.2 / 20.9 | 16.4 | 56.7 | 50.3% |
+| Demo P1 JSON | 5.6 / 13.5 | 17.0 / 29.1 | 9.5 / 15.9 | 7.0 / 12.0 | 9.8 / 22.9 | 16.6 | 54.7 | 52.3% |
+| Demo P1 OPFS | 5.6 / 14.7 | 17.3 / 32.3 | 9.2 / 17.2 | 6.6 / 13.0 | 9.9 / 18.1 | 16.9 | 52.7 | 54.2% |
+| Demo P3 OPFS | 8.5 / 16.4 | 25.6 / 46.3 | 14.6 / 23.8 | 10.2 / 15.2 | 16.4 / 29.9 | 24.9 | 34.4 | 79.7% |
+| Large non-WASI | 7.0 / 12.7 | 20.2 / 31.0 | 14.1 / 27.5 | 12.4 / 22.1 | 15.8 / 31.5 | 20.0 | 47.2 | 78.1% |
+| Large P1 JSON | 8.0 / 17.4 | 22.1 / 40.8 | 15.2 / 26.8 | 10.9 / 19.6 | 13.8 / 21.2 | 21.7 | 40.7 | 83.9% |
+| Large P1 OPFS | 7.6 / 15.8 | 21.0 / 30.7 | 15.7 / 27.7 | 11.0 / 31.3 | 14.2 / 28.4 | 20.7 | 45.9 | 83.3% |
+| Large P3 OPFS | 13.6 / 27.5 | 28.8 / 50.5 | 22.3 / 41.0 | 16.7 / 24.3 | 21.8 / 38.3 | 28.2 | 33.9 | 87.2% |
+
+The warmed loops observed no payload I/O or JSPI promises. Disabling
+storage on P1 did not consistently improve playback. Per-run large cue
+medians overlapped at 19.85–21.05 ms for non-WASI and 20.30–21.55 ms
+for stored P1. Four runs cannot establish a small fixed penalty. P3's
+27.75–29.65 ms range was separate. Median per-frame cue drain took
+0.1 ms on non-WASI and P1 and 0.2 ms on P3. Most of the gap was already
+present when the tick returned.
+
+Four separate demo profiles covered the 160 cue frames plus three Go
+commands. In P3, 1,900 of 27,138 leaf samples (7.0%) landed in jco's
+context-slot Wasm module. Functions 4 and 5 at offsets 167 and 180 are
+`get0` and `set0`, which supply the core's stack-pointer imports. This
+matches the earlier edit profile and identifies work specific to P3.
+The two P1 profiles shared the same five hottest Wasm functions. Sampling
+perturbed playback substantially, so these counts cannot predict savings
+or explain the full P3 gap. Only the unprofiled rotations contribute times.
+
+Median startup and guest capacity, demo / large. Streaming compilation
+overlaps local transfer and is included in load. Open starts after
+instantiation. Prepared JSON and standalone OPFS fixture seeding precede
+timing. Capacity stayed unchanged from open to the end of each run.
+It measures allocated linear memory pages, excluding JS and browser memory,
+and gives no measure of live allocations or peak process memory.
+
+| Host | Raw main Wasm (MB) | Load (s) | Compile (s) | Open (s) | Capacity (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Non-WASI | 28.10 | 0.93 / 0.65 | 0.88 / 0.61 | 8.54 / 10.28 | 99.9 / 173.3 |
+| P1 JSON | 37.89 | 1.42 / 1.32 | 1.39 / 1.27 | 7.13 / 8.57 | 111.5 / 184.7 |
+| P1 OPFS | 37.89 | 1.51 / 1.35 | 1.48 / 1.30 | 23.26 / 26.28 | 111.0 / 193.8 |
+| P3 OPFS | 38.07 | 2.31 / 1.69 | 2.23 / 1.59 | 18.82 / 21.05 | 110.4 / 171.7 |
+
+Both WASI modules were about 35% larger. Their extra load time was small
+compared with the stored open penalty. P1 stored open took 16.13 / 17.71 s
+longer than P1 JSON. The stored path also builds the desktop fixture library
+and establishes a clean baseline. P1 guest checkpoints below are independent
+medians in ms. The JSON load interval parses the prepared text.
+
+| P1 interval | JSON demo / large | OPFS demo / large |
+| --- | ---: | ---: |
+| Build app | 408 / 398 | 1,897 / 2,123 |
+| Read and decompress | — | 104 / 141 |
+| Parse and validate | 2,176 / 3,217 | 2,329 / 3,749 |
+| Hash source | — | 263 / 245 |
+| Resolve saved baseline | — | 34 / 35 |
+| Prepare draft before serialization | — | 14,326 / 14,907 |
+| Serialize | — | 255 / 220 |
+| Compress and write | — | 407 / 364 |
+| Sidecar through draft promotion and fixture setup | — | 144 / 113 |
+| Apply snapshot | 117 / 147 | 273 / 279 |
+| Refresh clean hash | — | 295 / 323 |
+| Settle runtime and drain | 4,336 / 4,622 | 2,994 / 3,511 |
+
+**The track copy explains most of P1's startup gap.** Each stored open
+read all 16 MiB from the seeded track and wrote it into the working draft.
+Eight additional tests passed with the same snapshot and a one-byte track,
+two runs per stored host and size in opposite orders. P1 draft preparation
+fell to 287 / 424 ms and total open to 9.48 / 12.22 s. P3 opened in
+12.28 / 14.68 s, reversing its lead with the larger payload. These controls
+ran after the main rotations and have fewer samples.
+
+For the demo, P1 logged 2,085 reads and 2,088 writes versus 38 and 41
+with one byte. The extra 2,047 calls each way fit an 8 KiB copy loop.
+Median accumulated synchronous read and write times were 6.24 and 8.02 s
+with the full track. JSPI promises held at 51 in both cases. P3 used
+265 reads and 473 writes with the full track despite 611 promises.
+Operation timers overlap stages. The copy happens on standalone open,
+separate from the earlier cue saves that reused immutable media.
 
 ## Proposed direction
 

@@ -57,6 +57,10 @@ if (process.argv.includes("--p1") && process.argv.includes("--revised")) {
     [
       ["if sample_id.trim().is_empty()", "build app"],
       ["match source {", "load source"],
+      [
+        "nightfall_showfile::apply_showfile_snapshot_to_world(app.world_mut(), snapshot)?;",
+        "apply JSON snapshot",
+      ],
       ["set_construction_stage(3);", "settle runtime"],
       [
         "nightfall_showfile_storage::refresh_clean_snapshot_hash_after_showfile_bootstrap(\n        app.world_mut(),",
@@ -73,9 +77,17 @@ if (process.argv.includes("--p1") && process.argv.includes("--revised")) {
       "hash source",
     ],
     [
+      "let saved_dir = super::paths::showfile_dir_path(showfile_name)?;",
+      "resolve baseline",
+    ],
+    [
       "replace_working_draft_from_source(\n        showfile_name,",
       "prepare draft",
     ],
+  ]);
+  instrument("storage", [
+    ["let json = read_showfile_json_from_path(&path)?;", "read and decompress"],
+    ["parse_showfile_snapshot_json(&json, &filename)", "parse and validate"],
   ]);
   instrument("load", [["let load_result = world", "apply stored snapshot"]]);
 }

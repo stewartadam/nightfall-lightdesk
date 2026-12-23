@@ -72,12 +72,13 @@ export async function benchmark(engine, session, command, fixture, guard) {
   const delta = 1000 / 60;
   const pagesStart = await engine.pages();
   /** Advance at a fixed simulated 60 Hz and include copying publications into the worker. */
-  async function frames(advance) {
+  async function frames(advance, markCue = false) {
     const samples = [];
     const ticks = [];
     let deltas = 0;
     const check = guard();
     for (let i = 0; i < 168; i++) {
+      if (markCue && i === 8) performance.mark("probe-start/runtime/cue");
       // Keep moving through the four one-second fades. Exclude Go command time.
       if (advance && i > 8 && (i - 8) % 40 === 0) await advance();
       const start = performance.now();
@@ -92,6 +93,7 @@ export async function benchmark(engine, session, command, fixture, guard) {
         deltas += countDeltas(output);
       }
     }
+    if (markCue) performance.mark("probe-end/runtime/cue");
     check();
     return {
       ...summarize(samples),
@@ -102,12 +104,13 @@ export async function benchmark(engine, session, command, fixture, guard) {
     };
   }
   /** Always stop the active clip before switching to another workload. */
-  async function play(id) {
+  async function play(id, markCue = false) {
     const ref = { type: "Single", data: id };
     await command("ClipCommand", "StartClip", ref);
     try {
       return await frames(
         id === 1 ? () => command("ClipCommand", "GoClip", ref) : undefined,
+        markCue,
       );
     } finally {
       await command("ClipCommand", "StopClip", ref);
@@ -137,7 +140,7 @@ export async function benchmark(engine, session, command, fixture, guard) {
   await play(1);
   await play(33);
   const idle = await frames();
-  const cue = await play(1);
+  const cue = await play(1, true);
   const fx = await play(33);
   const selection = await interactions(
     "SetProgrammerSpatialSelection",

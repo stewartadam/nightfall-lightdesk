@@ -81,6 +81,30 @@ They do not isolate the cost of suspension. Never add these values to stage time
 
 ### Engine responsiveness
 
+For the matched comparison, fetch develop commit `7c698d06` and the prototype
+above. Use Git with `merge-tree --write-tree -Xtheirs` support. Put Binaryen
+130's native `wasm-opt` on PATH for **all three** builds. In a separate
+configured worktree at `7c698d06`, run `pnpm run wasm:demo` and check that
+wasm-pack uses that executable. From this checkout run
+
+```sh
+(
+  cd experiments/wasi-storage || exit 1
+  export WASI_MATCHED=1
+  sh build-engine.sh --release --revised &&
+    sh build-engine.sh --release --revised --p1
+)
+```
+
+This overlays the prototype and revision lifecycle on the pinned develop
+tree and applies `wasm-opt -O` to P1 and the main P3 core after transpilation.
+Use the separate worktree's package for `WASI_BASELINE` in the rotation below.
+The summary includes median P1 open intervals in execution order and the
+distribution of each frame's total time minus its tick time (`drain`).
+Open intervals include synchronous work and waits until the next marker.
+The final marker includes discarding startup publications. Input copying
+before the first marker and host work after the last fall outside the stages.
+
 Build both revised release guests as above. The P3 guest needs the `tick`,
 `drain` and `pages` exports. P1 uses the prototype's existing exports.
 Run without competing builds. Capture both wrapper logs or save each run's
@@ -106,13 +130,36 @@ done
 node experiments/wasi-storage/summarize-runtime.mjs experiments/wasi-storage/out/current-*.log
 ```
 
-Check for eight groups with four runs each. The summary pools samples for
+For the separate media copy control, keep `WASI_BASELINE` set. Replace the
+16 MiB payload with one byte and run the stored hosts in both orders. The
+test verifies the track bytes read and written on open. Keep these logs
+separate from the main rotations.
+
+```sh
+for n in 0 3; do
+  WASI_RUNTIME=1 WASI_SMALL_TRACK=1 WASI_ROTATION=$n pnpm run test:webui-playwright --target embedded-demo --vite-mode preview --config ./experiments/wasi-storage/engine.config.mjs --grep 'runtime p[13]-sync' | tee experiments/wasi-storage/out/small-$n.log
+done
+node experiments/wasi-storage/summarize-runtime.mjs experiments/wasi-storage/out/small-*.log
+```
+
+Check for eight groups with four runs each in the main comparison and four
+groups with two runs each in the media control. The summary pools samples for
 median and nearest-rank p95, retains each run's median and reports the
 median of each startup and capacity metric. The server decompresses the
 demo Wasm before the test so all main modules stream uncompressed.
 `bindgen` calls the generated BrowserEngine API directly. `p1-json` uses the
 same P1 binary as `p1-sync` with storage disabled. Both in-memory cases
 receive prepared JSON. Only stored hosts open a seeded OPFS show.
+
+To profile cue playback, keep `WASI_BASELINE` set and use a separate run.
+The profile interval includes three Go commands between the measured
+frames. The frame timings exclude those commands. Check the `helpers`
+entries against the generated context-slot module in `out/engine/engine.js`.
+
+```sh
+WASI_RUNTIME=1 WASI_PROFILE=1 pnpm run test:webui-playwright --target embedded-demo --vite-mode preview --config ./experiments/wasi-storage/engine.config.mjs --grep 'runtime .* demo'
+node experiments/wasi-storage/summarize-profile.mjs experiments/wasi-storage/test-results/*/worker-profile.json
+```
 
 Each test uses a fresh worker and OPFS root. The large show duplicates all
 56 fixtures with deterministic new IDs. The same original fixtures participate

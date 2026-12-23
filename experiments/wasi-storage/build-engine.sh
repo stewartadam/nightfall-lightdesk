@@ -25,11 +25,13 @@ if [ "$wasi" = wasip1 ] && [ ! -f out/engine/engine.js ]; then
 fi
 here=$(pwd)
 original=6d45278fe68b8823e94fcf6206c179ae05b2fdb1
+gdtf=c3259e4
 develop=7c698d068db345d5ac6cbfce878b83e4b1a1c636
 project=$(mktemp -d "${TMPDIR:-/tmp}/nightfall-$wasi.XXXXXXXX")
 echo "Building in $project"
 if [ "${WASI_MATCHED:-0}" = 1 ]; then
   [ "$profile" = release ] && [ "$revised" = true ] || exit 2
+  gdtf=7467fa6
   # Use the prototype's WASI dependencies in conflicting manifests. Preserve
   # develop's dependency versions and restore its extracted GDTF crate below.
   tree=$(git -C ../.. merge-tree --write-tree -Xtheirs "$develop" "$original")
@@ -79,7 +81,7 @@ if [ "${WASI_MATCHED:-0}" = 1 ]; then
   mv "$module.opt" "$module"
 fi
 cp "$project/webui/public/nightfall-demo.nightfall-show/showfile.json.gz" out/engine/show.gz
-cp "${CARGO_HOME:-$HOME/.cargo}"/git/checkouts/gdtf-rs-*/*c3259e4*/Generic@RGBW8@test.gdtf out/engine/probe.gdtf
+cp "${CARGO_HOME:-$HOME/.cargo}"/git/checkouts/gdtf-rs-*/"$gdtf"/Generic@RGBW8@test.gdtf out/engine/probe.gdtf
 cp engine.html out/
 node_modules/.bin/esbuild engine-worker.js --bundle --platform=browser --format=esm \
   --define:import.meta.revised="$revised" --define:import.meta.profile="\"$profile\"" \

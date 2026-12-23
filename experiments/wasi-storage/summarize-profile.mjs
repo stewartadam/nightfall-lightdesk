@@ -49,18 +49,17 @@ function summarize(events, first, last) {
   }
   if (time < end.ts - 100000 || !hot.size)
     throw Error(`Incomplete CPU profile for ${first}`);
-  const top = [...hot].sort((a, b) => b[1] - a[1]).slice(0, 5);
-  return { first, counts, top };
+  const ranked = [...hot].sort((a, b) => b[1] - a[1]);
+  const helpers = ranked.filter(([name]) => name.includes(" @ wasm://"));
+  return { first, counts, top: ranked.slice(0, 5), helpers };
 }
 
 for (const path of process.argv.slice(2)) {
   const { traceEvents } = JSON.parse(readFileSync(path, "utf8"));
-  for (const name of [
-    "edit/open",
-    "edit/save",
-    "verify/export",
-    "verify/repeat 4",
-  ]) {
+  const intervals = traceEvents.some((e) => e.name === "probe-end/runtime/cue")
+    ? ["runtime/cue"]
+    : ["edit/open", "edit/save", "verify/export", "verify/repeat 4"];
+  for (const name of intervals) {
     const last = name === "verify/repeat 4" ? "verify/repeat 13" : name;
     process.stdout.write(
       `${JSON.stringify({ path, ...summarize(traceEvents, name, last) })}\n`,

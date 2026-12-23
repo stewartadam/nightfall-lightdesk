@@ -21,7 +21,8 @@ try{
       await new Promise((resolve,reject)=>{
         worker.onmessage=({data})=>data.done?resolve():data.error?reject(Error(data.error)):log(data.message);
         worker.onerror=e=>reject(Error(e.message));
-        worker.postMessage({root,phase,host,cacheDirectories,parity:new URL(location.href).searchParams.has("parity")});
+        const options = new URL(location.href).searchParams;
+        worker.postMessage({root,phase,host,cacheDirectories,parity:options.has("parity"),smallTrack:options.has("smallTrack")});
         setTimeout(()=>reject(Error("timeout in "+phase)),runtime ? 500000 : 180000);
       });
     }finally{worker.terminate();}

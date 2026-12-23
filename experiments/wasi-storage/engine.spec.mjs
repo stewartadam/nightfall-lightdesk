@@ -47,7 +47,13 @@ if (reverse) cases.reverse();
 for (const [host, size] of runtime ? cases : []) {
   /** Compare worker throughput and command completion on freshly seeded shows. */
   test(`runtime ${host} ${size}`, async ({ page, browser }, testInfo) => {
-    await checkEngine(page, browser, testInfo, host, true, size);
+    const stop =
+      process.env.WASI_PROFILE === "1" && (await profile(browser, testInfo));
+    try {
+      await checkEngine(page, browser, testInfo, host, true, size);
+    } finally {
+      if (stop) await stop();
+    }
   });
 }
 for (const [host, cacheDirectories] of runtime ? [] : matrix) {
@@ -101,9 +107,8 @@ async function profile(browser, testInfo) {
       contentType: "application/json",
     });
     expect(events.some((e) => e.name === "ProfileChunk")).toBeTruthy();
-    expect(
-      events.some((e) => e.name === "probe-end/verify/export"),
-    ).toBeTruthy();
+    const end = runtime ? "probe-end/runtime/cue" : "probe-end/verify/export";
+    expect(events.some((e) => e.name === end)).toBeTruthy();
   };
 }
 
@@ -161,6 +166,8 @@ async function checkEngine(
     if (memory) url.searchParams.set("memory", "1");
     if (cacheDirectories) url.searchParams.set("cache", "1");
     if (size) url.searchParams.set("runtime", size);
+    if (size && process.env.WASI_SMALL_TRACK === "1")
+      url.searchParams.set("smallTrack", "1");
     await page.goto(url.href);
     await expect(log).toContainText("Done", { timeout: 560000 });
     const lines = (await log.innerText()).split("\n");
@@ -170,6 +177,18 @@ async function checkEngine(
         lines.find((line) => line.startsWith('{"runtime":')),
       );
       expect(report.host).toBe(host);
+      if (host.endsWith("-sync")) {
+        const open = JSON.parse(
+          lines.find((line) => line.startsWith('{"phase":')),
+        );
+        const bytes = process.env.WASI_SMALL_TRACK === "1" ? 1 : 16 << 20;
+        for (const paths of [open.reads, open.writes]) {
+          const track = Object.keys(paths).find((path) =>
+            path.endsWith("/lofi.mp3"),
+          );
+          expect(paths[track]).toBe(bytes);
+        }
+      }
       expect(report.wasmBytes).toBeGreaterThan(0);
       expect(report.compileMs).toBeGreaterThan(0);
       expect(report.fixtures).toBe(size === "demo" ? 56 : 112);

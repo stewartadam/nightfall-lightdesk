@@ -164,7 +164,14 @@ async function loadEngine(host, dir, io, tmp, json) {
 }
 
 /** Separate one-time conversion from edits to an existing revision-backed show. */
-async function run({ root, phase, host, cacheDirectories, parity }) {
+async function run({
+  root,
+  phase,
+  host,
+  cacheDirectories,
+  parity,
+  smallTrack,
+}) {
   const revised = import.meta.revised;
   if (!revised && phase === "convert") return;
   const verify = phase === "verify";
@@ -190,7 +197,8 @@ async function run({ root, phase, host, cacheDirectories, parity }) {
       );
     else {
       await seed(dir, `${show}/showfile.json.gz`, fixture?.bytes ?? raw);
-      await seed(dir, `${show}/${audio}`, new Uint8Array(16 << 20).fill(37));
+      const trackBytes = runtime && smallTrack ? 1 : 16 << 20;
+      await seed(dir, `${show}/${audio}`, new Uint8Array(trackBytes).fill(37));
       // The revision validator requires both tracks named by the bundled snapshot.
       if (revised)
         await seed(

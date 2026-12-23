@@ -32,11 +32,17 @@ function summarize(rows, stage) {
     result.latePercent =
       (100 * samples.filter((ms) => ms > 1000 / 60).length) / samples.length;
     result.tick = distribution(rows.flatMap((row) => row[stage].ticks.samples));
+    result.drain = distribution(
+      rows.flatMap((row) =>
+        row[stage].samples.map((ms, i) => ms - row[stage].ticks.samples[i]),
+      ),
+    );
   }
   return result;
 }
 
 const groups = new Map();
+let trackBytes;
 for (const file of process.argv.slice(2)) {
   const lines = readFileSync(file, "utf8").split("\n");
   const rows = lines
@@ -54,14 +60,37 @@ for (const file of process.argv.slice(2)) {
       open.profile !== "release"
     )
       throw Error(`Missing paired release open for ${row.host} in ${file}`);
+    if (row.host.endsWith("-sync")) {
+      const track = Object.keys(open.reads).find((path) =>
+        path.endsWith("/lofi.mp3"),
+      );
+      const bytes = open.reads[track];
+      if (!bytes || (trackBytes !== undefined && trackBytes !== bytes))
+        throw Error(`Missing or mixed startup track sizes in ${file}`);
+      trackBytes = bytes;
+    }
     const key = `${row.runtime}/${row.host}`;
     if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push({ ...row, openMs: open.ms });
+    groups
+      .get(key)
+      .push({ ...row, openMs: open.ms, stages: open.stages ?? [] });
   }
 }
 if (!groups.size) throw Error("Pass engine-io attachments or wrapper logs");
 for (const [key, rows] of groups) {
   const summary = { key, runs: rows.length };
+  const names = rows[0].stages.map(([name]) => name);
+  for (const { stages } of rows) {
+    if (
+      names.length !== stages.length ||
+      stages.some(([name], i) => name !== names[i])
+    )
+      throw Error(`Inconsistent open checkpoints for ${key}`);
+  }
+  summary.openStages = names.map((name, i) => [
+    name,
+    distribution(rows.map((row) => row.stages[i][1])).median,
+  ]);
   for (const field of [
     "loadMs",
     "compileMs",
