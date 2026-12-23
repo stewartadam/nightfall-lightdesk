@@ -57,9 +57,9 @@ for (const file of process.argv.slice(2)) {
       open?.name !== "open" ||
       open.host !== row.host ||
       open.phase !== row.runtime ||
-      open.profile !== "release"
+      open.profile !== (process.env.WASI_BUILD_PROFILE ?? "release")
     )
-      throw Error(`Missing paired release open for ${row.host} in ${file}`);
+      throw Error(`Missing paired open for ${row.host} in ${file}`);
     if (row.host.endsWith("-sync")) {
       const track = Object.keys(open.reads).find((path) =>
         path.endsWith("/lofi.mp3"),

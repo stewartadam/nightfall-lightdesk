@@ -326,6 +326,69 @@ with the full track. JSPI promises held at 51 in both cases. P3 used
 Operation timers overlap stages. The copy happens on standalone open,
 separate from the earlier cue saves that reused immutable media.
 
+### Second matched run, release and debug · December 23, 2026
+
+**A second machine reached the same ranking in both build profiles.** P1
+without storage matched non-WASI. Stored P1 stayed within run-to-run
+variation of it. P3 was slower everywhere and fell furthest in the debug
+build. Stored open again paid for the draft copy.
+
+Both batches ran in a Linux cloud container with four CPUs and Chromium
+160.0.8195.19, using the harness at `3742ab98` and the same sources as the
+comparison above. All 64 rotation tests passed. This machine ran cue frames
+about twice as fast as the one above, so compare hosts within one table.
+The release batch used Binaryen 132 `wasm-opt -O` for all three builds.
+The debug batch used the workspace dev profile, which is what
+`pnpm run wasm:demo --dev` builds, with no `wasm-opt`. That profile compiles
+Nightfall crates at opt-level 1 and dependencies at opt-level 3.
+The batches ran about six hours apart.
+
+Worker times in ms, pooled median / p95 of 640 frames or 160 commands.
+Late means over 16.67 ms including drain.
+
+| Release, show and host | Idle | Cue | FX | Select 40 | Adjust red | Cue ticks/s | Late cues |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Demo non-WASI | 2.4 / 3.0 | 8.1 / 13.3 | 3.9 / 4.7 | 2.9 / 3.6 | 3.7 / 4.9 | 119.9 | 0.2% |
+| Demo P1 JSON | 2.1 / 2.6 | 7.7 / 13.2 | 4.0 / 5.2 | 3.4 / 3.8 | 3.7 / 5.4 | 122.7 | 0.0% |
+| Demo P1 OPFS | 2.6 / 3.7 | 9.3 / 14.0 | 3.9 / 5.1 | 3.5 / 4.1 | 4.2 / 5.0 | 109.5 | 4.2% |
+| Demo P3 OPFS | 3.3 / 4.7 | 11.9 / 18.5 | 4.5 / 6.8 | 4.0 / 5.9 | 4.9 / 8.1 | 83.8 | 13.0% |
+| Large non-WASI | 2.8 / 4.3 | 9.1 / 15.9 | 4.9 / 7.1 | 3.0 / 5.6 | 4.5 / 7.6 | 101.2 | 3.3% |
+| Large P1 JSON | 3.3 / 4.3 | 9.3 / 15.3 | 5.6 / 7.0 | 4.4 / 5.5 | 5.6 / 7.1 | 104.7 | 3.0% |
+| Large P1 OPFS | 3.9 / 4.7 | 10.1 / 16.4 | 5.7 / 7.6 | 3.7 / 5.0 | 6.2 / 7.4 | 94.5 | 4.8% |
+| Large P3 OPFS | 6.0 / 8.1 | 14.0 / 21.3 | 8.2 / 12.0 | 6.1 / 9.8 | 9.0 / 12.6 | 68.7 | 33.6% |
+
+| Debug, show and host | Idle | Cue | FX | Select 40 | Adjust red | Cue ticks/s | Late cues |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Demo non-WASI | 2.1 / 2.6 | 11.0 / 14.7 | 3.8 / 6.1 | 3.0 / 3.9 | 3.8 / 4.8 | 99.1 | 2.5% |
+| Demo P1 JSON | 2.1 / 2.9 | 9.7 / 14.9 | 3.9 / 4.8 | 2.8 / 3.3 | 3.7 / 4.7 | 99.9 | 1.9% |
+| Demo P1 OPFS | 2.1 / 2.7 | 10.7 / 16.5 | 3.8 / 5.0 | 2.8 / 3.1 | 3.6 / 5.7 | 93.3 | 4.4% |
+| Demo P3 OPFS | 3.5 / 4.8 | 17.2 / 26.7 | 6.2 / 9.3 | 4.8 / 6.2 | 6.6 / 8.1 | 58.3 | 67.5% |
+| Large non-WASI | 3.1 / 5.0 | 12.3 / 21.2 | 5.3 / 7.3 | 4.0 / 6.5 | 5.1 / 6.9 | 79.7 | 15.3% |
+| Large P1 JSON | 3.1 / 5.3 | 11.7 / 18.4 | 5.3 / 8.1 | 3.8 / 5.2 | 5.1 / 7.7 | 82.3 | 9.4% |
+| Large P1 OPFS | 3.1 / 5.0 | 11.8 / 20.2 | 5.3 / 8.4 | 3.7 / 4.5 | 5.0 / 7.3 | 79.6 | 14.1% |
+| Large P3 OPFS | 5.0 / 7.8 | 19.8 / 25.9 | 8.6 / 14.9 | 6.4 / 9.2 | 9.0 / 12.3 | 50.6 | 81.1% |
+
+Per-run demo cue medians for non-WASI ranged from 5.7 to 10.3 ms in the
+release batch. The 1.2 ms release gap between stored P1 and non-WASI sits
+inside that range, and the debug batch reversed its sign. The debug profile
+added 2–3 ms to cue frames on non-WASI and P1 and left the other workloads
+unchanged. P3 lost the most without optimization.
+
+Median startup, demo / large. Open starts after instantiation.
+
+| Host | Release Wasm (MB) | Release load (ms) | Release open (s) | Debug Wasm (MB) | Debug load (ms) | Debug open (s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Non-WASI | 28.1 | 92 / 95 | 1.83 / 2.37 | 48.8 | 129 / 127 | 1.72 / 2.19 |
+| P1 JSON | 37.9 | 160 / 162 | 1.56 / 2.04 | 62.5 | 205 / 198 | 1.56 / 2.20 |
+| P1 OPFS | 37.9 | 172 / 176 | 4.92 / 5.87 | 62.5 | 214 / 200 | 3.51 / 4.59 |
+| P3 OPFS | 38.1 | 186 / 187 | 5.08 / 5.48 | 64.4 | 222 / 232 | 5.12 / 6.06 |
+
+P1 draft preparation on the demo took 2.3–3.1 s across the four release
+runs and 1.5–2.1 s across the four debug runs, with the same 2,085 reads
+and 2,088 writes. That interval is almost entirely OPFS calls. The faster
+debug open reflects storage timing on the day, with no evidence of a build
+effect. Raw logs from both batches are kept outside the repository.
+
 ## Proposed direction
 
 Use per-show revisions and immutable media in the shared Rust lifecycle. For the next browser integration, test a dedicated worker using WASI Preview 1, JSPI for asynchronous operations and synchronous OPFS file handles. Keep a single browser store. Reconsider the host boundary if the supported preview browsers, build tools or failure handling make this impractical.

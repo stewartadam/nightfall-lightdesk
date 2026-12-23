@@ -142,6 +142,12 @@ done
 node experiments/wasi-storage/summarize-runtime.mjs experiments/wasi-storage/out/small-*.log
 ```
 
+For a matched debug comparison, build the baseline with
+`pnpm run wasm:demo --dev` and both guests with `WASI_MATCHED=1` and no
+`--release`. Matched debug guests use the workspace dev profile and skip
+`wasm-opt`, like the baseline. Summarize those logs with
+`WASI_BUILD_PROFILE=debug`.
+
 Check for eight groups with four runs each in the main comparison and four
 groups with two runs each in the media control. The summary pools samples for
 median and nearest-rank p95, retains each run's median and reports the

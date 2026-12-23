@@ -30,7 +30,7 @@ develop=7c698d068db345d5ac6cbfce878b83e4b1a1c636
 project=$(mktemp -d "${TMPDIR:-/tmp}/nightfall-$wasi.XXXXXXXX")
 echo "Building in $project"
 if [ "${WASI_MATCHED:-0}" = 1 ]; then
-  [ "$profile" = release ] && [ "$revised" = true ] || exit 2
+  [ "$revised" = true ] || exit 2
   gdtf=7467fa6
   # Use the prototype's WASI dependencies in conflicting manifests. Preserve
   # develop's dependency versions and restore its extracted GDTF crate below.
@@ -60,6 +60,9 @@ fi
   export CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0
   if [ "$profile" = release ]; then
     cargo build --target "wasm32-$wasi" -p nightfall-browser-runtime --release
+  elif [ "${WASI_MATCHED:-0}" = 1 ]; then
+    # Match `pnpm run wasm:demo --dev`, which uses the workspace dev profile.
+    cargo build --target "wasm32-$wasi" -p nightfall-browser-runtime
   else
     cargo build --target "wasm32-$wasi" -p nightfall-browser-runtime \
       --config 'profile.dev.package."*".opt-level=0' --config 'profile.dev.opt-level=0'
@@ -74,7 +77,7 @@ else
     -o out/engine --name engine --async-mode jspi --async-wasi-imports \
     --no-nodejs-compat --quiet --async-exports nightfall:probe/runtime#boot nightfall:probe/runtime#command nightfall:probe/runtime#request nightfall:probe/runtime#tick nightfall:probe/runtime#drain
 fi
-if [ "${WASI_MATCHED:-0}" = 1 ]; then
+if [ "${WASI_MATCHED:-0}" = 1 ] && [ "$profile" = release ]; then
   module=out/engine/engine.core.wasm
   if [ "$wasi" = wasip1 ]; then module=out/engine/p1.wasm; fi
   wasm-opt "$module" -O -o "$module.opt"
