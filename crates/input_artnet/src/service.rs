@@ -158,16 +158,25 @@ impl ArtNetInputWorker {
         let socket = match init_artnet_input_socket(bind_addr) {
             Ok(socket) => socket,
             Err(error) => {
-                tracing::warn!(?error, "Could not bind Art-Net input socket");
+                tracing::warn!(
+                    ?error,
+                    "Could not bind Art-Net input socket; Art-Net input disabled"
+                );
                 return Err(());
             }
         };
         if let Err(error) = socket.set_broadcast(true) {
-            tracing::warn!(?error, "Could not enable broadcast on Art-Net input socket");
+            tracing::warn!(
+                ?error,
+                "Could not enable broadcast on Art-Net input socket; Art-Net input disabled"
+            );
             return Err(());
         }
         if let Err(error) = socket.set_read_timeout(Some(Duration::from_millis(250))) {
-            tracing::warn!(?error, "Could not set read timeout on Art-Net input socket");
+            tracing::warn!(
+                ?error,
+                "Could not set read timeout on Art-Net input socket; Art-Net input disabled"
+            );
             return Err(());
         }
 
@@ -199,7 +208,7 @@ impl ArtNetInputWorker {
                             continue;
                         }
                         Err(error) => {
-                            tracing::warn!(?error, "Art-Net receive failed");
+                            tracing::warn!(?error, "Art-Net receive failed; still listening");
                             continue;
                         }
                     };

@@ -213,7 +213,9 @@ impl MidiOutputWorker {
             match midir::MidiOutput::new("nightfall-output-discovery") {
                 Ok(discovery) => self.discovery = Some(discovery),
                 Err(error) => {
-                    tracing::warn!("Failed to create MIDI output for discovery: {error}");
+                    tracing::warn!(
+                        "Failed to create MIDI output for discovery; controller feedback disabled until a later scan succeeds: {error}"
+                    );
                     return self.close_all();
                 }
             }
@@ -364,14 +366,18 @@ fn connect_output(
     let midi_out = match midir::MidiOutput::new(FEEDBACK_CLIENT_NAME) {
         Ok(midi_out) => midi_out,
         Err(error) => {
-            tracing::error!("Failed to create MIDI output: {error}");
+            tracing::error!(
+                "Failed to create MIDI output; no feedback for '{input}' until the next scan: {error}"
+            );
             return None;
         }
     };
     match midi_out.connect(port, FEEDBACK_CLIENT_NAME) {
         Ok(connection) => Some(connection),
         Err(error) => {
-            tracing::error!("Failed to connect to MIDI output paired with '{input}': {error}");
+            tracing::error!(
+                "Failed to connect to MIDI output paired with '{input}'; no feedback for it until the next scan: {error}"
+            );
             None
         }
     }

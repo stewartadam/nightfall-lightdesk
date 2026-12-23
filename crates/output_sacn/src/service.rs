@@ -232,7 +232,10 @@ impl SacnWorker {
             Ok(worker) => Some(Self { source_cid, worker }),
             Err(error) => {
                 client.set_running(false);
-                tracing::warn!(?error, "Could not start sACN output worker");
+                tracing::warn!(
+                    ?error,
+                    "Could not start sACN output worker; sACN output disabled"
+                );
                 None
             }
         }

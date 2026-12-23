@@ -105,7 +105,9 @@ impl AudioInputDiscovery {
         if self.pending.as_ref().is_some_and(JoinHandle::is_finished) {
             match self.pending.take().map(JoinHandle::join) {
                 Some(Ok(devices)) => discovered = Some(devices),
-                Some(Err(_)) => tracing::warn!("Audio input discovery worker panicked"),
+                Some(Err(_)) => tracing::warn!(
+                    "Audio input discovery worker panicked; keeping the previous device list"
+                ),
                 None => {}
             }
         }
@@ -119,7 +121,10 @@ impl AudioInputDiscovery {
                 .spawn(input_devices)
             {
                 Ok(worker) => self.pending = Some(worker),
-                Err(error) => tracing::warn!(%error, "Could not start audio input discovery"),
+                Err(error) => tracing::warn!(
+                    %error,
+                    "Could not start audio input discovery; keeping the previous device list"
+                ),
             }
         }
         discovered

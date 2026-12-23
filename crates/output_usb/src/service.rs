@@ -134,7 +134,10 @@ impl UsbDmxWorker {
                 })
             }
             Err(error) => {
-                tracing::warn!(?error, "Could not start USB DMX output worker");
+                tracing::warn!(
+                    ?error,
+                    "Could not start USB DMX output worker; USB DMX output disabled"
+                );
                 let mut hotplug_listener = hotplug_listener;
                 if let Some(listener) = hotplug_listener.as_mut() {
                     listener.shutdown();
@@ -334,7 +337,10 @@ fn spawn_hotplug_listener(
     let watch = match nusb::watch_devices() {
         Ok(watch) => watch,
         Err(error) => {
-            tracing::warn!("failed to start USB hotplug listener: {}", error);
+            tracing::warn!(
+                "failed to start USB hotplug listener; newly plugged devices are only found when an output retries: {}",
+                error
+            );
             return (None, None);
         }
     };

@@ -166,7 +166,10 @@ impl SacnInputWorker {
         let mut receiver = match sacn::receive::SacnReceiver::with_ip(bind_addr, None) {
             Ok(receiver) => receiver,
             Err(error) => {
-                tracing::warn!(?error, "Could not bind sACN input receiver");
+                tracing::warn!(
+                    ?error,
+                    "Could not bind sACN input receiver; sACN input disabled"
+                );
                 return Err(());
             }
         };
@@ -175,7 +178,10 @@ impl SacnInputWorker {
 
         let universes: Vec<u16> = (1..=DEFAULT_UNIVERSE_MAX).collect();
         if let Err(error) = receiver.listen_universes(&universes) {
-            tracing::warn!(?error, "Could not listen to sACN universes");
+            tracing::warn!(
+                ?error,
+                "Could not listen to sACN universes; sACN input disabled"
+            );
             return Err(());
         }
 
@@ -242,7 +248,7 @@ impl SacnInputWorker {
                         }
                         Err(SacnError::SourceDiscovered(_)) => {}
                         Err(error) => {
-                            tracing::warn!(?error, "sACN receive failed");
+                            tracing::warn!(?error, "sACN receive failed; still listening");
                         }
                     }
                 }
