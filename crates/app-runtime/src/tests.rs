@@ -1240,6 +1240,57 @@ async fn sample_data_fixture_601_white_segment_follows_intensity() {
     );
 }
 
+/// Verifies the sample "Fanned Timing" cue and its release leave the matrix strobes' white
+/// segment dimmers out of their selection, so the cue's full intensity does not flash them
+/// while it still reaches the RGB pixels.
+#[tokio::test]
+async fn sample_data_fanned_timing_skips_white_strobe_segments() {
+    let factory = WorldFactory::new(test_log_config(), false, false, true);
+    let mut app = factory
+        .build(WorldBootstrap::SampleData {
+            showfile_name: None,
+        })
+        .expect("sample world");
+    let snapshot = nightfall_showfile::snapshot_from_world(app.world_mut()).unwrap();
+    let fixtures = app.world().resource::<FixtureDataProviderExt>();
+    let label_of = |fixture_ref: &FixtureRef| {
+        let fixture = fixtures
+            .inner
+            .get(fixture_ref.fixture_uid)
+            .expect("fanned timing selects patched fixtures");
+        let index = fixture_ref.index.expect("fanned timing selects elements") as usize;
+        fixture.elements[index - 1].label.clone()
+    };
+    let sequence = snapshot
+        .sequences
+        .iter()
+        .find(|sequence| sequence.identifiers.label == "Fanned Timing")
+        .expect("sample data should include the Fanned Timing sequence");
+    let cue = snapshot
+        .cues
+        .iter()
+        .find(|cue| cue.identifiers.label == "Fanned Timing")
+        .expect("sample data should include the Fanned Timing cue");
+    for cue in [cue, &sequence.release_cue] {
+        let SelectionExpr::Resolved(refs) = &cue.instructions[0].selection.source else {
+            panic!("{} stores an unresolved selection", cue.identifiers.label);
+        };
+        let labels: Vec<String> = refs.iter().map(label_of).collect();
+        assert!(
+            labels.iter().any(|label| label.starts_with("RGB Pixel")),
+            "{} should still select the RGB pixels",
+            cue.identifiers.label
+        );
+        assert!(
+            !labels
+                .iter()
+                .any(|label| label.starts_with("Strobe Dimmer")),
+            "{} should leave the white strobe segments out",
+            cue.identifiers.label
+        );
+    }
+}
+
 /// Verifies a command handled in input-only updates reaches fixture output at the next render,
 /// and that input-only updates leave output untouched.
 #[tokio::test]

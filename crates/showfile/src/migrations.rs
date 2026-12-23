@@ -33,20 +33,19 @@ use serde_json::Value;
 
 use crate::CURRENT_SHOWFILE_VERSION;
 
-/// Inflates the packaged browser demo show, stored gzip-compressed, into JSON.
+/// Inflates a schema 19 copy of the browser demo show, stored gzip-compressed, into JSON.
 ///
-/// The demo is a real show saved by an older build, so migration tests use it to check every
-/// step against data a person made rather than hand-written fragments.
+/// The copy is a real show saved by an older build, frozen at schema 19 so migration tests check
+/// every step against data a person made rather than hand-written fragments. The packaged demo
+/// itself is re-saved as built-ins move to new revisions, so it no longer covers old schemas.
 #[cfg(test)]
 pub(crate) fn demo_showfile() -> Value {
     use std::io::Read;
 
     let mut json = String::new();
-    flate2::read::GzDecoder::new(
-        &include_bytes!("../../../webui/public/nightfall-demo.nightfall-show/showfile.json.gz")[..],
-    )
-    .read_to_string(&mut json)
-    .expect("demo showfile should be valid gzip-compressed UTF-8");
+    flate2::read::GzDecoder::new(&include_bytes!("../tests/data/demo-show-v19.json.gz")[..])
+        .read_to_string(&mut json)
+        .expect("demo showfile should be valid gzip-compressed UTF-8");
     serde_json::from_str(&json).expect("demo showfile should be valid JSON")
 }
 

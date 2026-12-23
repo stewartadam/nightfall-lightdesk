@@ -40,7 +40,7 @@ async function readDemoShowfileCounts() {
     (entry: any) => entry.identifiers.label === DEMO_TIMELINE_LABEL,
   );
   return {
-    fixtureCount: showfile.fixtures.length,
+    fixtureCount: showfile.fixtures.patch.length,
     groupCount: showfile.groups.length,
     cueCount: showfile.cues.length,
     sequenceCount: showfile.sequences.length,
@@ -1279,11 +1279,11 @@ test.describe("packaged demo show", () => {
       await (await page.request.get(showfileUrl.href)).body(),
     );
     const audioPaths = referencedAudioPaths(showfile);
-    expect(showfile.fixtures.length).toBeGreaterThan(0);
+    expect(showfile.fixtures.patch.length).toBeGreaterThan(0);
     expect(audioPaths.length).toBeGreaterThan(0);
     await expect
       .poll(() => loadedFixtureCount(page))
-      .toBe(showfile.fixtures.length);
+      .toBe(showfile.fixtures.patch.length);
 
     for (const [index, audioPath] of audioPaths.entries()) {
       const response = await page.request.get(
