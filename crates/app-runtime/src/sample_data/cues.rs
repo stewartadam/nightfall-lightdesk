@@ -579,6 +579,8 @@ pub(super) fn add_fanned_timing_cue(world: &mut World) {
         .get_mut(world)
         .expect("sample data system parameters should be available");
 
+    // The white strobe segments are dimmers, so the cue's intensity would flash them; the
+    // look sets green on the RGB pixels and tilts the panels only.
     let selection_elements: Vec<FixtureRef> = vec![601, 602, 603, 604, 605, 606]
         .into_iter()
         .filter_map(|fixture_id| fixture_data_provider.inner.from_id(fixture_id).ok())
@@ -587,6 +589,7 @@ pub(super) fn add_fanned_timing_cue(world: &mut World) {
                 .elements
                 .iter()
                 .enumerate()
+                .filter(|(_, element)| !element.label.starts_with("Strobe Dimmer"))
                 .map(|(index, _)| FixtureRef {
                     fixture_uid: fixture.identifiers.uid,
                     index: Some(index as u32 + 1),
