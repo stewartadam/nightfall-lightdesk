@@ -4599,6 +4599,8 @@ dependencies = [
  "nightfall-engine",
  "nightfall-fixture-library",
  "nightfall-fixtures",
+ "nightfall-input-midi",
+ "nightfall-input-osc",
  "nightfall-mvr-import",
  "nightfall-programming",
  "nightfall-selection-runtime",
@@ -4615,6 +4617,7 @@ dependencies = [
  "tracing",
  "typeshare",
  "uuid",
+ "web-time",
 ]
 
 [[package]]

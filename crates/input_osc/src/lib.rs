@@ -20,9 +20,9 @@ use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
 use nightfall_actions::{
     ActionInvocation, ActionRegistry, ActionSurface, ActionsPlugin, BindingDiagnostic,
-    ControllerMappingMode, EdgeKey, ExternalCommandInvocation, InvocationError, SourceEdgeStates,
-    bindings_need_diagnosis, collect_binding_diagnostics, register_binding_retarget,
-    register_binding_undo,
+    ControllerMappingMode, EdgeKey, ExternalCommandInvocation, InvocationError, MappingTouchLog,
+    SourceEdgeStates, bindings_need_diagnosis, collect_binding_diagnostics,
+    register_binding_retarget, register_binding_undo,
 };
 use nightfall_engine::prelude::*;
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -48,7 +48,7 @@ pub mod prelude {
     };
     pub use crate::mapping::OscMappings;
     pub use crate::websocket::{OscSource, OscWsMessage};
-    pub use crate::{InputOscPlugin, OscMappingDiagnostics};
+    pub use crate::{InputOscPlugin, OscMappingDiagnostics, validate_osc_binding};
 }
 
 /// Plugin for OSC input handling.
@@ -184,6 +184,7 @@ fn osc_event_system(
     mut sources: ResMut<OscSources>,
     mapping_mode: Res<ControllerMappingMode>,
     mut touches: ResMut<OscControlTouches>,
+    mut touch_log: ResMut<MappingTouchLog>,
     mut event_writer: MessageWriter<OscInput>,
 ) {
     while let Ok(raw_event) = osc_rx.0.try_recv() {
@@ -202,6 +203,9 @@ fn osc_event_system(
 
         if is_touch {
             touches.record(&osc_event);
+            if let Ok(event) = serde_json::to_value(&osc_event) {
+                touch_log.record(ActionSurface::Osc, event);
+            }
         }
         last_event.0 = Some(osc_event.clone());
         event_writer.write(OscInput {
@@ -287,7 +291,7 @@ pub struct OscMappingDiagnostics(pub Vec<BindingDiagnostic>);
 /// Checks the mapping's value range, the action and its arguments, and whether matched
 /// messages can drive the action and its behavior. A mapping that cannot drive its action
 /// is explained from its own argument criteria.
-fn validate_osc_binding(
+pub fn validate_osc_binding(
     registry: &ActionRegistry,
     mapping: &OscMapping,
 ) -> Result<(), InvocationError> {
@@ -371,6 +375,27 @@ fn handle_osc_crud(
                 }
                 Err(error) => responder.fail(event.command_id, error.into()),
             },
+            OscCommand::UpsertMappings(batch) => match batch
+                .iter()
+                .try_for_each(|mapping| validate_osc_binding(&registry, mapping))
+            {
+                Ok(()) => {
+                    let mut replaced = Vec::new();
+                    for mapping in batch {
+                        edges.forget(mapping.id);
+                        replaced.extend(
+                            mappings
+                                .upsert(mapping.clone(), |action| registry.input_kind(&action.id)),
+                        );
+                    }
+                    for displaced in &replaced {
+                        edges.forget(displaced.id);
+                    }
+                    responder
+                        .succeed_with_output(event.command_id, &OscMappingUpserted { replaced })
+                }
+                Err(error) => responder.fail(event.command_id, error.into()),
+            },
             OscCommand::DeleteMapping(id) => {
                 if mappings.delete(*id) {
                     edges.forget(*id);
@@ -425,6 +450,7 @@ mod tests {
         app.init_resource::<OscMappings>();
         app.init_resource::<SourceEdgeStates>();
         app.init_resource::<ControllerMappingMode>();
+        app.init_resource::<MappingTouchLog>();
         app.init_resource::<OscControlTouches>();
         app.init_resource::<CommandTracker>();
         app.init_resource::<ActionRegistry>();

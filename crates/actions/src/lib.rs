@@ -56,7 +56,8 @@ pub use invocation::{
 };
 pub use lowering::{ActionAppExt, submit_command, submit_command_in_undo_step};
 pub use mapping_mode::{
-    ControllerMappingMode, ControllerMappingModeState, MAPPING_MODE_LEASE, MappingLeaseExpired,
+    ControllerMappingMode, ControllerMappingModeState, LoggedTouch, MAPPING_MODE_LEASE,
+    MappingLeaseExpired, MappingTouchLog,
 };
 use nightfall_engine::prelude::{
     ApplyCommands, ClientDisconnected, ClientFeedAppExt, ClientFeedback, ClientIngressGate,
@@ -93,6 +94,7 @@ impl Plugin for ActionsPlugin {
         app.init_resource::<InvocationFailureThrottle>();
         app.init_resource::<ActionTargets>();
         app.init_resource::<ControllerMappingMode>();
+        app.init_resource::<MappingTouchLog>();
         app.add_message::<ClientDisconnected>();
         app.add_message::<ActionInvocation>();
         app.add_message::<InvocationResult>();

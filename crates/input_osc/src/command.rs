@@ -291,6 +291,9 @@ pub struct OscMappingUpserted {
 pub enum OscCommand {
     /// Create or replace a mapping; other mappings with the same match criteria are removed.
     UpsertMapping(Box<OscMapping>),
+    /// Create or replace several mappings in list order, all or none: when any is invalid,
+    /// nothing changes. Replies like `UpsertMapping`, listing every mapping removed.
+    UpsertMappings(Vec<OscMapping>),
     /// Delete a mapping by its stable ID.
     DeleteMapping(#[typeshare(serialized_as = "String")] Uuid),
 }

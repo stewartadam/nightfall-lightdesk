@@ -345,7 +345,7 @@ impl MidiDevices {
     }
 
     /// Returns whether device `id` is connected.
-    pub(crate) fn is_connected(&self, id: Uuid) -> bool {
+    pub fn is_connected(&self, id: Uuid) -> bool {
         self.by_device(id).is_some()
     }
 }

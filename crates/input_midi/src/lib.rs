@@ -23,7 +23,7 @@ use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
 use nightfall_actions::{
     ActionInvocation, ActionRegistry, ActionSurface, ActionsPlugin, BindingDiagnostic,
-    ControllerMappingMode, InvocationError, SourceEdgeStates, SourceSignal,
+    ControllerMappingMode, InvocationError, MappingTouchLog, SourceEdgeStates, SourceSignal,
     bindings_need_diagnosis, collect_binding_diagnostics, register_binding_retarget,
     register_binding_undo,
 };
@@ -62,8 +62,8 @@ pub mod prelude {
     pub use crate::devices::{MidiDeviceRegistry, MidiDeviceSetting};
     pub use crate::mapping::MidiMappings;
     pub use crate::profile::{MidiDeviceProfile, MidiLedColor};
-    pub use crate::websocket::MidiDevice;
-    pub use crate::{InputMidiPlugin, MidiMappingDiagnostics};
+    pub use crate::websocket::{MidiDevice, device_list};
+    pub use crate::{InputMidiPlugin, MidiMappingDiagnostics, validate_midi_binding};
 }
 
 /// Plugin for handling MIDI input
@@ -238,6 +238,7 @@ fn midi_event_system(
     mut last_event: ResMut<LastMidiEvent>,
     mapping_mode: Res<ControllerMappingMode>,
     mut touches: ResMut<MidiControlTouches>,
+    mut touch_log: ResMut<MappingTouchLog>,
     mut event_writer: MessageWriter<MidiInput>,
 ) {
     while let Ok(raw_event) = midi_rx.0.try_recv() {
@@ -268,6 +269,9 @@ fn midi_event_system(
             && mapping_mode.records_touch(raw_event.received_at)
         {
             touches.record(&midi_last_event);
+            if let Ok(event) = serde_json::to_value(&midi_last_event) {
+                touch_log.record(ActionSurface::Midi, event);
+            }
         }
 
         // Update the last event resource for UI display
@@ -409,18 +413,28 @@ fn handle_midi_events(
 #[derive(Resource, Default, Debug, PartialEq)]
 pub struct MidiMappingDiagnostics(pub Vec<BindingDiagnostic>);
 
-/// Validates one stored MIDI mapping against the registry and the current world.
-///
-/// Checks the action, its arguments, the mapping's behavior, and that its targets exist.
-/// MIDI controls drive every input kind and report releases.
-fn diagnose_midi_mapping(
+/// Checks that a MIDI mapping can invoke its action with its behavior: the action exists,
+/// its arguments fit, and the behavior suits it. MIDI controls drive every input kind
+/// through signal adaptation and report releases, so the control itself never rules an
+/// action out.
+pub fn validate_midi_binding(
     registry: &ActionRegistry,
-    world: &World,
     mapping: &MidiMapping,
 ) -> Result<(), InvocationError> {
     registry
         .validate_binding(&mapping.action, ActionSurface::Midi, |_| true)
         .and_then(|()| registry.validate_behavior(&mapping.action, mapping.behavior, true))
+}
+
+/// Validates one stored MIDI mapping against the registry and the current world.
+///
+/// Applies [`validate_midi_binding`] and checks that the action's targets exist.
+fn diagnose_midi_mapping(
+    registry: &ActionRegistry,
+    world: &World,
+    mapping: &MidiMapping,
+) -> Result<(), InvocationError> {
+    validate_midi_binding(registry, mapping)
         .and_then(|()| registry.validate_target(world, &mapping.action))
 }
 
@@ -451,20 +465,32 @@ fn save_device(
     mappings: &mut MidiMappings,
     devices: &MidiDevices,
 ) -> Result<(), CommandError> {
-    if mappings.devices().get(id).is_some() {
-        return Ok(());
+    if let Some(setting) = device_to_save(id, mappings, devices)? {
+        mappings.devices_mut().insert(setting);
     }
-    let setting = devices
+    Ok(())
+}
+
+/// Returns the setting to save for device `id` when it is a connected new unit, `None` when
+/// it is already saved, or an error for a device that is neither saved nor connected.
+fn device_to_save(
+    id: Uuid,
+    mappings: &MidiMappings,
+    devices: &MidiDevices,
+) -> Result<Option<devices::MidiDeviceSetting>, CommandError> {
+    if mappings.devices().get(id).is_some() {
+        return Ok(None);
+    }
+    devices
         .by_device(id)
         .and_then(devices::ConnectedDevice::unsaved_setting)
+        .map(Some)
         .ok_or_else(|| {
             CommandError::new(
                 "midi.device_not_found",
                 format!("MIDI device {id} is neither saved nor connected"),
             )
-        })?;
-    mappings.devices_mut().insert(setting);
-    Ok(())
+        })
 }
 
 /// Recognizes connected new unit `unit` as saved device `device`, which must not be plugged
@@ -516,69 +542,91 @@ fn handle_midi_crud(
     mut responder: CommandResponder,
 ) {
     for event in events.read() {
-        let result = match &event.command {
-            MidiCommand::UpsertMapping(mapping) => {
-                // Every MIDI control can drive every input kind through signal adaptation and
-                // reports releases.
-                match registry
-                    .validate_binding(&mapping.action, ActionSurface::Midi, |_| true)
-                    .and_then(|()| {
-                        registry.validate_behavior(&mapping.action, mapping.behavior, true)
-                    })
-                    .map_err(CommandError::from)
-                    .and_then(|()| save_device(mapping.device, &mut mappings, &devices))
-                {
-                    Ok(()) => {
-                        edges.forget(mapping.id);
-                        let replaced = mappings
-                            .upsert(mapping.clone(), |action| registry.input_kind(&action.id));
-                        for displaced in &replaced {
-                            edges.forget(displaced.id);
+        let result =
+            match &event.command {
+                MidiCommand::UpsertMapping(mapping) => {
+                    match validate_midi_binding(&registry, mapping)
+                        .map_err(CommandError::from)
+                        .and_then(|()| save_device(mapping.device, &mut mappings, &devices))
+                    {
+                        Ok(()) => {
+                            edges.forget(mapping.id);
+                            let replaced = mappings
+                                .upsert(mapping.clone(), |action| registry.input_kind(&action.id));
+                            for displaced in &replaced {
+                                edges.forget(displaced.id);
+                            }
+                            responder.succeed_with_output(
+                                event.command_id,
+                                &MidiMappingUpserted { replaced },
+                            )
                         }
-                        responder.succeed_with_output(
+                        Err(error) => responder.fail(event.command_id, error),
+                    }
+                }
+                MidiCommand::UpsertMappings(batch) => {
+                    let checked = batch.iter().try_for_each(|mapping| {
+                        validate_midi_binding(&registry, mapping).map_err(CommandError::from)?;
+                        device_to_save(mapping.device, &mappings, &devices).map(|_| ())
+                    });
+                    match checked {
+                        Ok(()) => {
+                            let mut replaced = Vec::new();
+                            for mapping in batch {
+                                // Checked above, so saving a connected unit can't fail here.
+                                let _ = save_device(mapping.device, &mut mappings, &devices);
+                                edges.forget(mapping.id);
+                                replaced.extend(mappings.upsert(mapping.clone(), |action| {
+                                    registry.input_kind(&action.id)
+                                }));
+                            }
+                            for displaced in &replaced {
+                                edges.forget(displaced.id);
+                            }
+                            responder.succeed_with_output(
+                                event.command_id,
+                                &MidiMappingUpserted { replaced },
+                            )
+                        }
+                        Err(error) => responder.fail(event.command_id, error),
+                    }
+                }
+                MidiCommand::DeleteMapping(id) => {
+                    if mappings.delete(*id) {
+                        edges.forget(*id);
+                        responder.succeed(event.command_id)
+                    } else {
+                        responder.fail(
                             event.command_id,
-                            &MidiMappingUpserted { replaced },
+                            CommandError::new(
+                                "midi.mapping_not_found",
+                                format!("MIDI mapping {id} does not exist"),
+                            ),
                         )
                     }
-                    Err(error) => responder.fail(event.command_id, error),
                 }
-            }
-            MidiCommand::DeleteMapping(id) => {
-                if mappings.delete(*id) {
-                    edges.forget(*id);
-                    responder.succeed(event.command_id)
-                } else {
-                    responder.fail(
-                        event.command_id,
-                        CommandError::new(
-                            "midi.mapping_not_found",
-                            format!("MIDI mapping {id} does not exist"),
-                        ),
-                    )
+                MidiCommand::SetDeviceFeedback { device, enabled } => {
+                    let changes = mappings.devices().feedback_enabled(*device) != *enabled
+                        || mappings.devices().get(*device).is_none();
+                    let saved = if changes {
+                        save_device(*device, &mut mappings, &devices).map(|()| {
+                            mappings.devices_mut().set_feedback(*device, *enabled);
+                        })
+                    } else {
+                        Ok(())
+                    };
+                    match saved {
+                        Ok(()) => responder.succeed(event.command_id),
+                        Err(error) => responder.fail(event.command_id, error),
+                    }
                 }
-            }
-            MidiCommand::SetDeviceFeedback { device, enabled } => {
-                let changes = mappings.devices().feedback_enabled(*device) != *enabled
-                    || mappings.devices().get(*device).is_none();
-                let saved = if changes {
-                    save_device(*device, &mut mappings, &devices).map(|()| {
-                        mappings.devices_mut().set_feedback(*device, *enabled);
-                    })
-                } else {
-                    Ok(())
-                };
-                match saved {
-                    Ok(()) => responder.succeed(event.command_id),
-                    Err(error) => responder.fail(event.command_id, error),
+                MidiCommand::AssignDevice { unit, device } => {
+                    match assign_device(*unit, *device, &mut mappings, &devices) {
+                        Ok(()) => responder.succeed(event.command_id),
+                        Err(error) => responder.fail(event.command_id, error),
+                    }
                 }
-            }
-            MidiCommand::AssignDevice { unit, device } => {
-                match assign_device(*unit, *device, &mut mappings, &devices) {
-                    Ok(()) => responder.succeed(event.command_id),
-                    Err(error) => responder.fail(event.command_id, error),
-                }
-            }
-        };
+            };
         if let Err(error) = result {
             tracing::error!(command_id = %event.command_id, %error, "midi_command_completion_failed");
         }
@@ -641,6 +689,7 @@ mod tests {
         app.insert_resource(mappings);
         app.init_resource::<SourceEdgeStates>();
         app.init_resource::<ControllerMappingMode>();
+        app.init_resource::<MappingTouchLog>();
         app.init_resource::<MidiControlTouches>();
         app.insert_resource(MidiDevices::new(vec![connected(
             PAD, "port-pad", "Pad", None,

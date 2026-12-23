@@ -116,6 +116,20 @@ pub fn validate_action(world: &World, action: &ActionReference) -> Result<(), St
         .map_err(|error| describe_error(&error))
 }
 
+/// Checks that the object a mapped `action` addresses exists, before an agent maps a
+/// controller to it. The desk checks the action itself when it stores the mapping. Actions
+/// that run in the Web UI address no desk object.
+pub fn check_mapping_target(world: &World, action: &ActionReference) -> Result<(), String> {
+    if is_client_action(&action.id) {
+        return Ok(());
+    }
+    world
+        .get_resource::<ActionRegistry>()
+        .ok_or("Actions are unavailable")?
+        .validate_target(world, action)
+        .map_err(|error| describe_error(&error))
+}
+
 /// What an agent's action did once dispatched.
 pub enum Invoked {
     /// The action submitted a tracked command, which finishes later in its undo step.

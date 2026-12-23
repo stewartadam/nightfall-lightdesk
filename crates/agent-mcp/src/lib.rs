@@ -19,6 +19,8 @@ use nightfall_websocket::prelude::HttpRouteRegistry;
 mod access;
 mod bridge;
 mod lists;
+mod mapping_batch;
+mod mappings;
 mod programming;
 mod reads;
 mod rig;
@@ -43,6 +45,7 @@ impl Plugin for AgentMcpPlugin {
     /// registered routes at startup.
     fn build(&self, app: &mut App) {
         access::build(app, ENDPOINT_PATH);
+        mapping_batch::build(app);
         let bridge = bridge::build(app);
         let access = app.world().resource::<access::SharedAgentAccess>().clone();
         app.world_mut()
