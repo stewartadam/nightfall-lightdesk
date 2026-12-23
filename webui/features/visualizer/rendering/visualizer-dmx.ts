@@ -402,18 +402,14 @@ function visualizerDmxFromChannels(
   dmx.red = Math.min(1, addRed);
   dmx.green = Math.min(1, addGreen);
   dmx.blue = Math.min(1, addBlue);
-  const filtersSource =
-    hasFilter ||
-    physical.kelvin !== undefined ||
-    physical.cyan + physical.magenta + physical.yellow > 0;
   if (
-    filtersSource &&
     !definesSourceColor(physical) &&
     !elementDeclaresAdditiveColor(element) &&
     dmx.red + dmx.green + dmx.blue <= 0
   ) {
-    // Filters act on the source; a lamp without additive color is white.
-    // Additive emitters at zero stay dark instead.
+    // A lamp without additive color emits white light, which any filters then
+    // act on; a GDTF beam without color channels is white at its color
+    // temperature. Additive emitters at zero stay dark instead.
     dmx.red = 1;
     dmx.green = 1;
     dmx.blue = 1;

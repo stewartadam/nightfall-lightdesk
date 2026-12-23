@@ -578,7 +578,7 @@ function updateWhiteEmitterMesh(
     return;
   }
 
-  const level = dmx.white ?? dmx.intensity;
+  const level = dmx.white || dmx.intensity;
   const whiteColor = material.color.setRGB(level, level, level);
   whiteColor.convertSRGBToLinear();
   boostColor(whiteColor, dmx.intensity);

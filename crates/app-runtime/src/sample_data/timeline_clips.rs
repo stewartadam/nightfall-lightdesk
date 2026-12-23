@@ -791,7 +791,7 @@ fn add_snap(world: &mut World) {
         "Flash",
         CueTriggerType::Manual,
         strobes(),
-        &[(Attribute::White, percent(1.0))],
+        &[(Attribute::Intensity, percent(0.75))],
     );
     let mut fade = cue(
         "21a6c212-2324-4957-83c5-d2bd4b7be12c",
@@ -799,7 +799,7 @@ fn add_snap(world: &mut World) {
         "Fade",
         CueTriggerType::FollowPrevious,
         strobes(),
-        &[(Attribute::White, percent(0.0))],
+        &[(Attribute::Intensity, percent(0.0))],
     );
     fade.transitions = PartialTransition {
         delay_in: fixed(Duration::from_millis(100)),
@@ -818,10 +818,7 @@ fn add_snap(world: &mut World) {
     sequence.setup_cue.instructions = vec![BoundAssertionSet {
         selection: strobes().into(),
         assertions: AssertionSet {
-            values: HashMap::from([
-                (Attribute::Intensity, percent(0.75)),
-                (Attribute::Tilt, percent(-0.4)),
-            ]),
+            values: HashMap::from([(Attribute::Tilt, percent(-0.4))]),
             ..Default::default()
         },
     }];

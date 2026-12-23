@@ -1171,9 +1171,10 @@ async fn sample_data_build_patches_every_fixture_to_console_only() {
     );
 }
 
-/// Verifies fixture 601 white output is scaled by its virtual dimmer.
+/// Verifies fixture 601's first white strobe segment is a dimmer that intensity drives to full
+/// output and back to dark.
 #[tokio::test]
-async fn sample_data_fixture_601_white_output_follows_virtual_dimmer() {
+async fn sample_data_fixture_601_white_segment_follows_intensity() {
     let factory = WorldFactory::new(test_log_config(), false, false, true);
 
     let mut app = factory
@@ -1196,7 +1197,7 @@ async fn sample_data_fixture_601_white_output_follows_virtual_dimmer() {
         index: Some(4),
     };
 
-    queue_startup_command(&mut app, "test", "fix 601 white @ 100 int @ 100".to_owned());
+    queue_startup_command(&mut app, "test", "fix 601 int @ 100".to_owned());
     for _ in 0..10 {
         app.update();
     }
@@ -1204,20 +1205,20 @@ async fn sample_data_fixture_601_white_output_follows_virtual_dimmer() {
     let first_white_value = {
         let fixture_provider = app.world().resource::<FixtureDataProviderExt>();
         let white_parameter = fixture_provider
-            .try_parameter_for_element_attribute(&first_white_element, &Attribute::White)
-            .expect("fixture 601 first strobe dimmer should expose white");
+            .try_parameter_for_element_attribute(&first_white_element, &Attribute::Intensity)
+            .expect("fixture 601 first white segment should expose a dimmer");
         app.world()
             .get::<Parameter>(white_parameter.entity())
-            .expect("white parameter entity should exist")
+            .expect("segment dimmer parameter entity should exist")
             .values
             .current_value
     };
     assert_eq!(
         first_white_value, 255.0,
-        "fixture 601 first white channel should reach full output"
+        "fixture 601 first white segment should reach full output"
     );
 
-    queue_startup_command(&mut app, "test", "fix 601 white @ 100 int @ 0".to_owned());
+    queue_startup_command(&mut app, "test", "fix 601 int @ 0".to_owned());
     for _ in 0..10 {
         app.update();
     }
@@ -1225,17 +1226,17 @@ async fn sample_data_fixture_601_white_output_follows_virtual_dimmer() {
     let first_white_value = {
         let fixture_provider = app.world().resource::<FixtureDataProviderExt>();
         let white_parameter = fixture_provider
-            .try_parameter_for_element_attribute(&first_white_element, &Attribute::White)
-            .expect("fixture 601 first strobe dimmer should expose white");
+            .try_parameter_for_element_attribute(&first_white_element, &Attribute::Intensity)
+            .expect("fixture 601 first white segment should expose a dimmer");
         app.world()
             .get::<Parameter>(white_parameter.entity())
-            .expect("white parameter entity should exist")
+            .expect("segment dimmer parameter entity should exist")
             .values
             .current_value
     };
     assert_eq!(
         first_white_value, 0.0,
-        "fixture 601 first white channel should be scaled by virtual dimmer"
+        "fixture 601 first white segment should go dark at zero intensity"
     );
 }
 
@@ -1267,9 +1268,9 @@ async fn input_only_updates_handle_commands_and_the_next_render_applies_them() {
                     fixture_uid,
                     index: Some(4),
                 },
-                &Attribute::White,
+                &Attribute::Intensity,
             )
-            .expect("fixture 601 first strobe dimmer should expose white")
+            .expect("fixture 601 first white segment should expose a dimmer")
     };
     let white_value = |app: &App| {
         app.world()
@@ -1283,7 +1284,7 @@ async fn input_only_updates_handle_commands_and_the_next_render_applies_them() {
     app.world_mut()
         .resource_mut::<RenderPass>()
         .set_renders(false);
-    queue_startup_command(&mut app, "test", "fix 601 white @ 100 int @ 100".to_owned());
+    queue_startup_command(&mut app, "test", "fix 601 int @ 100".to_owned());
     for _ in 0..10 {
         app.update();
     }
@@ -1304,7 +1305,8 @@ async fn input_only_updates_handle_commands_and_the_next_render_applies_them() {
     );
 }
 
-/// Verifies an element-level virtual dimmer edit overrides a broader fixture intensity assertion.
+/// Verifies an element-level intensity edit on a white strobe segment overrides a broader
+/// fixture intensity assertion.
 #[tokio::test]
 async fn sample_data_element_virtual_dimmer_overrides_parent_fixture_intensity() {
     let factory = WorldFactory::new(test_log_config(), false, false, true);
@@ -1329,7 +1331,7 @@ async fn sample_data_element_virtual_dimmer_overrides_parent_fixture_intensity()
         index: Some(4),
     };
 
-    queue_startup_command(&mut app, "test", "fix 601 white @ 100 int @ 100".to_owned());
+    queue_startup_command(&mut app, "test", "fix 601 int @ 100".to_owned());
     for _ in 0..10 {
         app.update();
     }
@@ -1339,20 +1341,20 @@ async fn sample_data_element_virtual_dimmer_overrides_parent_fixture_intensity()
         app.update();
     }
 
-    let element_vdim_value = {
+    let element_dimmer_value = {
         let fixture_provider = app.world().resource::<FixtureDataProviderExt>();
-        let vdim_parameter = fixture_provider
+        let dimmer_parameter = fixture_provider
             .try_parameter_for_element_attribute(&first_white_element, &Attribute::Intensity)
-            .expect("fixture 601 first strobe dimmer should expose a virtual dimmer");
+            .expect("fixture 601 first white segment should expose a dimmer");
         app.world()
-            .get::<Parameter>(vdim_parameter.entity())
-            .expect("virtual dimmer parameter entity should exist")
+            .get::<Parameter>(dimmer_parameter.entity())
+            .expect("segment dimmer parameter entity should exist")
             .values
             .current_value
     };
     assert!(
-        (element_vdim_value - 204.0).abs() < f32::EPSILON,
-        "element virtual dimmer should be 80%, got {element_vdim_value}"
+        (element_dimmer_value - 204.0).abs() < f32::EPSILON,
+        "element dimmer should be 80%, got {element_dimmer_value}"
     );
 }
 

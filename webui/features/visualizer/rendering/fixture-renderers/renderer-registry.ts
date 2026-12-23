@@ -176,7 +176,12 @@ export function buildFixtureWithRenderer(
     }
 
     default: {
-      const instance = buildGeometryTree(fixtureUid, geometry, elements);
+      const instance = buildGeometryTree(
+        fixtureUid,
+        geometry,
+        elements,
+        displayGain,
+      );
       return {
         ...instance,
         rendererType: "gdtf",

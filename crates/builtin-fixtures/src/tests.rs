@@ -12,7 +12,7 @@ use std::collections::HashSet;
 
 use nightfall_dmx::DmxValueResolution;
 use nightfall_dmx::prelude::{Attribute, ParameterUnit};
-use nightfall_fixture_model::prelude::PhysicalUnit;
+use nightfall_fixture_model::prelude::{MergeStrategy, PhysicalUnit};
 use nightfall_fixtures::prelude::Fixture;
 
 use super::*;
@@ -26,6 +26,26 @@ fn footprint(fixture: &Fixture) -> u16 {
         .filter(|parameter| parameter.dmx_break().is_some())
         .map(|parameter| parameter.resolution.channel_width())
         .sum()
+}
+
+/// Asserts that a strobe white segment is one patched dimmer merged highest-takes-precedence,
+/// the way manufacturer profiles such as the Chauvet Color STRIKE M describe their white
+/// strobe tubes, with no virtual dimmer or white color channel.
+fn assert_white_segment_is_htp_dimmer(element: &nightfall_fixtures::prelude::FixtureElement) {
+    let [parameter] = element.parameters.as_slice() else {
+        panic!(
+            "{} should have exactly one parameter, got {}",
+            element.label,
+            element.parameters.len()
+        );
+    };
+    assert_eq!(parameter.attribute, Attribute::Intensity);
+    assert!(
+        parameter.dmx_break().is_some(),
+        "{} dimmer should be patched",
+        element.label
+    );
+    assert_eq!(parameter.merge_type, MergeStrategy::HTP);
 }
 
 /// Verifies every generic pixel profile preserves its element count, footprint, and channel order.
@@ -163,14 +183,9 @@ fn strobe_matrix_profile_matches_308_channel_order() {
     assert_eq!(fixture.elements[18].label, "Strobe Dimmer 16");
     assert_eq!(fixture.elements[19].label, "RGB Pixel 1");
     assert_eq!(fixture.elements[114].label, "RGB Pixel 96");
-    assert_eq!(
-        fixture.elements[3]
-            .parameters
-            .iter()
-            .map(|parameter| &parameter.attribute)
-            .collect::<Vec<_>>(),
-        vec![&Attribute::Intensity, &Attribute::White]
-    );
+    for element in &fixture.elements[3..=18] {
+        assert_white_segment_is_htp_dimmer(element);
+    }
 }
 
 /// Verifies the 312-channel variant has 20 white segments and no firmware strobe channels.
@@ -240,14 +255,9 @@ fn rgb_strobe_bar_profile_matches_168_channel_footprint_and_element_order() {
     assert_eq!(footprint(&fixture), 168);
     assert_eq!(fixture.elements[0].label, "White Segment 1");
     assert_eq!(fixture.elements[23].label, "White Segment 24");
-    assert_eq!(
-        fixture.elements[0]
-            .parameters
-            .iter()
-            .map(|parameter| &parameter.attribute)
-            .collect::<Vec<_>>(),
-        vec![&Attribute::Intensity, &Attribute::White]
-    );
+    for element in &fixture.elements[..24] {
+        assert_white_segment_is_htp_dimmer(element);
+    }
     assert_eq!(fixture.elements[24].label, "Top RGB Segment 1");
     assert_eq!(fixture.elements[47].label, "Top RGB Segment 24");
     assert_eq!(fixture.elements[48].label, "Bottom RGB Segment 1");

@@ -118,7 +118,7 @@ export class EmitterDebugOverlay implements DebugOverlay {
         marker.renderOrder = 999;
         marker.position.set(0, 0, 0);
         marker.scale.setScalar(markerScale);
-        emitter.mesh.add(marker);
+        (emitter.nodeGroup ?? emitter.mesh).add(marker);
         this.markers.push(marker);
       }
     }
