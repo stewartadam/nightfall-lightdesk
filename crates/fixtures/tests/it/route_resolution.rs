@@ -156,8 +156,8 @@ fn spawn_generic_rgb_strobe_bar_probe_fixture(
             match (element_index + 1, attribute) {
                 (48, Attribute::Red) => probe.top_left_red = entity,
                 (49, Attribute::Red) => probe.bottom_left_red = entity,
-                (24, Attribute::White) => probe.white_right = entity,
-                (1, Attribute::White) => probe.white_left = entity,
+                (24, Attribute::Intensity) => probe.white_right = entity,
+                (1, Attribute::Intensity) => probe.white_left = entity,
                 _ => {}
             }
         }
