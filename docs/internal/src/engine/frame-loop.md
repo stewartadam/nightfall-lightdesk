@@ -56,7 +56,7 @@ Each set has one job:
 
 | System set | What runs there |
 |------------|-----------------|
-| `InputHandling` | Drains the channels that hosts write to: command and update envelopes from the web UI, client disconnects, and MIDI and OSC events. Command JSON goes through the deserializer that its domain registered and lands in the pending command buffer. Updates, such as a fader drag, apply directly. |
+| `InputHandling` | Drains the channels that hosts write to: command and update envelopes from the web UI, client disconnects, and MIDI and OSC events. Commands arrive already decoded, and the submit step that their domain registered puts them in the pending command buffer or writes them as messages. Updates, such as a fader drag, apply directly. |
 | `ActionInvocationHandling` | Dispatches actions that MIDI and OSC mappings, keyboard shortcuts, the command palette, board buttons, web clients, or timeline events invoked. Actions that lower to commands queue them in the pending command buffer. |
 | `PendingCommandExpansion` | Replaces wrapper commands with the concrete commands they stand for. For example, command-language eval text such as `clip 1 go` becomes a typed clip command here. Scheduled commands that are now due move into the buffer just before, in `Update`. |
 | `PendingCommandProcessing` | Drains the pending command and operation buffers, captures undo inverses for registered command types, and writes each command as a typed message. |

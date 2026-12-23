@@ -777,7 +777,11 @@ mod tests {
             },
             shutdown_rx,
             broadcast_rx,
-            CommandSender::new(command_tx, FrameWaker::default()),
+            CommandSender::new(
+                command_tx,
+                FrameWaker::default(),
+                CommandDecoderRegistry::default(),
+            ),
             update_tx,
             ClientPresenceSender::new(async_channel::unbounded().0, FrameWaker::default()),
             Router::new(),
@@ -860,7 +864,11 @@ mod tests {
         let (update_json_tx, _update_rx) = async_channel::unbounded();
         let (presence_tx, presence_rx) = async_channel::unbounded();
         let state = AxumAppState {
-            command_json_tx: CommandSender::new(command_tx, FrameWaker::default()),
+            command_json_tx: CommandSender::new(
+                command_tx,
+                FrameWaker::default(),
+                CommandDecoderRegistry::default(),
+            ),
             update_json_tx,
             client_presence: ClientPresenceSender::new(presence_tx, FrameWaker::default()),
             clients: Default::default(),
@@ -1239,7 +1247,11 @@ mod tests {
         let (command_tx, _command_rx) = async_channel::unbounded();
         let (update_json_tx, _update_rx) = async_channel::unbounded();
         let state = AxumAppState {
-            command_json_tx: CommandSender::new(command_tx, FrameWaker::default()),
+            command_json_tx: CommandSender::new(
+                command_tx,
+                FrameWaker::default(),
+                CommandDecoderRegistry::default(),
+            ),
             update_json_tx,
             client_presence: ClientPresenceSender::new(
                 async_channel::unbounded().0,
@@ -1344,7 +1356,11 @@ mod tests {
         let (command_tx, _command_rx) = async_channel::unbounded();
         let (update_json_tx, _update_rx) = async_channel::unbounded();
         let state = AxumAppState {
-            command_json_tx: CommandSender::new(command_tx, FrameWaker::default()),
+            command_json_tx: CommandSender::new(
+                command_tx,
+                FrameWaker::default(),
+                CommandDecoderRegistry::default(),
+            ),
             update_json_tx,
             client_presence: ClientPresenceSender::new(
                 async_channel::unbounded().0,
@@ -1486,7 +1502,11 @@ mod tests {
         let (command_tx, _command_rx) = async_channel::unbounded();
         let (update_json_tx, _update_rx) = async_channel::unbounded();
         let state = AxumAppState {
-            command_json_tx: CommandSender::new(command_tx, FrameWaker::default()),
+            command_json_tx: CommandSender::new(
+                command_tx,
+                FrameWaker::default(),
+                CommandDecoderRegistry::default(),
+            ),
             update_json_tx,
             client_presence: ClientPresenceSender::new(
                 async_channel::unbounded().0,
@@ -1611,7 +1631,11 @@ mod tests {
         let (command_tx, _command_rx) = async_channel::unbounded();
         let (update_json_tx, _update_rx) = async_channel::unbounded();
         let state = AxumAppState {
-            command_json_tx: CommandSender::new(command_tx, FrameWaker::default()),
+            command_json_tx: CommandSender::new(
+                command_tx,
+                FrameWaker::default(),
+                CommandDecoderRegistry::default(),
+            ),
             update_json_tx,
             client_presence: ClientPresenceSender::new(
                 async_channel::unbounded().0,

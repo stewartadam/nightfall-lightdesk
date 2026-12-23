@@ -45,10 +45,7 @@ pub use view::FixtureDraftView;
 pub fn register_fixture_editor(app: &mut App) {
     register_ingress_command::<FixtureEditorCommand>(app);
     app.add_message::<FixtureEditorCommandResult>();
-    register_command_deserializer::<FixtureEditorCommand>(
-        app,
-        commands::deserialize_fixture_editor_command,
-    );
+    register_command_decoder::<FixtureEditorCommand>(app, commands::submit_fixture_editor_command);
     app.init_resource::<FixtureDrafts>();
     app.add_systems(
         Update,

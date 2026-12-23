@@ -60,9 +60,8 @@ pub use mapping_mode::{
 };
 use nightfall_engine::prelude::{
     ApplyCommands, ClientDisconnected, ClientFeedAppExt, ClientFeedback, ClientIngressGate,
-    CommandApplication, CommandDeserializerRegistry, CommandIngressRouter, EventHandling,
-    InputHandling, READ_ONLY_COMMAND_ERROR, ResyncRequested, register_command_deserializer,
-    register_ingress_command,
+    CommandApplication, CommandDecoderRegistry, CommandIngressRouter, EventHandling, InputHandling,
+    READ_ONLY_COMMAND_ERROR, ResyncRequested, register_command_decoder, register_ingress_command,
 };
 pub use registry::{ActionRegistry, CLIENT_ACTION_PREFIX, is_client_action};
 pub use retarget::{
@@ -136,15 +135,10 @@ impl Plugin for ActionsPlugin {
         // Client invoke commands need the engine's command routing, which focused test apps
         // without the engine and client bridge plugins do not have.
         if app.world().contains_resource::<CommandIngressRouter>()
-            && app
-                .world()
-                .contains_resource::<CommandDeserializerRegistry>()
+            && app.world().contains_resource::<CommandDecoderRegistry>()
         {
             register_ingress_command::<ActionCommand>(app);
-            register_command_deserializer::<ActionCommand>(
-                app,
-                command::deserialize_action_command,
-            );
+            register_command_decoder::<ActionCommand>(app, command::submit_action_command);
             app.add_systems(
                 ApplyCommands,
                 command::handle_action_commands

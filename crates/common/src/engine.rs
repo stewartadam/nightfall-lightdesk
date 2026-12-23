@@ -37,7 +37,7 @@ pub trait EnginePayload: AsAny + Send + Sync + Debug + 'static {}
 
 /// Supplies the stable module name used to deserialize an ingress payload.
 pub trait EngineIngressMeta {
-    /// Command module name used by the ingress deserializer registry.
+    /// Command module name used by the ingress decoder registry.
     const COMMAND_MODULE: &'static str;
 }
 

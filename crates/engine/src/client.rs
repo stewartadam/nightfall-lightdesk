@@ -12,12 +12,11 @@
 //! [`PendingCommandBuffer`] where planning and undo capture run before typed
 //! dispatch, or skips undo and is written straight out as a tracked
 //! [`CommandEnvelope`] message. [`register_client_command`] wires a command
-//! type for one of the two, so domains don't write their own deserializer.
+//! type for one of the two, so domains don't write their own decoder.
 use bevy_app::prelude::*;
 use bevy_ecs::message::Message;
 use bevy_ecs::prelude::*;
 use serde::de::DeserializeOwned;
-use serde_json::Value;
 
 use crate::prelude::*;
 
@@ -41,11 +40,17 @@ where
     CommandEnvelope<T>: Message,
 {
     register_ingress_command::<T>(app);
-    let deserializer = match undo {
-        Undo::Captured => deserialize_undo_captured::<T>,
-        Undo::Skipped => deserialize_undo_skipped::<T>,
-    };
-    register_command_deserializer::<T>(app, deserializer);
+    register_command_decoder::<T>(
+        app,
+        match undo {
+            Undo::Captured => |world, command_id, undo_id, command| {
+                submit_client_command(world, command_id, undo_id, command, Undo::Captured)
+            },
+            Undo::Skipped => |world, command_id, undo_id, command| {
+                submit_client_command(world, command_id, undo_id, command, Undo::Skipped)
+            },
+        },
+    );
 }
 
 /// Submits an already decoded client command with the given [`Undo`] behavior.
@@ -85,47 +90,6 @@ pub fn submit_client_command<T>(
     }
 }
 
-/// Decodes a client payload into `T`, naming the command module in the error
-/// so a malformed payload reports which domain rejected it.
-pub fn decode_client_command<T: EngineIngressMeta + DeserializeOwned>(
-    json: Value,
-) -> Result<T, String> {
-    serde_json::from_value(json)
-        .map_err(|error| format!("Failed to parse {}: {error}", T::COMMAND_MODULE))
-}
-
-/// Deserializer registered for [`Undo::Captured`] commands.
-fn deserialize_undo_captured<T>(
-    world: &mut World,
-    json: Value,
-    command_id: CommandId,
-    undo_id: UndoId,
-) -> Result<(), String>
-where
-    T: EnginePayload + EngineIngressMeta + DeserializeOwned,
-    CommandEnvelope<T>: Message,
-{
-    let command = decode_client_command::<T>(json)?;
-    submit_client_command(world, command_id, undo_id, command, Undo::Captured);
-    Ok(())
-}
-
-/// Deserializer registered for [`Undo::Skipped`] commands.
-fn deserialize_undo_skipped<T>(
-    world: &mut World,
-    json: Value,
-    command_id: CommandId,
-    undo_id: UndoId,
-) -> Result<(), String>
-where
-    T: EnginePayload + EngineIngressMeta + DeserializeOwned,
-    CommandEnvelope<T>: Message,
-{
-    let command = decode_client_command::<T>(json)?;
-    submit_client_command(world, command_id, undo_id, command, Undo::Skipped);
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -156,13 +120,13 @@ mod tests {
         let undo_id = UndoId::new();
         let mut world = tracked_world(command_id, undo_id);
 
-        deserialize_undo_skipped::<EngineCommand>(
+        submit_client_command(
             &mut world,
-            serde_json::to_value(EngineCommand::SetFps(30)).unwrap(),
             command_id,
             undo_id,
-        )
-        .expect("engine command should deserialize");
+            EngineCommand::SetFps(30),
+            Undo::Skipped,
+        );
 
         let messages: Vec<_> = world
             .resource_mut::<Messages<CommandEnvelope<EngineCommand>>>()
@@ -183,13 +147,13 @@ mod tests {
         let undo_id = UndoId::new();
         let mut world = tracked_world(command_id, undo_id);
 
-        deserialize_undo_captured::<EngineCommand>(
+        submit_client_command(
             &mut world,
-            serde_json::to_value(EngineCommand::ResyncState).unwrap(),
             command_id,
             undo_id,
-        )
-        .expect("engine command should deserialize");
+            EngineCommand::ResyncState,
+            Undo::Captured,
+        );
 
         let queued = world.resource_mut::<PendingCommandBuffer>().drain();
         assert_eq!(queued.len(), 1);
@@ -201,37 +165,6 @@ mod tests {
                 .drain()
                 .next()
                 .is_none()
-        );
-    }
-
-    /// Verifies a malformed payload is rejected with the command module named
-    /// and leaves nothing queued.
-    #[test]
-    fn malformed_payload_names_the_command_module() {
-        let command_id = CommandId::new();
-        let undo_id = UndoId::new();
-        let mut world = tracked_world(command_id, undo_id);
-
-        let error = deserialize_undo_captured::<EngineCommand>(
-            &mut world,
-            serde_json::json!({ "type": "NoSuchCommand" }),
-            command_id,
-            undo_id,
-        )
-        .unwrap_err();
-
-        assert!(
-            error.starts_with(&format!(
-                "Failed to parse {}:",
-                EngineCommand::COMMAND_MODULE
-            )),
-            "{error}"
-        );
-        assert!(
-            world
-                .resource_mut::<PendingCommandBuffer>()
-                .drain()
-                .is_empty()
         );
     }
 }

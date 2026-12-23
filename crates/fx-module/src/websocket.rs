@@ -111,7 +111,7 @@ mod tests {
             .register::<FxModuleCommand>();
 
         let command = decode_client_command::<FxModuleCommand>(
-            serde_json::json!({ "type": "DeleteFxModule", "data": 42 }),
+            &serde_json::json!({ "type": "DeleteFxModule", "data": 42 }),
         )
         .expect("module delete should deserialize");
         submit_client_command(

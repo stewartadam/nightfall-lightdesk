@@ -31,6 +31,7 @@ pub mod client_bridge;
 pub mod client_feed;
 pub mod client_ingress;
 pub mod command_apply;
+pub mod command_decoding;
 pub mod command_forwarding;
 pub mod command_lifecycle;
 pub mod data_provider;
@@ -96,13 +97,11 @@ pub mod prelude {
 
     pub use crate::EnginePlugin;
     pub use crate::assertions::{AssertionSet, BoundAssertionSet, FixtureAttributeTransition};
-    pub use crate::client::{
-        Undo, decode_client_command, register_client_command, submit_client_command,
-    };
+    pub use crate::client::{Undo, register_client_command, submit_client_command};
     pub use crate::client_bridge::{
         Audience, ClientBridgeHost, ClientBridgePlugin, ClientDisconnectReport, ClientDisconnected,
-        ClientEventSink, ClientPresenceSender, CommandDeserializerRegistry, CommandJsonEnvelope,
-        CommandSender, DISCRIMINATOR_DELTA, DISCRIMINATOR_DROPPABLE, DISCRIMINATOR_NON_DROPPABLE,
+        ClientEventSink, ClientPresenceSender, CommandJsonEnvelope, CommandSender,
+        DISCRIMINATOR_DELTA, DISCRIMINATOR_DROPPABLE, DISCRIMINATOR_NON_DROPPABLE,
         EncodedClientMessage, LastClientDisconnected, OutboundFrame, PendingAudience,
         PendingReplies, SharedClientBridge, UpdateDeserializerRegistry, UpdateJsonEnvelope,
         encode_client_cbor,
@@ -112,11 +111,14 @@ pub mod prelude {
         publish_client_feed, resync_client_feed,
     };
     pub use crate::client_ingress::{
-        ClientIngressGate, CommandJsonEnvelopeReceiver, READ_ONLY_COMMAND_ERROR,
-        UpdateJsonEnvelopeReceiver, allow_command_while_read_only, allow_update_while_read_only,
+        ClientIngressGate, READ_ONLY_COMMAND_ERROR, UpdateJsonEnvelopeReceiver,
+        allow_command_while_read_only, allow_update_while_read_only,
     };
     pub use crate::command_apply::{
         ApplyCommands, CommandApplication, CommandRerun, add_apply_commands, run_apply_commands,
+    };
+    pub use crate::command_decoding::{
+        CommandDecoderRegistry, QueuedCommand, SubmitCommand, decode_client_command,
     };
     pub use crate::command_forwarding::{
         CommandForwarding, CommandForwardingAppExt, FORWARDED_COMMAND_SOURCE, ForwardedEntry,
@@ -164,7 +166,7 @@ pub mod prelude {
     pub use crate::reference_index::{
         BlueprintReferenceIndex, GroupReferenceIndex, ReferenceIndex,
     };
-    pub use crate::register_command_deserializer;
+    pub use crate::register_command_decoder;
     pub use crate::register_ingress_command;
     pub use crate::render_pass::{Render, RenderPass, add_render_schedule, render_output_instant};
     pub use crate::resync::{ResyncReplies, ResyncRequested, resync_audience};
@@ -230,7 +232,7 @@ impl Plugin for EnginePlugin {
         );
         app.init_resource::<ClientIngressGate>();
         app.configure_sets(PostUpdate, ClientFeedback.before(CommandFeedbackEgress));
-        app.init_resource::<CommandDeserializerRegistry>();
+        app.init_resource::<CommandDecoderRegistry>();
         app.init_resource::<UpdateDeserializerRegistry>();
         app.init_resource::<CommandTracker>();
         app.init_resource::<CommandIngressRouter>();
@@ -275,7 +277,7 @@ impl Plugin for EnginePlugin {
         );
 
         register_ingress_command::<EngineCommand>(app);
-        register_command_deserializer::<EngineCommand>(app, eval::deserialize_engine_command);
+        register_command_decoder::<EngineCommand>(app, eval::submit_engine_command);
         allow_command_while_read_only(app, EngineCommand::COMMAND_MODULE, "ResyncState");
         protocol::dispatch_ast::register_converter::<ast_conv::EngineAstConverter>();
         app.add_message::<ResyncRequested>();
@@ -425,18 +427,17 @@ pub fn register_engine_operation<T: EngineOperation + Clone>(app: &mut App) {
         .register::<T>();
 }
 
-/// Register a command deserializer helper for a typed command `T`.
+/// Registers client command `T` under its module, `T::COMMAND_MODULE`.
 ///
-/// The module name is determined by `T::COMMAND_MODULE` from the
-/// [`EngineIngressMeta`] trait, which defaults to the type name when
-/// using `#[derive(EnginePayload)]`.
-pub fn register_command_deserializer<T: EnginePayload + EngineIngressMeta + Clone>(
-    app: &mut App,
-    deserializer: fn(&mut World, serde_json::Value, CommandId, UndoId) -> Result<(), String>,
-) {
+/// The command is decoded on the thread that submits it. `submit` then hands it to its domain on
+/// the engine thread.
+pub fn register_command_decoder<T>(app: &mut App, submit: fn(&mut World, CommandId, UndoId, T))
+where
+    T: EnginePayload + EngineIngressMeta + serde::de::DeserializeOwned,
+{
     app.world_mut()
-        .resource_mut::<CommandDeserializerRegistry>()
-        .register(T::COMMAND_MODULE, deserializer);
+        .resource_mut::<CommandDecoderRegistry>()
+        .register::<T>(submit);
 }
 
 /// Registers an untracked, domain-owned update deserializer.

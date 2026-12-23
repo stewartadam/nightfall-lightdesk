@@ -9,7 +9,7 @@
 //! WebSocket integration for MIDI input
 //!
 //! This module provides:
-//! - Command deserializer for MidiCommand
+//! - Command decoder for MidiCommand
 //! - Broadcasters for device list, newly detected devices, mappings, and last event
 
 use std::collections::BTreeSet;

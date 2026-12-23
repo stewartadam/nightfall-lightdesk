@@ -8,18 +8,16 @@
 
 //! Dispatches transport-neutral client ingress into domain registrations.
 //!
-//! This module processes incoming client commands via JSON: discriminated-union JSON
-//! envelopes are dispatched to plugin-registered deserializers via
-//! [`CommandDeserializerRegistry`]. Plugins handle their own event sending
-//! and undo capture.
+//! Client commands arrive already decoded by [`CommandSender`]. This module tracks them, refuses
+//! what a read-only engine does not accept, and hands the rest to the domain that registered
+//! their module. Updates still arrive as JSON, because they are small.
 
 use std::collections::HashSet;
 
 use async_channel::Receiver;
-#[cfg(test)]
-use async_channel::Sender;
 use bevy_ecs::prelude::*;
 
+use crate::command_decoding::CommandPayload;
 use crate::prelude::*;
 
 /// Error code of a client command refused because the engine is read-only.
@@ -50,14 +48,10 @@ impl ClientIngressGate {
     }
 
     /// Returns whether a client command is accepted, judged by its module and `type` tag.
-    pub fn admits_command(&self, module: &str, command: &serde_json::Value) -> bool {
+    pub fn admits_command(&self, module: &str, command_type: &str) -> bool {
         if self.read_only_reason.is_none() {
             return true;
         }
-        let command_type = command
-            .get("type")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or_default();
         self.query_commands
             .contains(&(module.to_string(), command_type.to_string()))
     }
@@ -90,12 +84,9 @@ pub fn allow_update_while_read_only(app: &mut bevy_app::App, module: &'static st
         .insert(module.to_string());
 }
 
-/// Wraps a channel receiver for command JSON envelopes.
-///
-/// Commands arrive as discriminated-union JSON and are dispatched to
-/// plugin-registered deserializers.
+/// Engine-side end of the channel that [`CommandSender`] queues client commands on.
 #[derive(Resource)]
-pub struct CommandJsonEnvelopeReceiver(pub Receiver<CommandJsonEnvelope>);
+pub(crate) struct QueuedCommandReceiver(pub(crate) Receiver<QueuedCommand>);
 
 /// Channel receiver for high-frequency updates that intentionally have no command lifecycle.
 #[derive(Resource)]
@@ -152,47 +143,39 @@ pub fn process_update_json_envelopes(world: &mut World) {
     }
 }
 
-/// Processes command JSON envelopes via the registry-based dispatch path.
+/// Admits queued client commands and hands each decoded command to its domain.
 ///
-/// This system receives discriminated-union JSON commands, looks up the
-/// appropriate deserializer from the registry, and dispatches to the plugin.
-/// Plugins are responsible for sending typed events and handling undo capture.
-///
-/// Commands with a usable identity are lifecycle-tracked before domain
-/// deserialization. Unknown modules and invalid domain payloads emit a correlated
-/// failure instead of being dropped.
-pub fn process_json_envelopes(world: &mut World) {
-    // Drain the receiver into a local buffer to avoid holding the resource borrow
-    let envelopes: Vec<CommandJsonEnvelope> = {
-        let Some(rx) = world.get_resource_mut::<CommandJsonEnvelopeReceiver>() else {
-            // CommandJsonEnvelopeReceiver not yet set up - skip silently during startup
+/// Commands are lifecycle-tracked before anything else can fail, so unknown modules, malformed
+/// payloads and read-only refusals all answer the client with a correlated failure instead of
+/// being dropped.
+pub fn process_queued_commands(world: &mut World) {
+    let commands: Vec<QueuedCommand> = {
+        let Some(receiver) = world.get_resource::<QueuedCommandReceiver>() else {
             return;
         };
-        let mut buf = Vec::new();
-        while let Ok(envelope) = rx.0.try_recv() {
-            buf.push(envelope);
-        }
-        buf
+        std::iter::from_fn(|| receiver.0.try_recv().ok()).collect()
     };
-
-    if envelopes.is_empty() {
+    if commands.is_empty() {
         return;
     }
+    tracing::trace!(count = commands.len(), "commands_received");
 
-    tracing::trace!(count = envelopes.len(), "commands_received");
-
-    // Process each envelope through the registry
-    for envelope in envelopes {
-        let module = envelope.module.clone();
-        let command_id = envelope.command_id;
-        let undo_id = envelope.effective_undo_id();
-        let command_json = envelope.command;
+    for command in commands {
+        let QueuedCommand {
+            command_id,
+            undo_id,
+            module,
+            command_type,
+            payload,
+            reply_target,
+            origin,
+        } = command;
 
         let registration = world.resource_mut::<CommandTracker>().register_context(
             command_id,
             undo_id,
-            envelope.origin,
-            envelope.reply_target,
+            origin,
+            reply_target,
         );
         if let Err(error) = registration {
             tracing::warn!(
@@ -206,13 +189,13 @@ pub fn process_json_envelopes(world: &mut World) {
 
         let read_only_refusal = world
             .get_resource::<ClientIngressGate>()
-            .filter(|gate| !gate.admits_command(&module, &command_json))
+            .filter(|gate| !gate.admits_command(&module, &command_type))
             .and_then(|gate| gate.read_only_reason().map(str::to_string));
         if let Some(reason) = read_only_refusal {
             tracing::debug!(
                 command_id = %command_id,
                 module = %module,
-                command_type = ?command_json.get("type"),
+                %command_type,
                 "read_only_command_refused"
             );
             finish_command_in_world(
@@ -224,65 +207,36 @@ pub fn process_json_envelopes(world: &mut World) {
             continue;
         }
 
-        // Look up the deserializer - we need to get it from the registry while
-        // we have immutable world access, then call it with mutable access
-        let deserializer_result = {
-            let registry = world.resource::<CommandDeserializerRegistry>();
-            if registry.contains(&module) {
-                Some(module.clone())
-            } else {
-                None
-            }
+        let decoded = match payload {
+            CommandPayload::Decoded(decoded) => Some(decoded),
+            CommandPayload::Undecoded(command) => world
+                .resource::<CommandDecoderRegistry>()
+                .decode(&module, &command),
         };
-
-        match deserializer_result {
-            Some(module_name) => {
-                // Re-fetch registry and call deserializer with mutable world
-                // This is safe because we're the only system running during this exclusive access
-                world.resource_scope(|world, registry: Mut<CommandDeserializerRegistry>| {
-                    if let Some(deserializer) = registry.get(&module_name) {
-                        if let Err(e) =
-                            deserializer(world, command_json.clone(), command_id, undo_id)
-                        {
-                            tracing::error!(
-                                command_id = %command_id,
-                                module = %module_name,
-                                error = %e,
-                                "command_deserialize_failed"
-                            );
-                            tracing::debug!("JSON envelope that failed: {}", &command_json);
-                            finish_command_in_world(
-                                world,
-                                command_id,
-                                CommandOutcome::failed(CommandError::new(
-                                    "ingress.invalid_command_payload",
-                                    format!("Unable to deserialize {} command: {}", module_name, e),
-                                )),
-                            )
-                            .expect("newly registered invalid command should finish once");
-                        } else {
-                            tracing::trace!(
-                                command_id = %command_id,
-                                undo_id = %undo_id,
-                                module = %module_name,
-                                "command_dispatched"
-                            );
-                        }
-                    }
-                });
+        match decoded {
+            Some(Ok(submit)) => {
+                submit(world, command_id, undo_id);
+                tracing::trace!(%command_id, %undo_id, %module, "command_dispatched");
+            }
+            Some(Err(error)) => {
+                finish_command_in_world(
+                    world,
+                    command_id,
+                    CommandOutcome::failed(CommandError::new(
+                        "ingress.invalid_command_payload",
+                        format!("Unable to deserialize {module} command: {error}"),
+                    )),
+                )
+                .expect("newly registered invalid command should finish once");
             }
             None => {
-                tracing::warn!(
-                    command_id = %command_id,
-                    module = %module,
-                    "no_deserializer_registered"
-                );
+                tracing::warn!(%command_id, %module, "no_decoder_registered");
                 finish_command_in_world(
                     world,
                     command_id,
                     CommandOutcome::failed(CommandError::new(
                         "ingress.unknown_command_module",
-                        format!("No command handler is registered for module {}", module),
+                        format!("No command handler is registered for module {module}"),
                     )),
                 )
                 .expect("newly registered unroutable command should finish once");
@@ -296,15 +250,17 @@ mod tests {
     use super::*;
 
     /// Creates a world containing only the resources required by inbound dispatch tests.
-    fn inbound_world() -> (World, Sender<CommandJsonEnvelope>) {
+    fn inbound_world() -> (World, CommandSender) {
         let mut world = World::new();
-        world.init_resource::<CommandDeserializerRegistry>();
+        let decoders = CommandDecoderRegistry::default();
+        world.insert_resource(decoders.clone());
         world.init_resource::<CommandTracker>();
         world.init_resource::<Messages<CommandResult>>();
         world.init_resource::<Messages<CommandReply>>();
         world.init_resource::<Messages<FinishedCommand>>();
         let (sender, receiver) = async_channel::unbounded();
-        world.insert_resource(CommandJsonEnvelopeReceiver(receiver));
+        world.insert_resource(QueuedCommandReceiver(receiver));
+        let sender = CommandSender::new(sender, FrameWaker::default(), decoders);
         (world, sender)
     }
 
@@ -377,7 +333,7 @@ mod tests {
         let command_id = envelope.command_id;
         sender.try_send(envelope).unwrap();
 
-        process_json_envelopes(&mut world);
+        process_queued_commands(&mut world);
 
         assert!(!world.resource::<CommandTracker>().is_active(command_id));
         let results = drain_results(&mut world);
@@ -393,15 +349,13 @@ mod tests {
     fn deserializer_failure_returns_failure() {
         let (mut world, sender) = inbound_world();
         world
-            .resource_mut::<CommandDeserializerRegistry>()
-            .register("BrokenCommand", |_world, _json, _command_id, _undo_id| {
-                Err("invalid shape".to_string())
-            });
+            .resource::<CommandDecoderRegistry>()
+            .register_decoder("BrokenCommand", |_json| Err("invalid shape".to_string()));
         let envelope = envelope("BrokenCommand", serde_json::json!({ "bad": true }));
         let command_id = envelope.command_id;
         sender.try_send(envelope).unwrap();
 
-        process_json_envelopes(&mut world);
+        process_queued_commands(&mut world);
 
         let results = drain_results(&mut world);
         assert_eq!(results.len(), 1);
@@ -412,21 +366,47 @@ mod tests {
         ));
     }
 
+    /// Verifies a command queued before its module was registered is decoded when the engine
+    /// receives it, so a client that reconnects during startup is still answered.
+    #[test]
+    fn command_queued_before_registration_is_decoded_on_arrival() {
+        let (mut world, sender) = inbound_world();
+        world.init_resource::<Messages<TestUpdate>>();
+        sender
+            .try_send(envelope("LateCommand", serde_json::json!(7)))
+            .unwrap();
+        world
+            .resource::<CommandDecoderRegistry>()
+            .register_decoder("LateCommand", |json| {
+                let value = json.as_u64().unwrap_or_default() as u32;
+                Ok(Box::new(move |world, _, _| {
+                    world.write_message(TestUpdate(value, Audience::All));
+                }))
+            });
+
+        process_queued_commands(&mut world);
+
+        assert!(drain_results(&mut world).is_empty());
+        let submitted = world
+            .resource_mut::<Messages<TestUpdate>>()
+            .drain()
+            .map(|update| update.0)
+            .collect::<Vec<_>>();
+        assert_eq!(submitted, vec![7]);
+    }
+
     /// Verifies that duplicate command identity is not dispatched or given a second result.
     #[test]
     fn duplicate_command_identity_is_rejected() {
         let (mut world, sender) = inbound_world();
         world
-            .resource_mut::<CommandDeserializerRegistry>()
-            .register(
-                "ValidCommand",
-                |_world, _json, _command_id, _undo_id| Ok(()),
-            );
+            .resource::<CommandDecoderRegistry>()
+            .register_decoder("ValidCommand", |_json| Ok(Box::new(|_, _, _| {})));
         let envelope = envelope("ValidCommand", serde_json::json!({}));
         sender.try_send(envelope.clone()).unwrap();
         sender.try_send(envelope).unwrap();
 
-        process_json_envelopes(&mut world);
+        process_queued_commands(&mut world);
 
         assert!(drain_results(&mut world).is_empty());
         assert_eq!(world.resource::<CommandTracker>().active_count(), 1);
@@ -439,11 +419,12 @@ mod tests {
         let (mut world, sender) = inbound_world();
         world.init_resource::<Messages<TestUpdate>>();
         world
-            .resource_mut::<CommandDeserializerRegistry>()
-            .register("ShowCommand", |world, json, _command_id, _undo_id| {
+            .resource::<CommandDecoderRegistry>()
+            .register_decoder("ShowCommand", |json| {
                 let value = json["data"].as_u64().unwrap_or_default() as u32;
-                world.write_message(TestUpdate(value, Audience::All));
-                Ok(())
+                Ok(Box::new(move |world, _, _| {
+                    world.write_message(TestUpdate(value, Audience::All));
+                }))
             });
         let mut gate = ClientIngressGate::default();
         gate.query_commands
@@ -463,7 +444,7 @@ mod tests {
                 serde_json::json!({ "type": "Read", "data": 2 }),
             ))
             .unwrap();
-        process_json_envelopes(&mut world);
+        process_queued_commands(&mut world);
 
         let results = drain_results(&mut world);
         assert_eq!(results.len(), 1);
@@ -489,7 +470,7 @@ mod tests {
                 serde_json::json!({ "type": "Change", "data": 3 }),
             ))
             .unwrap();
-        process_json_envelopes(&mut world);
+        process_queued_commands(&mut world);
         let dispatched = world
             .resource_mut::<Messages<TestUpdate>>()
             .drain()

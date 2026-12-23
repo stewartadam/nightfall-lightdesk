@@ -67,13 +67,15 @@ The host that carries the envelope stamps a reply target on it. The websocket ho
 
 ### The client bridge admits and tracks the command
 
-The client bridge is the engine side of every host. When a command arrives, it wakes the engine so the command doesn't wait for the next scheduled frame. In the `InputHandling` system set, the bridge drains the incoming envelopes. A system set is a named group of Bevy systems that the engine orders against other sets.
+The client bridge is the engine side of every host. The host submits each envelope through the bridge's command sender. The sender decodes the command into its typed form with the decoder registered for the `module` name, then queues it and wakes the engine so the command doesn't wait for the next scheduled frame. Decoding runs on the host's thread, because a large command can take longer to decode than a frame lasts.
 
-For each envelope, the bridge first registers the command with the command tracker, using its command ID, undo ID, origin (`WebUi`), and reply target. From this point the command has a lifecycle: it must finish exactly once, with success or a structured error. A duplicate command ID is rejected.
+In the `InputHandling` system set, the bridge drains the queued commands. A system set is a named group of Bevy systems that the engine orders against other sets.
 
-The bridge then looks up the deserializer registered for the `module` name and calls it. An unknown module or a payload that doesn't deserialize finishes the command as failed right away, so the web UI always gets an answer.
+For each command, the bridge first registers the command with the command tracker, using its command ID, undo ID, origin (`WebUi`), and reply target. From this point the command has a lifecycle: it must finish exactly once, with success or a structured error. A duplicate command ID is rejected.
 
-The engine deserializer doesn't execute `Eval`. It pushes the wrapper into the pending command buffer, a queue of type-erased commands waiting for undo capture and dispatch.
+The bridge then runs the submit step that the domain registered for the module. An unknown module or a payload that didn't decode finishes the command as failed right away, so the web UI always gets an answer.
+
+The submit step for `EngineCommand` doesn't execute `Eval`. It pushes the wrapper into the pending command buffer, a queue of type-erased commands waiting for undo capture and dispatch.
 
 ### Eval expansion parses the text
 
@@ -189,7 +191,7 @@ To add a new top-level command to the command language, follow the path of an ex
 1. Define the clause's slots in the slot catalog and its completion group in the completion group catalog, and map the clause to a grammar rule in `parser/structural/grammar_mapping.rs`.
 1. Add an AST node to `CommandAst`, and materialize it from the parse branch in the strict parser, matched on the new dispatch kind.
 1. Define the domain command type in the plugin crate. Derive `Serialize`, `Deserialize`, and `EnginePayload`, add the `typeshare` attribute, and implement `IngressCommand`.
-1. In the domain plugin, register the command with `register_ingress_command`. Register a deserializer for the web UI with `register_command_deserializer`. Push undoable commands into the pending command buffer from the deserializer. Writing the typed message directly skips undo capture.
+1. In the domain plugin, register the command with `register_client_command`. Pass `Undo::Captured` for undoable commands, which queues them in the pending command buffer, or `Undo::Skipped` to write the typed message directly.
 1. Implement `AstConvert` for a converter type in the domain's `ast_conv.rs`. Return `NotApplicable` for every AST the domain doesn't own, and register the converter with `register_converter` in the plugin.
 1. Add a handler system to the `ApplyCommands` schedule, in the `EventHandling` set, that reads `CommandEnvelope<YourCommand>` and finishes every command exactly once through the command responder.
 1. When the command edits show data, implement `Undoable` and register the type with the undo registry. Compute the inverse from the state before the change. Add `UndoPlugin` before your plugin, because it creates the undo registry and the pending command buffer.
@@ -206,8 +208,9 @@ To add a clause to an existing command, such as a new programmer option, skip st
 |---------|---------------|
 | Command line sending one `Eval` per statement | `webui/lib/command-sequence.ts`, `webui/lib/engine-runtime.ts` |
 | Command envelope, client bridge, and result forwarding | `crates/engine/src/client_bridge.rs` |
-| Admitting and deserializing incoming commands | `process_json_envelopes` in `crates/engine/src/client_ingress.rs` |
-| `EngineCommand::Eval` and its deserializer | `crates/engine/src/lib.rs`, `crates/engine/src/eval.rs` |
+| Decoding incoming commands | `CommandDecoderRegistry` in `crates/engine/src/command_decoding.rs` |
+| Admitting incoming commands | `process_queued_commands` in `crates/engine/src/client_ingress.rs` |
+| `EngineCommand::Eval` and its submit step | `crates/engine/src/lib.rs`, `crates/engine/src/eval.rs` |
 | Eval expansion | `expand_pending_eval_commands` and `handle_eval` in `crates/engine/src/eval.rs` |
 | `parse_command_string` | `crates/engine/src/lib.rs` |
 | Grammar, AST, and strict parser | `crates/cmd-parse/src/slots/contracts.rs`, `crates/cmd-parse/src/command_family.rs`, `crates/cmd-parse/src/ast.rs`, `crates/cmd-parse/src/parser/strict.rs`, `crates/cmd-parse/src/parser/strict/`, `crates/cmd-parse/src/slots/catalog.rs`, `crates/cmd-parse/src/completion_groups/catalog.rs` |
