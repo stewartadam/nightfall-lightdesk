@@ -112,15 +112,201 @@ async function profile(browser, testInfo) {
   };
 }
 
-/** Exercise the revised engine in separate conversion, edit and verification workers. */
-async function checkEngine(
-  page,
-  browser,
-  testInfo,
-  host,
-  cacheDirectories,
-  size,
-) {
+/** Keep a suspended owner alive until the other tab attempts a real edit. */
+async function operation(page, root, phase, options = {}) {
+  return page.evaluate(
+    (data) =>
+      new Promise((resolve, reject) => {
+        const worker = new Worker("/engine/worker.js", { type: "module" });
+        const steps = [];
+        worker.onerror = (e) => reject(Error(e.message));
+        worker.onmessage = ({ data: result }) => {
+          if (result.message) {
+            if (result.message.startsWith('{"phase":'))
+              steps.push(JSON.parse(result.message));
+            return;
+          }
+          if (result.boundary && result.boundary !== "during")
+            window.owner = worker;
+          else worker.terminate();
+          resolve({ ...result, steps });
+        };
+        worker.postMessage(data);
+      }),
+    {
+      root,
+      phase,
+      host: "p1-sync",
+      cacheDirectories: true,
+      exclusive: true,
+      ...options,
+    },
+  );
+}
+
+/** Read the exact published bytes without going through the guest or its caches. */
+async function indexText(page, root) {
+  return page.evaluate(async (root) => {
+    let dir = await navigator.storage.getDirectory();
+    for (const key of [root, "data", "nightfall-demo.nightfall-show"])
+      dir = await dir.getDirectoryHandle(key);
+    return (await (await dir.getFileHandle("history.json")).getFile()).text();
+  }, root);
+}
+
+/** Count logical media transfers separately from snapshots, manifests and metadata. */
+function media({ reads, writes }) {
+  return [reads, writes].map((paths) =>
+    Object.entries(paths)
+      .filter(([path]) => /\/(assets|timeline-audio)\//.test(path))
+      .reduce((sum, [, n]) => sum + n, 0),
+  );
+}
+
+const recovery = process.env.WASI_RECOVERY === "1";
+if (recovery) {
+  /** Check the index under the next owner's lock immediately after each teardown. */
+  test("writer recovery under repeated teardown", async ({ page, context }) => {
+    const server = await serve("p1-sync");
+    const other = await context.newPage();
+    const root = `probe-${crypto.randomUUID()}`;
+    try {
+      const url = `http://127.0.0.1:${server.address().port}/`;
+      await Promise.all([page.goto(url), other.goto(url)]);
+      let previous = JSON.stringify({ sequence: 0 });
+      await page.evaluate(
+        async ({ root, previous }) => {
+          const dir = await (
+            await navigator.storage.getDirectory()
+          ).getDirectoryHandle(root, { create: true });
+          const writer = await (
+            await dir.getFileHandle("history.json", { create: true })
+          ).createWritable();
+          await writer.write(previous);
+          await writer.close();
+        },
+        { root, previous },
+      );
+      let promoted = 0;
+      for (let sequence = 1; sequence <= 100; sequence++) {
+        const candidate = JSON.stringify({
+          sequence,
+          padding: "x".repeat(sequence % 2 ? 65536 : 8),
+        });
+        const result = await operation(page, root, "race", { candidate });
+        expect(result.error).toBeUndefined();
+        expect(result.boundary).toBe("during");
+        const current = await other.evaluate(
+          (root) =>
+            navigator.locks.request(root, async () => {
+              const dir = await (
+                await navigator.storage.getDirectory()
+              ).getDirectoryHandle(root);
+              return (
+                await (await dir.getFileHandle("history.json")).getFile()
+              ).text();
+            }),
+          root,
+        );
+        expect([previous, candidate]).toContain(current);
+        if (current === candidate) promoted++;
+        previous = current;
+      }
+      process.stdout.write(`Promoted ${promoted}/100 during teardown\n`);
+    } finally {
+      server.close();
+      server.closeAllConnections();
+      await other.close();
+    }
+  });
+}
+
+for (const interrupt of recovery ? ["before", "during", "after"] : []) {
+  /** Prove exclusion, lock release and recovery on each side of index publication. */
+  test(`writer recovery ${interrupt} index move`, async ({
+    page,
+    context,
+  }, info) => {
+    const server = await serve("p1-sync");
+    const other = await context.newPage();
+    const root = `probe-${crypto.randomUUID()}`;
+    const records = [];
+    /** Retain path counters even if an assertion fails. */
+    async function run(tab, phase, options) {
+      const result = await operation(tab, root, phase, options);
+      records.push(result);
+      expect(result.error).toBeUndefined();
+      if (!options?.interrupt) expect(result.done).toBe(true);
+      return result;
+    }
+    try {
+      const url = `http://127.0.0.1:${server.address().port}/`;
+      await Promise.all([page.goto(url), other.goto(url)]);
+      await run(page, "convert");
+      const old = await indexText(other, root);
+      const paused = await run(page, "edit", { interrupt });
+      expect(paused.boundary).toBe(interrupt);
+      expect(media(paused)).toEqual([0, 0]);
+      const previous = JSON.parse(old).saved;
+      const staged = JSON.parse(paused.staged);
+      expect(staged.saved).toEqual(previous);
+      const next = JSON.parse(paused.candidate).saved;
+      expect(next.at(-1)).toBe(staged.draft);
+      expect(next.slice(0, -1)).toEqual(previous);
+      expect(next.at(-1)).not.toBe(previous.at(-1));
+      if (interrupt !== "during") {
+        const denied = await operation(other, root, "edit");
+        expect(denied.error).toContain("writer busy");
+        expect(denied.steps).toEqual([]);
+        expect(await indexText(other, root)).toBe(
+          interrupt === "before" ? paused.staged : paused.candidate,
+        );
+        if (interrupt === "before")
+          await page.evaluate(() => window.owner.terminate());
+        else await page.close();
+      }
+      await expect
+        .poll(() =>
+          other.evaluate(
+            async (root) =>
+              !(await navigator.locks.query()).held.some(
+                (lock) => lock.name === root,
+              ),
+            root,
+          ),
+        )
+        .toBe(true);
+      const expected = await indexText(other, root);
+      expect([paused.staged, paused.candidate]).toContain(expected);
+      const promoted = expected === paused.candidate;
+      if (interrupt !== "during") expect(promoted).toBe(interrupt === "after");
+      process.stdout.write(`${interrupt} move promoted=${promoted}\n`);
+      await run(other, "recover", { expectedCue: promoted ? 5 : 1 });
+      expect(await indexText(other, root)).toBe(expected);
+      if (!promoted) {
+        const retry = await run(other, "edit");
+        expect(media(retry.steps.find((s) => s.name === "save"))).toEqual([
+          0, 0,
+        ]);
+        await run(other, "recover", { expectedCue: 5 });
+      }
+    } finally {
+      const body = JSON.stringify(records);
+      await info.attach("recovery", { body, contentType: "application/json" });
+      for (const record of records)
+        for (const step of record.steps)
+          process.stdout.write(
+            `${step.phase} ${step.name} media ${media(step)}\n`,
+          );
+      server.close();
+      server.closeAllConnections();
+      await other.close();
+    }
+  });
+}
+
+/** Serve a private origin for each test, shared by its tabs and workers. */
+async function serve(host) {
   const out = path.join(import.meta.dirname, "out");
   // Serve all main modules uncompressed. Keep package decompression out of startup.
   const pkg =
@@ -129,6 +315,10 @@ async function checkEngine(
   /** Stream WASM directly instead of copying it through the test protocol. */
   const server = createServer(async (request, response) => {
     const { pathname } = new URL(request.url, "http://localhost");
+    if (pathname === "/")
+      return response
+        .writeHead(200, { "Content-Type": "text/html" })
+        .end("<!doctype html>");
     if (
       !/^\/(engine\.html|engine\/[\w.-]+\.(wasm|js|json|gz|gdtf))$/.test(
         pathname,
@@ -156,6 +346,19 @@ async function checkEngine(
   await new Promise((resolve, reject) =>
     server.once("error", reject).listen(0, "127.0.0.1", resolve),
   );
+  return server;
+}
+
+/** Exercise the revised engine in separate conversion, edit and verification workers. */
+async function checkEngine(
+  page,
+  browser,
+  testInfo,
+  host,
+  cacheDirectories,
+  size,
+) {
+  const server = await serve(host);
   const log = page.locator("#log");
   try {
     const url = new URL(

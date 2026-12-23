@@ -18,6 +18,31 @@ probe below also needs the older prototype. Fetch its source first in a shallow
 checkout with `git fetch origin claude/demo-reset-download` and verify that
 `git rev-parse --verify 6d45278f^{commit}` succeeds.
 
+## Writer recovery
+
+Build the matched revised release guests as described below. The recovery
+tests use only the P1 guest, synchronous OPFS handles and JSPI. From the
+repository root run
+
+```sh
+WASI_RECOVERY=1 pnpm run test:webui-playwright --target embedded-demo --vite-mode preview --config ./experiments/wasi-storage/engine.config.mjs --grep 'writer recovery'
+```
+
+Each test uses a fresh origin and storage root shared by two tabs. A Web
+Lock guards the root from before boot through the last operation. The
+engine tests let the draft move finish, then interrupt promotion of the
+saved revision. The dispatch case requests termination on receipt of the
+worker message. Chromium may already have completed the move by then.
+The other tab checks the exact index, the immutable snapshot, the 16 MiB
+track and the cue returned by a fresh engine. A separate stress test races
+100 moves of alternating short and long JSON files against worker teardown
+without loading Wasm.
+
+The wrapper prints logical media bytes read and written in that order.
+The `recovery` attachment includes per-path counters for completed steps and
+the interrupted save. Fixture setup and independent verification bypass
+the counters. See the [results](../../docs/browser-demo-storage-plan.md#writer-recovery-and-media-io).
+
 ## Revised full-engine probe
 
 Run from the repository root after the history setup above. The build needs the

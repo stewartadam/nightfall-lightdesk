@@ -10,6 +10,7 @@ import { gunzipSync, unzipSync } from "fflate";
 import { loadBindgen } from "./bindgen-engine";
 import { loadP1 } from "./p1-engine";
 import { mount } from "./p3-direct";
+import { operations } from "./paths";
 import { benchmark, runtimeFixture } from "./responsiveness";
 
 const log = (message) => self.postMessage({ message });
@@ -49,24 +50,24 @@ async function revision(dir) {
   };
 }
 
-/** Confirm that the selected immutable snapshot contains the renumbered cue. */
-async function verifyRevision(dir, after) {
+/** Confirm the selected immutable snapshot and track agree with the expected save. */
+async function verifyRevision(dir, after, expectedCue = 5) {
   const snapshots = await (
     await dir.getDirectoryHandle(show)
   ).getDirectoryHandle("snapshots");
   const file = await (await snapshots.getFileHandle(after.snapshot)).getFile();
   const json = gunzipSync(new Uint8Array(await file.arrayBuffer()));
-  savedCue(json);
+  savedCue(json, expectedCue);
   await verifyAudio(after.file);
 }
 
 /** Check the cue by stable identity, regardless of snapshot ordering. */
-function savedCue(raw) {
+function savedCue(raw, expected = 5) {
   const snapshot = JSON.parse(new TextDecoder().decode(raw));
   const cue = snapshot.cues.find(
     (c) => c.identifiers.uid === "34a3af80539c4ddc97d3c2e50606cbe3",
   );
-  if (cue?.identifiers.id !== 5)
+  if (cue?.identifiers.id !== expected)
     throw Error(`cue mismatch ${JSON.stringify(cue?.identifiers)}`);
   return cue;
 }
@@ -171,6 +172,8 @@ async function run({
   cacheDirectories,
   parity,
   smallTrack,
+  interrupt,
+  expectedCue,
 }) {
   const revised = import.meta.revised;
   if (!revised && phase === "convert") return;
@@ -219,12 +222,29 @@ async function run({
     if (ms) waits[operation] = (waits[operation] ?? 0) + ms;
   }
   const tmp = await folder(base, "tmp");
+  let staged;
+  /** Suspend the real rename import on either side of the single OPFS move. */
+  async function interruptMove(src, from, dst, to) {
+    const file = await src.getFileHandle(from);
+    if (to !== "history.json") return file.move(dst, to);
+    const candidate = await (await file.getFile()).text();
+    if (JSON.parse(candidate).draft) {
+      await file.move(dst, to);
+      staged = candidate;
+      return;
+    }
+    if (interrupt === "after") await file.move(dst, to);
+    if (interrupt === "during") void file.move(dst, to);
+    self.postMessage({ boundary: interrupt, staged, candidate, reads, writes });
+    // The test either closes this tab or terminates this worker.
+    await new Promise(() => {});
+  }
   const loadStart = performance.now();
   const { engine, drain } = await loadEngine(
     host,
     dir,
     {
-      moveFile: memory ? moveInMemory : undefined,
+      moveFile: memory ? moveInMemory : interrupt ? interruptMove : undefined,
       syncHandles: host === "p3-sync",
       cacheDirectories,
       sample,
@@ -333,6 +353,15 @@ async function run({
     await revision(dir);
     return;
   }
+  if (phase === "recover") {
+    const selected = await revision(dir);
+    await verifyRevision(dir, selected, expectedCue);
+    const raw = await step("read saved snapshot", () =>
+      request("GET", "showfile.json"),
+    );
+    savedCue(raw, expectedCue);
+    return;
+  }
   if (!verify) {
     const before = revised && (await revision(dir));
     await step("cue 1.1 to 1.5", () =>
@@ -437,8 +466,37 @@ async function run({
     }
   }
 }
+/** Race worker teardown against a single move without booting the engine each time. */
+async function raceIndex({ root, candidate }) {
+  const dir = await folder(await navigator.storage.getDirectory(), root);
+  await seed(dir, "pending", new TextEncoder().encode(candidate));
+  const { move } = operations({
+    /** Notify the parent as soon as Chromium has received the move request. */
+    async moveFile(src, from, dst, to) {
+      const file = await src.getFileHandle(from);
+      const pending = file.move(dst, to);
+      self.postMessage({ boundary: "during" });
+      await pending;
+    },
+  });
+  await move(dir, "pending", dir, "history.json");
+}
+
+/** Keep the lock in the worker that owns the handles, through the last operation. */
+async function session(data) {
+  if (!data.exclusive) return run(data);
+  return navigator.locks.request(
+    data.root,
+    { mode: "exclusive", ifAvailable: true },
+    async (lock) => {
+      if (!lock) throw Error("writer busy");
+      if (data.phase === "race") return raceIndex(data);
+      await run(data);
+    },
+  );
+}
 self.onmessage = ({ data }) =>
-  run(data).then(
+  session(data).then(
     () => self.postMessage({ done: true }),
     async (e) => {
       await new Promise((r) => setTimeout(r, 10));

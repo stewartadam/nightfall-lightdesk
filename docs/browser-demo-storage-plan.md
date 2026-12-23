@@ -217,9 +217,8 @@ persisted with P1 storage disabled, so compare matched source and build
 settings before optimizing the adapter for playback. Four runs leave
 substantial variation, especially for large P1 JSON cue medians (15.3–19.4 ms).
 
-**Next experiment** — Replace a track and interrupt publication before and
-after index replacement. Check recovery in a fresh worker, quota errors and
-exclusive handle release. Verify browser support before committing to a host.
+The [P1 recovery experiment](#writer-recovery-and-media-io) covers interrupted
+cue saves. Track replacement, quota errors and browser support remain open.
 All three hosts used JSPI and OPFS. A bridge without JSPI and IndexedDB remain
 untested in this comparison.
 
@@ -494,8 +493,8 @@ test visibility to subsequent operations, without establishing crash durability.
 The extra P3 open is a workaround for this guest and host combination. Recheck it
 when changing the Rust target, jco or host. Never replace the wait with a timer or
 acknowledge sync while the OPFS write is pending. A successful close and fresh-worker
-read demonstrate visibility. Power-loss durability and interrupted index replacement
-still require separate tests.
+read demonstrate visibility. The P1 interruption tests below do not establish
+P3 recovery or power-loss durability.
 
 The [Chromium regression test](../experiments/wasi-storage/history/check.spec.mjs)
 checks OPFS close completion, sync completion and rename request in order for each
@@ -578,8 +577,50 @@ Run common Playwright scenarios through the repository wrapper on native and emb
 
 Use an isolated browser profile or fresh origin for the transfer test. PR previews may have different origins. Cross-preview persistence is not a requirement.
 
-## Open questions
+## Writer recovery and media I/O
 
-- Can the browser adapter reliably replace a single index file and enforce one writer across tabs? How much media I/O remains on open and save?
-- Do existing deployed prototype stores contain work that needs an export or migration path? Leave them untouched until decided.
-- Should a second tab offer a temporary session or simply explain how to return to the writable tab?
+The [Chromium experiment](../experiments/wasi-storage/README.md#writer-recovery)
+uses the matched P1 release on `7c698d06`, JSPI and OPFS synchronous handles.
+Rust skips its native file lock on Wasm. The experiment acquires an exclusive
+Web Lock keyed by the storage root before the worker touches OPFS. This
+protects cooperating tabs sharing the same origin and storage partition.
+Every writer, including import and deletion, must use the same lock.
+
+A cue save replaces `history.json` twice. The first move records a draft
+while retaining the previous saved head. The second promotes the draft.
+The top-level discovery snapshot is refreshed later. Recovery must follow
+the index even if that cache is stale.
+
+| Interruption at promotion | Result on reopening in the other tab |
+| --- | --- |
+| Terminate the worker before calling `move()` | The staged index retained cue 1.1. A retry saved cue 1.5 and another worker reopened it. |
+| Request termination immediately after dispatch | The complete promoted index selected cue 1.5. The move may have finished before termination. |
+| Close the tab after `move()` resolves, before Rust resumes | The promoted index selected cue 1.5. |
+
+In both paused cases the other tab's edit failed before engine startup.
+After ownership passed, the test compared the complete index text, checked
+the selected immutable snapshot and every byte of the large track, and
+queried the cue through a fresh Rust engine.
+
+In a separate stress run, the next lock holder read the complete previous
+index 78 times and the complete replacement 22 times across 100 worker
+terminations immediately after dispatch. No read returned a missing, partial
+or mixed file. This used synthetic JSON of alternating lengths. Treat a
+lost save acknowledgment as an unknown outcome and reread the index before
+retrying. The stress test sampled the first read under the new lock and
+did not rule out a delayed move after that read.
+
+The fixture contains a 16 MiB track and a one-byte track. Counts are logical
+payload bytes at the adapter, excluding setup and independent verification.
+
+| Operation | Media read (bytes) | Media written (bytes) |
+| --- | ---: | ---: |
+| Open standalone demo | 16,777,217 | 16,777,217 |
+| First save converting it to revision storage | 50,331,651 | 33,554,434 |
+| Open saved revision in a fresh worker | 16,777,217 | 0 |
+| Renumber cue and save unchanged media | 0 | 0 |
+
+Prioritize the standalone import and the full media read on reopen. A
+cue-only save already reuses the media. These tests cover one file in
+Chromium. They do not establish power-loss durability, atomic directory
+moves, quota failure handling or recovery in other browsers.
