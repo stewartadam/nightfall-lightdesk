@@ -21,7 +21,6 @@ mod migrations;
 mod selection_refs;
 pub mod settings;
 mod snapshot;
-mod stored_fixtures;
 mod world;
 
 pub use apply::{

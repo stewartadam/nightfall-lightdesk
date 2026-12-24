@@ -451,8 +451,8 @@ mod tests {
         let fixtures = messages
             .iter()
             .find(|message| message["type"] == "FixtureDefinitions")
-            .and_then(|message| message["data"].as_array())
-            .expect("fixture snapshot should be an array");
+            .and_then(|message| message["data"]["patch"].as_array())
+            .expect("fixture snapshot should list the patched fixtures");
         let showfile: Value =
             serde_json::from_str(test_showfile_json()).expect("demo showfile should be JSON");
         let showfile_len = |key: &str| showfile[key].as_array().map(Vec::len);

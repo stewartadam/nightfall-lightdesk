@@ -22,6 +22,7 @@ pub mod data_provider_ext;
 pub mod events;
 pub mod fixture;
 pub mod fixture_events;
+pub mod fixtures_by_type;
 pub mod geometry;
 pub mod input_apply;
 mod input_universe_settings;
@@ -130,6 +131,7 @@ pub mod prelude {
     };
     pub use crate::data_provider_ext::{FixtureDataProviderExt, ResolvedElementParameter};
     pub use crate::fixture::{Fixture, FixtureElement};
+    pub use crate::fixtures_by_type::FixturesByType;
     pub use crate::geometry::{
         AxisType, FixtureGeometry, FixtureTypeKey, GeometryModel, GeometryNode, GeometryProvider,
         GeometryProviderResource, GeometryType, MeshFormat, MeshResource, PrimitiveType,
@@ -561,6 +563,10 @@ pub enum FixtureCommand {
     /// once. Removed fixtures free their addresses for the added and repatched ones.
     PatchRig {
         /// Fixtures to add, each with an ID and UID no other fixture uses.
+        ///
+        /// Sent with each fixture type once, since a rig repeats a few types many times.
+        #[serde(with = "fixtures_by_type")]
+        #[typeshare(serialized_as = "FixturesByType")]
         add: Vec<fixture::Fixture>,
         /// Fixtures already in the show to change.
         update: Vec<RigFixtureUpdate>,

@@ -62,7 +62,7 @@ pub struct ShowfileSnapshot {
     #[serde(default)]
     pub metadata: ShowfileMetadata,
     /// Patched fixtures, saved as each fixture type once plus every fixture's own settings.
-    #[serde(with = "crate::stored_fixtures")]
+    #[serde(with = "nightfall_fixtures::fixtures_by_type")]
     pub fixtures: Vec<Fixture>,
     /// 3D geometry trees of the patched fixture types, one per type, so the visualizer draws
     /// a show the same whether or not the library still has its source revision.
