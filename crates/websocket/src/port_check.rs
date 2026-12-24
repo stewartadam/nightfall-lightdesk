@@ -21,6 +21,8 @@ use std::{
 pub(crate) const PORT_RETRIES: u32 = 3;
 /// Wait before each retry of a taken port.
 pub(crate) const PORT_RETRY_INTERVAL: Duration = Duration::from_secs(1);
+/// How often the port of a copy that agreed to quit is tried again; it saves and stops first.
+const QUIT_RETRIES: u32 = 10;
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(250);
 
 /// The backend port, held from the first check until the server listens on it.
@@ -49,10 +51,20 @@ impl PortReservation {
 /// stays taken returns [`ErrorKind::AddrInUse`], and other errors mean this computer refuses the
 /// port. Port 0 reserves any free port.
 pub fn reserve_port(port: u16) -> Result<PortReservation> {
-    for retry in 1..=PORT_RETRIES {
+    reserve_with_retries(port, PORT_RETRIES)
+}
+
+/// Reserves `port` like [`reserve_port`], but waits longer for a Nightfall that agreed to quit.
+pub fn reserve_port_after_quit(port: u16) -> Result<PortReservation> {
+    reserve_with_retries(port, QUIT_RETRIES)
+}
+
+/// Tries `port` once, and then up to `retries` more times while another program holds it.
+fn reserve_with_retries(port: u16, retries: u32) -> Result<PortReservation> {
+    for retry in 1..=retries {
         match try_reserve(port) {
             Err(error) if error.kind() == ErrorKind::AddrInUse => {
-                tracing::warn!(%error, "Waiting for port {port}; retry {retry} of {PORT_RETRIES}");
+                tracing::warn!(%error, "Waiting for port {port}; retry {retry} of {retries}");
                 std::thread::sleep(PORT_RETRY_INTERVAL);
             }
             result => return result,

@@ -26,6 +26,7 @@ use crate::websocket::create_axum_task;
 mod external_control;
 pub mod host_preferences;
 mod origin;
+mod other_engine;
 mod outbox;
 mod pairing;
 mod port_check;
@@ -36,11 +37,12 @@ pub mod websocket;
 pub use external_control::commands::ExternalControlCommand;
 pub use external_control::{ExternalControlSettings, ExternalControlState};
 pub use origin::is_local_client;
+pub use other_engine::{is_engine_running, request_engine_quit};
 pub use pairing::{
     PUBLIC_API_PREFIX, RemotePairingAttempt, RemotePairingPin, RemotePairingStatus,
     backup_pair_key, set_backup_pair_key,
 };
-pub use port_check::{PortReservation, reserve_port};
+pub use port_check::{PortReservation, reserve_port, reserve_port_after_quit};
 pub use web_ui::{SharedWebUiAssets, WebUiAssets};
 
 /// Prelude for ergonomic imports

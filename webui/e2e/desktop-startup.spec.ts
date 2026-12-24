@@ -162,8 +162,9 @@ test("desktop window refuses an engine its app did not start", async ({
 
 /**
  * When another program holds the port, the window opens to its splash and explains why, without
- * reaching the other program. A failed retry keeps the dialog, Quit reaches the shell, and startup
- * continues in the same window once the engine starts.
+ * reaching the other program. A failed retry keeps the dialog, another Nightfall quits only after a
+ * confirmation and can refuse, Quit reaches the shell, and startup continues in the same window once
+ * the engine starts.
  */
 test("desktop window explains a taken port and continues once it is free", async ({
   page,
@@ -174,6 +175,8 @@ test("desktop window explains a taken port and continues once it is free", async
     port: backendSlot.backendPort,
     inUse: true,
     details: "another program is already using the port",
+    byNightfall: true,
+    quitError: null,
   };
   await page.addInitScript(
     ({ port, status }) => {
@@ -216,6 +219,7 @@ test("desktop window explains a taken port and continues once it is free", async
             }
             if (command === "engine_start_status") return current;
             if (command === "retry_engine_start") calls.push("retry");
+            if (command === "quit_other_engine") calls.push("quit-other");
             if (command === "perform_menu_action") calls.push(args.actionId);
           },
         },
@@ -260,8 +264,35 @@ test("desktop window explains a taken port and continues once it is free", async
   await emit(taken);
   await expect(dialog.getByRole("button", { name: "Try Again" })).toBeEnabled();
 
+  const quitOther = dialog.getByRole("button", { name: "Quit Other Copy" });
+  const confirmation = page.getByRole("dialog", {
+    name: "Quit the other copy?",
+  });
+  await quitOther.click();
+  await expect(dialog).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("quit-confirm.png") });
+  await confirmation.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirmation).toHaveCount(0);
+  await expect.poll(shellCalls).toEqual(["retry"]);
+  await quitOther.click();
+  await confirmation.getByRole("button", { name: "Quit Other Copy" }).click();
+  await expect.poll(shellCalls).toEqual(["retry", "quit-other"]);
+  await emit({ phase: "quittingOther" });
+  await expect(
+    dialog.getByRole("button", { name: "Quitting Other Copy…" }),
+  ).toBeDisabled();
+  await emit({ ...taken, quitError: "Its draft can't be saved." });
+  await expect(dialog.getByRole("alert")).toContainText(
+    "The other copy didn't quit. Its draft can't be saved.",
+  );
+  await page.screenshot({ path: testInfo.outputPath("quit-refused.png") });
+
+  await emit({ ...taken, byNightfall: false });
+  await expect(dialog).toContainText("Another program is using it");
+  await expect(quitOther).toHaveCount(0);
+
   await dialog.getByRole("button", { name: "Quit" }).click();
-  await expect.poll(shellCalls).toEqual(["retry", "app.quit"]);
+  await expect.poll(shellCalls).toEqual(["retry", "quit-other", "app.quit"]);
   expect(backendTraffic).toEqual([]);
 
   await emit({ phase: "started" });

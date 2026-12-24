@@ -22,13 +22,11 @@ serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 tokio.workspace = true
+tokio-tungstenite = "0.30"
 tower-http = { workspace = true, features = ["cors"] }
 tower-service.workspace = true
 typeshare.workspace = true
 uuid.workspace = true
-
-[dev-dependencies]
-tokio-tungstenite = "0.30"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 nightfall-workspace-hack = { version = "0.1", path = "../workspace-hack" }
