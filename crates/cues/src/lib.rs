@@ -38,7 +38,9 @@ pub enum CueLifecycleOperation {
 impl EnginePayload for CueLifecycleOperation {}
 impl EngineOperation for CueLifecycleOperation {}
 
+mod definition_changes;
 mod object_lookup;
+mod sequence_lookahead;
 
 pub mod actions;
 pub mod ast_conv;
@@ -126,7 +128,7 @@ impl Plugin for CuePlugin {
         app.init_resource::<DataProvider<cue::Cue>>();
         app.init_resource::<DataProvider<cue::Sequence>>();
         app.init_resource::<DataProvider<ColorPath>>();
-        app.init_resource::<websocket::SequenceLookaheadStateDirty>();
+        app.init_resource::<websocket::SequenceLookaheadStatesRequested>();
         app.add_message::<websocket::CueDefinitionChange>();
         app.add_message::<websocket::SequenceDefinitionChange>();
         app.add_message::<EngineOperationEnvelope<CueStoreOperation>>();
@@ -157,7 +159,7 @@ impl Plugin for CuePlugin {
         );
         app.add_systems(
             Render,
-            (websocket::send_stale_sequence_lookahead_states,).in_set(ClientOutput),
+            websocket::send_sequence_lookahead_states.in_set(ClientOutput),
         );
         app.add_client_feed::<websocket::CuesFeed>();
         app.add_client_feed::<websocket::CueDurationProfilesFeed>()
@@ -173,7 +175,7 @@ impl Plugin for CuePlugin {
             .on_change(resource_changed::<DataProvider<ColorPath>>);
         app.add_systems(
             Update,
-            websocket::mark_sequence_lookahead_stale_on_resync.in_set(ResyncHandling),
+            websocket::request_sequence_lookahead_on_resync.in_set(ResyncHandling),
         );
 
         events::register_event_systems(app);

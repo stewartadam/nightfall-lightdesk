@@ -11,14 +11,10 @@
 use super::*;
 
 /// Applies one cue definition command and reports its outcome.
-///
-/// Every command here can change sequence playback order or tracked values, so each marks the
-/// sequence lookahead state dirty before mutating definitions.
 pub(super) fn handle_command(context: &mut CueCrudContext, envelope: &CommandEnvelope<CueCommand>) {
     let command_id = envelope.command_id.into();
     match &envelope.command {
         CueCommand::StoreCue(cue) => {
-            mark_sequence_lookahead_state_dirty(&mut context.sequence_lookahead_dirty);
             let read_context = context.selection_or_fixtures.p0();
             if store_cue_definition(
                 cue,
@@ -38,7 +34,6 @@ pub(super) fn handle_command(context: &mut CueCrudContext, envelope: &CommandEnv
             new_sequence_id,
             new_cue_id,
         } => {
-            mark_sequence_lookahead_state_dirty(&mut context.sequence_lookahead_dirty);
             let rename = CueRename {
                 sequence_id: *sequence_id,
                 cue_id: *cue_id,
@@ -54,7 +49,6 @@ pub(super) fn handle_command(context: &mut CueCrudContext, envelope: &CommandEnv
             sequence_id,
             cue_id,
         } => {
-            mark_sequence_lookahead_state_dirty(&mut context.sequence_lookahead_dirty);
             if delete_cue(context, command_id, *sequence_id, *cue_id) {
                 context.outbound.succeed_cue(command_id);
             }
@@ -66,7 +60,6 @@ pub(super) fn handle_command(context: &mut CueCrudContext, envelope: &CommandEnv
             part_id,
             overwrite,
         } => {
-            mark_sequence_lookahead_state_dirty(&mut context.sequence_lookahead_dirty);
             if block_cue(
                 context,
                 command_id,
@@ -85,7 +78,6 @@ pub(super) fn handle_command(context: &mut CueCrudContext, envelope: &CommandEnv
             cue_id,
             part_id,
         } => {
-            mark_sequence_lookahead_state_dirty(&mut context.sequence_lookahead_dirty);
             if block_cue(
                 context,
                 command_id,

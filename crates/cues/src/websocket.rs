@@ -13,11 +13,9 @@
 
 use bevy_ecs::prelude::*;
 use bevy_ecs::system::SystemParam;
-use moonshine_kind::InstanceRef;
 use nightfall::prelude::{Blueprint, ColorPath};
 use nightfall_engine::prelude::*;
-use nightfall_fixtures::prelude::{FixtureDataProviderExt, Parameter};
-use nightfall_instances::InstanceOptions;
+use nightfall_fixtures::prelude::FixtureDataProviderExt;
 use nightfall_selection_runtime::SpatialSelectionResolver;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -25,7 +23,7 @@ use uuid::Uuid;
 use crate::CueCommand;
 use crate::cue::{Cue, Sequence};
 use crate::duration::{CueDurationProfile, CueDurationResolver};
-use crate::materialized_sequence::MaterializedSequence;
+use crate::sequence_lookahead::{SequenceLookaheadInputs, SequenceLookaheadStates};
 
 /// Resolved cue timing profile for UI/status surfaces.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -108,21 +106,14 @@ pub enum SequenceDefinitionChange {
     },
 }
 
-/// Tracks whether sequence lookahead websocket state should be rebroadcast.
+/// Whether a resynced client still needs the lookahead state of every sequence.
 #[derive(Resource, Default)]
-pub struct SequenceLookaheadStateDirty(bool);
+pub struct SequenceLookaheadStatesRequested(bool);
 
-impl SequenceLookaheadStateDirty {
-    /// Marks sequence lookahead projection state for rebroadcast.
-    pub(crate) fn mark(&mut self) {
-        self.0 = true;
-    }
-
-    /// Returns and clears whether sequence lookahead projection state is dirty.
-    pub(crate) fn take(&mut self) -> bool {
-        let is_dirty = self.0;
-        self.0 = false;
-        is_dirty
+impl SequenceLookaheadStatesRequested {
+    /// Returns whether the state was requested and clears the request.
+    fn take(&mut self) -> bool {
+        std::mem::take(&mut self.0)
     }
 }
 
@@ -192,71 +183,6 @@ pub fn cue_duration_profile_messages(
                 blueprint_data_provider,
                 selection_resolver,
             )
-        })
-        .collect()
-}
-
-/// Builds backend-authored lookahead row state for sequence editor surfaces.
-pub fn sequence_lookahead_state_messages(
-    seq_data_provider: &DataProvider<Sequence>,
-    cue_data_provider: &DataProvider<Cue>,
-    fixture_data_provider: &Res<FixtureDataProviderExt>,
-    parameter_query: &Query<InstanceRef<Parameter>>,
-    selection_resolver: &SpatialSelectionResolver,
-) -> Vec<SequenceLookaheadStateMessage> {
-    seq_data_provider
-        .iter()
-        .map(|entry| {
-            let sequence = entry.value();
-            let steps = sequence
-                .steps
-                .iter()
-                .filter_map(|cue_uid| cue_data_provider.get((*cue_uid).into()).ok())
-                .map(|cue| (*cue).clone())
-                .collect::<Vec<_>>();
-            let mut materialized = MaterializedSequence::materialize_from_steps(
-                sequence,
-                steps.clone(),
-                fixture_data_provider,
-                parameter_query,
-                selection_resolver,
-            );
-            let mut rows = Vec::new();
-
-            for (index, cue) in steps.iter().enumerate() {
-                materialized.set_position(index as u32 + 1);
-                let source_cue_ids = materialized.lookahead_source_cue_ids_for_all_dark_fixtures(
-                    fixture_data_provider,
-                    parameter_query,
-                    InstanceOptions {
-                        lookahead_enabled: None,
-                    },
-                );
-                rows.push(SequenceLookaheadRowState {
-                    cue_uid: cue.identifiers.uid,
-                    part_id: None,
-                    lookahead_enabled: cue.lookahead == Some(true)
-                        || cue.parts.iter().any(|part| part.lookahead == Some(true)),
-                    source_cue_ids,
-                });
-                rows.push(SequenceLookaheadRowState {
-                    cue_uid: cue.identifiers.uid,
-                    part_id: Some(0),
-                    lookahead_enabled: cue.lookahead == Some(true),
-                    source_cue_ids: Vec::new(),
-                });
-                rows.extend(cue.parts.iter().map(|part| SequenceLookaheadRowState {
-                    cue_uid: cue.identifiers.uid,
-                    part_id: Some(part.identifiers.id),
-                    lookahead_enabled: part.lookahead_inheriting(cue),
-                    source_cue_ids: Vec::new(),
-                }));
-            }
-
-            SequenceLookaheadStateMessage {
-                sequence_uid: sequence.identifiers.uid,
-                rows,
-            }
         })
         .collect()
 }
@@ -424,33 +350,6 @@ pub fn send_sequence_definition_removal(uid: Uuid, broadcaster: &ClientEventSink
     );
 }
 
-/// Send backend-authored sequence lookahead state to UI.
-pub fn send_sequence_lookahead_states(
-    seq_data_provider: &DataProvider<Sequence>,
-    cue_data_provider: &DataProvider<Cue>,
-    fixture_data_provider: &Res<FixtureDataProviderExt>,
-    parameter_query: &Query<InstanceRef<Parameter>>,
-    selection_resolver: &SpatialSelectionResolver,
-    broadcaster: &ClientEventSink,
-) {
-    let states = sequence_lookahead_state_messages(
-        seq_data_provider,
-        cue_data_provider,
-        fixture_data_provider,
-        parameter_query,
-        selection_resolver,
-    );
-
-    broadcaster.publish(
-        DISCRIMINATOR_NON_DROPPABLE,
-        &CueWsMessage::SequenceLookaheadStates(&states),
-    );
-    tracing::debug!(
-        state_count = states.len(),
-        "Sending sequence lookahead states to websocket clients"
-    );
-}
-
 /// Forward cue commands to the UI for reactive handling.
 ///
 /// Note: CRUD commands (StoreCue, RenameCue, DeleteCue, StoreSequence,
@@ -509,44 +408,39 @@ pub fn send_sequence_definition_changes(
     }
 }
 
-/// Sends sequence lookahead state once per frame when a resync, a cue command, or a change to
-/// its backend inputs has made the UI projection stale.
+/// Sends the lookahead state of every sequence when a client resynced or an edit changed it.
 ///
-/// The projection materializes every sequence, so resync only marks it dirty and it is sent from
-/// client output after `ResyncComplete`, keeping it off the client's readiness boundary.
-pub fn send_stale_sequence_lookahead_states(
-    mut dirty: ResMut<SequenceLookaheadStateDirty>,
-    seq_data_provider: Res<DataProvider<Sequence>>,
-    cue_data_provider: Res<DataProvider<Cue>>,
-    fixture_data_provider: Res<FixtureDataProviderExt>,
-    parameter_query: Query<InstanceRef<Parameter>>,
-    selection_resolver: SpatialSelectionResolver,
+/// Resync only requests the state, so it is sent from client output after `ResyncComplete` and
+/// stays off the client's readiness boundary.
+pub fn send_sequence_lookahead_states(
+    mut states: Local<SequenceLookaheadStates>,
+    mut requested: ResMut<SequenceLookaheadStatesRequested>,
+    inputs: SequenceLookaheadInputs,
     broadcaster: Res<ClientEventSink>,
 ) {
-    let inputs_changed = seq_data_provider.is_changed()
-        || cue_data_provider.is_changed()
-        || fixture_data_provider.is_changed();
-    if !dirty.take() && !inputs_changed {
+    let updated = states.refresh(&inputs);
+    if !requested.take() && !updated {
         return;
     }
-    send_sequence_lookahead_states(
-        &seq_data_provider,
-        &cue_data_provider,
-        &fixture_data_provider,
-        &parameter_query,
-        &selection_resolver,
-        &broadcaster,
+    let messages = states.messages();
+    broadcaster.publish(
+        DISCRIMINATOR_NON_DROPPABLE,
+        &CueWsMessage::SequenceLookaheadStates(&messages),
+    );
+    tracing::debug!(
+        state_count = messages.len(),
+        "Sending sequence lookahead states to websocket clients"
     );
 }
 
-/// Marks the sequence lookahead projection stale when a client resyncs, so client output sends
-/// it after `ResyncComplete` rather than on the resync's readiness boundary.
-pub(crate) fn mark_sequence_lookahead_stale_on_resync(
+/// Requests the sequence lookahead state when a client resyncs, so client output sends it after
+/// `ResyncComplete` rather than on the resync's readiness boundary.
+pub(crate) fn request_sequence_lookahead_on_resync(
     mut resync: ResyncReplies,
-    mut dirty: ResMut<SequenceLookaheadStateDirty>,
+    mut requested: ResMut<SequenceLookaheadStatesRequested>,
 ) {
     if resync.sink().is_some() {
-        dirty.mark();
+        requested.0 = true;
     }
 }
 
@@ -557,7 +451,7 @@ mod tests {
 
     use bevy_app::App;
     use bevy_ecs::system::SystemState;
-    use moonshine_kind::{Instance, InstanceRef};
+    use moonshine_kind::Instance;
     use nightfall::prelude::{
         FixtureRef, Group, Identifiers, PartialTransition, SelectionExpr, SpatialSelection,
         TransitionMode, ValueSource,
@@ -726,163 +620,5 @@ mod tests {
             profiles[0].profile.release_duration,
             Duration::from_millis(300)
         );
-    }
-
-    /// Verifies sequence Lookahead row states are derived from backend materialization.
-    #[test]
-    fn sequence_lookahead_state_messages_resolve_source_cues() {
-        let mut app = App::new();
-        app.insert_resource(DataProvider::<Group>::default());
-        app.insert_resource(FixtureDataProviderExt::default());
-
-        let fixture_uid = Uuid::new_v4();
-        let fixture_ref = FixtureRef {
-            fixture_uid,
-            index: Some(1),
-        };
-        let intensity_metadata = ParameterMetadata {
-            attribute: Attribute::Intensity,
-            ..Default::default()
-        };
-        let pan_metadata = ParameterMetadata {
-            attribute: Attribute::Pan,
-            ..Default::default()
-        };
-        let intensity_parameter = unsafe {
-            Instance::<Parameter>::from_entity_unchecked(
-                app.world_mut()
-                    .spawn(Parameter {
-                        metadata: intensity_metadata.clone(),
-                        values: ParameterValues::default(),
-                    })
-                    .id(),
-            )
-        };
-        let pan_parameter = unsafe {
-            Instance::<Parameter>::from_entity_unchecked(
-                app.world_mut()
-                    .spawn(Parameter {
-                        metadata: pan_metadata.clone(),
-                        values: ParameterValues::default(),
-                    })
-                    .id(),
-            )
-        };
-        let mut fixtures = app.world_mut().resource_mut::<FixtureDataProviderExt>();
-        fixtures
-            .inner
-            .add(Fixture {
-                identifiers: Identifiers {
-                    id: 1,
-                    uid: fixture_uid,
-                    label: "fixture-1".to_owned(),
-                },
-                elements: vec![FixtureElement {
-                    label: "main".to_owned(),
-                    parameters: vec![intensity_metadata, pan_metadata],
-                }],
-                ..Default::default()
-            })
-            .expect("test fixture should be stored");
-        fixtures.add_parameter(
-            fixture_ref.clone(),
-            Attribute::Intensity,
-            intensity_parameter,
-        );
-        fixtures.add_parameter(fixture_ref.clone(), Attribute::Pan, pan_parameter);
-
-        let cue_one_uid = Uuid::new_v4();
-        let cue_two_uid = Uuid::new_v4();
-        let sequence_uid = Uuid::new_v4();
-        let mut cues = DataProvider::<Cue>::default();
-        cues.add(Cue {
-            identifiers: Identifiers {
-                id: 1,
-                uid: cue_one_uid,
-                label: "dark".to_owned(),
-            },
-            instructions: vec![BoundAssertionSet {
-                selection: SpatialSelection::identity(SelectionExpr::Resolved(vec![
-                    fixture_ref.clone(),
-                ])),
-                assertions: AssertionSet {
-                    blueprint_application: None,
-                    values: HashMap::from([(
-                        Attribute::Intensity,
-                        ValueSource::Inline(ParameterValue::Absolute { value: 0.0 }),
-                    )]),
-                    ..Default::default()
-                },
-            }],
-            ..Default::default()
-        })
-        .expect("first cue should be stored");
-        cues.add(Cue {
-            identifiers: Identifiers {
-                id: 2,
-                uid: cue_two_uid,
-                label: "lookahead source".to_owned(),
-            },
-            lookahead: Some(true),
-            instructions: vec![BoundAssertionSet {
-                selection: SpatialSelection::identity(SelectionExpr::Resolved(vec![fixture_ref])),
-                assertions: AssertionSet {
-                    blueprint_application: None,
-                    values: HashMap::from([(
-                        Attribute::Pan,
-                        ValueSource::Inline(ParameterValue::Absolute { value: 45.0 }),
-                    )]),
-                    ..Default::default()
-                },
-            }],
-            ..Default::default()
-        })
-        .expect("second cue should be stored");
-
-        let mut sequences = DataProvider::<Sequence>::default();
-        sequences
-            .add(Sequence {
-                identifiers: Identifiers {
-                    id: 1,
-                    uid: sequence_uid,
-                    label: "sequence".to_owned(),
-                },
-                steps: vec![cue_one_uid.into(), cue_two_uid.into()],
-                ..Default::default()
-            })
-            .expect("sequence should be stored");
-
-        let mut system_state = SystemState::<(
-            Res<FixtureDataProviderExt>,
-            Query<InstanceRef<Parameter>>,
-            SpatialSelectionResolver,
-        )>::new(app.world_mut());
-        let (fixture_data_provider, parameter_query, selection_resolver) = system_state
-            .get(app.world_mut())
-            .expect("test system parameters should be available");
-        let states = sequence_lookahead_state_messages(
-            &sequences,
-            &cues,
-            &fixture_data_provider,
-            &parameter_query,
-            &selection_resolver,
-        );
-
-        assert_eq!(states.len(), 1);
-        assert_eq!(states[0].sequence_uid, sequence_uid);
-        let cue_one_row = states[0]
-            .rows
-            .iter()
-            .find(|row| row.cue_uid == cue_one_uid && row.part_id.is_none())
-            .expect("cue one row should exist");
-        assert_eq!(cue_one_row.source_cue_ids, vec![2]);
-        assert!(!cue_one_row.lookahead_enabled);
-        let cue_two_row = states[0]
-            .rows
-            .iter()
-            .find(|row| row.cue_uid == cue_two_uid && row.part_id.is_none())
-            .expect("cue two row should exist");
-        assert_eq!(cue_two_row.source_cue_ids, Vec::<u32>::new());
-        assert!(cue_two_row.lookahead_enabled);
     }
 }

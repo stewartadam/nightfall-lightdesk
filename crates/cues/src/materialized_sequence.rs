@@ -25,7 +25,7 @@ use nightfall_instances::{
     InstanceStatus, activation_epoch_ms,
 };
 use nightfall_playback_planner::PlaybackReconstructionTiming;
-use nightfall_selection_runtime::SpatialSelectionResolver;
+use nightfall_selection_runtime::{SelectionInputsRevision, SpatialSelectionResolver};
 use partially::Partial;
 use smart_default::SmartDefault;
 use web_time::Instant;
@@ -77,6 +77,31 @@ pub struct MaterializedSequence {
     playback_start_position: Duration,
     /// Source-local playback position when the current cue became active.
     last_activation_position: Duration,
+    /// What the materialized values were resolved against.
+    sources: MaterializationSources,
+}
+
+/// Revisions of the shared show data cues are resolved against. Materialized cues are out of date
+/// once these differ from the current ones.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct MaterializationSources {
+    /// Patched fixtures and groups, or none before the sequence is materialized.
+    selections: Option<SelectionInputsRevision>,
+    /// Color path definitions, or none when the runtime has none.
+    color_paths: Option<DataRevision>,
+}
+
+impl MaterializationSources {
+    /// Returns the current revisions.
+    fn current(
+        selection_resolver: &SpatialSelectionResolver,
+        color_paths: Option<&DataProvider<ColorPath>>,
+    ) -> Self {
+        Self {
+            selections: Some(selection_resolver.inputs_revision()),
+            color_paths: color_paths.map(DataProvider::revision),
+        }
+    }
 }
 
 /// Lazily available ECS inputs used to extend a materialized sequence prefix.
@@ -261,7 +286,7 @@ pub use rematerialize::{
     rematerialize_sequences_after_cue_definition_change,
     rematerialize_sequences_after_sequence_definition_change,
 };
-pub(crate) use rendering::apply_color_path_samples_to_layer;
+pub(crate) use rendering::{CueLookaheadProfile, apply_color_path_samples_to_layer};
 pub use rendering::{LookaheadCandidateAssertion, lookahead_assertions_for_dark_global_candidates};
 pub use systems::{
     advance_sequences, despawn_materialized_sequences, paint_materialized_sequences,

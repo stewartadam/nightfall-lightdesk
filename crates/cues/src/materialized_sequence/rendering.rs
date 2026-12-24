@@ -21,6 +21,7 @@ mod transition;
 mod visible;
 
 pub(crate) use color_path::apply_color_path_samples_to_layer;
+pub(crate) use lookahead::CueLookaheadProfile;
 pub use lookahead::{LookaheadCandidateAssertion, lookahead_assertions_for_dark_global_candidates};
 
 impl MaterializedSequence {

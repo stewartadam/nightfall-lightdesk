@@ -37,12 +37,11 @@ use nightfall_undo::prelude::{UndoEntry, UndoManager, Undoable};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::definition_changes::DefinitionCursor;
 use crate::materialized_sequence::{PlaybackReleaseTiming, SequenceMaterializationParams};
 use crate::prelude::*;
 use crate::undo::RestoreSequencePosition;
-use crate::websocket::{
-    CueDefinitionChange, SequenceDefinitionChange, SequenceLookaheadStateDirty,
-};
+use crate::websocket::{CueDefinitionChange, SequenceDefinitionChange};
 
 mod actions;
 mod block_tracking;
@@ -84,7 +83,10 @@ pub(crate) fn register_event_systems(app: &mut App) {
                 .after(cue_crud_events)
                 .after(sequence_crud_events),
             crate::materialized_sequence::rematerialize_sequences_after_sequence_definition_change
-                .after(sync_release_cue_rows),
+                .after(sync_release_cue_rows)
+                .after(
+                    crate::materialized_sequence::rematerialize_sequences_after_cue_definition_change,
+                ),
             handle_sequence_playback_actions,
             handle_restore_sequence_position,
         )

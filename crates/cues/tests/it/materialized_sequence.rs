@@ -7442,6 +7442,123 @@ fn sequence_release_freezes_untracked_active_cue_with_release_timing() {
     );
 }
 
+/// Verifies a release cue edit reaches the running sequence and keeps its materialized steps, while
+/// a default timing edit rebuilds the steps it applies to.
+#[test]
+fn release_cue_edits_keep_materialized_steps() {
+    let mut app = App::new();
+    app.init_resource::<DataProvider<Cue>>();
+    app.init_resource::<DataProvider<Sequence>>();
+    app.init_resource::<DataProvider<Group>>();
+    app.init_resource::<FixtureDataProviderExt>();
+    app.add_systems(
+        Update,
+        rematerialize_sequences_after_sequence_definition_change,
+    );
+
+    let (fixture_ref, _) = add_single_parameter_fixture(app.world_mut(), 712, Attribute::Intensity);
+    let intensity_cue = |id, fade_out| {
+        cue_with_parameter(
+            id,
+            Uuid::from_u128(u128::from(id)),
+            "cue",
+            fixture_ref.clone(),
+            Attribute::Intensity,
+            ParameterValue::Absolute { value: 200.0 },
+            PartialTransition {
+                fade_out: Some(TransitionMode::Fixed(fade_out)),
+                ..Default::default()
+            },
+        )
+    };
+    let step = intensity_cue(1, Duration::from_secs(1));
+    let mut sequence = build_sequence("running", vec![step.identifiers.uid.into()]);
+    app.world_mut()
+        .resource_mut::<DataProvider<Cue>>()
+        .add(step)
+        .unwrap();
+    let marker = Duration::from_secs(77);
+    let mut msequence = materialize_sequence(&mut app, &sequence);
+    msequence.mcues[0].max_delay_in = marker;
+    let entity = app.world_mut().spawn(msequence).id();
+
+    let mut store = |sequence: &Sequence| {
+        app.world_mut()
+            .resource_mut::<DataProvider<Sequence>>()
+            .add(sequence.clone())
+            .unwrap();
+        app.update();
+        let msequence = app
+            .world()
+            .get::<MaterializedSequence>(entity)
+            .expect("materialized sequence should still exist");
+        assert_eq!(msequence.sequence, *sequence);
+        msequence.mcues[0].max_delay_in
+    };
+
+    sequence.release_cue = intensity_cue(2, Duration::from_secs(5));
+    assert_eq!(store(&sequence), marker);
+
+    sequence.default_timing.delay_in = TransitionMode::Fixed(Duration::from_secs(3));
+    assert_eq!(store(&sequence), Duration::from_secs(3));
+}
+
+/// Verifies a sequence edit replaces a step that holds an older version of its stored cue, as when
+/// the playback launched in the same frame as the cue edit.
+#[test]
+fn sequence_edits_replace_outdated_steps() {
+    let mut app = App::new();
+    app.init_resource::<DataProvider<Cue>>();
+    app.init_resource::<DataProvider<Sequence>>();
+    app.init_resource::<DataProvider<Group>>();
+    app.init_resource::<FixtureDataProviderExt>();
+    app.add_systems(
+        Update,
+        rematerialize_sequences_after_sequence_definition_change,
+    );
+
+    let (fixture_ref, parameter) =
+        add_single_parameter_fixture(app.world_mut(), 713, Attribute::Intensity);
+    let cue_uid = Uuid::new_v4();
+    let mut store_cue = |app: &mut App, value| {
+        app.world_mut()
+            .resource_mut::<DataProvider<Cue>>()
+            .add(cue_with_parameter(
+                1,
+                cue_uid,
+                "cue",
+                fixture_ref.clone(),
+                Attribute::Intensity,
+                ParameterValue::Absolute { value },
+                PartialTransition::default(),
+            ))
+            .unwrap();
+    };
+    store_cue(&mut app, 100.0);
+    let mut sequence = build_sequence("running", vec![cue_uid.into()]);
+    let msequence = materialize_sequence(&mut app, &sequence);
+    let entity = app.world_mut().spawn(msequence).id();
+    store_cue(&mut app, 150.0);
+
+    sequence.identifiers.label = "renamed".to_owned();
+    app.world_mut()
+        .resource_mut::<DataProvider<Sequence>>()
+        .add(sequence)
+        .unwrap();
+    app.update();
+
+    let msequence = app
+        .world()
+        .get::<MaterializedSequence>(entity)
+        .expect("materialized sequence should still exist");
+    let (value, _) = msequence.mcues[0]
+        .values
+        .absolute
+        .get(parameter)
+        .expect("step should assert intensity");
+    assert_eq!(*value, ParameterValue::Absolute { value: 150.0 });
+}
+
 /// Verifies active sequences pick up edits to their embedded release cue.
 #[test]
 fn sequence_definition_change_rematerializes_embedded_release_cue() {
@@ -8148,6 +8265,83 @@ fn cue_definition_change_rematerializes_fixture_timing_overrides() {
     }
 }
 
+/// Verifies a cue edit rematerializes only the steps that use the edited cue, leaving the other
+/// steps and other running sequences with the state they had unless the patch changed.
+#[test]
+fn cue_definition_change_leaves_other_steps_alone() {
+    let mut app = App::new();
+    app.init_resource::<DataProvider<Cue>>();
+    app.init_resource::<DataProvider<Group>>();
+    app.init_resource::<FixtureDataProviderExt>();
+
+    let (fixture_ref, _) = add_single_parameter_fixture(app.world_mut(), 605, Attribute::Intensity);
+    let [edited, sibling, unrelated] = [40, 41, 42].map(|id| {
+        cue_with_parameter(
+            id,
+            Uuid::new_v4(),
+            "cue",
+            fixture_ref.clone(),
+            Attribute::Intensity,
+            ParameterValue::Absolute { value: 100.0 },
+            PartialTransition::default(),
+        )
+    });
+    app.world_mut().resource_mut::<DataProvider<Cue>>().extend([
+        edited.clone(),
+        sibling.clone(),
+        unrelated.clone(),
+    ]);
+
+    let marker = Duration::from_secs(77);
+    let sequences = [vec![&edited, &sibling], vec![&unrelated]].map(|cues| {
+        let steps = cues.iter().map(|cue| cue.identifiers.uid.into()).collect();
+        materialize_sequence(&mut app, &build_sequence("running", steps))
+    });
+    let [with_edit, without_edit] =
+        sequences.map(|msequence| app.world_mut().spawn(msequence).id());
+    app.add_systems(Update, rematerialize_sequences_after_cue_definition_change);
+    app.update();
+    for entity in [with_edit, without_edit] {
+        let mut msequence = app
+            .world_mut()
+            .get_mut::<MaterializedSequence>(entity)
+            .expect("materialized sequence should exist");
+        for mcue in &mut msequence.mcues {
+            mcue.max_delay_in = marker;
+        }
+    }
+
+    let store_edit = |app: &mut App, label: &str| {
+        let mut cue = edited.clone();
+        cue.identifiers.label = label.to_owned();
+        app.world_mut()
+            .resource_mut::<DataProvider<Cue>>()
+            .add(cue)
+            .unwrap();
+        app.update();
+        [with_edit, without_edit].map(|entity| {
+            app.world()
+                .get::<MaterializedSequence>(entity)
+                .expect("materialized sequence should still exist")
+                .mcues
+                .iter()
+                .map(|mcue| mcue.max_delay_in)
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(
+        store_edit(&mut app, "edited"),
+        [vec![Duration::ZERO, marker], vec![marker]]
+    );
+
+    // A patch change makes every materialized step out of date, so the next edit rebuilds them.
+    add_single_parameter_fixture(app.world_mut(), 606, Attribute::Intensity);
+    assert_eq!(
+        store_edit(&mut app, "edited again"),
+        [vec![Duration::ZERO; 2], vec![Duration::ZERO]]
+    );
+}
+
 /// Verifies cue rematerialization preserves implicit HTP assertion timing metadata.
 #[test]
 fn cue_definition_change_rematerializes_implicit_htp_timing() {
@@ -8222,6 +8416,7 @@ fn cue_definition_change_rematerializes_implicit_htp_timing() {
 
     {
         let mut cue_data_provider = app.world_mut().resource_mut::<DataProvider<Cue>>();
+        cue_two.identifiers.label = "edited white off".to_owned();
         cue_data_provider.add(cue_two).unwrap();
     }
 
