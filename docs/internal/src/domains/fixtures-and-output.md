@@ -236,6 +236,8 @@ A fixture isn't an entity. The engine stores `Fixture` values in `FixtureDataPro
 
 When the library commands `CreateFixtureFromLibrary` or `CreateFixturesFromLibrary` create fixtures, they convert the mode once, validate every requested fixture ID, store the fixtures, and spawn one parameter entity per parameter of every element. The fixture command `PatchRig`, which MVR rig import uses, adds, changes, and removes a whole rig's fixtures and patches them as one change. It keeps all of the change or none of it, and spawns the same entities for each fixture it adds. Loading a showfile spawns the same entities. A parameter index maps each (element, attribute) pair to its entity and back, so commands, layers, and routes can find the parameter that `fixture 1 red` means.
 
+Engine code works with whole `Fixture` values, and each one holds a full copy of its profile's elements. Lists of fixtures are saved and sent in a smaller shape, `FixturesByType`: each distinct fixture type once, and each patched fixture as its identity, placement, own offsets, and the index of its type. Showfiles, `PatchRig`, and the `FixtureDefinitions` message use it, and `FixtureGeometries` shares geometry trees the same way. The web UI turns both messages back into one entry per fixture. When you add a message or a saved field that holds many fixtures, use the same shape, because a single fixture with many elements can take more than 100 KB.
+
 Each parameter starts at its profile default. When the profile gives no default, `VirtualIntensity` starts at full so that the element isn't dark, and every other parameter starts at a logical value of 0.
 
 > [!WARNING]

@@ -14,12 +14,11 @@
 //! Built-in profile fixes that loading used to apply on every open are applied here once,
 //! since a saved type is now never changed behind the show's back.
 
-use nightfall_fixtures::prelude::Fixture;
+use nightfall_fixtures::prelude::{Fixture, FixturesByType};
 use serde_json::Value;
 
 use self::builtin_fixups::normalize_fixture_profile;
 use super::legacy_layouts::LegacyLayout;
-use crate::stored_fixtures::StoredFixtures;
 
 mod builtin_fixups;
 
@@ -46,7 +45,7 @@ pub(super) fn migrate_v34_to_v35(showfile: &mut Value) -> Result<(), String> {
         }
         parsed.push(fixture);
     }
-    let stored = StoredFixtures::from_fixtures(&parsed);
+    let stored = FixturesByType::from_fixtures(&parsed);
     tracing::info!(
         fixtures = stored.patch.len(),
         types = stored.types.len(),
@@ -76,7 +75,7 @@ mod tests {
 
         migrate_showfile_json(&mut showfile, version).unwrap();
 
-        let stored: StoredFixtures = serde_json::from_value(showfile["fixtures"].clone()).unwrap();
+        let stored: FixturesByType = serde_json::from_value(showfile["fixtures"].clone()).unwrap();
         assert_eq!(stored.patch.len(), fixture_count);
         assert_eq!(stored.types.len(), models.len());
         assert_eq!(stored.into_fixtures().unwrap().len(), fixture_count);
@@ -90,7 +89,7 @@ mod tests {
         let mut showfile = demo_showfile();
         let version = showfile["metadata"]["showfileVersion"].as_u64().unwrap() as u32;
         migrate_showfile_json(&mut showfile, version).unwrap();
-        let stored: StoredFixtures = serde_json::from_value(showfile["fixtures"].clone()).unwrap();
+        let stored: FixturesByType = serde_json::from_value(showfile["fixtures"].clone()).unwrap();
         let fixtures = stored.into_fixtures().unwrap();
         let order = |model: &str| {
             fixtures

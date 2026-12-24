@@ -54,7 +54,7 @@ pub(crate) fn demo_showfile() -> Value {
 /// schemas before 35 saved, so tests can inspect migrated profile data per fixture.
 #[cfg(test)]
 pub(crate) fn whole_fixtures(showfile: &Value) -> Value {
-    let stored: crate::stored_fixtures::StoredFixtures =
+    let stored: nightfall_fixtures::prelude::FixturesByType =
         serde_json::from_value(showfile["fixtures"].clone())
             .expect("fixtures should be in the shared-type shape");
     serde_json::to_value(

@@ -29,6 +29,7 @@ use web_time::Instant;
 
 use crate::FixtureCommand;
 use crate::fixture::Fixture;
+use crate::fixtures_by_type::FixturesByType;
 use crate::geometry::FixtureGeometry;
 use crate::parameter_state::{ParameterLayout, ParameterStateFrame, ParameterStateProjection};
 use crate::prelude::{BeamType, FixtureDataProviderExt, FixturePhysical};
@@ -50,13 +51,10 @@ use crate::universe_stream::{
 #[serde(tag = "type", content = "data")]
 #[typeshare::typeshare]
 pub(crate) enum FixtureWsMessage<'a> {
-    /// List of all fixtures (without geometry)
-    FixtureDefinitions(&'a [Fixture]),
-    /// Geometry data for fixtures, keyed by fixture UID
-    FixtureGeometries(
-        #[typeshare(serialized_as = "Record<string, FixtureGeometry>")]
-        &'a HashMap<SimpleUuid, FixtureGeometry>,
-    ),
+    /// List of all fixtures (without geometry), with each fixture type once
+    FixtureDefinitions(&'a FixturesByType),
+    /// Geometry data for fixtures, with each fixture type's geometry once
+    FixtureGeometries(&'a SharedFixtureGeometries),
     /// Every output and input universe, without channel values.
     DmxUniverseList(&'a [DmxUniverseSummary]),
     /// Channel values of the universes the receiving client watches.
@@ -76,6 +74,19 @@ pub(crate) enum FixtureWsMessage<'a> {
     ParameterLayout(&'a ParameterLayout),
     /// Current absolute, relative, and output parameter values, indexed by layout slot.
     ParameterState(&'a ParameterStateFrame<'a>),
+}
+
+/// Geometry trees of the patched fixtures. Fixtures of one type share one tree, since a detailed
+/// profile's tree is far larger than the rest of the fixture.
+#[derive(Debug, Default, Serialize)]
+#[typeshare::typeshare]
+pub(crate) struct SharedFixtureGeometries {
+    /// Each geometry tree, once.
+    pub geometries: Vec<FixtureGeometry>,
+    /// Index into `geometries` of each fixture's tree, by fixture UID. Fixtures without geometry
+    /// are left out.
+    #[typeshare(serialized_as = "HashMap<String, u32>")]
+    pub fixtures: HashMap<SimpleUuid, usize>,
 }
 
 /// Time spent projecting the current parameter state for clients.
@@ -342,10 +353,12 @@ pub(crate) fn fixtures_changed(
 /// Send list of fixtures and their geometries to websocket clients.
 ///
 /// Sends two separate messages:
-/// - `FixtureDefinitions`: All fixtures (without geometry)
-/// - `FixtureGeometries`: Geometry data keyed by fixture UID (only for fixtures with geometry)
+/// - `FixtureDefinitions`: All fixtures (without geometry), each fixture type once
+/// - `FixtureGeometries`: Geometry data, once per type, and which fixture uses which (only for
+///   fixtures with geometry)
 ///
-/// The `geometry_provider` closure receives each fixture and returns its geometry if available.
+/// The `geometry_provider` closure receives one fixture of each type and returns the type's
+/// geometry if available.
 pub fn send_fixtures<'a, F>(
     fixture_data_provider: &'a FixtureDataProviderExt,
     broadcaster: &ClientEventSink,
@@ -353,17 +366,20 @@ pub fn send_fixtures<'a, F>(
 ) where
     F: Fn(&Fixture) -> Option<FixtureGeometry> + 'a,
 {
-    let fixtures: Vec<Fixture> = fixture_data_provider
-        .inner
-        .iter()
-        .map(|e| e.value().clone())
-        .collect();
+    let fixtures = FixturesByType::from_fixtures(fixture_data_provider.inner.iter());
 
-    // Build geometry map keyed by fixture UID
-    let mut geometries: HashMap<SimpleUuid, FixtureGeometry> = HashMap::new();
-    for fixture in &fixtures {
-        if let Some(geometry) = geometry_provider(fixture) {
-            geometries.insert(SimpleUuid(fixture.identifiers.uid), geometry);
+    // Index of each fixture type's geometry, looked up when its first fixture comes by.
+    let mut geometry_of_type: Vec<Option<Option<usize>>> = vec![None; fixtures.types.len()];
+    let mut shared = SharedFixtureGeometries::default();
+    for patched in &fixtures.patch {
+        let uid = patched.identifiers.uid;
+        let index = *geometry_of_type[patched.fixture_type].get_or_insert_with(|| {
+            let fixture = fixture_data_provider.inner.get(uid).ok()?;
+            shared.geometries.push(geometry_provider(&fixture)?);
+            Some(shared.geometries.len() - 1)
+        });
+        if let Some(index) = index {
+            shared.fixtures.insert(SimpleUuid(uid), index);
         }
     }
 
@@ -374,17 +390,18 @@ pub fn send_fixtures<'a, F>(
     );
 
     // Send geometries (only if there are any)
-    if !geometries.is_empty() {
+    if !shared.geometries.is_empty() {
         broadcaster.publish(
             DISCRIMINATOR_NON_DROPPABLE,
-            &FixtureWsMessage::FixtureGeometries(&geometries),
+            &FixtureWsMessage::FixtureGeometries(&shared),
         );
     }
 
     tracing::trace!(
-        "Sending {} fixtures and {} geometries over websocket",
-        fixtures.len(),
-        geometries.len()
+        "Sending {} fixtures of {} types and {} geometries over websocket",
+        fixtures.patch.len(),
+        fixtures.types.len(),
+        shared.geometries.len()
     );
 }
 

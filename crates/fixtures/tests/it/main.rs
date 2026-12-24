@@ -11,6 +11,7 @@
 mod ast_conv;
 mod compositor_pipeline_tests;
 mod compositor_system_tests;
+mod fixture_message_size;
 mod manual_dmx_release_system;
 mod patch_priority;
 mod patch_rig;
