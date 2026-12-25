@@ -47,7 +47,7 @@ Every show is a folder whose name ends in `.nightfall-show`. The show called `de
       revisions/<UTC time>-<hash>/          one save, such as 20261224T100947Z-24f06e24
         showfile.json.gz                    gzip-compressed snapshot
         manifest.json                       the files the save uses, its version, and its time
-      assets/<name>-<hash>.<ext>            a file that one or more saves use
+      assets/<category>/<name>-<hash>.<ext> a file that one or more saves use
       .writer                               lock held by the process that saves
     trash/<entry>/                          deleted shows, kept for 7 days
   failover/
@@ -59,7 +59,7 @@ Every show is a folder whose name ends in `.nightfall-show`. The show called `de
 
 A show folder holds everything that belongs to the show: its saves, the files they use, and the working draft. A new show gets its folder when it is created, with a draft and no saves yet.
 
-Each save is one folder under `revisions/`. Its manifest lists every file the save uses by the name the show refers to it, such as `timeline-audio/<timeline-uid>/track.wav`, together with the stored file under `assets/` and its SHA-256 hash. A stored file keeps a readable name: the original file name followed by the first eight characters of its hash, such as `track-24f06e24.wav`. Board images already have opaque names and are stored under their full hash. Every save that uses the same audio track or 3D object shares one stored copy, so saving a small edit writes only a new snapshot. Timeline audio, board images, 3D object bundles, packaged fixture profiles, and packaged FX modules are all stored this way.
+Each save is one folder under `revisions/`. Its manifest lists every file the save uses by the name the show refers to it, such as `timeline-audio/<timeline-uid>/track.wav`, together with the stored file under `assets/` and its SHA-256 hash. A stored file keeps a readable name: the original file name followed by the first eight characters of its hash, such as `track-24f06e24.wav`. Board images already have opaque names and are stored under their full hash. Stored files are grouped in one folder per category, named after the first folder of the name the show uses: `timeline-audio/`, `board-images/`, `scene-objects/`, `fixtures/`, and `fx-modules/`. Every save that uses the same audio track or 3D object shares one stored copy, so saving a small edit writes only a new snapshot. Timeline audio, board images, 3D object bundles, packaged fixture profiles, and packaged FX modules are all stored this way.
 
 There is no index of saves. The engine lists the folders under `revisions/` and orders them by the `sequence` number in their manifests. Folder names sort in the order of their save times, which helps when you look at a show by hand. A save is written into a temporary folder, synced to disk, read back and checked, and only then renamed into `revisions/`. An interrupted save therefore leaves either no new folder or a complete one. Files under `revisions/` and `assets/` never change once they are written.
 

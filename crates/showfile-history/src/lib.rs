@@ -183,19 +183,37 @@ fn valid_digest(id: &str) -> bool {
     id.len() == 64 && id.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// Accept only names of files directly inside the assets folder, so a manifest can never name a
-/// path outside it or a file the writer keeps for itself.
-pub fn valid_asset_file(file: &str) -> bool {
-    !file.is_empty()
-        && !file.starts_with('.')
-        && !file.contains(['/', '\\', ':', '\0'])
-        && Path::new(file).file_name().and_then(|name| name.to_str()) == Some(file)
+/// Accept only one plain file or folder name, which can never lead outside its folder and is
+/// never a file the writer keeps for itself.
+fn valid_asset_component(part: &str) -> bool {
+    !part.is_empty()
+        && !part.starts_with('.')
+        && !part.contains(['/', '\\', ':', '\0'])
+        && Path::new(part).file_name().and_then(|name| name.to_str()) == Some(part)
 }
 
-/// Name a media file after the name the show uses for it and the start of its digest, for example
-/// `Opening Track-24f06e24.mp3`. Files in folders that already use opaque IDs are named by their
-/// whole digest.
+/// Accept only names of files inside the assets folder or inside one folder below it, so a
+/// manifest can never name a path outside it or a file the writer keeps for itself.
+pub fn valid_asset_file(file: &str) -> bool {
+    let mut parts = file.split('/');
+    let valid = parts.by_ref().take(2).all(valid_asset_component);
+    valid && parts.next().is_none()
+}
+
+/// Name a media file after the name the show uses for it and the start of its digest, inside a
+/// folder named after the first folder of that name, for example
+/// `timeline-audio/Opening Track-24f06e24.mp3`. Files in folders that already use opaque IDs are
+/// named by their whole digest. A name without a folder is stored directly in the assets folder.
 pub fn asset_file_name(name: &str, sha256: &str) -> String {
+    let file = asset_base_name(name, sha256);
+    match name.split_once('/') {
+        Some((category, _)) if valid_asset_component(category) => format!("{category}/{file}"),
+        _ => file,
+    }
+}
+
+/// Name a media file without the folder it is stored in.
+fn asset_base_name(name: &str, sha256: &str) -> String {
     if name.starts_with(OPAQUE_NAMES) {
         return sha256.to_owned();
     }
@@ -305,6 +323,14 @@ fn publish_file(mut file: NamedTempFile, path: &Path) -> io::Result<()> {
     file.flush()?;
     file.as_file().sync_all()?;
     file.into_temp_path().persist(path).map_err(|e| e.error)
+}
+
+/// Delete the stored file at `path`, which manifests call `file`, unless `pinned` names it.
+fn remove_unused_asset(path: &Path, file: &str, pinned: &BTreeSet<String>) -> io::Result<()> {
+    if !pinned.contains(file) && regular(path).is_ok() {
+        fs::remove_file(path)?;
+    }
+    Ok(())
 }
 
 /// Write a file so that readers see either nothing or the complete contents.
@@ -522,7 +548,11 @@ impl HistoryWriter {
             sha256,
         };
         if self.verify_asset(&asset).is_err() {
-            publish_file(file, &parent.join(&asset.file))?;
+            let path = parent.join(&asset.file);
+            let folder = path.parent().unwrap_or(&parent);
+            fs::create_dir_all(folder)?;
+            publish_file(file, &path)?;
+            sync_directory(folder);
             sync_directory(&parent);
         }
         Ok(asset)
@@ -641,13 +671,21 @@ impl HistoryWriter {
         directory(&parent)?;
         for item in fs::read_dir(parent)? {
             let item = item?;
-            let unused = item
-                .file_name()
-                .to_str()
-                .is_some_and(|name| !pinned.contains(name));
-            if unused && regular(&item.path()).is_ok() {
-                fs::remove_file(item.path())?;
+            let Some(name) = item.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            if directory(&item.path()).is_err() {
+                remove_unused_asset(&item.path(), &name, &pinned)?;
+                continue;
             }
+            for stored in fs::read_dir(item.path())? {
+                let stored = stored?;
+                if let Some(file) = stored.file_name().to_str() {
+                    remove_unused_asset(&stored.path(), &format!("{name}/{file}"), &pinned)?;
+                }
+            }
+            // Fails while the folder still holds files, which is when it has to stay.
+            let _ = fs::remove_dir(item.path());
         }
         let revisions = self.root.join(REVISIONS);
         for item in fs::read_dir(revisions)? {
