@@ -157,7 +157,7 @@ The engine's frame rate follows the DMX output rate. The showfile's IO settings 
 
 The DMX output workers and the frame limiter compute their deadlines from one process-wide schedule, which the code calls the tick grid. Its send times, called ticks, fall at `epoch + n * period`, from an epoch fixed when the process first asks for it. Two schedulers with the same period therefore tick at the same instants, on different threads, and across world swaps.
 
-The frame limiter starts each render pass a short lead before a tick, so the render finishes just before the output worker sends on that tick. It records that tick in `RenderPass`, and `ClockUpdate` advances playback to it. The lead is twice the recent average render time plus 1 ms, at least 2 ms and at most half the frame period. A 3 ms render gets a 7 ms lead. If a render still runs past its tick, its frames go out on the following tick.
+The frame limiter starts each render pass a short lead before a tick, so the render finishes just before the output worker sends on that tick. It records that tick in `RenderPass`, and `ClockUpdate` advances playback to it. The lead is twice the recent average render time plus 1 ms, at least 2 ms and at most nine tenths of the frame period. A 3 ms render gets a 7 ms lead, and at 44 Hz a render of 10 ms or more gets the longest lead, about 20 ms. A longer lead means that the render uses older input, so only heavy shows get one. If a render still runs past its tick, its frames go out on the following tick.
 
 The following diagram shows two frames at 44 Hz, with a Go command arriving between render passes:
 
@@ -196,6 +196,25 @@ A wake ends the limiter's sleep and starts an input-only frame. That frame runs 
 The input-only frame changes nothing on the DMX output or 3D visualizer. In the running example, the Go command spawns the playback and returns its result in the input-only frame, and `Par 1` starts its fade in the next render pass.
 
 Untracked updates, such as a fader drag in the web UI, don't wake the limiter. They wait for the next frame, which keeps a stream of updates from turning into a stream of extra frames.
+
+### How long input takes to reach the output
+
+Each render uses the show state from the moment it starts. Input that arrives during a render waits for the next one. The time from an input to the DMX packet that carries its result therefore has two parts:
+
+1. The wait for the next render to start. Renders start once per frame period, so this is half a period on average.
+1. The render lead, from the start of that render to the tick that sends it.
+
+At 44 Hz a period is about 23 ms. The following table shows the average time for renders that reach their tick, calculated from the lead rule above:
+
+| Render time | Lead | Average time to output |
+|-------------|------|------------------------|
+| 3 ms | 7 ms | 18 ms |
+| 5 ms | 11 ms | 22 ms |
+| 10 ms or more | 20 ms, the longest lead | 32 ms |
+
+An average of up to 1.4 frame periods, about 32 ms, is acceptable for a heavy show. Input that arrives just after a render starts takes up to 1.9 periods, about 43 ms. A render that misses its tick adds one more period, which is why the lead favors reaching the tick over using the newest input.
+
+These times start when the engine receives the input and end when it sends the packet. The control surface, the network, and the fixture add their own delays.
 
 ## The cost of one thread
 

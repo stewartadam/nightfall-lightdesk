@@ -221,12 +221,14 @@ const RENDER_LEAD_MARGIN: Duration = Duration::from_millis(1);
 ///
 /// Twice the recent render time plus [`RENDER_LEAD_MARGIN`] absorbs normal variation; a render
 /// that still runs past the tick goes out on the following one. The lead is kept between
-/// [`MIN_RENDER_LEAD`] and half the frame period.
+/// [`MIN_RENDER_LEAD`] and nine tenths of the frame period, so a heavy show can spend nearly the
+/// whole period rendering and still reach its tick. A longer lead makes the render use older
+/// input, which is why light renders keep a short one.
 #[cfg(not(target_arch = "wasm32"))]
 fn render_lead(frame_target: Duration, recent_render_time: Duration) -> Duration {
     (recent_render_time * 2 + RENDER_LEAD_MARGIN)
         .max(MIN_RENDER_LEAD)
-        .min(frame_target / 2)
+        .min(frame_target * 9 / 10)
 }
 
 /// Final stretch before a tick that is slept with `spin_sleep`, so regular frames start
@@ -775,7 +777,14 @@ mod tests {
             render_lead(period, Duration::from_millis(3)),
             Duration::from_millis(7)
         );
-        assert_eq!(render_lead(period, Duration::from_millis(30)), period / 2);
+        assert_eq!(
+            render_lead(period, Duration::from_millis(8)),
+            Duration::from_millis(17)
+        );
+        assert_eq!(
+            render_lead(period, Duration::from_millis(30)),
+            Duration::from_millis(18)
+        );
     }
 
     /// Verifies that a woken frame only handles input and that the following frame on the grid
