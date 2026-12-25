@@ -561,10 +561,9 @@ Stack on `claude/showfile-revision-storage` while the folder reorganization
 is under review. Retarget the first PR to `develop` after it merges.
 Verify PRs 1 and 2 against that layout and port only missing pieces.
 Keep the numbers below as review references.
-review references. The first remaining PR targets the updated `develop`.
 Keep this probe branch as evidence.
 Keep the benchmark overlays, P3 workaround, generated binaries and JSON
-control out of the shipping build. Use #677, #715 and #716 for behavior
+control out of the shipping build. Use #677, #715, #716 and #718 for behavior
 and reusable tests. Preserve the refreshed demo fixtures and versioned
 template URL from #758 and #759.
 
