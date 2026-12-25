@@ -7,9 +7,22 @@
 - Do not aim for backwards compatibility.
 - We prefer architectures promoting long-term maintainability, responsiveness, and readable code.
 - Prefer using existing libraries & patterns in the codebase over building custom solutions from scratch. Check what dependencies/utilities are already available before proposing a new implementation.
+- Don't fork a dependency or patch an npm package without a maintainer's agreement. Both must be redone or rechecked on upgrades. Work around the problem in app code, fix it upstream, or offer to help publish an upstream fix, and explain what is lost without the fork or patch.
+- Place code by what it does, not by which crate or module uses it. Name the job first, then find or create the crate for that job. Prefer small single-purpose crates to a mixed one.
+- When you log a failure, also say how the app reacts, such as "OSC input disabled".
 - Use Bevy `SystemParam`s to resolve mutually exclusive SystemParam conflicts or encapsulate complex sets of system dependencies.
 - Questions are just that, questions. Answer the question, do jump straight to implementation.
 - Questions aren't leanings. Read "why not X", "can we X" or "should X" as a question: answer with what X costs, then say whether the current choice still wins and why. Change a recommendation only for a new fact or argument, and name it. Don't offer alternatives you wouldn't recommend.
+
+## Read before you change
+
+These pages hold the rules for each area. Read the ones that match your change before you start:
+
+- Web UI code, or any logic the UI and the engine both need: `docs/internal/src/architecture/web-ui.md`
+- Rust code: `docs/internal/src/contributing/rust-conventions.md`
+- New crates or crate dependencies: `docs/internal/src/architecture/crate-map.md`
+- Tests: `docs/internal/src/contributing/testing.md`
+- Architecture: the decision records in `docs/adr/`
 
 ## Command execution
 
@@ -55,7 +68,9 @@ When the user provides implementation tasks while the current worktree is on `ma
    - Run a dedicated code review focused on finding bugs; do not substitute an implicit sanity check.
    - Surface review findings explicitly in the handoff, ordered by severity with file/line references when applicable.
    - If there are no findings, say that clearly and note any remaining test gaps or residual risk.
-8. Stop before pushing the branch or opening a PR so the user can review, manually test, and guide the next direction.
+8. Hand the work over where the user can see it, unless they gave other instructions on pushing:
+   - On the user's machine, stop before pushing the branch or opening a PR so the user can review, manually test, and guide the next direction.
+   - In a cloud session, push the branch and open a draft PR, because the user can't see work that stays in the container.
 
 When the user explicitly asks to work on multiple items in parallel:
 
@@ -121,7 +136,15 @@ Application data (fixtures, fx modules, showfiles, etc) can be found at:
 - Commit your work after validating it works using conventional commit format, e.g. `feat(component)`, `refactor(component)`
   - Format component names using `engine:crate-name` or `webui:panel-name` for changes to engine or web UI respectively, e.g. `feat(engine:fixture-library)` or `refactor(webui:visualizer)`.
   - Commit messages should have a one-line summary alongside a description of changes.
+  - Leave links to AI chats or sessions out of commit messages and PRs.
+- Name branches after the change, e.g. `fix-dialog-enter-key`, not with a random or generated name.
+- Rebase your branch onto `develop` instead of merging `develop` into it, and only when it conflicts or needs a newer change. Squash fixups so every commit compiles.
 - When opening pull requests, use the same conventional commit naming style for the PR title.
+  - Open PRs as drafts. A low-risk PR can merge automatically soon after it's marked ready, so leave it a draft until the user has read it.
+  - Write the description in plain language: what was wrong and what happens now. Keep file paths, internal names and regexes to one short line at most.
+  - Make the description stand alone. Don't mention chats, audits or plans that a reader of the PR can't see.
+  - Don't list every file or value. Give one example and link to the full list.
+  - Before closing a PR without merging it, comment with the reason and link to any replacement.
   - Do not prefix PR titles with `[codex]` or other agent markers.
   - Every PR description must include a `## Release notes` section with a `Notes:` declaration for the release changelog. Read and follow `docs/contributing/writing-release-notes.md` every time you write or edit one: only new behavior a user notices, stated as the capability rather than the steps, one short sentence per entry (160 characters max, 3 entries max) tagged `type(area):` from the guide's tables, no cosmetic polish, how-to steps or implementation detail.
   - For changes with no user-visible impact, explicitly use `Notes: none (specific reason)`; do not omit the declaration.

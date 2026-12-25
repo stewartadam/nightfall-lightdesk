@@ -271,26 +271,29 @@ In the browser demo, the same worker runs the engine itself, compiled to WASM, i
 
 ## Sending commands
 
-A panel sends work to the engine as a command or an update, the same split that [control layers](../engine/control-layers.md) describes on the engine side. The engine runtime offers four ways to send:
+A panel sends work to the engine as a command or an update, the same split that [control layers](../engine/control-layers.md) describes on the engine side. Commands go through the shared `commandClient` from `lib/engine-commands.ts`, and updates go through the engine runtime. The following table lists the ways to send:
 
 | Method | Returns | Use it when |
 |--------|---------|-------------|
-| `sendCommand` | The command ID, right away | The panel doesn't need the result, because the engine's next state message shows the outcome. Most services use it. |
-| `sendCommandAndAwait` | A promise of the `CommandResult` | The caller needs to know whether the command succeeded before it continues, such as closing a dialog only after a save. |
-| `CommandClient.submitCommand` | A promise of the `CommandResult` | Same as `sendCommandAndAwait`, behind a small class that takes a module name and a typed command. The class receives its transport as a constructor argument, so code that uses it doesn't import the engine runtime directly. |
-| `sendUpdate` | Whether it was sent | Continuous, untracked state, such as watching a DMX universe. Updates have no command ID and no undo. |
+| `commandClient.emit` | The command ID right away, or `null` if the command wasn't sent | The panel doesn't need the result, because the engine's next state message shows the outcome. Most services use it. |
+| `commandClient.invoke` | A promise of the `CommandResult` | The caller needs to know whether the command succeeded before it continues, such as closing a dialog only after a save. |
+| `engineRuntime.sendUpdate` | Whether it was sent | Continuous, untracked state, such as watching a DMX universe. Updates have no command ID and no undo. |
+
+Both command methods take a module name and a typed command. Don't call the runtime's own `sendCommand` or `sendCommandAndAwait` from a feature. `pnpm run check:command-architecture` fails when you do.
 
 The following diagram shows a command's round trip when you press play on `First playback` in the **Clips** panel:
 
 ```mermaid
 sequenceDiagram
   accTitle: Command round trip
-  accDescr: The Clips panel calls a clip service, which sends a StartClip command through the engine runtime. The engine runtime adds a command ID and posts it to the transport worker, which sends it to the engine. The engine replies with a CommandResult and with new state, which the handlers apply to stores.
+  accDescr: The Clips panel calls a clip service, which emits a StartClip command through the command client. The command client passes it to the engine runtime, which adds a command ID and posts it to the transport worker, which sends it to the engine. The engine replies with a CommandResult and with new state, which the handlers apply to stores.
   participant Panel as Clips panel
+  participant Client as Command client
   participant Runtime as Engine runtime
   participant Worker as Transport worker
   participant Engine
-  Panel->>Runtime: sendCommand(ClipCommand StartClip)
+  Panel->>Client: emit(ClipCommand, StartClip)
+  Client->>Runtime: command envelope
   Runtime->>Worker: submit with command ID and undo ID
   Worker->>Engine: command
   Engine-->>Worker: CommandResult and state messages
