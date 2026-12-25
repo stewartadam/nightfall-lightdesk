@@ -31,6 +31,25 @@ Don't add pages that only link to other pages, and don't add topics with only on
 - Avoid idioms. Contractions are fine in explanations. Avoid them in reference tables.
 - Use US English spelling.
 
+### Patterns to avoid
+
+The following patterns make text read as machine-written. Avoid them in docs, interface text, captions, release notes, and pull requests:
+
+| Pattern | Example |
+| --- | --- |
+| "Your A, B" | "Your rig, in 3D" |
+| Overused "every" | "See every beam in advance" |
+| "Count X, count Y" | "One button, one chase" |
+| "From A to B" | "From plot to programming in seconds" |
+| Verbless fragments and groups of three | "Fast. Simple. Yours." |
+| "Not only X, it's Y" | "Not only a desk, it's a studio" |
+| A colon that reveals a result | "The result: smoother fades" |
+| A question that sets up an answer | "Need more control? Meet Boards." |
+| "Whether you're X or Y" | "Whether you're a student or a pro" |
+| A closing slogan | "Lighting, simplified." |
+
+Write a full sentence that says what happens and uses Nightfall's own names. If the sentence would fit any product, rewrite it.
+
 ## Titles and headings
 
 - Use sentence case for page titles, headings, and table headers.

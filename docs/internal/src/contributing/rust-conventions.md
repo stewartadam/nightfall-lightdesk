@@ -20,6 +20,10 @@ When a type stores its data in a compact or private form, name the plain struct 
 
 `PartialResult` is an exception that predates this convention. It holds a complete value together with the issues an operation ran into, not a value with optional fields.
 
+### Name identifiers `id` and `uid`
+
+Use `id` for the number an operator sees and types, such as 5 in `clip 5`. Use `uid` for the unique identifier the engine uses internally, which operators don't type or refer to. Don't name either one with a `_number` suffix.
+
 ### Derive partial types
 
 Derive a partial type with the `partially` crate's `Partial` derive on the complete type, rather than writing the optional struct by hand. The derive generates `Partial<Type>` and the `apply_some` method that layers it over a complete value. When the web UI needs the partial type, declare its TypeScript shape in `crates/common/src/typeshare.rs`, because typeshare can't read the derived struct.
