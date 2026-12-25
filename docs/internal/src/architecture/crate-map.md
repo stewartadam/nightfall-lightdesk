@@ -20,7 +20,7 @@ flowchart TB
   accTitle: Crate layers, their crates, and allowed dependencies
   accDescr: Five layers from hosts down to base, each listing its crates. Each layer may depend on any layer below it. Plugin crates may not depend on other plugin crates.
   hosts["<b>Hosts</b><br/>app-runtime · app-tauri · browser-runtime · cli · composition"]
-  crossPlugin["<b>Cross-plugin</b><br/>agent-mcp · boards · macros · mvr-import · park · references · showfile · wasm-bridge"]
+  crossPlugin["<b>Cross-plugin</b><br/>agent-mcp · boards · macros · mvr-import · park · references · showfile · showfile-history · wasm-bridge"]
   plugins["<b>Plugins</b><br/>audio · backup · controls · cues · fixture-library · flow · fx · fx-module · gdtf-share · object-library <br/> programming · scene-objects · timeline · input-artnet · input-ltc · input-midi · input-osc <br /> input-sacn · output-artnet · output-sacn · output-usb"]
   engineCore["<b>Engine core</b><br/>actions · clips · compositor · engine · fixtures · framepace · io · lookahead <br /> selection-runtime · service-host · tempo · timecode · undo · websocket"]
   base["<b>Base</b><br/>nightfall · open-fixture-library · beat-detection · cmd-parse · config <br /> coremidi-hotplug · dmx · engine-derive · fixture-model · instances <br /> lookahead-projection · mcp-stdio · mvr · playback-planner · selection · waveform · workspace-hack"]
@@ -141,6 +141,7 @@ Cross-plugin crates combine several plugins, which plugin crates can't do themse
 | `park` | Demo | Park: holds fixture parameters at fixed values over every other source of output, applied after masters and virtual dimmers. Saved with the show, and untouched by `release` and `clear`. |
 | `references` | Demo | Show-wide report of which objects use which, for the **References** panel and delete guards. |
 | `showfile` | Demo | The versioned showfile JSON format, migrations, applying a showfile to an engine world, snapshots of a world, and the requests to create, save, load, import, and delete shows. |
+| `showfile-history` | No | A saved show's own revisions: immutable snapshots, media files shared between them, and the index that says which ones the show keeps. |
 | `wasm-bridge` | Bridge | Functions the web UI calls in WASM. See [what the WASM bridge exports](#what-the-wasm-bridge-exports). |
 
 ## Hosts: programs and tools

@@ -8,7 +8,11 @@
 
 import { createSignal } from "solid-js";
 import { BackupPairStartupDialog } from "../../../features/io";
-import { OpenShowfileModal } from "../../../features/showfile";
+import {
+  ConvertShowfilesDialog,
+  confirmShowfileOpen,
+  OpenShowfileModal,
+} from "../../../features/showfile";
 import { markResyncPending } from "../../../lib/engine-runtime";
 import { getLogger } from "../../../lib/logger";
 import {
@@ -25,7 +29,11 @@ import {
   appLifecycle,
   transitionAppLifecycle,
 } from "../../../state/app-lifecycle";
-import { continueStartupAsPrimary } from "./controller";
+import {
+  continueStartupAsPrimary,
+  finishStartupConversion,
+  startupConversion,
+} from "./controller";
 import { shouldShowStartupSplash, startupPhaseForLifecycle } from "./model";
 import {
   clearE2eAutoOpenStartupShowfileRequest,
@@ -54,6 +62,7 @@ export function StartupOverlaps(props: StartupOverlapsProps) {
   const [startupShowfilePickerOpen, setStartupShowfilePickerOpen] =
     createSignal(false);
   let e2eAutoOpenStarted = false;
+  let startupChoiceCheckRunning = false;
 
   /** Returns whether startup is waiting for an explicit showfile selection. */
   const isStartupShowfilePrompt = () =>
@@ -63,10 +72,41 @@ export function StartupOverlaps(props: StartupOverlapsProps) {
   const showStartupShowfilePicker = () =>
     startupShowfilePickerOpen() || isStartupShowfilePrompt();
 
+  /**
+   * Checks the stored files behind a choice made on the draft prompt. Returns whether that
+   * choice should go ahead as it is. When the operator picked another save or the draft while
+   * answering what the check found, that opens instead and this returns `false`.
+   */
+  const confirmCheckedStartupChoice = async (
+    selection: OpenShowfileSelection,
+  ): Promise<boolean> => {
+    // The prompt stays up while the check runs, so a second click must not start another.
+    if (startupChoiceCheckRunning) return false;
+    startupChoiceCheckRunning = true;
+    let checked: OpenShowfileSelection | null;
+    try {
+      checked = await confirmShowfileOpen(selection);
+    } finally {
+      startupChoiceCheckRunning = false;
+    }
+    if (checked === selection) return true;
+    if (checked) {
+      void openStartupShowfileSelection(checked).catch(() => {
+        // The prompt it returns to shows the error.
+      });
+    }
+    return false;
+  };
+
   /** Loads a recoverable draft and reveals the app after canonical resync. */
   const loadDraft = async () => {
     const draft = appLifecycle.get().draftRecovery;
     if (!draft?.hasDraft) return;
+    const checked = await confirmCheckedStartupChoice({
+      type: "draft",
+      showfileName: draft.showfileName,
+    });
+    if (!checked) return;
 
     transitionAppLifecycle({ type: "loading-draft" });
     try {
@@ -94,6 +134,12 @@ export function StartupOverlaps(props: StartupOverlapsProps) {
   const keepSaved = async () => {
     const draft = appLifecycle.get().draftRecovery;
     if (!draft?.hasSavedSnapshot) return;
+    const checked = await confirmCheckedStartupChoice({
+      type: "showfile",
+      name: draft.showfileName,
+      discardDraft: draft.hasDraft,
+    });
+    if (!checked) return;
 
     transitionAppLifecycle({ type: "loading-saved" });
     try {
@@ -254,10 +300,14 @@ export function StartupOverlaps(props: StartupOverlapsProps) {
     <>
       <StartupSplashTransition
         phase={startupPhaseForLifecycle(lifecycle().phase)}
-        visible={shouldShowStartupSplash(
-          lifecycle().phase,
-          props.hold === true,
-        )}
+        visible={
+          !startupConversion() &&
+          shouldShowStartupSplash(lifecycle().phase, props.hold === true)
+        }
+      />
+      <ConvertShowfilesDialog
+        conversion={startupConversion()}
+        onDone={finishStartupConversion}
       />
       <ShowfileDraftRecoveryModal
         draft={showStartupShowfilePicker() ? null : lifecycle().draftRecovery}

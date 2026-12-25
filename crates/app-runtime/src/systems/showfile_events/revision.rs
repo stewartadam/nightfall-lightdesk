@@ -12,7 +12,7 @@ use std::path::PathBuf;
 
 use super::*;
 
-/// Resolve the directory of a selected backup revision without changing canonical showfile storage.
+/// Resolve the folder of a selected earlier save without changing the show.
 pub(super) fn resolve_showfile_revision_directory(
     selection: &ShowfileRevisionSelection,
 ) -> Result<PathBuf, String> {
@@ -27,21 +27,9 @@ pub(super) fn resolve_showfile_revision_directory(
     let show_data_dir = library_showfile_dir_path(Some(&showfile_name))?;
     let revision_stem = showfile_name_stem(Some(&selection.revision_name))?;
     let revision_name = format!("{revision_stem}.{SHOWFILE_FOLDER_EXTENSION}");
-    let revision_dir = list_show_data_backup_directories(&show_data_dir)?
+    super::history::revisions(&show_data_dir)?
         .into_iter()
-        .find(|path| {
-            path.file_name().and_then(|file_name| file_name.to_str())
-                == Some(revision_name.as_str())
-        })
-        .ok_or_else(|| format!("showfile revision not found: {revision_name}"))?;
-
-    let revision_snapshot = showfile_snapshot_path_in_dir(&revision_dir);
-    if !revision_snapshot.is_file() {
-        return Err(format!(
-            "showfile revision {} does not contain a snapshot ({})",
-            revision_dir.display(),
-            revision_snapshot.display()
-        ));
-    }
-    Ok(revision_dir)
+        .find(|(name, _, _)| *name == revision_name)
+        .map(|(_, path, _)| path)
+        .ok_or_else(|| format!("showfile revision not found: {revision_name}"))
 }

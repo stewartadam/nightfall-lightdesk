@@ -116,6 +116,8 @@ async fn startup_commands_run_each_semicolon_and_line_separated_statement() {
         })
         .expect("sample world");
 
+    // Match session startup. A saved revision must include both referenced tracks.
+    crate::world_factory::persist_pending_sample_draft(&mut app).expect("install sample audio");
     queue_startup_command(
         &mut app,
         "test",
@@ -128,10 +130,21 @@ async fn startup_commands_run_each_semicolon_and_line_separated_statement() {
     for name in ["sample", "default", "piped"] {
         assert!(
             root.path()
-                .join(format!("{name}.nightfall-show/showfile.json.gz"))
-                .is_file(),
+                .join("shows")
+                .join(format!("{name}.nightfall-show/revisions"))
+                .is_dir(),
             "startup statement `save {name}` should write its showfile"
         );
+        let show = root
+            .path()
+            .join("shows")
+            .join(format!("{name}.nightfall-show"));
+        let history = nightfall_showfile_history::History::open(&show).unwrap();
+        let (_, manifest) = history.newest().unwrap();
+        for asset in crate::sample_data::SAMPLE_AUDIO {
+            let stored = &manifest.assets[asset.relative_path];
+            history.verify_asset(stored).unwrap();
+        }
     }
     drop(app);
     nightfall::clear_active_show_data_dir();
@@ -575,10 +588,10 @@ fn new_world_preserves_existing_showfiles() {
     nightfall::set_nightfall_data_dir(Some(root.path().to_path_buf()));
     nightfall::clear_active_show_data_dir();
     let factory = WorldFactory::new(test_log_config(), false, false, false);
-    for parent in [root.path().to_path_buf(), root.path().join("drafts")] {
-        let existing = parent.join("Tour.nightfall-show");
-        std::fs::create_dir_all(&existing).unwrap();
-        let snapshot = existing.join("showfile.json");
+    for part in ["", "draft"] {
+        let existing = root.path().join("shows").join("Tour.nightfall-show");
+        std::fs::create_dir_all(existing.join(part)).unwrap();
+        let snapshot = existing.join(part).join("showfile.json");
         std::fs::write(&snapshot, b"existing show contents").unwrap();
         for bootstrap in [
             WorldBootstrap::Empty {
@@ -617,24 +630,30 @@ fn world_factory_named_empty_bootstrap_persists_initial_draft() {
     assert_eq!(lifecycle_state(&app), AppState::Ready);
     assert!(
         root.path()
-            .join("drafts")
+            .join("shows")
             .join("test2.nightfall-show")
+            .join("draft")
             .join("showfile.json.gz")
             .is_file(),
         "expected initial draft snapshot for named showfile"
     );
     assert!(
         root.path()
-            .join("drafts")
+            .join("shows")
             .join("test2.nightfall-show")
+            .join("draft")
             .join("showfile-manifest.json")
             .is_file(),
         "expected initial draft manifest for named showfile"
     );
-    assert!(
-        !root.path().join("test2.nightfall-show").exists(),
-        "new showfile draft should not create a saved showfile"
-    );
+    let saves = std::fs::read_dir(
+        root.path()
+            .join("shows")
+            .join("test2.nightfall-show")
+            .join("revisions"),
+    )
+    .expect("a new show has a folder for its saves");
+    assert_eq!(saves.count(), 0, "a new show should start without a save");
 
     nightfall::clear_active_show_data_dir();
     nightfall::set_nightfall_data_dir(None);
@@ -656,8 +675,9 @@ async fn last_client_disconnect_saves_dirty_draft() {
         .expect("named empty world factory build");
     let draft_snapshot = root
         .path()
-        .join("drafts")
+        .join("shows")
         .join("tour.nightfall-show")
+        .join("draft")
         .join("showfile.json.gz");
     let initial_draft = std::fs::read(&draft_snapshot).expect("read initial draft");
 
@@ -707,8 +727,9 @@ async fn world_swap_saves_the_outgoing_show_draft() {
         .expect("named empty world factory build");
     let draft_snapshot = root
         .path()
-        .join("drafts")
+        .join("shows")
         .join("tour.nightfall-show")
+        .join("draft")
         .join("showfile.json.gz");
     let initial_draft = std::fs::read(&draft_snapshot).expect("read initial draft");
 
@@ -764,9 +785,13 @@ async fn world_swap_records_a_failed_outgoing_draft_save() {
             "unsaved",
             nightfall::prelude::VariableValue::String("lost".to_string()),
         );
-    let drafts = root.path().join("drafts");
-    std::fs::remove_dir_all(&drafts).expect("remove drafts folder");
-    std::fs::write(&drafts, b"not a folder").expect("block drafts folder");
+    let draft = root
+        .path()
+        .join("shows")
+        .join("tour.nightfall-show")
+        .join("draft");
+    std::fs::remove_dir_all(&draft).expect("remove draft folder");
+    std::fs::write(&draft, b"not a folder").expect("block draft folder");
 
     let error = save_outgoing_show_draft(&mut app);
     assert!(
@@ -1949,7 +1974,10 @@ fn startup_world_leaves_the_default_show_draft_alone() {
         .expect("create default sample show");
     crate::world_factory::persist_pending_sample_draft(&mut app).expect("persist sample draft");
     drop(app);
-    let draft = root.path().join("drafts/default.nightfall-show");
+    let draft = root
+        .path()
+        .join("shows")
+        .join("default.nightfall-show/draft");
     let fixture_count = crate::systems::showfile_events::read_showfile_snapshot_from_path(&draft)
         .expect("decode default draft")
         .fixtures
@@ -2016,7 +2044,10 @@ fn named_sample_show_is_standalone_and_recoverable() {
             .iter(app.world())
             .all(|generator| !generator.state.is_active)
     );
-    let draft = root.path().join("drafts/Sample Tour.nightfall-show");
+    let draft = root
+        .path()
+        .join("shows")
+        .join("Sample Tour.nightfall-show/draft");
     let snapshot = crate::systems::showfile_events::read_showfile_snapshot_from_path(&draft)
         .expect("decode sample draft");
     assert!(!snapshot.fixtures.is_empty());
@@ -2166,7 +2197,14 @@ fn named_sample_show_is_standalone_and_recoverable() {
             "sample selection must not be empty: {selection:?}"
         );
     }
-    assert!(!root.path().join("Sample Tour.nightfall-show").exists());
+    let saves = std::fs::read_dir(
+        root.path()
+            .join("shows")
+            .join("Sample Tour.nightfall-show")
+            .join("revisions"),
+    )
+    .expect("a new show has a folder for its saves");
+    assert_eq!(saves.count(), 0);
     let fixture_count = snapshot.fixtures.len();
     drop(app);
     nightfall::clear_active_show_data_dir();
@@ -2241,10 +2279,19 @@ fn unnamed_sample_show_installs_bundled_audio_before_runtime() {
             showfile_name: None,
         })
         .expect("in-memory sample world");
-    assert!(!root.path().join("drafts/default.nightfall-show").exists());
+    assert!(
+        !root
+            .path()
+            .join("shows")
+            .join("default.nightfall-show/draft")
+            .exists()
+    );
     crate::world_factory::persist_pending_sample_draft(&mut app)
         .expect("install runtime sample assets");
-    let draft = root.path().join("drafts/default.nightfall-show");
+    let draft = root
+        .path()
+        .join("shows")
+        .join("default.nightfall-show/draft");
     assert!(draft.join("showfile.json.gz").is_file());
     for asset in crate::sample_data::SAMPLE_AUDIO {
         assert_eq!(
@@ -2298,7 +2345,8 @@ fn sample_audio_resources_can_change_without_recompilation() {
             assert_eq!(
                 std::fs::read(
                     root.path()
-                        .join(format!("drafts/{name}.nightfall-show"))
+                        .join("shows")
+                        .join(format!("{name}.nightfall-show/draft"))
                         .join(asset.relative_path)
                 )
                 .unwrap(),
@@ -2318,7 +2366,13 @@ fn sample_audio_resources_can_change_without_recompilation() {
             })
             .is_err()
     );
-    assert!(!root.path().join("drafts/Pointer.nightfall-show").exists());
+    assert!(
+        !root
+            .path()
+            .join("shows")
+            .join("Pointer.nightfall-show/draft")
+            .exists()
+    );
     std::fs::remove_dir_all(&audio).unwrap();
     assert!(
         factory
@@ -2327,7 +2381,13 @@ fn sample_audio_resources_can_change_without_recompilation() {
             })
             .is_err()
     );
-    assert!(!root.path().join("drafts/Missing.nightfall-show").exists());
+    assert!(
+        !root
+            .path()
+            .join("shows")
+            .join("Missing.nightfall-show/draft")
+            .exists()
+    );
     let _ = factory
         .build(WorldBootstrap::Empty {
             showfile_name: Some("Empty".into()),
@@ -2336,7 +2396,7 @@ fn sample_audio_resources_can_change_without_recompilation() {
     let _ = factory
         .build(WorldBootstrap::Showfile {
             name: Some("First".into()),
-            source: root.path().join("drafts/First.nightfall-show"),
+            source: root.path().join("shows").join("First.nightfall-show/draft"),
         })
         .unwrap();
     nightfall::clear_active_show_data_dir();

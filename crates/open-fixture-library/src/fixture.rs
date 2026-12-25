@@ -27,8 +27,17 @@ impl OflFixture {
     /// Attempts to extract manufacturer from filename if present in the format:
     /// `manufacturer@fixture.json` or `manufacturer/fixture.json`
     pub fn from_file(path: &Path) -> Result<Self> {
+        Self::from_file_named(path, path)
+    }
+
+    /// Parse an OFL fixture from the JSON file at `path` that is known under the path `named`,
+    /// for files that are stored under another name than the one they were added with.
+    ///
+    /// The manufacturer is extracted from `named` the same way [`Self::from_file`] extracts it
+    /// from the file's own path.
+    pub fn from_file_named(path: &Path, named: &Path) -> Result<Self> {
         let content = std::fs::read_to_string(path)?;
-        let manufacturer = extract_manufacturer_from_path(path);
+        let manufacturer = extract_manufacturer_from_path(named);
         Self::from_json_with_manufacturer(&content, manufacturer)
     }
 

@@ -69,6 +69,7 @@
       "nightfall-references",
       "nightfall-mvr-import",
       "nightfall-showfile",
+      "nightfall-showfile-history",
       "nightfall-wasm-bridge"
     ],
     "hosts": [

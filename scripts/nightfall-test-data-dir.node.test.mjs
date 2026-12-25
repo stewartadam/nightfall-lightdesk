@@ -16,17 +16,20 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { gzipSync } from "node:zlib";
 import {
   clonePlaywrightDataDir,
-  disablePlaywrightShowfileTransports,
   nightfallDataDirForTestProcess,
   playwrightSeedDataAvailable,
   preparePlaywrightDataDir,
+  sanitizePlaywrightShowfile,
 } from "./nightfall-test-data-dir.mjs";
-import { readShowfileJsonSync } from "./showfile-storage.mjs";
+import {
+  readSavedShowfileJsonSync,
+  showfileRevisionsSync,
+  writeShowfileRevisionSync,
+} from "./showfile-storage.mjs";
 import { defaultNightfallDataDir } from "./worktree-data-dir.mjs";
 
 /** Repository seed showfile the run seed falls back to when the source lacks seed showfiles. */
@@ -38,91 +41,102 @@ const REPOSITORY_SEED_SHOWFILE = new URL(
 /** Asserts both seed showfiles in a run data root hold the repository seed showfile. */
 function assertRepositorySeedShowfiles(runDataDir) {
   const expected = readFileSync(REPOSITORY_SEED_SHOWFILE, "utf8");
-  for (const name of ["default.nightfall-show", "sample.nightfall-show"]) {
-    assert.equal(
-      readShowfileJsonSync(join(runDataDir, name, "showfile.json")),
-      expected,
-    );
+  for (const name of [
+    "shows/default.nightfall-show",
+    "shows/sample.nightfall-show",
+  ]) {
+    assert.equal(readSavedShowfileJsonSync(join(runDataDir, name)), expected);
   }
 }
+
+/** Show data of a seed show that still enables every physical transport. */
+const SEED_SHOW_JSON = JSON.stringify({
+  settings: {
+    network_input_enabled: true,
+    network_output_enabled: true,
+    usb_output_enabled: true,
+  },
+});
 
 /** Writes a small file beneath the requested seed directory. */
 function writeSeedFile(root, relativeDirectory, filename = "seed.txt") {
   const directory = join(root, relativeDirectory);
   mkdirSync(directory, { recursive: true });
-  const contents =
-    filename === "showfile.json"
-      ? JSON.stringify({
-          settings: {
-            network_input_enabled: true,
-            network_output_enabled: true,
-            usb_output_enabled: true,
-          },
-        })
-      : relativeDirectory;
-  writeFileSync(join(directory, filename), contents, "utf8");
+  writeFileSync(join(directory, filename), relativeDirectory, "utf8");
 }
 
-/** Reads the transport settings from one copied test showfile. */
+/** Saves a seed show that still enables every physical transport. */
+function writeSeedShow(root, relativeDirectory) {
+  return writeShowfileRevisionSync(
+    join(root, relativeDirectory),
+    SEED_SHOW_JSON,
+  );
+}
+
+/** Reads the transport settings from the newest save of one copied test showfile. */
 function readShowfileSettings(runDataDir, showfileName) {
-  return JSON.parse(
-    readFileSync(join(runDataDir, showfileName, "showfile.json"), "utf8"),
-  ).settings;
+  return JSON.parse(readSavedShowfileJsonSync(join(runDataDir, showfileName)))
+    .settings;
 }
 
-/** Verifies an already-sanitized run seed is not rewritten for every test clone. */
-test("disabled Playwright transports do not rewrite showfiles", () => {
-  const fixtureRoot = mkdtempSync(join(tmpdir(), "nightfall-seed-test-"));
+/** Verifies a save written by the scripts has the folder name and manifest Nightfall expects. */
+test("script-written saves follow the show folder layout", () => {
+  const show = mkdtempSync(join(tmpdir(), "nightfall-show-layout-"));
   try {
-    writeSeedFile(fixtureRoot, "default.nightfall-show", "showfile.json");
-    const showfilePath = join(
-      fixtureRoot,
-      "default.nightfall-show",
-      "showfile.json",
+    const first = writeShowfileRevisionSync(show, '{"cues":[]}');
+    const second = writeShowfileRevisionSync(show, '{"cues":[1]}');
+    const revisions = showfileRevisionsSync(show);
+    assert.deepEqual(
+      revisions.map((revision) => revision.id),
+      [first, second],
     );
-
-    assert.equal(disablePlaywrightShowfileTransports(showfilePath), true);
-    const sanitizedContents = readFileSync(showfilePath, "utf8");
-    assert.equal(disablePlaywrightShowfileTransports(showfilePath), false);
-    assert.equal(readFileSync(showfilePath, "utf8"), sanitizedContents);
+    for (const { id, manifest } of revisions) {
+      assert.match(id, /^\d{8}T\d{6}Z-[0-9a-f]{8}$/u);
+      assert.equal(manifest.container_version, 2);
+      assert.match(manifest.snapshot_sha256, /^[0-9a-f]{64}$/u);
+    }
+    assert.deepEqual(
+      revisions.map((revision) => revision.manifest.sequence),
+      [1, 2],
+    );
+    assert.equal(readSavedShowfileJsonSync(show), '{"cues":[1]}');
+    assert.equal(existsSync(join(show, "assets")), true);
   } finally {
-    rmSync(fixtureRoot, { force: true, recursive: true });
+    rmSync(show, { force: true, recursive: true });
   }
 });
 
-/** Compressed seeds are discovered and sanitized without losing their storage encoding. */
-test("compressed Playwright seeds remain compressed and disable transports", () => {
-  const root = mkdtempSync(join(tmpdir(), "nightfall-gzip-seed-"));
-  let runDataDir;
+/** Verifies a sanitized seed show keeps its media and can only open with transports off. */
+test("sanitized seed shows keep one save with transports off", () => {
+  const show = mkdtempSync(join(tmpdir(), "nightfall-seed-show-"));
   try {
-    for (const name of ["default.nightfall-show", "sample.nightfall-show"]) {
-      writeSeedFile(root, name, "showfile.json");
-      const path = join(root, name, "showfile.json");
-      writeFileSync(`${path}.gz`, gzipSync(readFileSync(path)));
-      rmSync(path);
-    }
-    assert.equal(playwrightSeedDataAvailable(root), true);
-    ({ runDataDir } = preparePlaywrightDataDir(root));
-    const path = join(runDataDir, "default.nightfall-show", "showfile.json");
-    const settings = JSON.parse(readShowfileJsonSync(path)).settings;
-    assert.equal(settings.network_input_enabled, false);
-    assert.equal(settings.network_output_enabled, false);
-    assert.equal(settings.usb_output_enabled, false);
-    assert.equal(existsSync(path), false);
-    const before = readFileSync(`${path}.gz`);
-    assert.equal(disablePlaywrightShowfileTransports(path), false);
-    assert.deepEqual(readFileSync(`${path}.gz`), before);
-    assert.equal(
-      JSON.parse(
-        readShowfileJsonSync(
-          join(root, "default.nightfall-show", "showfile.json"),
-        ),
-      ).settings.network_output_enabled,
-      true,
-    );
+    const assets = {
+      "timeline-audio/a/track.mp3": {
+        file: "timeline-audio/track-0a1b2c3d.mp3",
+        sha256: "0",
+      },
+    };
+    writeShowfileRevisionSync(show, SEED_SHOW_JSON);
+    writeShowfileRevisionSync(show, SEED_SHOW_JSON, assets);
+    writeSeedFile(show, "draft", "showfile.json");
+    const stored = join(show, "assets", "timeline-audio", "track-0a1b2c3d.mp3");
+    mkdirSync(dirname(stored), { recursive: true });
+    writeFileSync(stored, "audio");
+
+    sanitizePlaywrightShowfile(show);
+
+    const revisions = showfileRevisionsSync(show);
+    assert.equal(revisions.length, 1);
+    assert.deepEqual(revisions[0].manifest.assets, assets);
+    assert.deepEqual(readShowfileSettings(show, "."), {
+      network_input_enabled: false,
+      network_output_enabled: false,
+      usb_output_enabled: false,
+    });
+    assert.equal(existsSync(join(show, "draft")), false);
+    assert.equal(readFileSync(stored, "utf8"), "audio");
   } finally {
-    if (runDataDir) rmSync(runDataDir, { recursive: true, force: true });
-    rmSync(root, { recursive: true, force: true });
+    rmSync(show, { force: true, recursive: true });
   }
 });
 
@@ -132,31 +146,24 @@ test("Playwright test data clones preserve the run seed", () => {
   let runSeedDataDir;
   let testDataDir;
   try {
-    writeSeedFile(fixtureRoot, "default.nightfall-show", "showfile.json");
-    writeSeedFile(fixtureRoot, "sample.nightfall-show", "showfile.json");
+    writeSeedShow(fixtureRoot, "shows/default.nightfall-show");
+    writeSeedShow(fixtureRoot, "shows/sample.nightfall-show");
     ({ runDataDir: runSeedDataDir } = preparePlaywrightDataDir(fixtureRoot));
     ({ runDataDir: testDataDir } = clonePlaywrightDataDir(runSeedDataDir));
 
-    const relativeShowfilePath = join(
-      "default.nightfall-show",
-      "showfile.json",
-    );
+    const defaultShow = "shows/default.nightfall-show";
     assert.deepEqual(
-      readShowfileSettings(testDataDir, "default.nightfall-show"),
+      readShowfileSettings(testDataDir, "shows/default.nightfall-show"),
       {
         network_input_enabled: false,
         network_output_enabled: false,
         usb_output_enabled: false,
       },
     );
-    writeFileSync(
-      join(testDataDir, relativeShowfilePath),
-      "test mutation",
-      "utf8",
-    );
-    assert.notEqual(
-      readFileSync(join(runSeedDataDir, relativeShowfilePath), "utf8"),
-      "test mutation",
+    writeShowfileRevisionSync(join(testDataDir, defaultShow), '{"mutated":1}');
+    assert.equal(
+      showfileRevisionsSync(join(runSeedDataDir, defaultShow)).length,
+      1,
     );
   } finally {
     if (testDataDir) rmSync(testDataDir, { force: true, recursive: true });
@@ -226,25 +233,31 @@ test("Playwright data roots contain only stable seed entries", () => {
   const fixtureRoot = mkdtempSync(join(tmpdir(), "nightfall-seed-test-"));
   let runDataDir;
   try {
-    writeSeedFile(fixtureRoot, "default.nightfall-show", "showfile.json");
-    writeSeedFile(fixtureRoot, "sample.nightfall-show", "showfile.json");
+    writeSeedShow(fixtureRoot, "shows/default.nightfall-show");
+    writeSeedShow(fixtureRoot, "shows/sample.nightfall-show");
     writeSeedFile(fixtureRoot, "fixtures");
     writeSeedFile(fixtureRoot, "fx-modules");
     writeSeedFile(fixtureRoot, "objects");
-    writeSeedFile(fixtureRoot, "drafts/default.nightfall-show");
-    writeSeedFile(fixtureRoot, "backups/default-123.nightfall-show");
-    writeSeedFile(fixtureRoot, "test-created.nightfall-show", "showfile.json");
+    writeSeedFile(fixtureRoot, "shows/default.nightfall-show/draft");
+    writeSeedFile(fixtureRoot, "shows/trash/default-123");
+    writeSeedShow(fixtureRoot, "shows/test-created.nightfall-show");
 
     assert.equal(playwrightSeedDataAvailable(fixtureRoot), true);
     ({ runDataDir } = preparePlaywrightDataDir(fixtureRoot));
 
-    assert.equal(existsSync(join(runDataDir, "default.nightfall-show")), true);
-    assert.equal(existsSync(join(runDataDir, "sample.nightfall-show")), true);
+    assert.equal(
+      existsSync(join(runDataDir, "shows/default.nightfall-show")),
+      true,
+    );
+    assert.equal(
+      existsSync(join(runDataDir, "shows/sample.nightfall-show")),
+      true,
+    );
     assert.equal(existsSync(join(runDataDir, "fixtures")), true);
     assert.equal(existsSync(join(runDataDir, "fx-modules")), true);
     assert.equal(existsSync(join(runDataDir, "objects")), true);
     assert.deepEqual(
-      readShowfileSettings(runDataDir, "default.nightfall-show"),
+      readShowfileSettings(runDataDir, "shows/default.nightfall-show"),
       {
         network_input_enabled: false,
         network_output_enabled: false,
@@ -252,17 +265,20 @@ test("Playwright data roots contain only stable seed entries", () => {
       },
     );
     assert.deepEqual(
-      readShowfileSettings(runDataDir, "sample.nightfall-show"),
+      readShowfileSettings(runDataDir, "shows/sample.nightfall-show"),
       {
         network_input_enabled: false,
         network_output_enabled: false,
         usb_output_enabled: false,
       },
     );
-    assert.equal(existsSync(join(runDataDir, "drafts")), false);
-    assert.equal(existsSync(join(runDataDir, "backups")), false);
     assert.equal(
-      existsSync(join(runDataDir, "test-created.nightfall-show")),
+      existsSync(join(runDataDir, "shows/default.nightfall-show/draft")),
+      false,
+    );
+    assert.equal(existsSync(join(runDataDir, "shows/trash")), false);
+    assert.equal(
+      existsSync(join(runDataDir, "shows/test-created.nightfall-show")),
       false,
     );
   } finally {
@@ -295,8 +311,8 @@ test("incomplete Playwright seed falls back to the repository showfile", () => {
   const fixtureRoot = mkdtempSync(join(tmpdir(), "nightfall-seed-test-"));
   let runDataDir;
   try {
-    writeSeedFile(fixtureRoot, "default.nightfall-show", "showfile.json");
-    mkdirSync(join(fixtureRoot, "sample.nightfall-show"));
+    writeSeedShow(fixtureRoot, "shows/default.nightfall-show");
+    mkdirSync(join(fixtureRoot, "shows/sample.nightfall-show"));
     assert.equal(playwrightSeedDataAvailable(fixtureRoot), false);
 
     const prepared = preparePlaywrightDataDir(fixtureRoot, fixtureRoot);

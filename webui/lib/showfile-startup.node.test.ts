@@ -22,7 +22,7 @@ for (const hasSavedSnapshot of [false, true]) {
             hasSavedSnapshot,
             modifiedMs: null,
             draft: hasDraft
-              ? { name: "tour", path: "drafts/tour.nightfall-show" }
+              ? { name: "tour", path: "tour.nightfall-show/draft" }
               : null,
           },
         ],

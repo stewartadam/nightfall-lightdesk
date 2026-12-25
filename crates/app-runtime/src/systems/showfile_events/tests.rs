@@ -164,23 +164,52 @@ fn legacy_master_snapshot_value(snapshot: &ShowfileSnapshot) -> serde_json::Valu
     value
 }
 
-/// Verifies showfile discovery returns only valid show folders with metadata.
+/// Add a save holding raw bytes to a show folder, the way a conversion stores an old save, and
+/// return the save's ID.
+fn store_raw_test_revision(show_dir: &std::path::Path, bytes: &[u8], state_hash: &str) -> String {
+    let mut history =
+        nightfall_showfile_history::HistoryWriter::open(show_dir).expect("open test show");
+    history
+        .publish(
+            nightfall_showfile_history::NewRevision {
+                snapshot: bytes,
+                showfile_version: nightfall_showfile::CURRENT_SHOWFILE_VERSION,
+                nightfall_version: "test",
+                state_hash,
+                assets: Default::default(),
+                saved_at_ms: None,
+            },
+            0,
+            |_| Ok(()),
+        )
+        .expect("store test revision")
+}
+
+/// Add a save of `snapshot` to a show folder and return the save's ID.
+fn store_test_revision(show_dir: &std::path::Path, snapshot: &ShowfileSnapshot) -> String {
+    let encoded =
+        nightfall_showfile_history::EncodedSnapshot::new(snapshot).expect("encode test show");
+    let hash =
+        hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata).expect("hash test show");
+    store_raw_test_revision(
+        show_dir,
+        encoded.bytes(),
+        &manifest::snapshot_hash_label(hash),
+    )
+}
+
+/// Verifies showfile discovery returns only show folders with a save or a draft, with metadata.
 #[test]
 fn list_available_showfiles_returns_valid_show_folders() {
     let root = tempfile::tempdir().expect("create showfile root");
     let default_dir = root.path().join("default.nightfall-show");
     let tour_dir = root.path().join("tour.nightfall-show");
     let ignored_dir = root.path().join("ignored.nightfall-show");
-    let draft_dir = root.path().join("drafts").join("tour.nightfall-show");
-    let backup_dir = root
-        .path()
-        .join("backups")
-        .join("default-20260520-010203.nightfall-show");
-    std::fs::create_dir_all(&default_dir).expect("create default showfile dir");
-    std::fs::create_dir_all(&tour_dir).expect("create tour showfile dir");
+    let unsaved_dir = root.path().join("unsaved.nightfall-show");
+    let draft_dir = tour_dir.join("draft");
     std::fs::create_dir_all(&ignored_dir).expect("create ignored showfile dir");
     std::fs::create_dir_all(&draft_dir).expect("create tour draft dir");
-    std::fs::create_dir_all(&backup_dir).expect("create default backup dir");
+    std::fs::create_dir_all(unsaved_dir.join("draft")).expect("create unsaved draft dir");
 
     let mut world = setup_world();
     let saved_snapshot = collect_snapshot(&mut world);
@@ -189,18 +218,18 @@ fn list_available_showfiles_returns_valid_show_folders() {
         "draft-only".to_string(),
         VariableValue::String("unsaved".to_string()),
     );
-    let saved_json =
-        serialize_showfile_snapshot_json(&saved_snapshot).expect("serialize saved snapshot");
     let draft_json =
         serialize_showfile_snapshot_json(&draft_snapshot).expect("serialize draft snapshot");
-    std::fs::write(default_dir.join(SHOWFILE_SNAPSHOT_FILENAME), &saved_json)
-        .expect("write default snapshot");
-    std::fs::write(tour_dir.join(SHOWFILE_SNAPSHOT_FILENAME), &saved_json)
-        .expect("write tour snapshot");
+    store_test_revision(&default_dir, &saved_snapshot);
+    store_test_revision(&default_dir, &saved_snapshot);
+    store_test_revision(&tour_dir, &saved_snapshot);
     std::fs::write(draft_dir.join(SHOWFILE_SNAPSHOT_FILENAME), &draft_json)
         .expect("write tour draft snapshot");
-    std::fs::write(backup_dir.join(SHOWFILE_SNAPSHOT_FILENAME), &saved_json)
-        .expect("write backup snapshot");
+    std::fs::write(
+        unsaved_dir.join("draft").join(SHOWFILE_SNAPSHOT_FILENAME),
+        &draft_json,
+    )
+    .expect("write unsaved draft snapshot");
     std::fs::write(root.path().join("plain.json"), "{}").expect("write plain file");
     write_test_showfile_manifest(
         &draft_dir,
@@ -220,7 +249,7 @@ fn list_available_showfiles_returns_valid_show_folders() {
             .iter()
             .map(|showfile| showfile.name.as_str())
             .collect::<Vec<_>>(),
-        vec!["default", "tour"]
+        vec!["default", "tour", "unsaved"]
     );
     assert!(
         showfiles[0]
@@ -228,11 +257,10 @@ fn list_available_showfiles_returns_valid_show_folders() {
             .ends_with(&format!("default.{SHOWFILE_FOLDER_EXTENSION}"))
     );
     assert!(
-        showfiles
+        showfiles[..2]
             .iter()
-            .all(|showfile| showfile.modified_ms.is_some())
+            .all(|showfile| showfile.modified_ms.is_some() && showfile.has_saved_snapshot)
     );
-    assert!(showfiles.iter().all(|showfile| showfile.has_saved_snapshot));
     assert!(
         showfiles
             .iter()
@@ -244,53 +272,43 @@ fn list_available_showfiles_returns_valid_show_folders() {
         showfiles[0].revisions[0].validation_status,
         AvailableShowfileValidationStatus::Unchecked
     );
-    assert_eq!(
-        showfiles[0].revisions[0].name,
-        "default-20260520-010203.nightfall-show"
-    );
+    assert!(showfiles[0].revisions[0].name.starts_with("default-"));
+    assert!(showfiles[0].draft.is_none());
     let tour_draft = showfiles[1].draft.as_ref().expect("tour draft metadata");
     assert_eq!(tour_draft.showfile_name, "tour");
     assert_eq!(tour_draft.name, "tour.nightfall-show");
+    assert!(tour_draft.path.ends_with("draft"));
     assert!(tour_draft.modified_ms.is_some());
+    assert!(tour_draft.saved_modified_ms.is_some());
     assert_eq!(
         tour_draft.validation_status,
         AvailableShowfileValidationStatus::Unchecked
     );
+    assert!(!showfiles[2].has_saved_snapshot);
+    assert!(showfiles[2].modified_ms.is_none());
+    assert!(showfiles[2].draft.is_some());
 }
 
-/// Verifies discovery leaves malformed snapshots unchecked without parsing their contents.
+/// Verifies discovery lists shows with damaged show data without parsing their contents.
 #[test]
 fn list_available_showfiles_does_not_parse_snapshot_contents() {
     let root = tempfile::tempdir().expect("create showfile root");
     let valid_dir = root.path().join("default.nightfall-show");
     let broken_dir = root.path().join("broken.nightfall-show");
-    let broken_draft_dir = root.path().join("drafts").join("broken.nightfall-show");
-    let broken_backup_dir = root
-        .path()
-        .join("backups")
-        .join("broken-20260520-010203.nightfall-show");
-    std::fs::create_dir_all(&valid_dir).expect("create valid showfile dir");
-    std::fs::create_dir_all(&broken_dir).expect("create broken showfile dir");
+    let broken_draft_dir = broken_dir.join("draft");
     std::fs::create_dir_all(&broken_draft_dir).expect("create broken showfile draft dir");
-    std::fs::create_dir_all(&broken_backup_dir).expect("create broken showfile backup dir");
 
     let mut world = setup_world();
     let snapshot = collect_snapshot(&mut world);
     let valid_json = serialize_showfile_snapshot_json(&snapshot).expect("serialize valid snapshot");
-    std::fs::write(valid_dir.join(SHOWFILE_SNAPSHOT_FILENAME), &valid_json)
-        .expect("write valid snapshot");
-    std::fs::write(broken_dir.join(SHOWFILE_SNAPSHOT_FILENAME), "not json")
-        .expect("write malformed snapshot");
+    store_test_revision(&valid_dir, &snapshot);
+    store_raw_test_revision(&broken_dir, b"also not json", "old");
+    store_raw_test_revision(&broken_dir, b"not json", "new");
     std::fs::write(
         broken_draft_dir.join(SHOWFILE_SNAPSHOT_FILENAME),
         &valid_json,
     )
     .expect("write valid draft snapshot");
-    std::fs::write(
-        broken_backup_dir.join(SHOWFILE_SNAPSHOT_FILENAME),
-        "also not json",
-    )
-    .expect("write malformed backup snapshot");
 
     let showfiles =
         list_available_showfiles_in_root(root.path()).expect("discover available showfiles");
@@ -319,6 +337,10 @@ fn list_available_showfiles_does_not_parse_snapshot_contents() {
     let serialized = serde_json::to_value(broken).expect("serialize discovery entry");
     assert_eq!(serialized["validationStatus"], "unchecked");
     assert!(serialized.get("loadError").is_none());
+    assert!(
+        read_showfile_snapshot_from_path(&broken_dir).is_err(),
+        "the damage is reported when the save is opened"
+    );
 }
 
 /// Verifies current showfile schema errors retain locations from the source JSON text.
@@ -348,19 +370,18 @@ fn parse_current_showfile_errors_include_source_line_and_column() {
 fn list_available_showfiles_hides_clean_working_draft() {
     let root = tempfile::tempdir().expect("create showfile root");
     let show_dir = root.path().join("tour.nightfall-show");
-    let draft_dir = root.path().join("drafts").join("tour.nightfall-show");
+    let draft_dir = root.path().join("tour.nightfall-show").join("draft");
     std::fs::create_dir_all(&show_dir).expect("create showfile dir");
     std::fs::create_dir_all(&draft_dir).expect("create draft dir");
 
     let mut world = setup_world();
     let snapshot = collect_snapshot(&mut world);
     let json = serialize_showfile_snapshot_json(&snapshot).expect("serialize snapshot");
-    std::fs::write(show_dir.join(SHOWFILE_SNAPSHOT_FILENAME), &json).expect("write saved snapshot");
+    store_test_revision(&show_dir, &snapshot);
     std::fs::write(draft_dir.join(SHOWFILE_SNAPSHOT_FILENAME), &json)
         .expect("write draft snapshot");
     let snapshot_hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata)
         .expect("hash clean snapshot");
-    write_test_showfile_manifest(&show_dir, None, snapshot_hash);
     write_test_showfile_manifest(&draft_dir, Some(snapshot_hash), snapshot_hash);
 
     let showfiles =
@@ -376,19 +397,22 @@ fn list_available_showfiles_hides_clean_working_draft() {
 fn list_available_showfiles_exposes_draft_when_saved_manifest_changed() {
     let root = tempfile::tempdir().expect("create showfile root");
     let show_dir = root.path().join("tour.nightfall-show");
-    let draft_dir = root.path().join("drafts").join("tour.nightfall-show");
+    let draft_dir = root.path().join("tour.nightfall-show").join("draft");
     std::fs::create_dir_all(&show_dir).expect("create saved showfile dir");
     std::fs::create_dir_all(&draft_dir).expect("create draft showfile dir");
 
     let mut world = setup_world();
     let snapshot = collect_snapshot(&mut world);
     let json = serialize_showfile_snapshot_json(&snapshot).expect("serialize snapshot");
-    std::fs::write(show_dir.join(SHOWFILE_SNAPSHOT_FILENAME), &json).expect("write saved snapshot");
     std::fs::write(draft_dir.join(SHOWFILE_SNAPSHOT_FILENAME), &json)
         .expect("write draft snapshot");
     let old_saved_hash = 1;
     let current_saved_hash = 2;
-    write_test_showfile_manifest(&show_dir, None, current_saved_hash);
+    store_raw_test_revision(
+        &show_dir,
+        json.as_bytes(),
+        &manifest::snapshot_hash_label(current_saved_hash),
+    );
     write_test_showfile_manifest(&draft_dir, Some(old_saved_hash), old_saved_hash);
 
     let showfiles =
@@ -404,7 +428,7 @@ fn list_available_showfiles_exposes_draft_when_saved_manifest_changed() {
 #[test]
 fn list_available_showfiles_returns_orphaned_working_draft() {
     let root = tempfile::tempdir().expect("create showfile root");
-    let draft_dir = root.path().join("drafts").join("tour.nightfall-show");
+    let draft_dir = root.path().join("tour.nightfall-show").join("draft");
     std::fs::create_dir_all(&draft_dir).expect("create draft dir");
 
     let mut world = setup_world();
@@ -452,7 +476,7 @@ fn list_available_showfiles_returns_empty_for_missing_root() {
 fn list_available_showfiles_exposes_draft_when_manifest_is_stale() {
     let root = tempfile::tempdir().expect("create showfile root");
     let show_dir = root.path().join("tour.nightfall-show");
-    let draft_dir = root.path().join("drafts").join("tour.nightfall-show");
+    let draft_dir = root.path().join("tour.nightfall-show").join("draft");
     std::fs::create_dir_all(&show_dir).expect("create saved showfile dir");
     std::fs::create_dir_all(&draft_dir).expect("create draft showfile dir");
 
@@ -490,7 +514,7 @@ fn list_available_showfiles_exposes_draft_when_manifest_is_stale() {
 fn targeted_showfile_draft_discovery_returns_requested_unchecked_draft() {
     let root = tempfile::tempdir().expect("create showfile root");
     let saved_dir = root.path().join("tour.nightfall-show");
-    let draft_dir = root.path().join("drafts").join("tour.nightfall-show");
+    let draft_dir = root.path().join("tour.nightfall-show").join("draft");
     std::fs::create_dir_all(&saved_dir).expect("create saved showfile dir");
     std::fs::create_dir_all(&draft_dir).expect("create draft showfile dir");
     std::fs::write(saved_dir.join(SHOWFILE_SNAPSHOT_FILENAME), "not json")
@@ -521,8 +545,12 @@ fn mount_existing_draft_parses_before_changing_active_directory() {
         .lock()
         .expect("process config lock");
     let root = tempfile::tempdir().expect("create showfile root");
-    let active_dir = root.path().join("active.nightfall-show");
-    let draft_dir = root.path().join("drafts").join("tour.nightfall-show");
+    let active_dir = root.path().join("shows").join("active.nightfall-show");
+    let draft_dir = root
+        .path()
+        .join("shows")
+        .join("tour.nightfall-show")
+        .join("draft");
     std::fs::create_dir_all(&active_dir).expect("create active showfile dir");
     std::fs::create_dir_all(&draft_dir).expect("create draft dir");
     std::fs::write(draft_dir.join(SHOWFILE_SNAPSHOT_FILENAME), "not json")
@@ -653,7 +681,12 @@ fn prepare_showfile_session_loads_arbitrary_directory_and_resumes_working_storag
     prepare_showfile_session(source.path(), Some("destination")).expect("load arbitrary source");
     let draft = showfile_draft_dir_path(Some("destination")).unwrap();
     assert_eq!(nightfall::active_show_data_dir(), Some(draft.clone()));
-    assert!(!showfile_dir_path(Some("destination")).unwrap().exists());
+    assert!(
+        !showfile_dir_path(Some("destination"))
+            .unwrap()
+            .join("revisions")
+            .exists()
+    );
     assert_eq!(
         std::fs::read_to_string(source.path().join(SHOWFILE_SNAPSHOT_FILENAME)).unwrap(),
         json
@@ -666,7 +699,12 @@ fn prepare_showfile_session_loads_arbitrary_directory_and_resumes_working_storag
         std::fs::read_to_string(marker).unwrap(),
         "keep working assets"
     );
-    assert!(!showfile_dir_path(Some("destination")).unwrap().exists());
+    assert!(
+        !showfile_dir_path(Some("destination"))
+            .unwrap()
+            .join("revisions")
+            .exists()
+    );
     nightfall::clear_active_show_data_dir();
     nightfall::set_nightfall_data_dir(None);
 }
@@ -682,7 +720,8 @@ fn failover_show_is_stored_apart_from_local_showfiles() {
     nightfall::set_nightfall_data_dir(Some(root.path().to_path_buf()));
     nightfall::clear_active_show_data_dir();
     let failover = nightfall::failover_data_dir().unwrap();
-    let mirrored = failover.join("Tour.nightfall-show");
+    let show = failover.join("Tour.nightfall-show");
+    let mirrored = show.join("mirror");
     std::fs::create_dir_all(&mirrored).unwrap();
     let snapshot = collect_snapshot(&mut setup_world());
     let json = serialize_showfile_snapshot_json(&snapshot).expect("serialize snapshot");
@@ -690,14 +729,22 @@ fn failover_show_is_stored_apart_from_local_showfiles() {
 
     prepare_showfile_session(&mirrored, Some("Tour")).expect("open the failover show");
     assert!(nightfall::show_storage_is_failover());
-    let draft = failover.join("drafts").join("Tour.nightfall-show");
+    let draft = failover.join("Tour.nightfall-show").join("draft");
     assert_eq!(nightfall::active_show_data_dir(), Some(draft.clone()));
-    assert_eq!(showfile_dir_path(Some("Tour")).unwrap(), mirrored);
-    assert!(!root.path().join("drafts").exists());
-    assert!(!root.path().join("Tour.nightfall-show").exists());
+    assert_eq!(showfile_dir_path(Some("Tour")).unwrap(), show);
+    assert!(
+        !root
+            .path()
+            .join("shows")
+            .join("Tour.nightfall-show")
+            .exists()
+    );
     assert_eq!(
         library_showfile_draft_dir_path(Some("Tour")).unwrap(),
-        root.path().join("drafts").join("Tour.nightfall-show")
+        root.path()
+            .join("shows")
+            .join("Tour.nightfall-show")
+            .join("draft")
     );
     assert!(validate_new_showfile_name(Some("Tour")).is_ok());
 
@@ -707,225 +754,462 @@ fn failover_show_is_stored_apart_from_local_showfiles() {
     assert!(!nightfall::show_storage_is_failover());
     assert_eq!(
         nightfall::active_show_data_dir(),
-        Some(root.path().join("drafts").join("Local.nightfall-show"))
+        Some(
+            root.path()
+                .join("shows")
+                .join("Local.nightfall-show")
+                .join("draft")
+        )
     );
     nightfall::clear_active_show_data_dir();
     nightfall::set_nightfall_data_dir(None);
 }
 
-/// Verifies loading a revision creates working state without replacing the saved showfile.
+/// A draft that cannot be replaced is put back, so its unsaved work is still there.
 #[test]
-fn reset_working_draft_from_revision_preserves_saved_showfile() {
-    let _guard = crate::process_config_lock()
-        .lock()
-        .expect("process config lock");
-    let root = tempfile::tempdir().expect("create showfile root");
+fn failed_draft_install_restores_the_previous_directory() {
+    let root = tempfile::tempdir().unwrap();
+    let draft = root.path().join("draft");
+    std::fs::create_dir(&draft).unwrap();
+    std::fs::write(draft.join("original"), b"preserved").unwrap();
+    assert!(replace_showfile_dir_with_temp(&root.path().join("missing"), &draft).is_err());
+    assert_eq!(std::fs::read(draft.join("original")).unwrap(), b"preserved");
+}
+
+/// A named save and a subsequent edit publish one snapshot with the clean hash returned to Bevy.
+#[test]
+fn saved_baseline_matches_draft_revision_and_discovery() {
+    let _guard = crate::process_config_lock().lock().unwrap();
+    let root = tempfile::tempdir().unwrap();
     nightfall::set_nightfall_data_dir(Some(root.path().to_path_buf()));
     nightfall::clear_active_show_data_dir();
-    let show_data_dir = root.path().join("default.nightfall-show");
-    let draft_dir = root
-        .path()
-        .join(SHOWFILE_DRAFTS_DIR)
-        .join("default.nightfall-show");
-    let current_assets = show_data_dir.join("scene-objects");
-    let revision_dir = root
-        .path()
-        .join("backups")
-        .join("default-20260520-010203.nightfall-show");
-    let revision_assets = revision_dir.join("scene-objects");
-    std::fs::create_dir_all(&current_assets).expect("create current asset dir");
-    std::fs::create_dir_all(&revision_assets).expect("create revision asset dir");
     let mut world = setup_world();
-    let current_snapshot = collect_snapshot(&mut world);
-    let mut revision_snapshot = current_snapshot.clone();
-    revision_snapshot.variables.insert(
-        "revision-only".to_string(),
-        VariableValue::String("restored".to_string()),
-    );
-    let current_json =
-        serialize_showfile_snapshot_json(&current_snapshot).expect("serialize current snapshot");
-    let revision_json =
-        serialize_showfile_snapshot_json(&revision_snapshot).expect("serialize revision snapshot");
-    std::fs::write(
-        show_data_dir.join(SHOWFILE_SNAPSHOT_FILENAME),
-        &current_json,
-    )
-    .expect("write current snapshot");
-    std::fs::write(current_assets.join("current.robj"), "current").expect("write current asset");
-    std::fs::write(
-        revision_dir.join(SHOWFILE_SNAPSHOT_FILENAME),
-        &revision_json,
-    )
-    .expect("write revision snapshot");
-    std::fs::write(revision_assets.join("revision.robj"), "revision")
-        .expect("write revision asset");
+    let name = Some("Tour");
+    let saved = showfile_dir_path(name).unwrap();
+    let draft = showfile_draft_dir_path(name).unwrap();
+    for id in [1, 2] {
+        world.resource_mut::<DataProvider<Cue>>().extend([Cue {
+            identifiers: identifiers(id, "Saved cue"),
+            ..Default::default()
+        }]);
+        let baseline = world
+            .run_system_once(move |mut state: ShowfileSaveState| {
+                save_showfile(&mut state, name).map(|saved| saved.baseline)
+            })
+            .unwrap()
+            .unwrap();
+        let (history, head) = history::selected(&saved).unwrap().unwrap();
+        let (snapshot, _) = history.decode(&head).unwrap();
+        assert_eq!(snapshot.cues.len(), id as usize);
+        let mut expected = ShowfileCleanSnapshotHash::default();
+        update_clean_snapshot_hash(&mut expected, &snapshot).unwrap();
+        assert_eq!(baseline, expected);
+        let bytes = history.snapshot(&head).unwrap();
+        assert_eq!(
+            std::fs::read(draft.join(SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME)).unwrap(),
+            bytes
+        );
+        assert!(!saved.join(SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME).exists());
+        assert!(
+            list_available_showfiles_in_root(saved.parent().unwrap()).unwrap()[0]
+                .draft
+                .is_none(),
+            "a draft that matches the newest save is not offered for recovery"
+        );
+    }
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
 
-    let selection =
-        ShowfileRevisionSelection::from_revision_name("default-20260520-010203.nightfall-show")
-            .expect("parse revision selection");
-    let loaded_snapshot = prepare_showfile_session(
-        &revision::resolve_showfile_revision_directory(&selection)
-            .expect("resolve selected directory"),
-        Some(&selection.showfile_name),
-    )
-    .expect("load revision into working draft");
+/// Mount an empty data folder for one test and return its lock and folder.
+fn managed_show_fixture() -> (std::sync::MutexGuard<'static, ()>, tempfile::TempDir) {
+    let guard = crate::process_config_lock()
+        .lock()
+        .expect("process config lock");
+    let root = tempfile::tempdir().expect("create data folder");
+    nightfall::set_nightfall_data_dir(Some(root.path().to_path_buf()));
+    nightfall::clear_active_show_data_dir();
+    (guard, root)
+}
 
-    assert_eq!(
-        std::fs::read_to_string(show_data_dir.join(SHOWFILE_SNAPSHOT_FILENAME))
-            .expect("read preserved saved snapshot"),
-        current_json
-    );
-    assert!(
-        show_data_dir
-            .join("scene-objects")
-            .join("current.robj")
-            .exists(),
-        "saved assets should remain unchanged"
-    );
-    assert!(
-        draft_dir
-            .join("scene-objects")
-            .join("revision.robj")
-            .exists(),
-        "revision assets should be copied into working state"
-    );
-    assert!(
-        matches!(
-            loaded_snapshot.variables.get("revision-only"),
-            Some(VariableValue::String(value)) if value == "restored"
-        ),
-        "loaded snapshot should contain the selected backup data"
-    );
-    assert_eq!(
-        nightfall::active_show_data_dir(),
-        Some(draft_dir),
-        "revision working state should become the active show-data directory"
-    );
+/// Save `snapshot` as the named show through the same steps as the save command.
+fn save_managed_show(name: &str, snapshot: &ShowfileSnapshot) -> std::path::PathBuf {
+    let saved = showfile_dir_path(Some(name)).unwrap();
+    let draft = showfile_draft_dir_path(Some(name)).unwrap();
+    std::fs::create_dir_all(&draft).unwrap();
+    let hash = hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata).unwrap();
+    let encoded = nightfall_showfile_history::EncodedSnapshot::new(snapshot).unwrap();
+    replace_working_draft_with_saved_snapshot(&encoded, &draft, hash).unwrap();
+    history::save(&saved, &draft, &encoded, hash, 5).unwrap();
+    history::bind_saved(&saved, &draft).unwrap();
+    saved
+}
+
+/// A save moves fixture files and FX modules out of the draft into the show's stored media,
+/// and opening the show again lists them without copying them back.
+#[test]
+fn fixture_files_and_fx_modules_stay_in_stored_media() {
+    let (_guard, _root) = managed_show_fixture();
+    let snapshot = collect_snapshot(&mut setup_world());
+    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let names = ["fixtures/spot.gdtf", "fx-modules/sparkle.wasm"];
+    for name in names {
+        let path = draft.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, name).unwrap();
+    }
+    let saved = save_managed_show("Tour", &snapshot);
+
+    let listed = |directory: &str| {
+        nightfall::draft_assets::list(&draft, directory)
+            .unwrap()
+            .into_iter()
+            .map(|(name, path)| (name, std::fs::read_to_string(path).unwrap()))
+            .collect::<Vec<_>>()
+    };
+    for pass in ["after the save", "after opening the show again"] {
+        for name in names {
+            assert!(!draft.join(name).exists(), "{name} {pass}");
+            let (directory, file) = name.split_once('/').unwrap();
+            assert_eq!(
+                listed(directory),
+                [(file.to_owned(), name.to_owned())],
+                "{pass}"
+            );
+        }
+        nightfall::clear_active_show_data_dir();
+        prepare_showfile_session(&saved, Some("Tour")).expect("open the saved show");
+    }
+    assert_eq!(std::fs::read_dir(saved.join("assets")).unwrap().count(), 2);
 
     nightfall::clear_active_show_data_dir();
     nightfall::set_nightfall_data_dir(None);
 }
 
-/// Verifies an explicitly selected snapshot loads independently of corrupt canonical storage.
-#[test]
-fn reset_working_draft_from_revision_ignores_corrupt_saved_baseline() {
-    let _guard = crate::process_config_lock()
-        .lock()
-        .expect("process config lock");
-    let root = tempfile::tempdir().expect("create showfile root");
-    nightfall::set_nightfall_data_dir(Some(root.path().to_path_buf()));
-    nightfall::clear_active_show_data_dir();
-    let saved_dir = root.path().join("default.nightfall-show");
-    let revision_dir = root
-        .path()
-        .join("backups/default-20260520-010203.nightfall-show");
-    std::fs::create_dir_all(&saved_dir).expect("create saved directory");
-    std::fs::create_dir_all(&revision_dir).expect("create revision directory");
-    std::fs::write(
-        saved_dir.join(SHOWFILE_SNAPSHOT_FILENAME),
-        "broken saved snapshot",
-    )
-    .expect("write corrupt saved snapshot");
-    let mut world = setup_world();
-    let mut snapshot = collect_snapshot(&mut world);
+/// Build a show whose only timeline plays `audio`.
+fn snapshot_with_audio(audio: &str) -> ShowfileSnapshot {
+    let mut snapshot = collect_snapshot(&mut setup_world());
+    snapshot.timelines.push(Timeline {
+        identifiers: identifiers(1, "Timeline"),
+        audio_path: audio.into(),
+        ..Default::default()
+    });
     snapshot
-        .variables
-        .insert("selected".into(), VariableValue::String("backup".into()));
-    let revision_json = serialize_showfile_snapshot_json(&snapshot).expect("serialize revision");
-    std::fs::write(
-        revision_dir.join(SHOWFILE_SNAPSHOT_FILENAME),
-        &revision_json,
-    )
-    .expect("write revision");
-    let selection = ShowfileRevisionSelection::from_revision_name("default-20260520-010203")
-        .expect("select revision");
+}
 
+/// A show whose audio file is gone still saves and opens, so an operator never loses edits to it.
+#[test]
+fn missing_audio_does_not_block_saving_or_opening() {
+    let (_guard, _root) = managed_show_fixture();
+    let audio = "timeline-audio/track.wav";
+    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    std::fs::create_dir_all(draft.join("timeline-audio")).unwrap();
+    std::fs::write(draft.join(audio), b"audio").unwrap();
+    let mut snapshot = snapshot_with_audio(audio);
+    let saved = save_managed_show("Tour", &snapshot);
+
+    std::fs::remove_dir_all(saved.join("assets")).unwrap();
+    std::fs::create_dir(saved.join("assets")).unwrap();
+    assert_eq!(
+        prepare_showfile_session(&saved, None).unwrap().timelines[0].audio_path,
+        audio
+    );
+    snapshot.timelines[0].identifiers.label = "Renamed".into();
+    save_managed_show("Tour", &snapshot);
+    let opened = prepare_showfile_session(&saved, None).unwrap();
+    assert_eq!(opened.timelines[0].identifiers.label, "Renamed");
+    assert_eq!(opened.timelines[0].audio_path, audio);
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// An import that takes no timelines, boards or scene objects does not read the source show's
+/// media, so a missing track only fails an import that needs it.
+#[test]
+fn import_reads_only_the_media_it_takes() {
+    let (_guard, root) = managed_show_fixture();
+    let audio = "timeline-audio/track.wav";
+    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    std::fs::create_dir_all(draft.join("timeline-audio")).unwrap();
+    std::fs::write(draft.join(audio), b"audio").unwrap();
+    let source = snapshot_with_audio(audio);
+    let saved = save_managed_show("Tour", &source);
+    std::fs::remove_dir_all(saved.join("assets")).unwrap();
+    std::fs::create_dir(saved.join("assets")).unwrap();
+    let current = collect_snapshot(&mut setup_world());
+    let destination = root.path().join("destination");
+    let without_media = ShowfileImportOptions {
+        timelines: ShowfileImportPolicy::Skip,
+        boards: ShowfileImportPolicy::Skip,
+        scene_objects: ShowfileImportPolicy::Skip,
+        ..Default::default()
+    };
+    let with_timelines = ShowfileImportOptions {
+        timelines: ShowfileImportPolicy::Overwrite,
+        ..without_media.clone()
+    };
+
+    let prepare = |options: &ShowfileImportOptions| {
+        prepare_imported_showfile_assets(
+            &mut source.clone(),
+            &current,
+            options,
+            &saved,
+            &destination,
+        )
+    };
+    assert_eq!(prepare(&without_media), Ok(()));
+    assert!(prepare(&with_timelines).is_err());
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// The check of a draft reports missing media only while the draft uses it. Media that stays
+/// listed for undo after its track is gone is not reported.
+#[test]
+fn draft_check_skips_media_the_draft_no_longer_uses() {
+    let (_guard, _root) = managed_show_fixture();
+    let audio = "timeline-audio/track.wav";
+    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    std::fs::create_dir_all(draft.join("timeline-audio")).unwrap();
+    std::fs::write(draft.join(audio), b"audio").unwrap();
+    let mut snapshot = snapshot_with_audio(audio);
+    let saved = save_managed_show("Tour", &snapshot);
+    std::fs::remove_dir_all(saved.join("assets")).unwrap();
+    std::fs::create_dir(saved.join("assets")).unwrap();
+    let missing = || {
+        check::check_show(&saved, &check::CheckTarget::Draft, |_, _| {})
+            .unwrap()
+            .media
+            .len()
+    };
+    assert_eq!(missing(), 1);
+
+    snapshot.timelines.clear();
+    let hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata).unwrap();
+    let encoded = nightfall_showfile_history::EncodedSnapshot::new(&snapshot).unwrap();
+    storage::write_encoded_snapshot_to_dir(&encoded, &draft, hash, None).unwrap();
+    assert!(
+        nightfall::draft_assets::bindings(&draft)
+            .unwrap()
+            .contains_key(audio)
+    );
+    assert_eq!(missing(), 0);
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// A draft made from another show's folder gets its own audio, so it keeps working when that
+/// folder is removed. The same holds for an import from a draft that shares its show's audio.
+#[test]
+fn media_from_another_show_is_copied() {
+    let (_guard, root) = managed_show_fixture();
+    let audio = "timeline-audio/track.wav";
+    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    std::fs::create_dir_all(draft.join("timeline-audio")).unwrap();
+    std::fs::write(draft.join(audio), b"audio").unwrap();
+    let saved = save_managed_show("Tour", &snapshot_with_audio(audio));
+    assert!(!draft.join(audio).exists());
+
+    for source in [&saved, &draft] {
+        let staging = tempfile::tempdir().unwrap();
+        let plain = history::plain_media_dir(source, staging.path(), |_| true).unwrap();
+        assert_eq!(std::fs::read(plain.join(audio)).unwrap(), b"audio");
+    }
+
+    let elsewhere = root.path().join("elsewhere.nightfall-show");
+    copy_directory_recursive(&saved, &elsewhere).unwrap();
+    prepare_showfile_session(&elsewhere, Some("Tour")).unwrap();
+    assert_eq!(std::fs::read(draft.join(audio)).unwrap(), b"audio");
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// Resuming a draft drops audio and board images nothing uses, and leaves other files alone.
+#[test]
+fn resumed_draft_forgets_unused_media() {
+    let draft = tempfile::tempdir().unwrap();
+    let audio = "timeline-audio/used.wav";
+    let unused_image = format!("board-images/{}.png", "a".repeat(64));
+    for name in [
+        audio,
+        "timeline-audio/unused.wav",
+        unused_image.as_str(),
+        "board-images/notes.txt",
+    ] {
+        let path = draft.path().join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, name).unwrap();
+    }
+    history::remove_unused_media(&snapshot_with_audio(audio), draft.path()).unwrap();
+    assert!(draft.path().join(audio).is_file());
+    assert!(draft.path().join("board-images/notes.txt").is_file());
+    assert!(!draft.path().join("timeline-audio/unused.wav").exists());
+    assert!(!draft.path().join(unused_image).exists());
+}
+
+/// Editing a cue must leave media untouched. Restoring selects the historical
+/// contents even if the import reused the same relative filename.
+#[test]
+fn history_reuses_audio_and_restores_the_selected_asset() {
+    let _guard = crate::process_config_lock().lock().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    nightfall::set_nightfall_data_dir(Some(root.path().to_path_buf()));
+    nightfall::clear_active_show_data_dir();
+    let saved = showfile_dir_path(None).unwrap();
+    let draft = showfile_draft_dir_path(None).unwrap();
+    let audio = "timeline-audio/test.wav";
+    nightfall::set_active_show_data_dir(draft.clone());
+    std::fs::create_dir_all(draft.join("timeline-audio")).unwrap();
+    std::fs::write(draft.join(audio), vec![42; 16 * 1024 * 1024]).unwrap();
+    let mut snapshot = collect_snapshot(&mut setup_world());
+    snapshot.cues.push(Cue {
+        identifiers: identifiers(3, "Original cue"),
+        ..Default::default()
+    });
+    snapshot.timelines.push(Timeline {
+        identifiers: identifiers(1, "Timeline"),
+        audio_path: audio.into(),
+        ..Default::default()
+    });
+    let save = |snapshot: &ShowfileSnapshot| {
+        let hash = hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata).unwrap();
+        let encoded = nightfall_showfile_history::EncodedSnapshot::new(snapshot).unwrap();
+        replace_working_draft_with_saved_snapshot(&encoded, &draft, hash).unwrap();
+        history::save(&saved, &draft, &encoded, hash, 2).unwrap();
+        history::bind_saved(&saved, &draft).unwrap();
+        assert!(!draft.join(audio).exists());
+    };
+    save(&snapshot);
+    let asset = std::fs::read_dir(saved.join("assets"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let modified = asset.metadata().unwrap().modified().unwrap();
+    #[cfg(target_os = "linux")]
+    let writes = || {
+        std::fs::read_to_string("/proc/thread-self/io")
+            .ok()
+            .and_then(|stats| {
+                stats
+                    .lines()
+                    .find_map(|line| line.strip_prefix("wchar: ")?.parse::<u64>().ok())
+            })
+    };
+    #[cfg(target_os = "linux")]
+    let before = writes();
+    snapshot.cues[0].identifiers.label = "Changed cue".into();
+    save(&snapshot);
+    #[cfg(target_os = "linux")]
+    if let (Some(start), Some(end)) = (before, writes()) {
+        eprintln!("Draft and save wrote {} bytes", end - start);
+        assert!(
+            end - start < 1024 * 1024,
+            "small edits must not rewrite media"
+        );
+    }
+    assert_eq!(std::fs::read_dir(saved.join("assets")).unwrap().count(), 1);
+    assert_eq!(asset.metadata().unwrap().modified().unwrap(), modified);
+    std::fs::write(draft.join(audio), b"new").unwrap();
+    save(&snapshot);
+    let shows = list_available_showfiles_in_root(&root.path().join("shows")).unwrap();
+    assert_eq!(shows[0].revisions.len(), 2);
+    let selection =
+        ShowfileRevisionSelection::from_revision_name(shows[0].revisions[1].name.clone()).unwrap();
+    let source = revision::resolve_showfile_revision_directory(&selection).unwrap();
+    let restored = prepare_showfile_session(&source, None).unwrap();
+    assert_eq!(restored.cues[0].identifiers.label, "Original cue");
+    assert_eq!(
+        std::fs::metadata(nightfall::draft_assets::resolve(&draft, audio).unwrap().1)
+            .unwrap()
+            .len(),
+        16 * 1024 * 1024
+    );
+    assert_eq!(
+        prepare_showfile_session(&saved, None).unwrap().cues[0]
+            .identifiers
+            .label,
+        "Changed cue"
+    );
+    assert!(!draft.join(audio).exists());
+    assert_eq!(
+        std::fs::read(nightfall::draft_assets::resolve(&draft, audio).unwrap().1).unwrap(),
+        b"new"
+    );
+    let exported = root.path().join("export");
+    history::materialize(&draft, &exported).unwrap();
+    assert_eq!(std::fs::read(exported.join(audio)).unwrap(), b"new");
+    assert!(!exported.join(nightfall::draft_assets::FILE).exists());
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// Opening an earlier save prepares the draft from it and leaves every save as it was, even
+/// when the newest save is damaged. A damaged earlier save fails before the draft changes.
+#[test]
+fn opening_an_earlier_save_keeps_all_saves() {
+    let _guard = crate::process_config_lock()
+        .lock()
+        .expect("process config lock");
+    let root = tempfile::tempdir().expect("create showfile root");
+    nightfall::set_nightfall_data_dir(Some(root.path().to_path_buf()));
+    nightfall::clear_active_show_data_dir();
+    let show_dir = root.path().join("shows").join("default.nightfall-show");
+    let draft_dir = show_dir.join("draft");
+    let mut world = setup_world();
+    let mut earlier = collect_snapshot(&mut world);
+    earlier
+        .variables
+        .insert("selected".into(), VariableValue::String("earlier".into()));
+    let damaged_id = store_raw_test_revision(&show_dir, b"truncated save", "damaged");
+    let earlier_id = store_test_revision(&show_dir, &earlier);
+    let newest_id = store_raw_test_revision(&show_dir, b"broken newest save", "newest");
+    let listed = history::revisions(&show_dir).expect("list earlier saves");
+    assert_eq!(listed.len(), 2);
+
+    let selection = ShowfileRevisionSelection::from_revision_name(listed[0].0.clone())
+        .expect("parse revision selection");
     let loaded = prepare_showfile_session(
         &revision::resolve_showfile_revision_directory(&selection)
             .expect("resolve selected directory"),
         Some(&selection.showfile_name),
     )
-    .expect("load selected revision");
-
+    .expect("load the earlier save");
     assert!(
-        matches!(loaded.variables.get("selected"), Some(VariableValue::String(value)) if value == "backup")
+        matches!(loaded.variables.get("selected"), Some(VariableValue::String(value)) if value == "earlier")
     );
-    assert_eq!(
-        std::fs::read_to_string(saved_dir.join(SHOWFILE_SNAPSHOT_FILENAME)).unwrap(),
-        "broken saved snapshot"
-    );
-    assert_eq!(
-        std::fs::read_to_string(revision_dir.join(SHOWFILE_SNAPSHOT_FILENAME)).unwrap(),
-        revision_json
-    );
-    let draft_dir = root.path().join("drafts/default.nightfall-show");
     assert_eq!(nightfall::active_show_data_dir(), Some(draft_dir.clone()));
-    let manifest: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(draft_dir.join(SHOWFILE_MANIFEST_FILENAME)).unwrap(),
-    )
-    .expect("read working manifest");
-    assert!(
-        manifest["draft"].is_null(),
-        "unreadable saved baseline must remain unknown"
+    let saves = history::open(&show_dir).expect("reopen saves");
+    assert_eq!(
+        saves.saved().collect::<Vec<_>>(),
+        [damaged_id.as_str(), earlier_id.as_str(), newest_id.as_str()]
     );
-    nightfall::clear_active_show_data_dir();
-    nightfall::set_nightfall_data_dir(None);
-}
+    assert_eq!(saves.snapshot(&newest_id).unwrap(), b"broken newest save");
+    assert!(
+        list_available_showfiles_in_root(show_dir.parent().unwrap()).unwrap()[0]
+            .draft
+            .is_some(),
+        "a draft made from an earlier save differs from the newest save"
+    );
 
-/// Verifies an invalid selected revision cannot replace saved or working showfile state.
-#[test]
-fn reset_working_draft_from_revision_rejects_invalid_snapshot_before_mutation() {
-    let _guard = crate::process_config_lock()
-        .lock()
-        .expect("process config lock");
-    let root = tempfile::tempdir().expect("create showfile root");
-    nightfall::set_nightfall_data_dir(Some(root.path().to_path_buf()));
-    let show_data_dir = root.path().join("default.nightfall-show");
-    let draft_dir = root
-        .path()
-        .join(SHOWFILE_DRAFTS_DIR)
-        .join("default.nightfall-show");
-    let revision_dir = root
-        .path()
-        .join("backups")
-        .join("default-20260520-010203.nightfall-show");
-    std::fs::create_dir_all(&show_data_dir).expect("create current showfile dir");
-    std::fs::create_dir_all(&revision_dir).expect("create revision dir");
-
-    let mut world = setup_world();
-    let current_snapshot = collect_snapshot(&mut world);
-    let current_json =
-        serialize_showfile_snapshot_json(&current_snapshot).expect("serialize current snapshot");
-    std::fs::write(
-        show_data_dir.join(SHOWFILE_SNAPSHOT_FILENAME),
-        &current_json,
-    )
-    .expect("write current snapshot");
-    std::fs::write(
-        revision_dir.join(SHOWFILE_SNAPSHOT_FILENAME),
-        "truncated revision",
-    )
-    .expect("write invalid revision");
-    nightfall::set_active_show_data_dir(show_data_dir.clone());
-
-    let selection =
-        ShowfileRevisionSelection::from_revision_name("default-20260520-010203.nightfall-show")
-            .expect("parse revision selection");
+    let marker = draft_dir.join("session-marker");
+    std::fs::write(&marker, "keep").unwrap();
+    let selection = ShowfileRevisionSelection::from_revision_name(listed[1].0.clone())
+        .expect("parse revision selection");
     let error = prepare_showfile_session(
         &revision::resolve_showfile_revision_directory(&selection)
             .expect("resolve selected directory"),
         Some(&selection.showfile_name),
     )
-    .expect_err("invalid revision should fail before changing working state");
-
-    assert!(error.contains("failed to parse showfile"));
-    assert_eq!(
-        std::fs::read_to_string(show_data_dir.join(SHOWFILE_SNAPSHOT_FILENAME))
-            .expect("read preserved current snapshot"),
-        current_json
-    );
-    assert!(!draft_dir.exists());
-    assert_eq!(nightfall::active_show_data_dir(), Some(show_data_dir));
+    .expect_err("a damaged save should fail before changing the draft");
+    assert!(!error.is_empty());
+    assert_eq!(std::fs::read_to_string(marker).unwrap(), "keep");
 
     nightfall::clear_active_show_data_dir();
     nightfall::set_nightfall_data_dir(None);
@@ -1051,7 +1335,7 @@ fn clean_draft_autosave_promotes_legacy_metadata_baseline() {
 fn list_available_showfiles_exposes_draft_beside_legacy_saved_snapshot() {
     let root = tempfile::tempdir().expect("create showfile root");
     let show_dir = root.path().join("default.nightfall-show");
-    let draft_dir = root.path().join("drafts").join("default.nightfall-show");
+    let draft_dir = root.path().join("default.nightfall-show").join("draft");
     std::fs::create_dir_all(&show_dir).expect("create showfile dir");
     std::fs::create_dir_all(&draft_dir).expect("create draft dir");
 
@@ -2056,16 +2340,10 @@ fn load_showfile_event_emits_success_result_after_direct_load() {
     nightfall::set_nightfall_data_dir(Some(root.path().to_path_buf()));
     nightfall::clear_active_show_data_dir();
 
-    let tour_dir = root.path().join("tour.nightfall-show");
-    std::fs::create_dir_all(&tour_dir).expect("create saved showfile dir");
+    let tour_dir = root.path().join("shows").join("tour.nightfall-show");
     let mut snapshot_world = setup_world();
     let snapshot = collect_snapshot(&mut snapshot_world);
-    let snapshot_json =
-        serialize_showfile_snapshot_json(&snapshot).expect("serialize saved snapshot");
-    std::fs::write(tour_dir.join(SHOWFILE_SNAPSHOT_FILENAME), snapshot_json)
-        .expect("write saved snapshot");
-    std::fs::create_dir(tour_dir.join(SHOWFILE_MANIFEST_FILENAME))
-        .expect("block saved manifest repair with a directory");
+    let saved_id = store_test_revision(&tour_dir, &snapshot);
 
     let mut world = setup_world();
     world.insert_resource(Messages::<CommandEnvelope<ShowfileCommand>>::default());
@@ -2089,14 +2367,19 @@ fn load_showfile_event_emits_success_result_after_direct_load() {
         }),
         "expected load showfile success command result"
     );
-    assert!(
-        tour_dir.join(SHOWFILE_MANIFEST_FILENAME).is_dir(),
-        "failed best-effort repair should leave the readable saved show untouched"
+    assert_eq!(
+        history::open(&tour_dir)
+            .unwrap()
+            .saved()
+            .collect::<Vec<_>>(),
+        [saved_id.as_str()],
+        "opening a show should not add or change a save"
     );
     assert!(
         root.path()
-            .join(SHOWFILE_DRAFTS_DIR)
+            .join("shows")
             .join("tour.nightfall-show")
+            .join("draft")
             .join(SHOWFILE_MANIFEST_FILENAME)
             .is_file(),
         "saved load should still create a valid working draft manifest"
@@ -2116,14 +2399,7 @@ fn load_showfile_revision_event_preserves_saved_showfile_until_save() {
     nightfall::set_nightfall_data_dir(Some(root.path().to_path_buf()));
     nightfall::clear_active_show_data_dir();
 
-    let default_dir = root.path().join("default.nightfall-show");
-    let revision_dir = root
-        .path()
-        .join("backups")
-        .join("default-20260707-151450.nightfall-show");
-    std::fs::create_dir_all(&default_dir).expect("create saved showfile dir");
-    std::fs::create_dir_all(&revision_dir).expect("create backup revision dir");
-
+    let default_dir = root.path().join("shows").join("default.nightfall-show");
     let mut saved_world = setup_world();
     let saved_snapshot = collect_snapshot(&mut saved_world);
     let mut revision_snapshot = saved_snapshot.clone();
@@ -2131,24 +2407,16 @@ fn load_showfile_revision_event_preserves_saved_showfile_until_save() {
         "revision-only".to_string(),
         VariableValue::String("restored".to_string()),
     );
-    let saved_json =
-        serialize_showfile_snapshot_json(&saved_snapshot).expect("serialize saved snapshot");
-    let revision_json =
-        serialize_showfile_snapshot_json(&revision_snapshot).expect("serialize revision snapshot");
-    std::fs::write(default_dir.join(SHOWFILE_SNAPSHOT_FILENAME), &saved_json)
-        .expect("write saved snapshot");
-    std::fs::write(
-        revision_dir.join(SHOWFILE_SNAPSHOT_FILENAME),
-        &revision_json,
-    )
-    .expect("write revision snapshot");
+    store_test_revision(&default_dir, &revision_snapshot);
+    let saved_id = store_test_revision(&default_dir, &saved_snapshot);
+    let earlier = history::revisions(&default_dir).expect("list earlier saves");
 
     let mut world = setup_world();
     world.insert_resource(Messages::<CommandEnvelope<ShowfileCommand>>::default());
     let command_id = submit_showfile_command(
         &mut world,
         ShowfileCommand::LoadShowfileRevision(
-            ShowfileRevisionSelection::from_revision_name("default-20260707-151450")
+            ShowfileRevisionSelection::from_revision_name(earlier[0].0.clone())
                 .expect("parse revision selection"),
         ),
     );
@@ -2169,15 +2437,19 @@ fn load_showfile_revision_event_preserves_saved_showfile_until_save() {
         "expected backup revision load success command result"
     );
     assert_eq!(
-        std::fs::read_to_string(default_dir.join(SHOWFILE_SNAPSHOT_FILENAME))
-            .expect("read preserved saved snapshot"),
-        saved_json
+        history::open(&default_dir)
+            .unwrap()
+            .newest()
+            .map(|(id, _)| id.to_owned()),
+        Some(saved_id),
+        "opening an earlier save should leave the newest save in place"
     );
     let working_snapshot = read_showfile_snapshot_from_path(
         &root
             .path()
-            .join(SHOWFILE_DRAFTS_DIR)
-            .join("default.nightfall-show"),
+            .join("shows")
+            .join("default.nightfall-show")
+            .join("draft"),
     )
     .expect("read revision working snapshot");
     assert!(
@@ -3591,204 +3863,6 @@ fn remove_orphaned_timeline_audio_assets_keeps_only_referenced_audio() {
     std::fs::remove_dir_all(temp_root).expect("remove temp test directory");
 }
 
-/// Verifies save cleanup covers runtime audio and a distinct saved show copy.
-#[test]
-fn remove_orphaned_timeline_audio_assets_in_save_dirs_cleans_runtime_and_saved_copy() {
-    let temp_root = std::env::temp_dir().join(format!(
-        "nightfall-showfile-events-timeline-audio-save-cleanup-{}",
-        Uuid::new_v4().simple()
-    ));
-    let runtime_show_data_dir = temp_root.join("show-data");
-    let saved_show_data_dir = temp_root.join("sample.nightfall-show");
-    let timeline_uid = Uuid::new_v4();
-    let retained_relative_path = format!(
-        "{}/{}/keep.wav",
-        SHOWFILE_TIMELINE_AUDIO_DIR,
-        timeline_uid.simple()
-    );
-
-    let runtime_retained_path = runtime_show_data_dir.join(&retained_relative_path);
-    let runtime_orphaned_path = runtime_show_data_dir.join(format!(
-        "{}/{}/runtime-old.mp3",
-        SHOWFILE_TIMELINE_AUDIO_DIR,
-        timeline_uid.simple()
-    ));
-    let saved_retained_path = saved_show_data_dir.join(&retained_relative_path);
-    let saved_orphaned_path = saved_show_data_dir.join(format!(
-        "{}/{}/saved-old.m4a",
-        SHOWFILE_TIMELINE_AUDIO_DIR,
-        timeline_uid.simple()
-    ));
-
-    for audio_path in [
-        &runtime_retained_path,
-        &runtime_orphaned_path,
-        &saved_retained_path,
-        &saved_orphaned_path,
-    ] {
-        std::fs::create_dir_all(audio_path.parent().expect("audio parent"))
-            .expect("create timeline audio directory");
-        std::fs::write(audio_path, b"audio").expect("write timeline audio");
-    }
-
-    let mut timeline = Timeline {
-        identifiers: identifiers(1, "Timeline"),
-        ..Timeline::default()
-    };
-    timeline.audio_path = retained_relative_path;
-
-    remove_orphaned_timeline_audio_assets_in_save_dirs(
-        &[timeline],
-        &runtime_show_data_dir,
-        &saved_show_data_dir,
-    )
-    .expect("cleanup should succeed");
-
-    assert!(
-        runtime_retained_path.exists(),
-        "referenced runtime audio should be kept"
-    );
-    assert!(
-        saved_retained_path.exists(),
-        "referenced saved-copy audio should be kept"
-    );
-    assert!(
-        !runtime_orphaned_path.exists(),
-        "runtime orphan audio should be removed"
-    );
-    assert!(
-        !saved_orphaned_path.exists(),
-        "saved-copy orphan audio should be removed"
-    );
-
-    std::fs::remove_dir_all(temp_root).expect("remove temp test directory");
-}
-
-/// Verifies each save keeps a distinct timestamped backup snapshot.
-#[test]
-fn backup_show_data_directory_copies_full_directory_to_versioned_backups() {
-    let timestamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .expect("system clock before unix epoch")
-        .as_nanos();
-    let temp_root = std::env::temp_dir().join(format!(
-        "nightfall-showfile-backup-{}-{}",
-        std::process::id(),
-        timestamp
-    ));
-    let show_data_dir = temp_root.join("default.nightfall-show");
-    let scene_objects_dir = show_data_dir.join("scene-objects");
-
-    std::fs::create_dir_all(&scene_objects_dir).expect("create show-data scene-objects dir");
-    std::fs::write(show_data_dir.join("showfile.json"), b"v1").expect("write showfile");
-    std::fs::write(scene_objects_dir.join("object-a.robj"), b"a1").expect("write bundle a");
-
-    backup_show_data_directory(&show_data_dir, 2).expect("backup should succeed");
-    let backup_root = temp_root.join("backups");
-    let mut backup_dirs: Vec<_> = std::fs::read_dir(&backup_root)
-        .expect("read backup root")
-        .map(|entry| entry.expect("read backup dir entry").path())
-        .filter(|path| {
-            path.file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| {
-                    name.starts_with("default-") && name.ends_with(".nightfall-show")
-                })
-        })
-        .collect();
-    backup_dirs.sort();
-    assert_eq!(backup_dirs.len(), 1);
-    let first_backup_dir = backup_dirs[0].clone();
-    let first_backup_name = first_backup_dir
-        .file_name()
-        .and_then(|name| name.to_str())
-        .expect("backup directory name should be utf-8");
-    assert_eq!(
-        first_backup_name.len(),
-        "default-YYYYMMDD-HHMMSS.nightfall-show".len()
-    );
-    assert_eq!(&first_backup_name[16..17], "-");
-    assert!(
-        first_backup_name[8..16]
-            .chars()
-            .all(|ch| ch.is_ascii_digit())
-            && first_backup_name[17..23]
-                .chars()
-                .all(|ch| ch.is_ascii_digit()),
-        "backup name should use default-YYYYMMDD-HHMMSS.nightfall-show format"
-    );
-
-    assert_eq!(
-        std::fs::read_to_string(first_backup_dir.join("showfile.json"))
-            .expect("read backup showfile"),
-        "v1"
-    );
-    assert_eq!(
-        std::fs::read(first_backup_dir.join("scene-objects").join("object-a.robj"))
-            .expect("read backup bundle a"),
-        b"a1"
-    );
-
-    std::fs::write(show_data_dir.join("showfile.json"), b"v2").expect("rewrite showfile");
-    std::fs::remove_file(scene_objects_dir.join("object-a.robj")).expect("remove bundle a");
-    std::fs::write(scene_objects_dir.join("object-b.robj"), b"b2").expect("write bundle b");
-
-    backup_show_data_directory(&show_data_dir, 2).expect("second backup should succeed");
-    let mut backup_dirs: Vec<_> = std::fs::read_dir(&backup_root)
-        .expect("read backup root after second backup")
-        .map(|entry| entry.expect("read backup dir entry").path())
-        .filter(|path| {
-            path.file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| {
-                    name.starts_with("default-") && name.ends_with(".nightfall-show")
-                })
-        })
-        .collect();
-    backup_dirs.sort();
-    assert_eq!(backup_dirs.len(), 2);
-    let second_backup_dir = backup_dirs
-        .into_iter()
-        .find(|path| path != &first_backup_dir)
-        .expect("second backup directory should exist");
-
-    assert_eq!(
-        std::fs::read_to_string(first_backup_dir.join("showfile.json"))
-            .expect("read original backup showfile"),
-        "v1"
-    );
-    assert_eq!(
-        std::fs::read_to_string(second_backup_dir.join("showfile.json"))
-            .expect("read updated backup showfile"),
-        "v2"
-    );
-    assert!(
-        first_backup_dir
-            .join("scene-objects")
-            .join("object-a.robj")
-            .exists(),
-        "original backup should retain files from its snapshot"
-    );
-    assert_eq!(
-        std::fs::read(
-            second_backup_dir
-                .join("scene-objects")
-                .join("object-b.robj")
-        )
-        .expect("read backup bundle b"),
-        b"b2"
-    );
-    assert!(
-        !second_backup_dir
-            .join("scene-objects")
-            .join("object-a.robj")
-            .exists(),
-        "new backup should reflect files removed from source"
-    );
-
-    std::fs::remove_dir_all(temp_root).expect("remove temp test directory");
-}
-
 /// Verifies show-data copy helpers skip manifests while preserving other files.
 #[test]
 fn copy_directory_recursive_excluding_names_omits_matching_entries() {
@@ -3880,154 +3954,6 @@ fn showfile_revision_selection_accepts_timestamped_backup_names() {
         ShowfileRevisionSelection::from_revision_name("default-not-a-timestamp").is_err(),
         "invalid revision names should be rejected"
     );
-}
-
-/// Verifies named show folders back up under their own timestamped names.
-#[test]
-fn backup_show_data_directory_names_named_show_backups() {
-    let timestamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .expect("system clock before unix epoch")
-        .as_nanos();
-    let temp_root = std::env::temp_dir().join(format!(
-        "nightfall-named-showfile-backup-{}-{}",
-        std::process::id(),
-        timestamp
-    ));
-    let show_data_dir = temp_root.join("sample.nightfall-show");
-
-    std::fs::create_dir_all(&show_data_dir).expect("create named show dir");
-    std::fs::write(show_data_dir.join("showfile.json"), b"named-v1").expect("write named showfile");
-
-    backup_show_data_directory(&show_data_dir, 2).expect("backup should succeed");
-
-    let backup_dirs =
-        list_show_data_backup_directories(&show_data_dir).expect("backup directories should list");
-    assert_eq!(backup_dirs.len(), 1);
-    let backup_name = backup_dirs[0]
-        .file_name()
-        .and_then(|name| name.to_str())
-        .expect("backup directory name should be utf-8");
-    assert!(
-        backup_name.starts_with("sample-") && backup_name.ends_with(".nightfall-show"),
-        "named show backup should use sample-YYYYMMDD-HHMMSS.nightfall-show format"
-    );
-    assert_eq!(
-        std::fs::read_to_string(backup_dirs[0].join("showfile.json"))
-            .expect("read named backup showfile"),
-        "named-v1"
-    );
-
-    std::fs::remove_dir_all(temp_root).expect("remove temp test directory");
-}
-
-/// Verifies backup retention removes the oldest timestamped backup snapshots.
-#[test]
-fn backup_show_data_directory_prunes_old_backups_to_retention_limit() {
-    let timestamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .expect("system clock before unix epoch")
-        .as_nanos();
-    let temp_root = std::env::temp_dir().join(format!(
-        "nightfall-showfile-backup-retention-{}-{}",
-        std::process::id(),
-        timestamp
-    ));
-    let show_data_dir = temp_root.join("default.nightfall-show");
-
-    std::fs::create_dir_all(&show_data_dir).expect("create show-data dir");
-    for version in 1..=3 {
-        std::fs::write(show_data_dir.join("showfile.json"), format!("v{version}"))
-            .expect("write showfile version");
-        backup_show_data_directory(&show_data_dir, 2).expect("backup should succeed");
-    }
-
-    let backup_dirs =
-        list_show_data_backup_directories(&show_data_dir).expect("backup directories should list");
-    assert_eq!(backup_dirs.len(), 2);
-    let backup_versions: Vec<_> = backup_dirs
-        .iter()
-        .map(|backup_dir| {
-            std::fs::read_to_string(backup_dir.join("showfile.json"))
-                .expect("read retained backup showfile")
-        })
-        .collect();
-    assert_eq!(backup_versions, vec!["v2", "v3"]);
-
-    std::fs::remove_dir_all(temp_root).expect("remove temp test directory");
-}
-
-/// Verifies zero backup retention means unlimited retained timestamped backups.
-#[test]
-fn backup_show_data_directory_retention_zero_keeps_all_backups() {
-    let timestamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .expect("system clock before unix epoch")
-        .as_nanos();
-    let temp_root = std::env::temp_dir().join(format!(
-        "nightfall-showfile-backup-unlimited-{}-{}",
-        std::process::id(),
-        timestamp
-    ));
-    let show_data_dir = temp_root.join("default.nightfall-show");
-
-    std::fs::create_dir_all(&show_data_dir).expect("create show-data dir");
-    for version in 1..=3 {
-        std::fs::write(show_data_dir.join("showfile.json"), format!("v{version}"))
-            .expect("write showfile version");
-        backup_show_data_directory(&show_data_dir, 0).expect("backup should succeed");
-    }
-
-    let backup_dirs =
-        list_show_data_backup_directories(&show_data_dir).expect("backup directories should list");
-    assert_eq!(backup_dirs.len(), 3);
-    let backup_versions: Vec<_> = backup_dirs
-        .iter()
-        .map(|backup_dir| {
-            std::fs::read_to_string(backup_dir.join("showfile.json"))
-                .expect("read retained backup showfile")
-        })
-        .collect();
-    assert_eq!(backup_versions, vec!["v1", "v2", "v3"]);
-
-    std::fs::remove_dir_all(temp_root).expect("remove temp test directory");
-}
-
-/// Verifies backup-like directories with invalid timestamp shapes are ignored safely.
-#[test]
-fn backup_show_data_directory_ignores_invalid_unicode_backup_names() {
-    let timestamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .expect("system clock before unix epoch")
-        .as_nanos();
-    let temp_root = std::env::temp_dir().join(format!(
-        "nightfall-showfile-backup-invalid-name-{}-{}",
-        std::process::id(),
-        timestamp
-    ));
-    let show_data_dir = temp_root.join("default.nightfall-show");
-    let invalid_backup_dir = temp_root
-        .join("backups")
-        .join("default-\u{e9}234567-123456.nightfall-show");
-
-    std::fs::create_dir_all(&show_data_dir).expect("create show-data dir");
-    std::fs::create_dir_all(&invalid_backup_dir).expect("create invalid backup-like dir");
-    std::fs::write(show_data_dir.join("showfile.json"), "v1").expect("write showfile version");
-
-    backup_show_data_directory(&show_data_dir, 1).expect("backup should succeed");
-
-    assert!(
-        invalid_backup_dir.exists(),
-        "invalid backup-like directory should be ignored"
-    );
-    assert_eq!(
-        list_show_data_backup_directories(&show_data_dir)
-            .expect("backup directories should list")
-            .len(),
-        1
-    );
-
-    std::fs::remove_dir_all(temp_root).expect("remove temp test directory");
 }
 
 /// Verify loading a snapshot replaces stale definitions and settings in an existing world.

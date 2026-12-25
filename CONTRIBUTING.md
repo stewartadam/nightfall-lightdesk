@@ -694,8 +694,9 @@ Check rendered pages and local links after edits. The generated `docs/book/` and
 
 ### Validating showfile restore idempotency
 
-Saved snapshots and working drafts use `showfile.json.gz` (gzip-compressed JSON).
-The discovery manifest remains plain JSON. To inspect a snapshot, run
+Saves and working drafts store their snapshot as `showfile.json.gz` (gzip-compressed JSON).
+Each save is a folder under `<show>.nightfall-show/revisions/`, and its `manifest.json` is plain JSON.
+To inspect a snapshot, run
 `gzip -dc /path/to/showfile.json.gz | jq .`. Show folders containing plain
 `showfile.json` can also be loaded or imported; ZIP exports include plain JSON
 and let the ZIP container compress it. Saving a loaded show writes gzip storage.
@@ -728,6 +729,7 @@ Then run `load`, wait for restart, then run `save`, followed by `quit`.
 ./scripts/verify_showfile_roundtrip.sh
 ```
 
+The script compares the two newest saves of the `default` show.
 Expected result: script prints `ok: normalized showfile JSON matches backup snapshot`.
 If it reports differences, inspect the JSON diff output and treat as a regression in save/load behavior.
 

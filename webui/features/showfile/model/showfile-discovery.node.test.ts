@@ -10,7 +10,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   type AvailableShowfile,
+  deletedShowfileLabel,
   deleteShowfileMessage,
+  diskSpaceLabel,
   draftShowfileName,
   hasSavedShowfileRevision,
   modifiedTimeMs,
@@ -28,8 +30,10 @@ test("showfile group recency uses its newest represented revision", () => {
     name: "tour",
     path: "/shows/tour.nightfall-show",
     modified_ms: 10,
-    draft: { name: "tour", path: "/drafts/tour", modified_ms: 30 },
-    revisions: [{ name: "backup", path: "/backups/backup", modified_ms: 20 }],
+    draft: { name: "tour", path: "/tour/draft", modified_ms: 30 },
+    revisions: [
+      { name: "backup", path: "/tour/revisions/backup", modified_ms: 20 },
+    ],
   };
   assert.equal(showfileGroupModifiedTimeMs(showfile), 30);
 });
@@ -72,11 +76,21 @@ test("showfile discovery normalizes response field spellings", () => {
   );
 });
 
-/** Verifies revision labels retain meaningful backup roots and folder names. */
+/** Verifies drafts are labelled with their show folder and earlier saves by display name. */
 test("showfile revision labels compact filesystem paths", () => {
   assert.equal(
-    showfileRevisionPathLabel("/data/backups/tour/revision", "fallback"),
-    "backups/tour/revision",
+    showfileRevisionPathLabel(
+      "/data/shows/tour.nightfall-show/draft",
+      "fallback",
+    ),
+    "tour.nightfall-show/draft",
+  );
+  assert.equal(
+    showfileRevisionPathLabel(
+      "/data/shows/tour.nightfall-show/revisions/20260520T010203Z-0a1b2c3d",
+      "tour-20260520-010203-4.nightfall-show",
+    ),
+    "tour-20260520-010203-4.nightfall-show",
   );
   assert.equal(
     savedShowfileRevisionName({
@@ -87,13 +101,34 @@ test("showfile revision labels compact filesystem paths", () => {
   );
 });
 
+/** Verifies a show kept from before its conversion is told apart from a deleted show. */
+test("deleted showfile label marks shows from before their conversion", () => {
+  const entry = {
+    id: "tour-1",
+    name: "Tour",
+    deletedAtMs: 10,
+    expiresAtMs: 20,
+    restoreName: "Tour",
+    beforeConversion: false,
+  };
+  assert.equal(deletedShowfileLabel(entry), "Tour");
+  assert.equal(
+    deletedShowfileLabel({ ...entry, beforeConversion: true }),
+    "Tour, before conversion",
+  );
+});
+
 /** Verifies undo targets the latest trash entry for a name when it was deleted repeatedly. */
 test("newest deleted showfile picks the latest entry for a name", () => {
   const trash = [
     { id: "tour-1", name: "tour", deletedAtMs: 10, expiresAtMs: 20 },
     { id: "tour-2", name: "tour", deletedAtMs: 30, expiresAtMs: 40 },
     { id: "other", name: "other", deletedAtMs: 50, expiresAtMs: 60 },
-  ];
+  ].map((entry) => ({
+    ...entry,
+    restoreName: entry.name,
+    beforeConversion: false,
+  }));
   assert.equal(newestDeletedShowfile(trash, "tour")?.id, "tour-2");
   assert.equal(newestDeletedShowfile(trash, "missing"), undefined);
 });
@@ -108,12 +143,20 @@ test("delete showfile message lists what moves to the trash", () => {
     deleteShowfileMessage({
       name: "tour",
       path: "/tour",
-      draft: { name: "tour", path: "/drafts/tour" },
+      draft: { name: "tour", path: "/tour/draft" },
       revisions: [
-        { name: "a", path: "/backups/a" },
-        { name: "b", path: "/backups/b" },
+        { name: "a", path: "/tour/revisions/a" },
+        { name: "b", path: "/tour/revisions/b" },
       ],
     }),
     '"tour", along with its unsaved draft and 2 backups, will move to Recently deleted. You can restore it for 7 days.',
   );
+});
+
+/** Verifies the conversion prompt rounds its disk space estimate up to a readable unit. */
+test("disk space estimates round up to megabytes and tenths of gigabytes", () => {
+  assert.equal(diskSpaceLabel(0), "1 MB");
+  assert.equal(diskSpaceLabel(1_200_000), "2 MB");
+  assert.equal(diskSpaceLabel(999_000_000), "999 MB");
+  assert.equal(diskSpaceLabel(1_340_000_000), "1.4 GB");
 });

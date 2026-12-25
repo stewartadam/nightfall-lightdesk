@@ -56,7 +56,7 @@ test("reveals the dock after reopening a showfile on a restarted backend", async
       command: actions.saveNamedShowfileCommand(name),
     });
   }, SHOWFILE_NAME);
-  const saved = join(backendSlot.dataDir, SHOWFILE_FOLDER);
+  const saved = join(backendSlot.dataDir, "shows", SHOWFILE_FOLDER);
   await expect.poll(() => existsSync(saved)).toBe(true);
   const stash = await mkdtemp(join(tmpdir(), "nightfall-restart-"));
   await cp(saved, join(stash, SHOWFILE_FOLDER), { recursive: true });
@@ -70,7 +70,7 @@ test("reveals the dock after reopening a showfile on a restarted backend", async
   try {
     await cp(
       join(stash, SHOWFILE_FOLDER),
-      join(restarted.dataDir, SHOWFILE_FOLDER),
+      join(restarted.dataDir, "shows", SHOWFILE_FOLDER),
       { recursive: true },
     );
     const picker = page.getByRole("dialog", { name: "Open Showfile" });

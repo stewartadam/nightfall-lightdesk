@@ -7,7 +7,10 @@
  */
 
 import { createSignal, onCleanup } from "solid-js";
-import type { AvailableShowfilesResponse } from "../../../features/showfile";
+import type {
+  AvailableShowfilesResponse,
+  PendingShowfileConversion,
+} from "../../../features/showfile";
 import { getBackendUrl } from "../../../lib/api";
 import {
   connectionStatus,
@@ -59,6 +62,38 @@ function needsBackupPairPrompt(state: types.BackupState): boolean {
   return !!state.primary_address || (!!state.backup && !continuedAsPrimary());
 }
 
+/** Shows of an earlier version that startup is asking the operator to convert, if any. */
+const [startupConversion, setStartupConversion] =
+  createSignal<PendingShowfileConversion | null>(null);
+/** Lets startup go on once the operator has answered the conversion prompt. */
+let conversionAnswered: (() => void) | undefined;
+
+export { startupConversion };
+
+/** Closes the conversion prompt and lets startup list the shows again. */
+export function finishStartupConversion(): void {
+  setStartupConversion(null);
+  conversionAnswered?.();
+  conversionAnswered = undefined;
+}
+
+/** Shows the conversion prompt and resolves once the operator has answered it. */
+function askForConversion(
+  conversion: PendingShowfileConversion,
+): Promise<void> {
+  return new Promise((resolve) => {
+    conversionAnswered = resolve;
+    setStartupConversion(conversion);
+  });
+}
+
+/** Fetches the shows the backend can open, with what waits in the trash or for conversion. */
+async function fetchAvailableShowfiles(): Promise<AvailableShowfilesResponse> {
+  const response = await fetch(`${getBackendUrl()}/api/showfiles`);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return (await response.json()) as AvailableShowfilesResponse;
+}
+
 interface StartupControllerProps {
   enabled: boolean;
   bypassShowfilePrompt?: boolean;
@@ -75,16 +110,21 @@ export function StartupController(props: StartupControllerProps) {
 
   beginAppLifecycleStartup(props.enabled);
 
-  /** Checks saved and draft availability for the last-used showfile after initialization. */
+  /**
+   * Checks saved and draft availability for the last-used showfile after initialization. Shows
+   * that an earlier version stored are offered for conversion first.
+   */
   const checkStartupDraftRecovery = async () => {
     draftCheckInFlight = true;
     transitionAppLifecycle({ type: "checking-drafts" });
     try {
       const expectedShowfileName = expectedStartupShowfileName();
-      const response = await fetch(`${getBackendUrl()}/api/showfiles`);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-
-      const body = (await response.json()) as AvailableShowfilesResponse;
+      let body = await fetchAvailableShowfiles();
+      // Shows of an earlier version are not listed until they are converted, so ask first.
+      if (body.conversion) {
+        await askForConversion(body.conversion);
+        body = await fetchAvailableShowfiles();
+      }
       const recovery = selectStartupDraftRecovery(
         body.showfiles,
         expectedShowfileName,
