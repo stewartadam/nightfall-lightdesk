@@ -15,7 +15,6 @@ pub fn handle_events(
     mut draft: super::showfile_events::OpenShowDraft,
     mut events: MessageReader<CommandEnvelope<EngineCommand>>,
     mut quit_event: MessageWriter<AppExit>,
-    mut responder: CommandResponder,
 ) {
     // Check if engine was instructed to quit
     for event in events.read() {
@@ -23,7 +22,7 @@ pub fn handle_events(
             tracing::info!("Requesting application shutdown");
             if let Err(error) = draft.save_if_dirty() {
                 tracing::error!("Failed to preserve showfile draft before quit: {}", error);
-                if let Err(completion_error) = responder.fail(
+                if let Err(completion_error) = draft.writes.responder.fail(
                     event.command_id,
                     CommandError::new(
                         "app.quit_draft_failed",
@@ -35,7 +34,7 @@ pub fn handle_events(
                 continue;
             }
             quit_event.write(AppExit::Success);
-            if let Err(error) = responder.succeed(event.command_id) {
+            if let Err(error) = draft.writes.responder.succeed(event.command_id) {
                 tracing::error!(%error, "quit_command_completion_failed");
             }
         }

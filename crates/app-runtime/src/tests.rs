@@ -699,6 +699,15 @@ async fn last_client_disconnect_saves_dirty_draft() {
         .presence_sender()
         .client_disconnected(nightfall_engine::prelude::ClientId(1), true);
     app.update();
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while app
+        .world()
+        .resource::<super::systems::showfile_events::BackgroundShowfileWrite>()
+        .is_active()
+    {
+        assert!(std::time::Instant::now() < deadline, "the draft save ended");
+        app.update();
+    }
     assert_ne!(
         std::fs::read(&draft_snapshot).expect("read draft after last disconnect"),
         initial_draft,

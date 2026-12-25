@@ -39,6 +39,7 @@ pub(crate) struct InitialShowfileAsset {
 }
 
 mod assets;
+mod background;
 mod backup;
 mod board_images;
 mod check;
@@ -68,6 +69,7 @@ use assets::remove_orphaned_showfile_object_snapshots;
 #[cfg(test)]
 use assets::remove_orphaned_timeline_audio_assets;
 use assets::{normalize_scene_object_model_paths_for_showfile, prepare_imported_showfile_assets};
+pub(crate) use background::{BackgroundShowfileWrite, record_finished_showfile_write};
 #[cfg(test)]
 use backup::{copy_directory_recursive, copy_directory_recursive_excluding_names};
 #[cfg(test)]
@@ -76,16 +78,14 @@ pub use commands::handle_events;
 pub(crate) use conversion::convert_library_unattended;
 #[cfg(test)]
 use draft::normalize_clean_snapshot_hash_metadata;
-pub(crate) use draft::{DraftSaveOutcome, OpenShowDraft, save_draft_showfile_if_dirty};
+pub(crate) use draft::{DraftSaveOutcome, OpenShowDraft};
 use draft::{
     prepare_showfile_session, prepare_working_draft_for_save, remove_draft_showfile,
     replace_working_draft_with_saved_snapshot, save_initial_draft_showfile_snapshot,
 };
 pub use draft_status::DraftSaveStatus;
-use draft_status::clear_draft_save_failure;
 pub use draft_status::draft_save_failure;
 pub(crate) use draft_status::mirror_draft_save_status;
-pub(crate) use draft_status::record_draft_save_result;
 use feedback::*;
 pub(crate) use http_routes::register_showfile_http_routes;
 #[cfg(test)]
@@ -110,14 +110,11 @@ use nightfall_showfile::{
 use nightfall_showfile::{ShowfileLoadDomain, ordered_showfile_load_domains};
 pub(crate) use paths::select_library_show_storage;
 use paths::*;
-use save::{
-    SavedShowfile, save_showfile, update_clean_snapshot_hash,
-    update_clean_snapshot_hash_from_saved_show,
-};
 pub(crate) use save::{
     persist_new_showfile_draft_from_world, refresh_clean_snapshot_hash_after_showfile_bootstrap,
     refresh_clean_snapshot_hash_from_world, serialize_showfile_snapshot_json_from_world,
 };
+use save::{update_clean_snapshot_hash, update_clean_snapshot_hash_from_saved_show};
 pub use state::{CurrentShowfile, ShowfileCleanSnapshotHash};
 use storage::{hash_showfile_snapshot_with_metadata, read_showfile_snapshot};
 pub(crate) use storage::{live_showfile_revision, read_showfile_snapshot_from_path};

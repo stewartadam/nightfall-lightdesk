@@ -108,6 +108,18 @@ pub(super) fn run_world_swap_session_loop(initial_app: App, factory: WorldFactor
             return exit;
         }
 
+        // The world that started a save also has to report it, so a swap waits for the save while
+        // frames keep running.
+        if orchestrator
+            .active_app()
+            .world()
+            .get_resource::<systems::showfile_events::BackgroundShowfileWrite>()
+            .is_some_and(|write| write.is_active())
+        {
+            std::thread::sleep(Duration::from_millis(1));
+            continue;
+        }
+
         let pending_world_swap_requests = orchestrator
             .active_app_mut()
             .world_mut()
@@ -172,15 +184,11 @@ pub(super) fn run_world_swap_session_loop(initial_app: App, factory: WorldFactor
 pub(super) fn save_outgoing_show_draft(bevy_app: &mut App) -> Option<String> {
     use bevy_ecs::system::RunSystemOnce;
 
-    /// Saves the draft of the current show when it differs from its clean snapshot, and
-    /// records the result in the draft save status.
+    /// Saves the draft of the current show when it differs from its clean snapshot.
     fn save_draft(
         mut draft: systems::showfile_events::OpenShowDraft,
-        mut draft_save_status: bevy_ecs::prelude::ResMut<systems::showfile_events::DraftSaveStatus>,
     ) -> Result<systems::showfile_events::DraftSaveOutcome, String> {
-        let result = draft.save_if_dirty();
-        systems::showfile_events::record_draft_save_result(&mut draft_save_status, &result);
-        result
+        draft.save_if_dirty()
     }
 
     match bevy_app.world_mut().run_system_once(save_draft) {

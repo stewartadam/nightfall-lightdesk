@@ -106,6 +106,7 @@ fn setup_world() -> World {
     world.insert_resource(CurrentShowfile::default());
     world.insert_resource(ShowfileCleanSnapshotHash::default());
     world.insert_resource(DraftSaveStatus::default());
+    world.insert_resource(BackgroundShowfileWrite::default());
     world.insert_resource(bevy_state::state::State::new(AppState::Ready));
     world
 }
@@ -793,8 +794,10 @@ fn saved_baseline_matches_draft_revision_and_discovery() {
             ..Default::default()
         }]);
         let baseline = world
-            .run_system_once(move |mut state: ShowfileSaveState| {
-                save_showfile(&mut state, name).map(|saved| saved.baseline)
+            .run_system_once(move |state: ShowfileSaveState| {
+                save::SavedShowWrite::new(&state, name)
+                    .write()
+                    .map(|saved| saved.baseline)
             })
             .unwrap()
             .unwrap();
@@ -840,8 +843,8 @@ fn save_managed_show(name: &str, snapshot: &ShowfileSnapshot) -> std::path::Path
     let hash = hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata).unwrap();
     let encoded = nightfall_showfile_history::EncodedSnapshot::new(snapshot).unwrap();
     replace_working_draft_with_saved_snapshot(&encoded, &draft, hash).unwrap();
-    history::save(&saved, &draft, &encoded, hash, 5).unwrap();
-    history::bind_saved(&saved, &draft).unwrap();
+    let (_, stored_media) = history::save(&saved, &draft, &encoded, hash, 5).unwrap();
+    history::bind_saved(&draft, stored_media).unwrap();
     saved
 }
 
@@ -1002,8 +1005,8 @@ fn history_reuses_audio_and_restores_the_selected_asset() {
         let hash = hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata).unwrap();
         let encoded = nightfall_showfile_history::EncodedSnapshot::new(snapshot).unwrap();
         replace_working_draft_with_saved_snapshot(&encoded, &draft, hash).unwrap();
-        history::save(&saved, &draft, &encoded, hash, 2).unwrap();
-        history::bind_saved(&saved, &draft).unwrap();
+        let (_, stored_media) = history::save(&saved, &draft, &encoded, hash, 2).unwrap();
+        history::bind_saved(&draft, stored_media).unwrap();
         assert!(!draft.join(audio).exists());
     };
     save(&snapshot);
@@ -2066,7 +2069,11 @@ fn save_showfile_event_emits_success_result_and_toast() {
         .run_system_once(
             move |mut responder: CommandResponder,
                   mut ui_notifications: MessageWriter<UiNotification>| {
-                write_showfile_saved_feedback(&event, &mut responder, &mut ui_notifications);
+                write_showfile_saved_feedback(
+                    event.command_id,
+                    &mut responder,
+                    &mut ui_notifications,
+                );
             },
         )
         .expect("run save feedback system");
@@ -2311,6 +2318,241 @@ fn load_showfile_event_emits_success_result_after_direct_load() {
     nightfall::set_nightfall_data_dir(None);
 }
 
+/// Waits for the running background write and records its result, like the frames after it do.
+fn finish_showfile_write(world: &mut World) {
+    world
+        .run_system_once(|mut writes: background::ShowfileWrites| writes.finish())
+        .expect("finish showfile write");
+}
+
+/// Returns whether a background write is running or waiting to be recorded.
+fn showfile_write_is_active(world: &World) -> bool {
+    world.resource::<BackgroundShowfileWrite>().is_active()
+}
+
+/// Returns the commands that succeeded since the last call.
+fn drain_succeeded_commands(world: &mut World) -> Vec<CommandId> {
+    world
+        .resource_mut::<Messages<CommandResult>>()
+        .drain()
+        .filter(|result| matches!(result.outcome, CommandOutcome::Succeeded { .. }))
+        .map(|result| result.command_id)
+        .collect()
+}
+
+/// Builds a world with the show "Tour" open in its working draft.
+fn setup_open_tour() -> World {
+    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    std::fs::create_dir_all(&draft).unwrap();
+    nightfall::set_active_show_data_dir(draft);
+    let mut world = setup_world();
+    world.insert_resource(Messages::<CommandEnvelope<ShowfileCommand>>::default());
+    world
+        .resource_mut::<CurrentShowfile>()
+        .set_name(Some("Tour"))
+        .unwrap();
+    world
+}
+
+/// Sets a text variable, as an edit that a save has to pick up.
+fn edit_show(world: &World, value: &str) {
+    world
+        .resource::<GlobalVariables>()
+        .set("edit", VariableValue::String(value.to_string()));
+}
+
+/// Reads the edit that [`edit_show`] made from a show folder.
+fn stored_edit(folder: &Path) -> Option<String> {
+    match read_showfile_snapshot_from_path(folder)
+        .unwrap()
+        .variables
+        .remove("edit")
+    {
+        Some(VariableValue::String(value)) => Some(value),
+        _ => None,
+    }
+}
+
+/// A save writes the show as it was when the command ran, and answers the command only once the
+/// files are written. An edit made in between stays unsaved, so the next draft save keeps it.
+#[test]
+fn background_save_captures_the_show_and_answers_after_writing() {
+    let (_guard, _root) = managed_show_fixture();
+    let mut world = setup_open_tour();
+    let saved = showfile_dir_path(Some("Tour")).unwrap();
+    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+
+    edit_show(&world, "saved");
+    let save = submit_showfile_command(&mut world, ShowfileCommand::SaveShowfile);
+    world.run_system_once(handle_events).unwrap();
+    assert!(showfile_write_is_active(&world));
+    assert!(drain_succeeded_commands(&mut world).is_empty());
+    edit_show(&world, "later");
+    finish_showfile_write(&mut world);
+    assert_eq!(drain_succeeded_commands(&mut world), [save]);
+    assert_eq!(stored_edit(&saved).as_deref(), Some("saved"));
+
+    world
+        .run_system_once(|mut draft: OpenShowDraft| draft.start_saving_if_dirty())
+        .unwrap();
+    finish_showfile_write(&mut world);
+    assert_eq!(stored_edit(&draft).as_deref(), Some("later"));
+    assert_eq!(stored_edit(&saved).as_deref(), Some("saved"));
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// Files added, replaced, or deleted in the draft between a save reading them and the engine
+/// recording the result keep that change, and the next save stores it.
+#[test]
+fn media_changed_during_a_save_stays_in_the_draft() {
+    let (_guard, _root) = managed_show_fixture();
+    let mut world = setup_open_tour();
+    let saved = showfile_dir_path(Some("Tour")).unwrap();
+    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let modules = draft.join("fx-modules");
+    std::fs::create_dir_all(&modules).unwrap();
+    for name in ["kept", "replaced", "deleted"] {
+        std::fs::write(modules.join(format!("{name}.wasm")), name).unwrap();
+    }
+    let read = |name: &str| {
+        let (_, path) =
+            nightfall::draft_assets::resolve(&draft, &format!("fx-modules/{name}.wasm")).unwrap();
+        std::fs::read_to_string(path).ok()
+    };
+    let saved_names = || {
+        let (history, head) = history::selected(&saved).unwrap().unwrap();
+        let names: Vec<_> = history
+            .manifest(&head)
+            .unwrap()
+            .assets
+            .keys()
+            .cloned()
+            .collect();
+        names
+    };
+
+    submit_showfile_command(&mut world, ShowfileCommand::SaveShowfile);
+    world.run_system_once(handle_events).unwrap();
+    while !world.resource::<BackgroundShowfileWrite>().has_ended() {
+        std::thread::yield_now();
+    }
+    std::fs::write(modules.join("added.wasm"), "added").unwrap();
+    std::fs::write(modules.join("replaced.wasm"), "newer contents").unwrap();
+    std::fs::remove_file(modules.join("deleted.wasm")).unwrap();
+    finish_showfile_write(&mut world);
+
+    assert!(!modules.join("kept.wasm").exists());
+    assert_eq!(read("kept").as_deref(), Some("kept"));
+    assert_eq!(read("added").as_deref(), Some("added"));
+    assert_eq!(read("replaced").as_deref(), Some("newer contents"));
+    assert_eq!(read("deleted"), None);
+    assert!(!saved_names().contains(&"fx-modules/added.wasm".to_string()));
+
+    submit_showfile_command(&mut world, ShowfileCommand::SaveShowfile);
+    world.run_system_once(handle_events).unwrap();
+    finish_showfile_write(&mut world);
+    assert_eq!(
+        std::fs::read_dir(&modules).unwrap().count(),
+        0,
+        "the second save should store the files that changed"
+    );
+    assert_eq!(read("added").as_deref(), Some("added"));
+    assert_eq!(read("replaced").as_deref(), Some("newer contents"));
+    assert!(!saved_names().contains(&"fx-modules/deleted.wasm".to_string()));
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// A second save, and a save under a new name, wait for the save before them, so writes never
+/// overlap and each command gets its own answer.
+#[test]
+fn saves_run_one_at_a_time_in_order() {
+    let (_guard, _root) = managed_show_fixture();
+    let mut world = setup_open_tour();
+    edit_show(&world, "first");
+    let first = submit_showfile_command(&mut world, ShowfileCommand::SaveShowfile);
+    world.run_system_once(handle_events).unwrap();
+    assert!(showfile_write_is_active(&world));
+
+    world.insert_resource(Messages::<CommandEnvelope<ShowfileCommand>>::default());
+    edit_show(&world, "second");
+    let second = submit_showfile_command(&mut world, ShowfileCommand::SaveShowfile);
+    let renamed = submit_showfile_command(
+        &mut world,
+        ShowfileCommand::SaveNamedShowfile("Festival".into()),
+    );
+    world.run_system_once(handle_events).unwrap();
+    assert!(!showfile_write_is_active(&world));
+    assert_eq!(
+        drain_succeeded_commands(&mut world),
+        [first, second, renamed]
+    );
+    for name in ["Tour", "Festival"] {
+        let saved = showfile_dir_path(Some(name)).unwrap();
+        assert_eq!(stored_edit(&saved).as_deref(), Some("second"), "{name}");
+    }
+    assert_eq!(world.resource::<CurrentShowfile>().name(), Some("Festival"));
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// Dropping the world, as quitting does, waits for a save that is still being written.
+#[test]
+fn dropping_the_world_finishes_a_running_save() {
+    let (_guard, _root) = managed_show_fixture();
+    let mut world = setup_open_tour();
+    edit_show(&world, "kept");
+    submit_showfile_command(&mut world, ShowfileCommand::SaveShowfile);
+    world.run_system_once(handle_events).unwrap();
+    drop(world);
+    let saved = showfile_dir_path(Some("Tour")).unwrap();
+    assert_eq!(stored_edit(&saved).as_deref(), Some("kept"));
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// A background save that storage rejects fails its command, and a rejected draft save also
+/// warns clients until a later one works.
+#[test]
+fn background_write_failures_are_reported() {
+    let (_guard, root) = managed_show_fixture();
+    let mut world = setup_open_tour();
+    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let blocked = draft.join(SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME);
+    std::fs::create_dir_all(blocked.join("not-a-file")).unwrap();
+    edit_show(&world, "lost");
+
+    submit_showfile_command(&mut world, ShowfileCommand::SaveShowfile);
+    world.run_system_once(handle_events).unwrap();
+    finish_showfile_write(&mut world);
+    let failed = world
+        .resource_mut::<Messages<CommandResult>>()
+        .drain()
+        .any(|result| matches!(result.outcome, CommandOutcome::Failed { .. }));
+    assert!(failed);
+    assert_eq!(world.resource::<ShowfileCleanSnapshotHash>().hash, None);
+
+    let save_draft = |world: &mut World| {
+        world
+            .run_system_once(|mut draft: OpenShowDraft| draft.start_saving_if_dirty())
+            .unwrap();
+        finish_showfile_write(world);
+        world.resource::<DraftSaveStatus>().error.is_some()
+    };
+    assert!(save_draft(&mut world));
+    std::fs::remove_dir_all(&blocked).unwrap();
+    assert!(!save_draft(&mut world));
+
+    drop(root);
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
 /// Verifies a loaded backup stays in working state until an explicit save replaces canonical data.
 #[test]
 fn load_showfile_revision_event_preserves_saved_showfile_until_save() {
@@ -2394,6 +2636,7 @@ fn load_showfile_revision_event_preserves_saved_showfile_until_save() {
     world
         .run_system_once(handle_events)
         .expect("run explicit save handler");
+    finish_showfile_write(&mut world);
     let save_results: Vec<_> = world
         .resource_mut::<Messages<CommandResult>>()
         .drain()

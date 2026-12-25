@@ -23,6 +23,7 @@ use super::{
         normalize_scene_object_model_paths_for_showfile, paths_refer_to_same_file,
         remove_orphaned_showfile_object_snapshots, remove_orphaned_timeline_audio_assets,
     },
+    background::{ShowfileWrite, ShowfileWrites},
     backup::copy_directory_recursive_excluding_names,
     current_showfile_metadata,
     manifest::{read_current_showfile_manifest_from_dir, snapshot_hash_label},
@@ -53,27 +54,66 @@ pub(crate) enum DraftSaveOutcome {
     NoShowOpen,
 }
 
+/// The outcome of a [`DraftWrite`] with the clean baseline that applies after it.
+pub(super) type DraftWriteResult = Result<(DraftSaveOutcome, ShowfileCleanSnapshotHash), String>;
+
 /// The open show's working draft, with everything a system needs to save it without a client
 /// asking: on a timer, when the last client leaves, and when the backend stops.
 #[derive(SystemParam)]
 pub(crate) struct OpenShowDraft<'w, 's> {
     save_state: ShowfileSaveState<'w, 's>,
     current_showfile: Res<'w, CurrentShowfile>,
-    clean_snapshot_hash: ResMut<'w, ShowfileCleanSnapshotHash>,
     app_state: Res<'w, State<AppState>>,
+    pub(crate) writes: ShowfileWrites<'w, 's>,
 }
 
 impl OpenShowDraft<'_, '_> {
-    /// Saves the open show's draft when it differs from its clean snapshot, and saves nothing
-    /// while no show is open. See [`save_draft_showfile_if_dirty`].
+    /// Saves the open show's draft before returning, when it differs from its clean snapshot.
+    ///
+    /// Waits for a write that is still running first, so nothing is left to write afterwards.
+    /// Use it only where the world is about to go away. See [`save_draft_showfile_if_dirty`].
     pub(crate) fn save_if_dirty(&mut self) -> Result<DraftSaveOutcome, String> {
-        save_draft_showfile_if_dirty(
-            &mut self.save_state,
+        self.writes.finish();
+        let result = save_draft_showfile_if_dirty(
+            &self.save_state,
             self.app_state.get(),
             self.current_showfile.name(),
-            &mut self.clean_snapshot_hash,
-        )
+            &self.writes.clean_snapshot_hash,
+        );
+        self.writes.record_draft(result)
     }
+
+    /// Starts saving the open show's draft in the background, when it differs from its clean
+    /// snapshot.
+    ///
+    /// Does nothing while another write is running, because that one just captured the show.
+    pub(crate) fn start_saving_if_dirty(&mut self) {
+        if self.writes.is_active() || *self.app_state.get() != AppState::Ready {
+            return;
+        }
+        let name = self.current_showfile.name();
+        if !working_draft_is_active(name) {
+            let _ = self.save_if_dirty();
+            return;
+        }
+        let write = DraftWrite::new(&self.save_state, name, &self.writes.clean_snapshot_hash);
+        self.writes.start(ShowfileWrite::Draft(write), None);
+    }
+}
+
+/// Returns whether the show's working draft is the active show folder.
+///
+/// Only then can a write run in the background: it changes files in place and leaves the active
+/// show folder alone. Other writes first copy the active folder and then switch to the copy.
+pub(super) fn working_draft_is_active(showfile_name: Option<&str>) -> bool {
+    show_data_dir_path()
+        .and_then(|active| {
+            Ok(paths_refer_to_same_file(
+                &active,
+                &showfile_draft_dir_path(showfile_name)?,
+            ))
+        })
+        .unwrap_or(false)
 }
 
 /// Controls how draft saves seed files before writing the canonical snapshot.
@@ -278,48 +318,77 @@ fn replace_working_draft_from_source(
 /// Saves nothing unless a show is open. With no show open the world's showfile name is unset,
 /// which is also how the show named "default" is stored, so a save would replace that show's
 /// draft with an empty project.
-pub(crate) fn save_draft_showfile_if_dirty(
-    showfile_save_state: &mut ShowfileSaveState,
+pub(super) fn save_draft_showfile_if_dirty(
+    showfile_save_state: &ShowfileSaveState,
     app_state: &AppState,
     showfile_name: Option<&str>,
-    clean_snapshot_hash: &mut ShowfileCleanSnapshotHash,
-) -> Result<DraftSaveOutcome, String> {
+    clean_snapshot_hash: &ShowfileCleanSnapshotHash,
+) -> DraftWriteResult {
     if *app_state != AppState::Ready {
-        return Ok(DraftSaveOutcome::NoShowOpen);
+        return Ok((DraftSaveOutcome::NoShowOpen, clean_snapshot_hash.clone()));
     }
-    let mut showfile_snapshot = snapshot_from_save_state(showfile_save_state);
-    let current_hash =
-        hash_showfile_snapshot_with_metadata(&showfile_snapshot, &clean_snapshot_hash.metadata)?;
-    if let Some(clean_hash) = clean_snapshot_hash.hash {
-        if current_hash == clean_hash {
-            normalize_clean_snapshot_hash_metadata(clean_snapshot_hash, &showfile_snapshot)?;
-            let clean_hash = clean_snapshot_hash.hash.ok_or_else(|| {
+    DraftWrite::new(showfile_save_state, showfile_name, clean_snapshot_hash).write()
+}
+
+/// A draft save with its own copy of the show, so it can run without the world.
+pub(super) struct DraftWrite {
+    snapshot: ShowfileSnapshot,
+    showfile_name: Option<String>,
+    clean: ShowfileCleanSnapshotHash,
+}
+
+impl DraftWrite {
+    /// Captures the show and the baseline to compare it with.
+    pub(super) fn new(
+        showfile_save_state: &ShowfileSaveState,
+        showfile_name: Option<&str>,
+        clean_snapshot_hash: &ShowfileCleanSnapshotHash,
+    ) -> Self {
+        Self {
+            snapshot: snapshot_from_save_state(showfile_save_state),
+            showfile_name: showfile_name.map(str::to_string),
+            clean: clean_snapshot_hash.clone(),
+        }
+    }
+
+    /// Writes the draft unless the show and its draft already match the clean baseline.
+    pub(super) fn write(self) -> DraftWriteResult {
+        let Self {
+            mut snapshot,
+            showfile_name,
+            mut clean,
+        } = self;
+        let showfile_name = showfile_name.as_deref();
+        let current_hash = hash_showfile_snapshot_with_metadata(&snapshot, &clean.metadata)?;
+        if clean.hash == Some(current_hash) {
+            normalize_clean_snapshot_hash_metadata(&mut clean, &snapshot)?;
+            let clean_hash = clean.hash.ok_or_else(|| {
                 "clean showfile hash was cleared while normalizing metadata".to_string()
             })?;
             if working_draft_matches_snapshot_hash(showfile_name, clean_hash) {
-                return Ok(DraftSaveOutcome::SkippedClean);
+                return Ok((DraftSaveOutcome::SkippedClean, clean));
             }
-            showfile_snapshot.metadata = clean_snapshot_hash.metadata.clone();
+            snapshot.metadata = clean.metadata.clone();
             save_draft_showfile_snapshot(
-                &mut showfile_snapshot,
+                &mut snapshot,
                 showfile_name,
                 clean_hash,
                 clean_hash,
                 DraftAssetSource::ActiveShowDataDir,
             )?;
-            return Ok(DraftSaveOutcome::NormalizedCleanDraft);
+            return Ok((DraftSaveOutcome::NormalizedCleanDraft, clean));
         }
-    }
 
-    showfile_snapshot.metadata = current_showfile_metadata();
-    save_draft_showfile_snapshot(
-        &mut showfile_snapshot,
-        showfile_name,
-        clean_snapshot_hash.hash.unwrap_or(current_hash),
-        current_hash,
-        DraftAssetSource::ActiveShowDataDir,
-    )?;
-    Ok(DraftSaveOutcome::SavedDirtyDraft)
+        snapshot.metadata = current_showfile_metadata();
+        save_draft_showfile_snapshot(
+            &mut snapshot,
+            showfile_name,
+            clean.hash.unwrap_or(current_hash),
+            current_hash,
+            DraftAssetSource::ActiveShowDataDir,
+        )?;
+        Ok((DraftSaveOutcome::SavedDirtyDraft, clean))
+    }
 }
 
 /// Save a freshly constructed showfile snapshot as the initial working draft.
