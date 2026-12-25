@@ -95,7 +95,7 @@ async function run(page: Page, root: string, index: number, args: string[]) {
     { root, index, args },
   );
   expect(result.ok, result.output).toBe(true);
-  if (args[0] === "interrupt" || args[0] === "unacknowledged") {
+  if (["interrupt", "dispatch", "unacknowledged"].includes(args[0])) {
     // Worker termination is asynchronous. Wait for actual lock release before takeover.
     await page.evaluate(
       (name) => navigator.locks.request(`nightfall-demo:${name}`, () => {}),
@@ -117,6 +117,22 @@ test("WASI history tests run on OPFS", async ({ page }) => {
     ]);
     expect(output).toContain("test result: ok");
   }
+});
+
+/** A save racing termination can have either outcome, but cannot supersede the next edit. */
+test("WASI reopens after termination at manifest dispatch", async ({
+  page,
+}, testInfo) => {
+  const binaries = compile(["build", "--example", "browser_session"]);
+  expect(binaries).toHaveLength(1);
+  await prepare(page, binaries);
+  const root = crypto.randomUUID();
+  await run(page, root, 0, ["seed"]);
+  expect(await run(page, root, 0, ["dispatch"])).toBe("dispatch");
+  const observed = await run(page, root, 0, ["edited", "dispatch"]);
+  expect(observed.trim()).toMatch(/^(seed|dispatch)$/);
+  testInfo.annotations.push({ type: "reopened", description: observed.trim() });
+  await run(page, root, 0, ["verify"]);
 });
 
 /** Lose a worker or fail a manifest move, then recover from another worker and save. */

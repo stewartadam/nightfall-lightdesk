@@ -21,6 +21,23 @@ self.onmessage = async ({ data: { root, url, args } }) => {
   try {
     await withDemoStorage(root, async (files) => {
       const [action] = args;
+      if (action === "dispatch") {
+        // Intercept the browser call itself, after the adapter's asynchronous lookups.
+        const prototype =
+          FileSystemFileHandle.prototype as FileSystemFileHandle & {
+            /** Move this file into an existing directory under a new name. */
+            move(dir: FileSystemDirectoryHandle, name: string): Promise<void>;
+          };
+        const move = prototype.move;
+        /** Request termination immediately after dispatch without awaiting completion. */
+        prototype.move = function (dir, name) {
+          const pending = move.call(this, dir, name);
+          if (this.name !== "manifest.json" || name !== "manifest.json")
+            return pending;
+          self.postMessage({ ok: true, output: action });
+          return new Promise<void>(() => {});
+        };
+      }
       if (action === "edited") {
         const open = files.open.bind(files);
         /** Reject even an attempted media open during the metadata-only edit. */

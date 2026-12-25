@@ -40,7 +40,14 @@ fn main() -> io::Result<()> {
             return writer.verify_asset(manifest.assets.values().next().unwrap());
         }
         let previous = env::args().nth(2);
-        if previous.as_deref() == Some("unacknowledged") {
+        if previous.as_deref() == Some("dispatch") {
+            assert!(snapshot == b"seed" || snapshot == b"dispatch");
+            assert_eq!(
+                writer.saved().len(),
+                if snapshot == b"seed" { 1 } else { 2 }
+            );
+            println!("{}", manifest.state_hash);
+        } else if previous.as_deref() == Some("unacknowledged") {
             assert_eq!(snapshot, b"unacknowledged");
             assert_eq!(writer.saved().len(), 2);
             assert!(writer.skipped().is_empty());
