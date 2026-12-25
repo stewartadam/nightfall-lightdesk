@@ -83,6 +83,12 @@ An action with more than one step gets one entry button in the panel. The steps,
 
 The [dialog presentation README](https://github.com/stewartadam/nightfall-lightdesk/blob/develop/webui/components/ui/dialog/README.md) explains dialog kinds, the footer layout, and how each kind closes.
 
+## Open panel settings from the tab menu
+
+A panel's settings open from **Settings…** in its tab menu, not from a gear in the toolbar. The operator then finds them in the same place on each panel, and the toolbar keeps its room for actions.
+
+To offer the menu item, declare `OPEN_PANEL_SETTINGS_CAPABILITY` in the panel's definition and register a handler for it that opens the settings. Register the handler only while the panel has something to configure. The [web UI architecture](../architecture/web-ui.md) page explains panel capabilities.
+
 ## Review checklist
 
 Check a new screen or component against the following table before you open a pull request:
@@ -97,6 +103,7 @@ Check a new screen or component against the following table before you open a pu
 | Icons and type | Phosphor icons where they speed up an action, monospace only for values. | Emoji, an icon on every heading, monospace eyebrows. |
 | Text | Labels name the operator's action in Nightfall's terms. | Internal names, stack details, reassurance, or selling words. |
 | Flows | One entry button opens a dialog for multi-step actions. | Several buttons for variants of one action. |
+| Settings | Panel settings open from the tab menu. | A settings gear in the panel toolbar. |
 
 If a design choice exists only to show that someone knew how to build it, remove it.
 
