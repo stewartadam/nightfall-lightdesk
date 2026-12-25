@@ -125,9 +125,9 @@ The following diagram shows which thread does what, from an input to the wire:
 ```mermaid
 flowchart TB
   accTitle: Data flow between the input, engine, and output threads
-  accDescr: The web UI, MIDI, OSC, Art-Net, and sACN inputs each receive on their own threads and queue what arrives. One engine thread, which owns the only Bevy world, takes the queued input, applies commands and show edits, runs playback and merging, and packs DMX frames. It publishes the frames to buffers in memory that hold only the latest ones, and publishes state to the web UI. The Art-Net, sACN, and USB workers run on their own threads, read the latest frames on every tick, and send them to the lighting hardware.
+  accDescr: The web UI, MIDI, OSC, Art-Net, and sACN inputs each receive on their own threads and queue what arrives. The engine thread, which runs the Bevy world and its ECS systems, takes the queued input, applies commands and show edits, runs playback and merging, and packs DMX frames. It publishes the frames to buffers in memory that hold only the latest ones, and publishes state to the web UI. The Art-Net, sACN, and USB workers run on their own threads, read the latest frames on every tick, and send them to the lighting hardware.
   inputs["Input threads:<br/>web UI, MIDI, OSC,<br/>Art-Net, sACN"]
-  subgraph engine["Engine thread: one Bevy world that owns the show"]
+  subgraph engine["Engine thread: Bevy world + ECS"]
     direction LR
     apply["Commands, edits,<br/>patching, saving"] --> playback["Clips, cues, FX,<br/>timelines"]
     playback --> merge["Merge layers,<br/>pack DMX"]
