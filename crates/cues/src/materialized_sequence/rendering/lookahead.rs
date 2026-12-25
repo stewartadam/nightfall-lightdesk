@@ -97,7 +97,7 @@ impl MaterializedSequence {
         let mut inserted_parameters = HashSet::new();
         let mut blocked_fixtures = HashSet::new();
 
-        self.collect_lookahead_candidates_for_mcue(
+        Self::collect_lookahead_candidates_for_mcue(
             &self.setup_cue,
             fixture_data_provider,
             param_query,
@@ -108,7 +108,7 @@ impl MaterializedSequence {
             false,
         );
         if let Some(first_mcue) = self.mcues.first() {
-            self.collect_lookahead_candidates_for_mcue(
+            Self::collect_lookahead_candidates_for_mcue(
                 first_mcue,
                 fixture_data_provider,
                 param_query,
@@ -134,7 +134,7 @@ impl MaterializedSequence {
             );
         }
         for mcue in self.mcues.iter().skip(1) {
-            self.collect_lookahead_candidates_for_mcue(
+            Self::collect_lookahead_candidates_for_mcue(
                 mcue,
                 fixture_data_provider,
                 param_query,
@@ -302,7 +302,6 @@ impl MaterializedSequence {
 
     /// Collects preactivation lookahead candidates from one materialized cue.
     fn collect_lookahead_candidates_for_mcue(
-        &self,
         mcue: &MaterializedCue,
         fixture_data_provider: &FixtureDataProviderExt,
         param_query: &Query<InstanceRef<Parameter>>,
@@ -401,48 +400,6 @@ impl MaterializedSequence {
         }
     }
 
-    /// Returns downstream cue IDs that can provide lookahead source values from this position.
-    pub fn lookahead_source_cue_ids_for_all_dark_fixtures(
-        &self,
-        fixture_data_provider: &FixtureDataProviderExt,
-        param_query: &Query<InstanceRef<Parameter>>,
-        instance_options: InstanceOptions,
-    ) -> Vec<u32> {
-        if self.mcues.len() <= 1 {
-            return Vec::new();
-        }
-
-        let mut source_cue_ids = Vec::new();
-        let mut inserted_parameters = HashSet::new();
-        let mut blocked_fixtures = HashSet::new();
-        let mut candidates = Vec::new();
-
-        for index in self.lookahead_lookahead_indices() {
-            let Some(mcue) = self.mcues.get(index) else {
-                continue;
-            };
-
-            let previous_candidate_count = candidates.len();
-            self.collect_lookahead_candidates_for_mcue(
-                mcue,
-                fixture_data_provider,
-                param_query,
-                instance_options,
-                &mut inserted_parameters,
-                &mut blocked_fixtures,
-                &mut candidates,
-                true,
-            );
-            if candidates.len() > previous_candidate_count {
-                if let Some(source_cue) = self.steps.get(index) {
-                    source_cue_ids.push(source_cue.identifiers.id);
-                }
-            }
-        }
-
-        source_cue_ids
-    }
-
     /// Returns downstream cue indices in nearest-first lookahead order.
     fn lookahead_lookahead_indices(&self) -> Vec<usize> {
         if self.mcues.is_empty() {
@@ -454,6 +411,51 @@ impl MaterializedSequence {
             indices.extend(0..self.position_index);
         }
         indices
+    }
+}
+
+/// What one cue contributes to the lookahead of any sequence that steps through it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct CueLookaheadProfile {
+    /// Position parameters the cue can preset, with the fixture each belongs to.
+    pub(crate) sources: Vec<(ParameterRef, uuid::Uuid)>,
+    /// Fixtures the cue lights, which can't be preset for later cues while it plays.
+    pub(crate) lit_fixtures: HashSet<uuid::Uuid>,
+}
+
+impl CueLookaheadProfile {
+    /// Collects the authored lookahead sources and lit fixtures of a materialized cue.
+    pub(crate) fn from_cue(
+        mcue: &MaterializedCue,
+        fixture_data_provider: &FixtureDataProviderExt,
+        param_query: &Query<InstanceRef<Parameter>>,
+    ) -> Self {
+        let mut lit_fixtures = HashSet::new();
+        let mut candidates = Vec::new();
+        MaterializedSequence::collect_lookahead_candidates_for_mcue(
+            mcue,
+            fixture_data_provider,
+            param_query,
+            InstanceOptions {
+                lookahead_enabled: None,
+            },
+            &mut HashSet::new(),
+            &mut lit_fixtures,
+            &mut candidates,
+            true,
+        );
+        Self {
+            sources: candidates
+                .into_iter()
+                .map(|candidate| {
+                    (
+                        candidate.parameter.into(),
+                        candidate.fixture_ref.fixture_uid,
+                    )
+                })
+                .collect(),
+            lit_fixtures,
+        }
     }
 }
 

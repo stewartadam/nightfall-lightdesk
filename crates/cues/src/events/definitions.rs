@@ -44,15 +44,6 @@ pub(super) fn stabilized_sequence(
     sequence
 }
 
-/// Marks sequence-editor lookahead projection state dirty when websocket state is installed.
-pub(super) fn mark_sequence_lookahead_state_dirty(
-    dirty: &mut Option<ResMut<SequenceLookaheadStateDirty>>,
-) {
-    if let Some(dirty) = dirty.as_mut() {
-        dirty.mark();
-    }
-}
-
 /// Queue a committed cue definition update for websocket publication.
 pub(super) fn write_cue_definition_updated(
     changes: &mut MessageWriter<CueDefinitionChange>,

@@ -86,6 +86,38 @@ impl MaterializedSequence {
         }
     }
 
+    /// Returns whether an updated definition leaves this playback's steps as they are.
+    ///
+    /// Edits to the sequence's name, setup cue or release cue do. The backend rewrites the
+    /// release cue rows whenever a step's values change, so this covers most cue edits.
+    fn keeps_steps(&self, updated: &Sequence, cue_data_provider: &DataProvider<Cue>) -> bool {
+        let current = &self.sequence;
+        current.default_timing == updated.default_timing
+            && current.wrap == updated.wrap
+            && current.tracking_mode == updated.tracking_mode
+            && current.timebase == updated.timebase
+            && self.steps.len() == updated.steps.len()
+            && self.steps.iter().zip(&updated.steps).all(|(step, uid)| {
+                step.identifiers.uid == uid.0
+                    && cue_data_provider
+                        .get(uid.0)
+                        .is_ok_and(|stored| *stored == *step)
+            })
+    }
+
+    /// Returns whether a step holds an older version of its stored cue.
+    ///
+    /// Compares contents instead of following the store's changes, because a playback can be
+    /// spawned with a copy of the cue taken before an edit in the same tick. That edit is not a
+    /// change since the playback started, but the copy is outdated all the same.
+    fn has_outdated_step(&self, cue_data_provider: &DataProvider<Cue>) -> bool {
+        self.steps.iter().any(|step| {
+            cue_data_provider
+                .get(step.identifiers.uid)
+                .is_ok_and(|stored| *stored != *step)
+        })
+    }
+
     /// Rematerializes this playback from an updated sequence while preserving live cue identity.
     fn reconcile_sequence_definition(
         &mut self,
@@ -284,22 +316,26 @@ impl MaterializedSequence {
         self.invalidate_render_prefix_cache();
     }
 
+    /// Replaces and rematerializes the steps that differ from their stored cue, or every step
+    /// when `all_steps` is set.
     fn refresh_cue_definitions(
         &mut self,
+        all_steps: bool,
         cue_data_provider: &DataProvider<Cue>,
         color_path_data_provider: Option<&DataProvider<ColorPath>>,
         blueprint_data_provider: Option<&DataProvider<Blueprint>>,
         fixture_data_provider: &FixtureDataProviderExt,
         parameter_query: &Query<InstanceRef<Parameter>>,
         selection_resolver: &SpatialSelectionResolver,
-    ) -> bool {
-        let mut updated = false;
-
+    ) {
         for index in 0..self.steps.len() {
             let cue_uid = self.steps[index].identifiers.uid;
             let Ok(cue_ref) = cue_data_provider.get(cue_uid) else {
                 continue;
             };
+            if !all_steps && *cue_ref == self.steps[index] {
+                continue;
+            }
             let cue = (*cue_ref).clone();
             if !self.update_cue_definition(&cue) {
                 continue;
@@ -313,14 +349,14 @@ impl MaterializedSequence {
                 parameter_query,
                 selection_resolver,
             );
-            updated = true;
         }
-
-        updated
     }
 }
 
-/// Rematerializes running sequences after stored cue definitions change.
+/// Rematerializes the steps of running sequences whose stored cue definition changed.
+///
+/// Steps with other cues keep their materialized state, unless the fixtures, groups or color
+/// paths they were resolved against changed too. Such a sequence is rematerialized as a whole.
 pub fn rematerialize_sequences_after_cue_definition_change(
     cue_data_provider: Res<DataProvider<Cue>>,
     color_path_data_provider: Option<Res<DataProvider<ColorPath>>>,
@@ -334,8 +370,15 @@ pub fn rematerialize_sequences_after_cue_definition_change(
         return;
     }
 
+    let sources =
+        MaterializationSources::current(&selection_resolver, color_path_data_provider.as_deref());
     for mut msequence in msequence_query.iter_mut() {
+        let sources_changed = msequence.sources != sources;
+        if !sources_changed && !msequence.has_outdated_step(&cue_data_provider) {
+            continue;
+        }
         msequence.refresh_cue_definitions(
+            sources_changed,
             &cue_data_provider,
             color_path_data_provider.as_deref(),
             blueprint_data_provider.as_deref(),
@@ -343,11 +386,29 @@ pub fn rematerialize_sequences_after_cue_definition_change(
             &parameter_query.as_readonly(),
             &selection_resolver,
         );
+        if sources_changed {
+            let msequence = &mut *msequence;
+            for mcue in [&mut msequence.setup_cue, &mut msequence.release_cue] {
+                rematerialize_cue_preserving_runtime(
+                    mcue,
+                    color_path_data_provider.as_deref(),
+                    blueprint_data_provider.as_deref(),
+                    &fixture_data_provider,
+                    &parameter_query.as_readonly(),
+                    &selection_resolver,
+                );
+            }
+            msequence.invalidate_render_prefix_cache();
+            msequence.sources = sources;
+        }
     }
 }
 
 /// Reconciles running playbacks whose stored sequence definition differs from the one they
-/// materialized, and rebuilds their embedded setup and release cues.
+/// materialized, and rebuilds their embedded setup and release cues if those changed.
+///
+/// Materialized steps are kept when the new definition has the same ones, unless the fixtures,
+/// groups or color paths they were resolved against changed.
 ///
 /// Playbacks of other sequences keep their runtime state untouched. Releasing playbacks are
 /// skipped: their release fade runs from a frozen snapshot, and reconciling would discard that
@@ -370,6 +431,8 @@ pub fn rematerialize_sequences_after_sequence_definition_change(
         return;
     }
 
+    let sources =
+        MaterializationSources::current(&selection_resolver, color_path_data_provider.as_deref());
     for (entity, mut msequence, clock) in msequence_query.iter_mut() {
         let uid = msequence.sequence.identifiers.uid;
         let Ok(sequence_ref) = sequence_data_provider.get(uid) else {
@@ -379,26 +442,37 @@ pub fn rematerialize_sequences_after_sequence_definition_change(
             continue;
         }
         let sequence = (*sequence_ref).clone();
-        let setup_start_time = msequence.setup_cue.activation_time;
-        let setup_start_position = msequence.setup_cue.start_position;
-        msequence.setup_cue = MaterializedCue::materialize_with_sources(
-            &sequence.setup_cue,
-            color_path_data_provider.as_deref(),
-            blueprint_data_provider.as_deref(),
-            &fixture_data_provider,
-            &parameter_query.as_readonly(),
-            &selection_resolver,
-        );
-        msequence.setup_cue.set_activation_time(setup_start_time);
-        msequence.setup_cue.set_start_position(setup_start_position);
-        msequence.release_cue = MaterializedCue::materialize_with_sources(
-            &sequence.release_cue,
-            color_path_data_provider.as_deref(),
-            blueprint_data_provider.as_deref(),
-            &fixture_data_provider,
-            &parameter_query.as_readonly(),
-            &selection_resolver,
-        );
+        let sources_changed = msequence.sources != sources;
+        msequence.sources = sources;
+        if sources_changed || sequence.setup_cue != msequence.sequence.setup_cue {
+            let setup_start_time = msequence.setup_cue.activation_time;
+            let setup_start_position = msequence.setup_cue.start_position;
+            msequence.setup_cue = MaterializedCue::materialize_with_sources(
+                &sequence.setup_cue,
+                color_path_data_provider.as_deref(),
+                blueprint_data_provider.as_deref(),
+                &fixture_data_provider,
+                &parameter_query.as_readonly(),
+                &selection_resolver,
+            );
+            msequence.setup_cue.set_activation_time(setup_start_time);
+            msequence.setup_cue.set_start_position(setup_start_position);
+            msequence.invalidate_render_prefix_cache();
+        }
+        if sources_changed || sequence.release_cue != msequence.sequence.release_cue {
+            msequence.release_cue = MaterializedCue::materialize_with_sources(
+                &sequence.release_cue,
+                color_path_data_provider.as_deref(),
+                blueprint_data_provider.as_deref(),
+                &fixture_data_provider,
+                &parameter_query.as_readonly(),
+                &selection_resolver,
+            );
+        }
+        if !sources_changed && msequence.keeps_steps(&sequence, &cue_data_provider) {
+            msequence.sequence = sequence;
+            continue;
+        }
         let reconciliation = msequence.reconcile_sequence_definition(
             sequence,
             &cue_data_provider,

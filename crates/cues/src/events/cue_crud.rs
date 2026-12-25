@@ -109,8 +109,6 @@ pub struct CueCrudContext<'w, 's> {
     /// default rewrites.
     selection_or_fixtures:
         ParamSet<'w, 's, (CueCrudReadContext<'w>, ResMut<'w, FixtureDataProviderExt>)>,
-    /// Optional lookahead invalidation flag for sequence-affecting cue mutations.
-    sequence_lookahead_dirty: Option<ResMut<'w, SequenceLookaheadStateDirty>>,
 }
 
 /// Applies cue, cue-part, color-path, and block-tracking CRUD commands in message order.

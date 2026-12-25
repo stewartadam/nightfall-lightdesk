@@ -39,12 +39,31 @@ type RowKey = (RowScope, String, Vec<Attribute>);
 /// Identifies one fixture attribute's timing override across projections.
 type FixtureAttributeKey = (Uuid, Option<u32>, Attribute);
 
-/// One row's per-fixture timing overrides on the stored release cue.
-struct StoredRow {
-    /// The row's identity.
-    key: RowKey,
-    /// The row's per-fixture overrides.
-    overrides: Vec<FixtureAttributeTransition>,
+/// One row on the stored release cue.
+struct StoredRow<'s> {
+    /// The row's scope.
+    scope: RowScope,
+    /// The row with its per-fixture overrides.
+    instruction: &'s BoundAssertionSet,
+}
+
+impl StoredRow<'_> {
+    /// Returns the row's per-fixture timing overrides.
+    fn overrides(&self) -> &[FixtureAttributeTransition] {
+        &self.instruction.assertions.transitions_by_fixture_attribute
+    }
+
+    /// Returns whether a projected row has this row's identity.
+    fn matches(&self, scope: RowScope, projected: &BoundAssertionSet) -> bool {
+        let stored_values = &self.instruction.assertions.values;
+        let projected_values = &projected.assertions.values;
+        self.scope == scope
+            && self.instruction.selection == projected.selection
+            && stored_values.len() == projected_values.len()
+            && stored_values
+                .keys()
+                .all(|attribute| projected_values.contains_key(attribute))
+    }
 }
 
 /// Per-fixture timing overrides stored on the current release cue.
@@ -53,14 +72,14 @@ struct StoredRow {
 /// row has none, so an override the operator cleared stays cleared. Only projected rows with no
 /// stored counterpart look up overrides by fixture and attribute, and only among stored rows no
 /// projected row matched.
-struct StoredTimings {
+struct StoredTimings<'s> {
     /// Every stored row, parent rows first and then each part's rows.
-    rows: Vec<StoredRow>,
+    rows: Vec<StoredRow<'s>>,
 }
 
-impl StoredTimings {
-    /// Collects the per-fixture timing overrides of every row on a stored release cue.
-    fn from_release_cue(release_cue: &Cue) -> Self {
+impl<'s> StoredTimings<'s> {
+    /// Collects every row on a stored release cue.
+    fn from_release_cue(release_cue: &'s Cue) -> Self {
         let parent = release_cue
             .instructions
             .iter()
@@ -73,13 +92,7 @@ impl StoredTimings {
         Self {
             rows: parent
                 .chain(parts)
-                .map(|(scope, instruction)| StoredRow {
-                    key: row_key(scope, instruction),
-                    overrides: instruction
-                        .assertions
-                        .transitions_by_fixture_attribute
-                        .clone(),
-                })
+                .map(|(scope, instruction)| StoredRow { scope, instruction })
                 .collect(),
         }
     }
@@ -89,13 +102,33 @@ impl StoredTimings {
     /// Rows first claim the stored row with the same identity, in order. Rows left without one
     /// then take the overrides of unclaimed stored rows for their resolved fixtures and
     /// attributes, which carries timing over when a row's selection or attributes change.
+    ///
+    /// Most edits change values and leave every row in place, so rows that all match in order skip
+    /// building the row keys, which hold whole selections as text.
     fn assign<'a>(
         self,
         projected: impl IntoIterator<Item = (RowScope, &'a mut BoundAssertionSet)>,
     ) {
+        let projected = projected.into_iter().collect::<Vec<_>>();
+        let rows_in_place = projected.len() == self.rows.len()
+            && self
+                .rows
+                .iter()
+                .zip(&projected)
+                .all(|(row, (scope, instruction))| row.matches(*scope, instruction));
+        if rows_in_place {
+            for (row, (_, instruction)) in self.rows.iter().zip(projected) {
+                instruction.assertions.transitions_by_fixture_attribute = row.overrides().to_vec();
+            }
+            return;
+        }
+
         let mut by_row: HashMap<RowKey, VecDeque<usize>> = HashMap::new();
         for (index, row) in self.rows.iter().enumerate() {
-            by_row.entry(row.key.clone()).or_default().push_back(index);
+            by_row
+                .entry(row_key(row.scope, row.instruction))
+                .or_default()
+                .push_back(index);
         }
 
         let mut claimed = vec![false; self.rows.len()];
@@ -108,7 +141,7 @@ impl StoredTimings {
                 Some(index) => {
                     claimed[index] = true;
                     instruction.assertions.transitions_by_fixture_attribute =
-                        self.rows[index].overrides.clone();
+                        self.rows[index].overrides().to_vec();
                 }
                 None => unmatched.push(instruction),
             }
@@ -122,7 +155,7 @@ impl StoredTimings {
             .zip(&claimed)
             .filter(|(_, claimed)| !**claimed)
         {
-            for entry in &row.overrides {
+            for entry in row.overrides() {
                 for (attribute, transition) in &entry.transitions_by_attribute {
                     by_fixture_attribute
                         .entry((

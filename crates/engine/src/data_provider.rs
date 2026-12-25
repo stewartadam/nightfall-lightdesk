@@ -8,7 +8,7 @@
 
 //! Generic ECS data provider for managing items with identifiers.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -166,8 +166,24 @@ pub struct DataRevision {
 pub enum DataChanges {
     /// The provider was cleared or replaced, so every item must be treated as changed.
     All,
-    /// UUIDs of items added, replaced or removed, in no particular order.
-    Items(Vec<Uuid>),
+    /// UUIDs of items added, replaced or removed.
+    Items(HashSet<Uuid>),
+}
+
+impl DataChanges {
+    /// Returns whether no item changed.
+    pub fn is_empty(&self) -> bool {
+        matches!(self, Self::Items(uids) if uids.is_empty())
+    }
+
+    /// Returns whether the item with this UUID was added, replaced or removed, or must be treated
+    /// as such.
+    pub fn contains(&self, uid: &Uuid) -> bool {
+        match self {
+            Self::All => true,
+            Self::Items(uids) => uids.contains(uid),
+        }
+    }
 }
 
 /// Records which items changed at which revision, so consumers can process only those items.
@@ -275,7 +291,7 @@ impl<T: HasIdentifiers> DataProvider<T> {
             return DataChanges::All;
         }
         if since.revision == journal.revision {
-            return DataChanges::Items(Vec::new());
+            return DataChanges::Items(HashSet::new());
         }
         DataChanges::Items(
             journal
@@ -368,19 +384,22 @@ mod tests {
         provider.add(item(1)).unwrap();
         provider.add(item(2)).unwrap();
         let revision = provider.revision();
-        assert_eq!(provider.changes_since(revision), DataChanges::Items(vec![]));
+        assert_eq!(
+            provider.changes_since(revision),
+            DataChanges::Items(HashSet::new())
+        );
 
         provider.add(item(2)).unwrap();
         provider.add(item(3)).unwrap();
         provider.remove(&Uuid::from_u128(1)).unwrap();
-        let DataChanges::Items(mut changed) = provider.changes_since(revision) else {
-            panic!("expected item changes");
-        };
-        changed.sort();
+        let changes = provider.changes_since(revision);
         assert_eq!(
-            changed,
-            vec![Uuid::from_u128(1), Uuid::from_u128(2), Uuid::from_u128(3)]
+            changes,
+            DataChanges::Items(HashSet::from([1, 2, 3].map(Uuid::from_u128)))
         );
+        assert!(!changes.is_empty());
+        assert!(changes.contains(&Uuid::from_u128(1)));
+        assert!(!changes.contains(&Uuid::from_u128(4)));
     }
 
     /// Verifies a cleared provider, a replaced provider and the default revision all report
@@ -397,7 +416,10 @@ mod tests {
         let mut duplicate = item(1);
         duplicate.identifiers.uid = Uuid::from_u128(9);
         assert!(provider.add(duplicate).is_err());
-        assert_eq!(provider.changes_since(revision), DataChanges::Items(vec![]));
+        assert_eq!(
+            provider.changes_since(revision),
+            DataChanges::Items(HashSet::new())
+        );
 
         provider.clear();
         assert_eq!(provider.changes_since(revision), DataChanges::All);

@@ -189,6 +189,7 @@ fn sequence_step_activation_updates_cue_start_position() {
         activation_time: original_activation,
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::ZERO,
+        sources: Default::default(),
     };
 
     materialized.next_at_playback_position(Some(Duration::from_millis(900)));
@@ -293,6 +294,7 @@ fn sequence_step_activation_without_clock_uses_position_anchors() {
         activation_time: original_activation,
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::ZERO,
+        sources: Default::default(),
     };
 
     materialized.next();
@@ -433,6 +435,7 @@ fn sequence_render_uses_instance_clock_for_active_cue_transition() {
         activation_time: Instant::now() - Duration::from_secs(10),
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::ZERO,
+        sources: Default::default(),
     };
     let clock = InstanceClock {
         position: Duration::from_millis(500),
@@ -516,6 +519,7 @@ fn sequence_render_without_instance_clock_uses_zero_elapsed() {
         activation_time: Instant::now() - Duration::from_secs(10),
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::ZERO,
+        sources: Default::default(),
     };
 
     let mut param_query_state = world.query::<InstanceMut<Parameter>>();
@@ -615,6 +619,7 @@ fn derived_color_path_emitters_track_any_active_rgb_parent() {
         activation_time: Instant::now() - Duration::from_secs(10),
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::ZERO,
+        sources: Default::default(),
     };
     let clock = InstanceClock {
         position: Duration::from_millis(500),
@@ -729,6 +734,7 @@ fn sequence_render_uses_instance_clock_for_retained_cue_transition() {
         activation_time: Instant::now() - Duration::from_secs(10),
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::from_millis(500),
+        sources: Default::default(),
     };
     let clock = InstanceClock {
         position: Duration::from_millis(750),
@@ -836,6 +842,7 @@ fn sequence_render_uses_instance_clock_for_transition_source_layer() {
         activation_time: Instant::now() - Duration::from_secs(10),
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::ZERO,
+        sources: Default::default(),
     };
     let clock = InstanceClock {
         position: Duration::from_millis(500),
@@ -934,6 +941,7 @@ fn sequence_render_caches_stable_prefix_before_active_current_cue() {
         activation_time: Instant::now() - Duration::from_secs(10),
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::from_millis(500),
+        sources: Default::default(),
     };
     let clock = InstanceClock {
         position: Duration::from_secs(1),
@@ -1034,6 +1042,7 @@ fn sequence_render_prefix_cache_is_not_reused_before_valid_position() {
         activation_time: Instant::now() - Duration::from_secs(10),
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::from_millis(500),
+        sources: Default::default(),
     };
     let complete_clock = InstanceClock {
         position: Duration::from_secs(1),
@@ -1152,6 +1161,7 @@ fn sequence_render_prefix_cache_reuses_stable_prefix_for_later_playback_position
         activation_time: Instant::now() - Duration::from_secs(10),
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::from_millis(500),
+        sources: Default::default(),
     };
     let first_clock = InstanceClock {
         position: Duration::from_secs(1),
@@ -1264,6 +1274,7 @@ fn stable_two_cue_sequence(
         activation_time: Instant::now() - Duration::from_secs(10),
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::ZERO,
+        sources: Default::default(),
     };
     (materialized, first_parameter, second_parameter)
 }
@@ -1433,6 +1444,7 @@ fn sequence_render_keeps_transition_source_layer_dynamic_until_cleared() {
         activation_time: Instant::now() - Duration::from_secs(10),
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::ZERO,
+        sources: Default::default(),
     };
     let mut param_query_state = world.query::<InstanceMut<Parameter>>();
     let mut param_query = param_query_state.query_mut(&mut world);
@@ -1529,6 +1541,7 @@ fn sequence_setup_compositing_context_uses_sequence_start_position() {
         activation_time: Instant::now(),
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::ZERO,
+        sources: Default::default(),
     };
     materialized.set_current_transition_position(Duration::from_secs(10));
     let clock = InstanceClock {
@@ -2512,6 +2525,7 @@ fn terminated_sequence() -> MaterializedSequence {
         activation_time: Instant::now() - std::time::Duration::from_millis(5),
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::ZERO,
+        sources: Default::default(),
     }
 }
 
@@ -3286,6 +3300,7 @@ fn advance_sequences_uses_instance_clock_for_after_delay() {
                 activation_time: Instant::now() - Duration::from_secs(10),
                 playback_start_position: Duration::ZERO,
                 last_activation_position: Duration::ZERO,
+                sources: Default::default(),
             },
             instance_id,
             InstanceClock {
@@ -3372,6 +3387,7 @@ fn advance_sequences_after_delay_allows_overlapping_assertion_transition() {
                 activation_time: Instant::now(),
                 playback_start_position: Duration::ZERO,
                 last_activation_position: Duration::ZERO,
+                sources: Default::default(),
             },
             instance_id,
             InstanceClock {
@@ -3515,6 +3531,7 @@ fn after_delay_overlap_keeps_retained_htp_assertions_active() {
         activation_time: Instant::now(),
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::ZERO,
+        sources: Default::default(),
     };
     let clock = InstanceClock {
         position: Duration::from_millis(724),
@@ -3641,6 +3658,7 @@ fn reconstructing_prefix_preserves_prior_at_trigger_anchor() {
         activation_time: Instant::now(),
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::ZERO,
+        sources: Default::default(),
     };
 
     materialized
@@ -3725,6 +3743,7 @@ fn reconstructing_prefix_uses_empty_cue_authored_duration_for_follow_previous() 
         activation_time: Instant::now(),
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::ZERO,
+        sources: Default::default(),
     };
 
     materialized
@@ -3809,6 +3828,7 @@ fn reconstructing_prefix_stops_at_manual_boundary() {
         activation_time: Instant::now(),
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::ZERO,
+        sources: Default::default(),
     };
 
     materialized
@@ -3876,6 +3896,7 @@ fn first_cue_after_delay_only_applies_when_wrapping() {
         activation_time: Instant::now(),
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::ZERO,
+        sources: Default::default(),
     };
 
     assert_eq!(
@@ -3969,6 +3990,7 @@ fn wraparound_after_delay_waits_for_current_assertion_transition() {
         activation_time: Instant::now(),
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::ZERO,
+        sources: Default::default(),
     };
 
     assert_eq!(
@@ -4045,6 +4067,7 @@ fn wraparound_after_delay_waits_for_empty_cue_authored_transition() {
         activation_time: Instant::now(),
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::ZERO,
+        sources: Default::default(),
     };
 
     assert_eq!(
@@ -4193,6 +4216,7 @@ fn advance_sequences_waits_for_final_cue_transition_span() {
                 activation_time: Instant::now(),
                 playback_start_position: Duration::ZERO,
                 last_activation_position: Duration::from_millis(200),
+                sources: Default::default(),
             },
             instance_id,
             InstanceClock {
@@ -4388,6 +4412,7 @@ fn advance_sequences_waits_for_empty_final_cue_authored_duration() {
                 activation_time: Instant::now(),
                 playback_start_position: Duration::ZERO,
                 last_activation_position: Duration::from_millis(200),
+                sources: Default::default(),
             },
             instance_id,
             InstanceClock {
@@ -4501,6 +4526,7 @@ fn advance_sequences_waits_for_retained_prior_cue_transition_span() {
                 activation_time: Instant::now(),
                 playback_start_position: Duration::ZERO,
                 last_activation_position: Duration::ZERO,
+                sources: Default::default(),
             },
             instance_id,
             InstanceClock {
@@ -4611,6 +4637,7 @@ fn runtime_status_reports_current_and_next_sequence_position() {
         activation_time: Instant::now(),
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::ZERO,
+        sources: Default::default(),
     };
 
     let sequence_uid = materialized.sequence.identifiers.uid;
@@ -4684,6 +4711,7 @@ fn follow_previous_waits_for_cue_assertion_transitions() {
         activation_time: Instant::now() - std::time::Duration::from_secs(4),
         playback_start_position: Duration::ZERO,
         last_activation_position: Duration::ZERO,
+        sources: Default::default(),
     };
 
     assert_eq!(materialized.next_autonomous_activation_position(None), None);

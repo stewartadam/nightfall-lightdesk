@@ -182,7 +182,7 @@ impl ReferenceSources<'_, '_> {
                 };
                 true
             })
-            .collect::<Vec<_>>();
+            .collect::<HashSet<_>>();
         for (domain, uids) in [
             (ReferenceDomain::Group, groups),
             (ReferenceDomain::Cue, cues),
@@ -389,7 +389,7 @@ impl ReferenceSources<'_, '_> {
 const ROUTE_UID_PREFIX: &str = "output-route-";
 
 /// Returns the changed item UIDs, or none when every item must be treated as changed.
-fn items(changes: DataChanges) -> Option<Vec<Uuid>> {
+fn items(changes: DataChanges) -> Option<HashSet<Uuid>> {
     match changes {
         DataChanges::All => None,
         DataChanges::Items(uids) => Some(uids),

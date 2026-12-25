@@ -16,14 +16,12 @@ pub fn sequence_crud_events(
     mut events: MessageReader<CommandEnvelope<CueCommand>>,
     mut outbound: CommandResponder,
     mut sequence_definition_changes: MessageWriter<SequenceDefinitionChange>,
-    mut sequence_lookahead_dirty: Option<ResMut<SequenceLookaheadStateDirty>>,
     selection_resolver: SpatialSelectionResolver,
 ) {
     for envelope in events.read() {
         let command_id = envelope.command_id.into();
         match &envelope.command {
             CueCommand::StoreSequence(sequence) => {
-                mark_sequence_lookahead_state_dirty(&mut sequence_lookahead_dirty);
                 if store_sequence_definition(
                     sequence,
                     &selection_resolver,
@@ -37,7 +35,6 @@ pub fn sequence_crud_events(
             }
 
             CueCommand::RenameSequence { id, new_id } => {
-                mark_sequence_lookahead_state_dirty(&mut sequence_lookahead_dirty);
                 tracing::debug!("Renaming sequence with ID: {} to {}", id, new_id);
                 if sequence_data_provider.from_id(*new_id).is_ok() {
                     tracing::warn!(
@@ -72,7 +69,6 @@ pub fn sequence_crud_events(
             }
 
             CueCommand::DeleteSequence(id) => {
-                mark_sequence_lookahead_state_dirty(&mut sequence_lookahead_dirty);
                 tracing::debug!("Deleting sequence with ID: {}", id);
                 let maybe_uid = sequence_data_provider
                     .from_id(*id)
@@ -106,17 +102,22 @@ pub fn sequence_crud_events(
 
 /// Keeps every sequence's release cue rows in step with the values its cues assert, storing and
 /// publishing a sequence only when its rows actually change.
+///
+/// Only sequences that changed, or that step through a changed cue, are projected again.
 pub fn sync_release_cue_rows(
     mut sequence_data_provider: ResMut<DataProvider<Sequence>>,
     cue_data_provider: Res<DataProvider<Cue>>,
     mut sequence_definition_changes: MessageWriter<SequenceDefinitionChange>,
+    mut cursor: Local<DefinitionCursor>,
 ) {
-    if !sequence_data_provider.is_changed() && !cue_data_provider.is_changed() {
+    let changes = cursor.advance(&cue_data_provider, &sequence_data_provider);
+    if changes.is_empty() {
         return;
     }
 
     let updated: Vec<Sequence> = sequence_data_provider
         .iter()
+        .filter(|entry| changes.affect_sequence(entry.value()))
         .filter_map(|entry| {
             let sequence = entry.value();
             let release_cue = crate::release_cue_rows::release_cue_rows_update(sequence, |uid| {
