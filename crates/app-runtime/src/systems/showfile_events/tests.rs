@@ -924,6 +924,84 @@ fn missing_audio_does_not_block_saving_or_opening() {
     nightfall::set_nightfall_data_dir(None);
 }
 
+/// An import that takes no timelines, boards or scene objects does not read the source show's
+/// media, so a missing track only fails an import that needs it.
+#[test]
+fn import_reads_only_the_media_it_takes() {
+    let (_guard, root) = managed_show_fixture();
+    let audio = "timeline-audio/track.wav";
+    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    std::fs::create_dir_all(draft.join("timeline-audio")).unwrap();
+    std::fs::write(draft.join(audio), b"audio").unwrap();
+    let source = snapshot_with_audio(audio);
+    let saved = save_managed_show("Tour", &source);
+    std::fs::remove_dir_all(saved.join("assets")).unwrap();
+    std::fs::create_dir(saved.join("assets")).unwrap();
+    let current = collect_snapshot(&mut setup_world());
+    let destination = root.path().join("destination");
+    let without_media = ShowfileImportOptions {
+        timelines: ShowfileImportPolicy::Skip,
+        boards: ShowfileImportPolicy::Skip,
+        scene_objects: ShowfileImportPolicy::Skip,
+        ..Default::default()
+    };
+    let with_timelines = ShowfileImportOptions {
+        timelines: ShowfileImportPolicy::Overwrite,
+        ..without_media.clone()
+    };
+
+    let prepare = |options: &ShowfileImportOptions| {
+        prepare_imported_showfile_assets(
+            &mut source.clone(),
+            &current,
+            options,
+            &saved,
+            &destination,
+        )
+    };
+    assert_eq!(prepare(&without_media), Ok(()));
+    assert!(prepare(&with_timelines).is_err());
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// The check of a draft reports missing media only while the draft uses it. Media that stays
+/// listed for undo after its track is gone is not reported.
+#[test]
+fn draft_check_skips_media_the_draft_no_longer_uses() {
+    let (_guard, _root) = managed_show_fixture();
+    let audio = "timeline-audio/track.wav";
+    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    std::fs::create_dir_all(draft.join("timeline-audio")).unwrap();
+    std::fs::write(draft.join(audio), b"audio").unwrap();
+    let mut snapshot = snapshot_with_audio(audio);
+    let saved = save_managed_show("Tour", &snapshot);
+    std::fs::remove_dir_all(saved.join("assets")).unwrap();
+    std::fs::create_dir(saved.join("assets")).unwrap();
+    let missing = || {
+        check::check_show(&saved, &check::CheckTarget::Draft, |_, _| {})
+            .unwrap()
+            .media
+            .len()
+    };
+    assert_eq!(missing(), 1);
+
+    snapshot.timelines.clear();
+    let hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata).unwrap();
+    let encoded = nightfall_showfile_history::EncodedSnapshot::new(&snapshot).unwrap();
+    storage::write_encoded_snapshot_to_dir(&encoded, &draft, hash, None).unwrap();
+    assert!(
+        nightfall::draft_assets::bindings(&draft)
+            .unwrap()
+            .contains_key(audio)
+    );
+    assert_eq!(missing(), 0);
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
 /// A draft made from another show's folder gets its own audio, so it keeps working when that
 /// folder is removed. The same holds for an import from a draft that shares its show's audio.
 #[test]
@@ -938,7 +1016,7 @@ fn media_from_another_show_is_copied() {
 
     for source in [&saved, &draft] {
         let staging = tempfile::tempdir().unwrap();
-        let plain = history::plain_media_dir(source, staging.path()).unwrap();
+        let plain = history::plain_media_dir(source, staging.path(), |_| true).unwrap();
         assert_eq!(std::fs::read(plain.join(audio)).unwrap(), b"audio");
     }
 

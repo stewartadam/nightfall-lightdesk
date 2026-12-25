@@ -34,9 +34,30 @@ pub(super) fn prepare_imported_showfile_assets(
     validate_showfile_import_options(options)?;
 
     let source_show_data_dir = showfile_snapshot_dir_from_path(import_path)?;
+    let imported_media = [
+        (SHOWFILE_TIMELINE_AUDIO_DIR, options.timelines),
+        (BOARD_IMAGE_DIR, options.boards),
+        ("scene-objects", options.scene_objects),
+    ];
+    if imported_media
+        .iter()
+        .all(|(_, policy)| *policy == ShowfileImportPolicy::Skip)
+    {
+        return Ok(());
+    }
+    // Media of a domain that is not imported is left where it is, so an import of cues does not
+    // copy the show's audio or fail because a track is missing.
+    let wanted = |name: &str| {
+        imported_media.iter().any(|(directory, policy)| {
+            *policy != ShowfileImportPolicy::Skip
+                && name
+                    .strip_prefix(directory)
+                    .is_some_and(|rest| rest.starts_with('/'))
+        })
+    };
     let staging = tempfile::tempdir().map_err(|error| error.to_string())?;
     let source_show_data_dir =
-        super::history::plain_media_dir(source_show_data_dir, staging.path())?;
+        super::history::plain_media_dir(source_show_data_dir, staging.path(), wanted)?;
     let source_show_data_dir = source_show_data_dir.as_path();
 
     copy_imported_timeline_audio_assets(
