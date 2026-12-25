@@ -255,7 +255,8 @@ test("desktop window explains a taken port and continues once it is free", async
     `Nightfall failed to start because its port (${port}) is in use by another instance of Nightfall. Quit it, then try again.`,
   );
   await expect(page.getByTestId("startup-splash")).toBeVisible();
-  await expect(dialog.getByRole("button").last()).toHaveText("Quit");
+  await expect(dialog.getByRole("button").first()).toHaveText("Quit");
+  await expect(dialog.getByRole("button").last()).toHaveText("Try Again");
   await page.screenshot({ path: testInfo.outputPath("port-taken.png") });
 
   const tryAgain = dialog.getByRole("button", { name: "Try Again" });

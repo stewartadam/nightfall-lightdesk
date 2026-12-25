@@ -173,6 +173,13 @@ export function EngineStartDialog() {
                 </Show>
               </DialogBody>
               <DialogFooter>
+                <Button
+                  type="button"
+                  class="mr-auto"
+                  onClick={() => void quitDesktopApp()}
+                >
+                  Quit
+                </Button>
                 <Show when={current().inUse && current().byNightfall}>
                   <Button
                     type="button"
@@ -192,9 +199,6 @@ export function EngineStartDialog() {
                   onClick={retry}
                 >
                   Try Again
-                </Button>
-                <Button type="button" onClick={() => void quitDesktopApp()}>
-                  Quit
                 </Button>
               </DialogFooter>
             </Dialog>

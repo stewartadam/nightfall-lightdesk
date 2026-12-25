@@ -54,7 +54,7 @@ The following table lists each case, how to reproduce it with the `port_holder` 
 
 - A port that another program holds gets the title **Port conflict**. A port that the system refuses gets **Could not start the Nightfall engine**, with the system's reason below the explanation.
 - The body names the port and says whether another instance of Nightfall or another application holds it.
-- The actions are **Quit Other Instance** when another Nightfall holds the port, then **Try Again**, then **Quit** on the far right. **Try Again** is the default action and only ever checks the port again.
+- **Quit** sits alone on the left side of the dialog, apart from the actions that deal with the conflict. On the right are **Quit Other Instance**, when another Nightfall holds the port, and then **Try Again**. **Try Again** is the default action and only ever checks the port again.
 - A button whose action is under way keeps its label and shows a spinner. The other actions are disabled until the outcome arrives, except **Quit**.
 - The dialog can't be dismissed, because the app has nothing to show without an engine.
 
