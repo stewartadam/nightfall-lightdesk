@@ -206,8 +206,8 @@ test("missing media is listed and the show can open anyway", async ({
 test("a long media check shows its progress", async ({ backendSlot, page }) => {
   const festival = showDir(backendSlot.dataDir, "Festival");
   // A sparse file takes no disk space and still has to be read in full.
-  mkdirSync(join(festival, "assets"), { recursive: true });
-  const stored = join(festival, "assets", "set-0a1b2c3d.wav");
+  mkdirSync(join(festival, "assets", "timeline-audio"), { recursive: true });
+  const stored = join(festival, "assets", "timeline-audio", "set-0a1b2c3d.wav");
   writeFileSync(stored, "");
   truncateSync(stored, 3_000_000_000);
   writeShowfileRevisionSync(
@@ -215,7 +215,7 @@ test("a long media check shows its progress", async ({ backendSlot, page }) => {
     readFileSync(SHOWFILE_FIXTURE_PATH, "utf8"),
     {
       "timeline-audio/set.wav": {
-        file: "set-0a1b2c3d.wav",
+        file: "timeline-audio/set-0a1b2c3d.wav",
         sha256:
           "0a1b2c3d00000000000000000000000000000000000000000000000000000000",
       },

@@ -57,12 +57,19 @@ pub fn media(name: &str) -> bool {
             .is_some_and(|(directory, _)| MEDIA_DIRS.contains(&directory))
 }
 
-/// Return whether a stored file name stays directly inside the assets folder.
+/// Return whether a stored file name stays inside the assets folder: a plain file name, or one
+/// folder and a file name.
 fn stored_file(file: &str) -> bool {
-    !file.is_empty()
-        && !file.starts_with('.')
-        && !file.contains(['/', '\\', ':', '\0'])
-        && Path::new(file).file_name().and_then(|name| name.to_str()) == Some(file)
+    /// Return whether one part of the name is a plain file or folder name.
+    fn plain(part: &str) -> bool {
+        !part.is_empty()
+            && !part.starts_with('.')
+            && !part.contains(['/', '\\', ':', '\0'])
+            && Path::new(part).file_name().and_then(|name| name.to_str()) == Some(part)
+    }
+    let mut parts = file.split('/');
+    let valid = parts.by_ref().take(2).all(plain);
+    valid && parts.next().is_none()
 }
 
 /// Reject broken metadata instead of silently dropping assets on save.

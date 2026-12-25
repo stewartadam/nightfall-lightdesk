@@ -77,23 +77,24 @@ fn media_files_are_named_after_their_original_name() -> io::Result<()> {
     let track = h.import("timeline-audio/t1/Opening Track.MP3", &b"audio"[..])?;
     assert_eq!(
         track.file,
-        format!("Opening Track-{}.mp3", &track.sha256[..8])
+        format!("timeline-audio/Opening Track-{}.mp3", &track.sha256[..8])
     );
     assert!(root.join("assets").join(&track.file).is_file());
     let image = h.import("board-images/0123abcd", &b"image"[..])?;
-    assert_eq!(image.file, image.sha256);
+    assert_eq!(image.file, format!("board-images/{}", image.sha256));
     assert_eq!(
         asset_file_name("fixtures/a/b:c?.gdtf", &track.sha256),
-        format!("b_c_-{}.gdtf", &track.sha256[..8])
+        format!("fixtures/b_c_-{}.gdtf", &track.sha256[..8])
     );
     assert_eq!(
         asset_file_name("modules/...", &track.sha256),
-        format!("file-{}", &track.sha256[..8])
+        format!("modules/file-{}", &track.sha256[..8])
     );
     Ok(())
 }
 
-/// Audio stays while a kept revision or a pinned file uses it, and only then.
+/// Audio stays while a kept revision or a pinned file uses it, and only then. A category folder
+/// goes with its last file, and a stored file is never more than one folder deep.
 #[test]
 fn old_audio_survives_retention_and_pins() -> io::Result<()> {
     let dir = tempfile::tempdir()?;
@@ -111,6 +112,19 @@ fn old_audio_survives_retention_and_pins() -> io::Result<()> {
     h.collect(Default::default())?;
     assert!(h.asset_path(&a).is_err());
     assert!(h.asset_path(&b).is_ok());
+
+    let image = h.import("board-images/0123abcd", &b"image"[..])?;
+    let images = h.asset_path(&image)?.parent().unwrap().to_owned();
+    assert!(images.ends_with("assets/board-images"));
+    h.collect(Default::default())?;
+    assert!(!images.exists());
+    for file in ["a/b/c.wav", "a/../c.wav", "/c.wav", "a/", ".writer"] {
+        let nested = Asset {
+            file: file.into(),
+            sha256: image.sha256.clone(),
+        };
+        assert!(h.asset_path(&nested).is_err(), "{file}");
+    }
     Ok(())
 }
 

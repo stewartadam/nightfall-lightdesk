@@ -16,7 +16,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import {
   clonePlaywrightDataDir,
@@ -111,12 +111,17 @@ test("sanitized seed shows keep one save with transports off", () => {
   const show = mkdtempSync(join(tmpdir(), "nightfall-seed-show-"));
   try {
     const assets = {
-      "timeline-audio/a/track.mp3": { file: "track-0a1b2c3d.mp3", sha256: "0" },
+      "timeline-audio/a/track.mp3": {
+        file: "timeline-audio/track-0a1b2c3d.mp3",
+        sha256: "0",
+      },
     };
     writeShowfileRevisionSync(show, SEED_SHOW_JSON);
     writeShowfileRevisionSync(show, SEED_SHOW_JSON, assets);
     writeSeedFile(show, "draft", "showfile.json");
-    writeFileSync(join(show, "assets", "track-0a1b2c3d.mp3"), "audio");
+    const stored = join(show, "assets", "timeline-audio", "track-0a1b2c3d.mp3");
+    mkdirSync(dirname(stored), { recursive: true });
+    writeFileSync(stored, "audio");
 
     sanitizePlaywrightShowfile(show);
 
@@ -129,10 +134,7 @@ test("sanitized seed shows keep one save with transports off", () => {
       usb_output_enabled: false,
     });
     assert.equal(existsSync(join(show, "draft")), false);
-    assert.equal(
-      readFileSync(join(show, "assets", "track-0a1b2c3d.mp3"), "utf8"),
-      "audio",
-    );
+    assert.equal(readFileSync(stored, "utf8"), "audio");
   } finally {
     rmSync(show, { force: true, recursive: true });
   }
