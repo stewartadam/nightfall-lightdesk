@@ -900,6 +900,7 @@ fn ordered_before(graph: &ScheduleGraph, earlier: NodeId, later: NodeId) -> bool
 fn definition_followers_run_after_programmer_stores() {
     let mut app = App::new();
     add_apply_commands(&mut app);
+    app.publish_object_changes::<Cue>();
     register_event_systems(&mut app);
     app.world_mut()
         .schedule_scope(ApplyCommands, |world, schedule| {
@@ -918,7 +919,7 @@ fn definition_followers_run_after_programmer_stores() {
             let store = node("::cue_store_operations");
             for follower in [
                 "::sync_release_cue_rows",
-                "::rematerialize_sequences_after_cue_definition_change",
+                "::rematerialize_cues_after_input_changes",
                 "::rematerialize_sequences_after_sequence_definition_change",
             ] {
                 assert!(

@@ -16,8 +16,9 @@
 //!
 //! # When to use `ObjectChanged` instead
 //!
-//! [`ObjectChanged`] messages come from the same journals and suit systems that run in `Update`
-//! after [`ObjectChangePublication`]. The systems that use a cursor run at other times:
+//! [`ObjectChanged`] messages come from the same journals and suit systems that run after
+//! [`ObjectChangePublication`], in `ApplyCommands` or `Update`. The systems that use a cursor run
+//! at other times:
 //!
 //! - [`sync_release_cue_rows`](crate::events::sync_release_cue_rows) runs while commands are being
 //!   applied, before the messages are written, so its rows would lag behind the edit.

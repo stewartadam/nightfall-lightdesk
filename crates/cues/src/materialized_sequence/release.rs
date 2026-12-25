@@ -43,11 +43,21 @@ impl MaterializedSequence {
             return;
         };
 
+        // A group change in the same frame as the release has not been rendered yet.
+        if self.has_unrendered_group_change() {
+            self.apply_departed_values(
+                &mut last_rendered_layer.clone(),
+                Some(release_position),
+                data_provider,
+                parameter_query,
+            );
+        }
+
         self.release_started_position = Some(release_position);
         self.release_duration_floor = self.release_cue_timing_duration();
-        let release_timings = self.release_cue.release_timings_by_parameter();
-        let preserve_unmatched_parameters =
-            !cue_has_scoped_instructions(&self.release_cue.cue) || release_timings.is_empty();
+        let release_timings = ReleaseTimings::of(&self.release_cue);
+        let preserve_unmatched_parameters = !cue_has_scoped_instructions(&self.release_cue.cue)
+            || release_timings.by_parameter.is_empty();
         let scoped_unmatched_hold_transition =
             self.scoped_unmatched_release_hold_transition(release_position);
         let mut release_layer = Layer::new(self.identifiers().label.clone(), self.priority);
@@ -55,18 +65,7 @@ impl MaterializedSequence {
 
         for (parameter, (value, _)) in last_rendered_layer.absolute.iter() {
             let transition = release_timings
-                .get(parameter)
-                .map(|timing| {
-                    release_transition_from_release_cue_timing(
-                        &parameter,
-                        timing,
-                        parameter_query,
-                        release_position,
-                    )
-                })
-                .or_else(|| {
-                    self.global_release_transition(&parameter, parameter_query, release_position)
-                })
+                .transition(&parameter, parameter_query, release_position)
                 .or_else(|| scoped_unmatched_hold_transition.clone())
                 .map(Some)
                 .or_else(|| preserve_unmatched_parameters.then_some(None));
@@ -78,18 +77,7 @@ impl MaterializedSequence {
         }
         for (parameter, (value, _)) in last_rendered_layer.relative.iter() {
             let transition = release_timings
-                .get(parameter)
-                .map(|timing| {
-                    release_transition_from_release_cue_timing(
-                        &parameter,
-                        timing,
-                        parameter_query,
-                        release_position,
-                    )
-                })
-                .or_else(|| {
-                    self.global_release_transition(&parameter, parameter_query, release_position)
-                })
+                .transition(&parameter, parameter_query, release_position)
                 .or_else(|| scoped_unmatched_hold_transition.clone())
                 .map(Some)
                 .or_else(|| preserve_unmatched_parameters.then_some(None));
@@ -100,58 +88,26 @@ impl MaterializedSequence {
             }
         }
 
-        let mut release_cue = MaterializedCue {
-            cue: self.release_cue.cue.clone(),
-            values: release_layer,
-            priority: self.priority,
-            activation_time: last_rendered_layer.activation_time,
-            start_position: release_position,
-            ..Default::default()
-        };
-        release_cue.apply_release_holds(data_provider, parameter_query);
-        [
-            &mut release_cue.values.absolute,
-            &mut release_cue.values.relative,
-        ]
-        .iter_mut()
-        .for_each(|layer| {
-            layer.iter_mut().for_each(|(_, (_, transition))| {
-                if let Some(transition) = transition.as_mut() {
-                    transition.mark_released_at_position_if_unset(release_position);
-                }
-            });
-        });
-
-        self.release_layer = Some(release_cue.values);
-    }
-
-    /// Builds the sequence release cue's global timing as a release-layer entry transition.
-    fn global_release_transition(
-        &self,
-        parameter: &ParameterRef,
-        parameter_query: &Query<InstanceRef<Parameter>>,
-        release_position: Duration,
-    ) -> Option<MaterializedTransition> {
-        if cue_has_scoped_instructions(&self.release_cue.cue) {
-            return None;
-        }
-        if !global_release_timing_applies_to_parameter(
-            parameter,
-            &self.release_cue.cue.transitions,
-            parameter_query,
-        ) {
-            return None;
-        }
-
-        let mut transition = Transition::default();
-        transition.apply_some(self.release_cue.cue.transitions.clone());
-        let timing = MaterializedTransition::from_transition(&transition, 0, 1);
-        Some(release_transition_from_release_cue_timing(
-            parameter,
-            &timing,
-            parameter_query,
+        let mut release_layer = layer_released_with_holds(
+            release_layer,
+            &self.release_cue.cue,
             release_position,
-        ))
+            data_provider,
+            parameter_query,
+        );
+        if let Some(departed) = self.departed_values.take() {
+            for (values, departed) in [
+                (&mut release_layer.absolute, departed.absolute),
+                (&mut release_layer.relative, departed.relative),
+            ] {
+                for (parameter, value) in departed.iter() {
+                    if !values.contains_key(parameter) {
+                        values.insert(parameter, value.clone());
+                    }
+                }
+            }
+        }
+        self.release_layer = Some(release_layer);
     }
 
     /// Builds a hold-only transition placeholder for values outside a scoped release cue's instructions.
@@ -278,6 +234,76 @@ impl MaterializedSequence {
             .cue_entry_duration()
             .max(self.sequence.release_cue.authored_duration())
     }
+}
+
+/// Release timing a sequence's release cue gives to the values the sequence asserts.
+pub(super) struct ReleaseTimings {
+    /// Timing of the parameters the release cue has instructions for.
+    by_parameter: ParameterMap<MaterializedTransition>,
+    /// Cue-wide timing, for a release cue without instructions.
+    global: Option<PartialTransition>,
+}
+
+impl ReleaseTimings {
+    /// Reads the timing of a materialized release cue.
+    pub(super) fn of(release_cue: &MaterializedCue) -> Self {
+        Self {
+            by_parameter: release_cue.release_timings_by_parameter(),
+            global: (!cue_has_scoped_instructions(&release_cue.cue))
+                .then(|| release_cue.cue.transitions.clone()),
+        }
+    }
+
+    /// Returns the transition that releases a parameter from `release_position`, or none when
+    /// the release cue sets no timing for it.
+    pub(super) fn transition(
+        &self,
+        parameter: &ParameterRef,
+        parameter_query: &Query<InstanceRef<Parameter>>,
+        release_position: Duration,
+    ) -> Option<MaterializedTransition> {
+        let global;
+        let timing = match self.by_parameter.get(parameter) {
+            Some(timing) => timing,
+            None => {
+                let authored = self.global.as_ref().filter(|authored| {
+                    global_release_timing_applies_to_parameter(parameter, authored, parameter_query)
+                })?;
+                let mut transition = Transition::default();
+                transition.apply_some(authored.clone());
+                global = MaterializedTransition::from_transition(&transition, 0, 1);
+                &global
+            }
+        };
+        Some(release_transition_from_release_cue_timing(
+            parameter,
+            timing,
+            parameter_query,
+            release_position,
+        ))
+    }
+}
+
+/// Starts the release of every value in `layer` at `release_position`, after adjusting the
+/// timing within each fixture so color and position hold while its light fades.
+pub(super) fn layer_released_with_holds(
+    layer: Layer,
+    release_cue: &Cue,
+    release_position: Duration,
+    data_provider: &FixtureDataProviderExt,
+    parameter_query: &Query<InstanceRef<Parameter>>,
+) -> Layer {
+    let mut released = MaterializedCue {
+        cue: release_cue.clone(),
+        priority: layer.priority,
+        activation_time: layer.activation_time,
+        values: layer,
+        start_position: release_position,
+        ..Default::default()
+    };
+    released.apply_release_holds(data_provider, parameter_query);
+    mark_layer_released_at_position(&mut released.values, release_position);
+    released.values
 }
 
 /// Choose whether explicit global release timing applies to the parameter merge strategy.
