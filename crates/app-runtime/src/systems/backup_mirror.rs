@@ -47,7 +47,7 @@ pub(crate) const SHOW_LOAD_COMMANDS: &[&str] = &[
 
 /// Returns whether `command` opens or creates a show, replacing whatever show is open. Matches
 /// the same commands as [`SHOW_LOAD_COMMANDS`], which a test keeps in step.
-fn opens_a_show(command: &ShowfileCommand) -> bool {
+pub(crate) fn opens_a_show(command: &ShowfileCommand) -> bool {
     matches!(
         command,
         ShowfileCommand::NewShowfile

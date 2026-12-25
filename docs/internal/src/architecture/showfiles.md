@@ -164,6 +164,8 @@ The engine saves the draft when the show has changed since the last load or save
 - When a client sends the command to save the draft.
 - Before a world swap replaces the show, such as when you open, recover, or create another show.
 
+Drafts and saves are [written in the background](#writing-in-the-background), so the look on stage keeps moving while the storage works.
+
 The engine keeps the result of the latest draft save in `DraftSaveStatus` and publishes it to every client, including clients that connect later. While draft saves fail, the web UI keeps an error toast up and asks for confirmation before the page closes, and the desktop app asks before it quits.
 
 The draft's manifest records the save the draft started from and the hash of that save's contents. When you open the list of shows, a draft counts as recoverable unless it started from the show's newest save and has not changed since. The native backend doesn't open a show by itself at startup. Unless `NIGHTFALL_SAMPLE_DATA` asks for the sample show, it starts with an empty world, and the web UI offers to recover the last show's draft or to open a show. Both choices load the show through a world swap.
@@ -199,6 +201,24 @@ Only one process can write to a show's saves at a time, which a lock on the show
 To recover files from a show without starting Nightfall, run the `recover` example of the `nightfall-showfile-history` crate.
 
 Deleting a show moves its whole folder into one entry under `trash/`. You can restore it from the show list for 7 days. When another show has taken its name, the UI asks first and offers to restore it under the next free name, such as "Tour (2)". The engine purges older entries the next time it lists deleted shows. You can't delete the show that is open.
+
+### Writing in the background
+
+The engine thread only copies the show's state into a snapshot. A thread named `showfile-write` hashes, compresses, and writes it. In the first frame after the write ends, the engine records the result: the new clean baseline, `DraftSaveStatus`, and the answer to the save command. After a save, it also points the draft at the stored files and removes the draft's copies of them.
+
+Edits that you make during a save aren't part of it, and still count as unsaved changes afterwards. The same goes for the show's files: one that you add or replace during a save stays in the draft until the next save stores it, and one that you delete stays deleted.
+
+Only one write runs at a time. An autosave that comes due during a write is skipped, because that write just captured the show. Some work has to wait for a running write:
+
+| Work | How it waits |
+|------|--------------|
+| Another save, an import, or discarding or deleting a show | The engine thread waits, so the look holds still until the write ends. |
+| Opening or creating a show | Frames keep running, and the world swap starts after the write is recorded. |
+| Quitting | The engine finishes the write, saves the draft, and then exits. |
+
+Saving under a new name doesn't run in the background, because it moves the active show folder that audio, 3D objects, and FX modules load from. The look holds still while it runs.
+
+While the engine thread waits, DMX output continues with the latest frames.
 
 ## Checking a show before it opens
 
@@ -351,6 +371,7 @@ A migration upgrades a showfile by one schema version, working on the raw JSON b
 | Converting shows from earlier versions | `crates/app-runtime/src/systems/showfile_events/conversion.rs` |
 | Checking a show before it opens | `crates/app-runtime/src/systems/showfile_events/check.rs`, `webui/features/showfile/dialogs/open-check.tsx` |
 | Saving, drafts, and trash | `crates/app-runtime/src/systems/showfile_events/save.rs`, `history.rs`, `draft.rs`, `trash.rs` in the same folder |
+| Writing in the background and recording the result | `crates/app-runtime/src/systems/showfile_events/background.rs` |
 | Board image uploads, import copies, and cleanup | `crates/app-runtime/src/systems/showfile_events/board_images.rs` |
 | Periodic and last-client draft saves | `crates/app-runtime/src/composition.rs` |
 | Draft save status sent to clients | `crates/app-runtime/src/systems/showfile_events/draft_status.rs` |

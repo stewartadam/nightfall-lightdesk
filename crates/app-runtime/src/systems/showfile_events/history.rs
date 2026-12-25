@@ -16,6 +16,7 @@
 use std::{
     fs, io,
     path::{Path, PathBuf},
+    time::SystemTime,
 };
 
 use nightfall::{
@@ -170,7 +171,24 @@ fn referenced(snapshot: &ShowfileSnapshot, models: &[String], name: &str) -> boo
     true
 }
 
-/// Save the draft as the show's newest revision and return that revision's ID.
+/// A file of the draft that a save stored, as it was when the save read it.
+pub(super) struct StoredMedia {
+    /// Show-relative name of the file.
+    name: String,
+    /// Where the show keeps the stored contents.
+    binding: Binding,
+    /// Size and modification time of the draft's copy just before it was read.
+    copy: (u64, SystemTime),
+}
+
+/// Return the size and modification time of a file, which tell whether it was replaced.
+fn file_version(path: &Path) -> io::Result<(u64, SystemTime)> {
+    let metadata = fs::metadata(path)?;
+    Ok((metadata.len(), metadata.modified()?))
+}
+
+/// Save the draft as the show's newest revision and return that revision's ID and the draft's
+/// media files it stored.
 ///
 /// Media the show refers to but no longer has is reported and left out, so it never keeps an
 /// operator from saving. Earlier saves beyond `retention` and media nothing uses any more are
@@ -181,7 +199,7 @@ pub(super) fn save(
     encoded: &EncodedSnapshot<'_>,
     hash: u64,
     retention: u32,
-) -> Result<String, String> {
+) -> Result<(String, Vec<StoredMedia>), String> {
     let snapshot = encoded.snapshot();
     let mut history = HistoryWriter::open(root)
         .map_err(|error| format!("Cannot open the show for saving: {error}"))?;
@@ -194,17 +212,27 @@ pub(super) fn save(
         .map(|(name, binding)| (name.clone(), asset(binding)))
         .collect();
     let mut names = vec![];
+    let mut stored_media = vec![];
     files(draft, draft, &mut names)?;
     for name in names
         .into_iter()
         .filter(|name| referenced(snapshot, &models, name))
     {
-        let stored = history
-            .intern_file(&name, &draft.join(&name))
-            .map_err(|error| format!("Cannot store {name}: {error}"))?;
+        let path = draft.join(&name);
+        let store_error = |error: io::Error| format!("Cannot store {name}: {error}");
+        let copy = file_version(&path).map_err(store_error)?;
+        let stored = history.intern_file(&name, &path).map_err(store_error)?;
+        if draft_assets::media(&name) {
+            stored_media.push(StoredMedia {
+                name: name.clone(),
+                binding: binding(&stored),
+                copy,
+            });
+        }
         assets.insert(name, stored);
     }
     assets.retain(|_, asset| history.asset_path(asset).is_ok());
+    stored_media.retain(|media| assets.contains_key(&media.name));
     let mut missing = missing_media(snapshot, &assets);
     missing.extend(models.into_iter().filter(|name| !assets.contains_key(name)));
     if !missing.is_empty() {
@@ -220,7 +248,7 @@ pub(super) fn save(
     if let Err(error) = history.collect(pinned) {
         tracing::warn!("Kept unused show media: {error}");
     }
-    Ok(id)
+    Ok((id, stored_media))
 }
 
 /// Resolve a path to the revision it selects: the newest one for a show folder, or a specific
@@ -282,30 +310,35 @@ pub(super) fn checkout(
     draft_assets::write_bindings(draft, &bindings)
 }
 
-/// Bind the draft to the media of the revision just saved and drop its own copies.
+/// Bind the draft to the media that a save stored and drop the draft's own copies.
+///
+/// The show can change while a save runs. A copy that was deleted since the save read it stays
+/// deleted, and one that was replaced stays in the draft until the next save stores it.
 ///
 /// Returns the show-relative names of the copies that were removed, which loaders that remember
 /// file paths have to look up again.
-pub(super) fn bind_saved(root: &Path, draft: &Path) -> io::Result<Vec<String>> {
-    let history = History::open(root)?;
-    let (_, manifest) = history
-        .newest()
-        .ok_or_else(|| io::Error::other("Missing saved revision"))?;
-    let mut bindings = draft_assets::bindings(draft)?;
-    let saved: Bindings = manifest
-        .assets
-        .iter()
-        .filter(|(name, _)| draft_assets::media(name))
-        .map(|(name, stored)| (name.clone(), binding(stored)))
+pub(super) fn bind_saved(draft: &Path, stored: Vec<StoredMedia>) -> io::Result<Vec<String>> {
+    let unchanged: Vec<_> = stored
+        .into_iter()
+        .filter(|media| {
+            file_version(&draft.join(&media.name)).is_ok_and(|version| version == media.copy)
+        })
         .collect();
-    bindings.extend(saved.clone());
+    if unchanged.is_empty() {
+        return Ok(vec![]);
+    }
+    let mut bindings = draft_assets::bindings(draft)?;
+    bindings.extend(
+        unchanged
+            .iter()
+            .map(|media| (media.name.clone(), media.binding.clone())),
+    );
     draft_assets::write_bindings(draft, &bindings)?;
     let mut removed = vec![];
-    for name in saved.into_keys() {
+    for StoredMedia { name, .. } in unchanged {
         match fs::remove_file(draft.join(&name)) {
             Ok(()) => removed.push(name),
-            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-            Err(_) => {}
+            Err(error) => tracing::warn!("Kept the draft's copy of {name}: {error}"),
         }
     }
     Ok(removed)
