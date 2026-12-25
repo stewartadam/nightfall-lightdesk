@@ -643,8 +643,11 @@ test("embedded demo edits and plays the sample without backend traffic", async (
   expect(showfileRequests).toHaveLength(1);
 
   await page.getByTestId("browser-demo-reset").click();
+  // Reset constructs a new engine and reloads the complete template.
   await expect
-    .poll(async () => (await readDemoState(page)).markerCount)
+    .poll(async () => (await readDemoState(page)).markerCount, {
+      timeout: DEMO_SHOW_LOAD_TIMEOUT_MS,
+    })
     .toBe(expectedCounts.markerCount);
   await expect
     .poll(() =>

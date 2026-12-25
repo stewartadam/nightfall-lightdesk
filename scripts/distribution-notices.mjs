@@ -33,6 +33,7 @@ export const noticesText = "THIRD-PARTY-NOTICES.txt";
 const npmLicenses = new Set([
   "MIT",
   "Apache-2.0",
+  "(Apache-2.0 WITH LLVM-exception)",
   "Apache-2.0 OR MIT",
   "MIT OR Apache-2.0",
   "BSD-2-Clause",
@@ -420,9 +421,11 @@ export function packageNotices(outDir, target, embeddedDemo = false) {
   for (const crate of embeddedDemo
     ? ["wasm-bridge", "browser-runtime"]
     : ["wasm-bridge"]) {
-    entries.push(
-      ...collectRust(`crates/${crate}/Cargo.toml`, "wasm32-unknown-unknown"),
-    );
+    const wasmTarget =
+      crate === "browser-runtime" && process.env.NIGHTFALL_DEMO_WASI === "1"
+        ? "wasm32-wasip1"
+        : "wasm32-unknown-unknown";
+    entries.push(...collectRust(`crates/${crate}/Cargo.toml`, wasmTarget));
   }
   if (target) {
     const config = JSON.parse(read("desktop/app-tauri/tauri.conf.json"));

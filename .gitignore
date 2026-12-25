@@ -30,6 +30,7 @@ dist/
 *.tsbuildinfo
 
 # web assets
+webui/assets/browser-runtime-wasi/
 webui/public/fixtures/
 webui/public/assets/visualizer/
 webui/public/nightfall-demo.nightfall-show/*

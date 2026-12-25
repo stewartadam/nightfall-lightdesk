@@ -163,6 +163,24 @@ when trying demo mode in the dev server, or after changing its exported API,
 since `pnpm run typecheck` reads its generated declarations. The Playwright
 wrapper rebuilds both packages before every local test run.
 
+To try the opt-in WASI Preview 1 demo worker, install the target with
+`rustup target add wasm32-wasip1`. Set `NIGHTFALL_DEMO_WASI=1` for both
+`pnpm run wasm:demo --dev` and the dev server, or for the whole Playwright
+wrapper invocation. Release builds also require Binaryen's `wasm-opt` on
+PATH. The two builds use separate output directories. Keep the default
+build for its generated TypeScript declarations. Both workers currently
+load the bundled template with storage disabled.
+
+Exercise revision publication on the 32-bit guest with the same shim and
+an isolated in-memory filesystem. The browser tests in `demo-opfs.spec.ts`
+cover actual OPFS handles and cross-tab ownership separately.
+
+```sh
+CARGO_TARGET_WASM32_WASIP1_RUNNER="node ../../scripts/run-wasi-test.mjs" \
+  cargo test --locked -p nightfall-showfile-history --lib --test history \
+  --target wasm32-wasip1 --features browser-opfs
+```
+
 Production web and Tauri builds generate dependency notices with the pinned
 `cargo-about` from `pnpm run setup:tools`.
 See [distribution notices](docs/internal/src/contributing/distribution-notices.md)

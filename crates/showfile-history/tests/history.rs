@@ -16,6 +16,14 @@ use nightfall_showfile_history::{
     Asset, Assets, History, HistoryWriter, NewRevision, asset_file_name,
 };
 
+/// WASI has no system temp directory. Use the test host's explicit preopen.
+fn test_folder() -> io::Result<tempfile::TempDir> {
+    #[cfg(target_os = "wasi")]
+    return tempfile::tempdir_in("/tmp");
+    #[cfg(not(target_os = "wasi"))]
+    tempfile::tempdir()
+}
+
 /// Name one stored file as the show's only track.
 fn audio(asset: &Asset) -> Assets {
     [("timeline-audio/t1/music.wav".into(), asset.clone())].into()
@@ -45,7 +53,7 @@ fn save(
 /// Saving cue edits keeps one copy of the audio and never rewrites it.
 #[test]
 fn cue_edits_preserve_one_media_object_and_reopen() -> io::Result<()> {
-    let dir = tempfile::tempdir()?;
+    let dir = test_folder()?;
     let show = dir.path().join("Tour.nightfall-show");
     let mut history = HistoryWriter::open(&show)?;
     let size = 16 * 1024 * 1024;
@@ -71,7 +79,7 @@ fn cue_edits_preserve_one_media_object_and_reopen() -> io::Result<()> {
 /// Stored media keeps the name the show uses for it, and board images keep an opaque name.
 #[test]
 fn media_files_are_named_after_their_original_name() -> io::Result<()> {
-    let dir = tempfile::tempdir()?;
+    let dir = test_folder()?;
     let root = dir.path().join("show");
     let mut h = HistoryWriter::open(&root)?;
     let track = h.import("timeline-audio/t1/Opening Track.MP3", &b"audio"[..])?;
@@ -96,7 +104,7 @@ fn media_files_are_named_after_their_original_name() -> io::Result<()> {
 /// Audio stays while a kept revision or a pinned file uses it, and only then.
 #[test]
 fn old_audio_survives_retention_and_pins() -> io::Result<()> {
-    let dir = tempfile::tempdir()?;
+    let dir = test_folder()?;
     let mut h = HistoryWriter::open(&dir.path().join("show"))?;
     let a = h.import("timeline-audio/t1/music.wav", &b"first"[..])?;
     save(&mut h, b"one", audio(&a), 1)?;
@@ -117,7 +125,7 @@ fn old_audio_survives_retention_and_pins() -> io::Result<()> {
 /// A damaged manifest stops every deletion, and an unsafe media name never becomes a save.
 #[test]
 fn corrupt_manifest_blocks_all_cleanup() -> io::Result<()> {
-    let dir = tempfile::tempdir()?;
+    let dir = test_folder()?;
     let root = dir.path().join("show");
     let mut h = HistoryWriter::open(&root)?;
     let first = save(&mut h, b"old", Assets::new(), 1)?;
@@ -149,7 +157,7 @@ fn corrupt_manifest_blocks_all_cleanup() -> io::Result<()> {
 /// A save that does not parse back from disk is never published and expires nothing.
 #[test]
 fn a_save_that_fails_its_check_is_not_published() -> io::Result<()> {
-    let dir = tempfile::tempdir()?;
+    let dir = test_folder()?;
     let root = dir.path().join("show");
     let mut h = HistoryWriter::open(&root)?;
     let kept = save(&mut h, b"one", Assets::new(), 1)?;
@@ -185,7 +193,7 @@ fn a_save_that_fails_its_check_is_not_published() -> io::Result<()> {
 /// A revision written by a newer container format is reported as damaged and left as it is.
 #[test]
 fn incompatible_revision_is_never_deleted() -> io::Result<()> {
-    let dir = tempfile::tempdir()?;
+    let dir = test_folder()?;
     let root = dir.path().join("show");
     let mut h = HistoryWriter::open(&root)?;
     let id = save(&mut h, b"one", Assets::new(), 1)?;
@@ -207,11 +215,13 @@ fn incompatible_revision_is_never_deleted() -> io::Result<()> {
 /// instead of waiting.
 #[test]
 fn readers_do_not_need_the_writer_lock() -> io::Result<()> {
-    let dir = tempfile::tempdir()?;
+    let dir = test_folder()?;
     let root = dir.path().join("show");
     let mut writer = HistoryWriter::open(&root)?;
     save(&mut writer, b"one", Assets::new(), 0)?;
     assert_eq!(History::open(&root)?.saved().len(), 1);
+    // The in-memory WASI shim has no OPFS handles. Browser tests exercise writer exclusion.
+    #[cfg(not(all(target_os = "wasi", feature = "browser-opfs")))]
     assert!(HistoryWriter::open(&root).is_err());
     drop(writer);
     HistoryWriter::open(&root)?;
@@ -222,7 +232,7 @@ fn readers_do_not_need_the_writer_lock() -> io::Result<()> {
 /// show's snapshot stays readable in between.
 #[test]
 fn importing_again_repairs_a_damaged_track() -> io::Result<()> {
-    let dir = tempfile::tempdir()?;
+    let dir = test_folder()?;
     let root = dir.path().join("show");
     let mut h = HistoryWriter::open(&root)?;
     let track = h.import("timeline-audio/t1/music.wav", &b"track"[..])?;
@@ -245,7 +255,7 @@ fn importing_again_repairs_a_damaged_track() -> io::Result<()> {
 /// Each save is one folder holding its show data and manifest, and folder names sort by save time.
 #[test]
 fn revisions_are_folders_named_by_save_time() -> io::Result<()> {
-    let dir = tempfile::tempdir()?;
+    let dir = test_folder()?;
     let root = dir.path().join("show");
     let mut h = HistoryWriter::open(&root)?;
     let before = jiff::Timestamp::now()
@@ -275,7 +285,7 @@ fn revisions_are_folders_named_by_save_time() -> io::Result<()> {
 /// The list of saves is read from the revision folders, in save order, without any index file.
 #[test]
 fn saves_are_listed_from_their_folders() -> io::Result<()> {
-    let dir = tempfile::tempdir()?;
+    let dir = test_folder()?;
     let root = dir.path().join("show");
     let mut h = HistoryWriter::open(&root)?;
     let mut ids = vec![];
@@ -295,7 +305,7 @@ fn saves_are_listed_from_their_folders() -> io::Result<()> {
 /// it. Show data left without a manifest is never deleted.
 #[test]
 fn revisions_without_a_manifest_are_skipped() -> io::Result<()> {
-    let dir = tempfile::tempdir()?;
+    let dir = test_folder()?;
     let root = dir.path().join("show");
     let mut h = HistoryWriter::open(&root)?;
     let mut ids = vec![];

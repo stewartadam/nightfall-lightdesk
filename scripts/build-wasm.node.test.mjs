@@ -9,7 +9,30 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { parseBuildWasmArgs, wasmPackArgs } from "./build-wasm.mjs";
+import {
+  parseBuildWasmArgs,
+  wasiCargoArgs,
+  wasmPackArgs,
+} from "./build-wasm.mjs";
+
+/** Only the opt-in demo targets Preview 1, and release symbols are stripped before packaging. */
+test("uses the P1 target for both demo profiles", () => {
+  const common = [
+    "build",
+    "--locked",
+    "--target",
+    "wasm32-wasip1",
+    "-p",
+    "nightfall-browser-runtime",
+  ];
+  assert.deepEqual(wasiCargoArgs(true), common);
+  assert.deepEqual(wasiCargoArgs(false), [
+    ...common,
+    "--release",
+    "--config",
+    "profile.release.strip=true",
+  ]);
+});
 
 /** Packages build in the order given, once each, with --dev accepted anywhere. */
 test("parses packages in order and the dev flag", () => {

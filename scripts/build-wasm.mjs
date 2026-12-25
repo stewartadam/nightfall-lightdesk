@@ -6,8 +6,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { spawnSync } from "node:child_process";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -74,6 +74,49 @@ export function wasmPackArgs(name, dev) {
   ];
 }
 
+/** Keep the P1 reactor separate from wasm-pack's default demo package. */
+export function wasiCargoArgs(dev) {
+  return [
+    "build",
+    "--locked",
+    "--target",
+    "wasm32-wasip1",
+    "-p",
+    "nightfall-browser-runtime",
+    ...(dev ? [] : ["--release", "--config", "profile.release.strip=true"]),
+  ];
+}
+
+/** Optimize the linked reactor before applying the same transport compression as wasm-pack. */
+function buildWasiDemo(dev) {
+  execFileSync("cargo", wasiCargoArgs(dev), { stdio: "inherit" });
+  const metadata = execFileSync(
+    "cargo",
+    ["metadata", "--no-deps", "--format-version=1"],
+    {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    },
+  );
+  const artifact = join(
+    JSON.parse(metadata).target_directory,
+    "wasm32-wasip1",
+    dev ? "debug" : "release",
+    "nightfall_browser_runtime.wasm",
+  );
+  const outDir = "webui/assets/browser-runtime-wasi";
+  mkdirSync(outDir, { recursive: true });
+  const bytes = dev
+    ? readFileSync(artifact)
+    : execFileSync("wasm-opt", [artifact, "-O", "-o", "-"], {
+        maxBuffer: 256 * 1024 * 1024,
+      });
+  writeFileSync(
+    join(outDir, "nightfall_browser_runtime_bg.wasm.gz"),
+    gzipSync(bytes, { level: dev ? 1 : 9 }),
+  );
+}
+
 /** Builds the requested packages in order and exits with the first failure. */
 function main() {
   let parsed;
@@ -84,6 +127,10 @@ function main() {
     process.exit(2);
   }
   for (const name of parsed.packages) {
+    if (name === "demo" && process.env.NIGHTFALL_DEMO_WASI === "1") {
+      buildWasiDemo(parsed.dev);
+      continue;
+    }
     const result = spawnSync("wasm-pack", wasmPackArgs(name, parsed.dev), {
       stdio: "inherit",
       shell: process.platform === "win32",

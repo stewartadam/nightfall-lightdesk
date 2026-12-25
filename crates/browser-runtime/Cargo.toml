@@ -19,7 +19,6 @@ bevy_diagnostic.workspace = true
 bevy_ecs = { workspace = true, features = ["debug"] }
 bevy_state.workspace = true
 bevy_time.workspace = true
-js-sys = "0.3"
 nightfall-builtin-fixtures = { path = "../builtin-fixtures" }
 nightfall-composition = { path = "../composition" }
 nightfall-engine = { path = "../engine" }
@@ -29,12 +28,15 @@ nightfall-showfile = { path = "../showfile" }
 nightfall-timeline = { path = "../timeline", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
-serde-wasm-bindgen = "0.6"
 tracing.workspace = true
-wasm-bindgen = "0.2"
 uuid.workspace = true
 
-[target.'cfg(target_arch = "wasm32")'.dependencies]
+[target.'cfg(not(target_os = "wasi"))'.dependencies]
+js-sys = "0.3"
+serde-wasm-bindgen = "0.6"
+wasm-bindgen = "0.2"
+
+[target.'cfg(all(target_arch = "wasm32", not(target_os = "wasi")))'.dependencies]
 bevy_app = { workspace = true, features = ["web"] }
 bevy_platform = { workspace = true, features = ["web"] }
 uuid = { workspace = true, features = ["js"] }
