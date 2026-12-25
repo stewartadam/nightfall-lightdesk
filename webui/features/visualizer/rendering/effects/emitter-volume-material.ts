@@ -8,6 +8,7 @@
 
 import {
   abs,
+  atan,
   attribute,
   cameraPosition,
   cameraViewMatrix,
@@ -16,7 +17,9 @@ import {
   exp,
   Fn,
   float,
+  fract,
   If,
+  int,
   Loop,
   max,
   min,
@@ -24,11 +27,14 @@ import {
   normalize,
   positionWorld,
   pow,
+  screenCoordinate,
   screenUV,
   select,
   sign,
   smoothstep,
+  tan,
   uniform,
+  vec2,
   vec3,
   vec4,
 } from "three/tsl";
@@ -40,14 +46,30 @@ import {
   type Node,
 } from "three/webgpu";
 import { sampleGoboProjection } from "./gobo-projection";
+import { type HazeMedium, hazeDensity, hazeTransmittance } from "./haze-medium";
 import type { OpticalShadowPool } from "./optical-shadow-pool";
 
 /** Samples along each view ray through the aperture's frustum; bounds per-fragment cost. */
 const RAY_MARCH_STEPS = 12;
+/** Samples along view rays through apertures with a gobo or a shadow map. */
+const DETAILED_RAY_MARCH_STEPS = 24;
+/**
+ * Smallest distance, in meters, between a view ray and the aperture that equiangular sampling
+ * spreads its steps around; rays through the aperture itself would otherwise put every step on it.
+ */
+const MIN_EQUIANGULAR_SEPARATION = 0.05;
 /** Single-scattering coefficient of the uniform stage haze, per meter. */
 const HAZE_SCATTERING = 0.045;
 /** Display exposure that strengthens scattering without changing beam spread or source flux. */
 const SCATTERING_DISPLAY_EXPOSURE = 3;
+
+/**
+ * Screen-space noise in [0, 1) whose neighbouring pixels differ evenly, so a small blur or
+ * the eye averages it away. From Jimenez, "Next Generation Post Processing in Call of Duty".
+ */
+const interleavedGradientNoise = Fn(([pixel]: [Node<"vec2">]) =>
+  fract(fract(dot(pixel, vec2(0.06711056, 0.00583715))).mul(52.9829189)),
+);
 
 /** Per-aperture values the integrator reads for the fragment's aperture. */
 export interface EmitterVolumeInputs {
@@ -92,8 +114,8 @@ export function createEmitterVolumeMaterial(
     /** Aperture values; defaults to the emitter batch's instance attributes. */
     inputs?: EmitterVolumeInputs;
     viewDepth?: Node<"float">;
-    /** Live multiplier on the scattered light; omitted for a fixed haze. */
-    hazeScattering?: Node<"float">;
+    /** The stage haze; omitted for an even, still haze that removes no light. */
+    haze?: HazeMedium;
     goboTexture?: DataTexture;
     goboStacks?: DataTexture;
     shadows?: OpticalShadowPool;
@@ -177,11 +199,53 @@ export function createEmitterVolumeMaterial(
     If(leave.lessThanEqual(enter), () => {
       Discard();
     });
-    const stepLength = leave.sub(enter).div(RAY_MARCH_STEPS);
+    // Equiangular sampling (Kulla and Fajardo, "Importance Sampling Techniques for Path
+    // Tracing in Participating Media"): steps spaced evenly in the angle seen from the
+    // aperture crowd where light falls off fastest and cross a gobo's pattern at an even
+    // pitch, so the near beam and the gobo bars stop banding at the same sample count.
+    const closest = dot(localOrigin, localRay).negate();
+    const separation = max(
+      localOrigin.add(localRay.mul(closest)).length(),
+      max(optics.z, MIN_EQUIANGULAR_SEPARATION),
+    );
+    const angleEnter = atan(enter.sub(closest).div(separation));
+    const angleSpan = atan(leave.sub(closest).div(separation)).sub(angleEnter);
     const integral = vec3(0).toVar();
-    Loop(RAY_MARCH_STEPS, ({ i }) => {
-      const t = enter.add(float(i).add(0.5).mul(stepLength));
+    // Offsetting each pixel's samples by a different fraction of a step turns the bands a
+    // fixed sample spacing draws across gobos and shadows into fine grain.
+    const jitter = interleavedGradientNoise(screenCoordinate.xy);
+    // Gobo bars and shadow edges cross the ray far more often than a smooth beam's falloff,
+    // so only apertures carrying them pay for the extra steps.
+    const patterned = abs(pattern.x).greaterThan(0.5);
+    const detailed = options.shadows
+      ? patterned.or(options.shadows.covers(inputs.sourceId))
+      : patterned;
+    const steps = select(
+      detailed,
+      int(DETAILED_RAY_MARCH_STEPS),
+      int(RAY_MARCH_STEPS),
+    );
+    const angleStep = angleSpan.div(float(steps));
+    Loop({ start: int(0), end: steps, type: "int" }, ({ i }) => {
+      const angle = angleEnter.add(
+        float(i as Node<"int">)
+          .add(jitter)
+          .mul(angleStep),
+      );
+      const along = separation.mul(tan(angle));
+      const t = closest.add(along);
+      // Length of ray this sample stands for: the inverse of its sampling density.
+      const stepLength = angleStep
+        .mul(separation.mul(separation).add(along.mul(along)))
+        .div(separation);
+      const worldPoint = cameraPosition.add(ray.mul(t));
       const point = localOrigin.add(localRay.mul(t));
+      // Light crosses the haze from the aperture to the sample, then from the sample to the camera.
+      const medium = options.haze
+        ? hazeDensity(options.haze, worldPoint).mul(
+            hazeTransmittance(options.haze, max(point.z, 0).add(t)),
+          )
+        : float(1);
       const width = optics.xy.mul(max(point.z, 0)).add(optics.z);
       const uv = point.xy.div(width);
       const roundRadius = uv.length();
@@ -218,16 +282,12 @@ export function createEmitterVolumeMaterial(
           .mul(distribution)
           .mul(attenuation)
           .mul(stepLength)
-          .mul(
-            options.shadows?.sample(
-              cameraPosition.add(ray.mul(t)),
-              inputs.sourceId,
-            ) ?? 1,
-          )
-          .mul(transmission),
+          .mul(options.shadows?.sample(worldPoint, inputs.sourceId) ?? 1)
+          .mul(transmission)
+          .mul(medium),
       );
     });
-    // Single scattering through a uniform haze; every aperture adds its own colored contribution.
+    // Single scattering toward the camera; every aperture adds its own colored contribution.
     const phase = float(0.35).add(
       pow(max(dot(ray.negate(), forward), 0), 8).mul(1.65),
     );
@@ -235,7 +295,7 @@ export function createEmitterVolumeMaterial(
       integral
         .mul(phase)
         .mul(HAZE_SCATTERING * SCATTERING_DISPLAY_EXPOSURE)
-        .mul(options.hazeScattering ?? 1),
+        .mul(options.haze?.scattering ?? 1),
       1,
     );
   })();

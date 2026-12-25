@@ -15,6 +15,8 @@ export interface VisualizerLook {
   exposureEv: number;
   /** Multiplier on how much light the haze scatters toward the camera; 0 hides beams in air. */
   haze: number;
+  /** How uneven the haze is; 0 is perfectly smooth, 1 leaves clear pockets between drifting clouds. */
+  hazeVariation: number;
   /** Multiplier on the glow around bright sources; 0 removes it. */
   bloom: number;
 }
@@ -23,6 +25,7 @@ export interface VisualizerLook {
 export const DEFAULT_VISUALIZER_LOOK: VisualizerLook = {
   exposureEv: 0,
   haze: 1,
+  hazeVariation: 0.7,
   bloom: 1,
 };
 
@@ -30,6 +33,7 @@ export const DEFAULT_VISUALIZER_LOOK: VisualizerLook = {
 export const VISUALIZER_LOOK_LIMITS = {
   exposureEv: { min: -3, max: 3 },
   haze: { min: 0, max: 2 },
+  hazeVariation: { min: 0, max: 1 },
   bloom: { min: 0, max: 2 },
 } as const satisfies Record<keyof VisualizerLook, { min: number; max: number }>;
 

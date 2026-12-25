@@ -123,7 +123,10 @@ let applyingPersistedSettings = false;
 /** Returns whether two looks hold the same values, so an unchanged look is not re-applied. */
 function sameLook(a: VisualizerLook, b: VisualizerLook): boolean {
   return (
-    a.exposureEv === b.exposureEv && a.haze === b.haze && a.bloom === b.bloom
+    a.exposureEv === b.exposureEv &&
+    a.haze === b.haze &&
+    a.hazeVariation === b.hazeVariation &&
+    a.bloom === b.bloom
   );
 }
 

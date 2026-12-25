@@ -210,7 +210,7 @@ export class EmitterVolumeBatch {
     if (this.beamStyle.kind === "volumetric") {
       this.volume = createEmitterVolumeMaterial({
         viewDepth: context?.viewDepth,
-        hazeScattering: context?.hazeScattering,
+        haze: context?.haze,
         goboTexture: this.goboAtlas?.texture,
         goboStacks: this.goboAtlas?.stacks.texture,
         shadows: this.shadows,
