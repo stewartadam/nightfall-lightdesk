@@ -44,7 +44,7 @@ The following table lists each case, how to reproduce it with the `port_holder` 
 | Instance that ignores the quit command | `ignores-quit` | After ten seconds, the force quit step says that it did not respond. |
 | Instance that agrees to quit and then hangs | `hangs-while-quitting` | After ten more seconds, the force quit step says that it did not respond. |
 | Frozen instance | `kill -STOP <pid>` on a real instance | The app recognizes it by its process name and treats it like one that ignores the quit command. |
-| Another application | `web-server`, `other-websocket`, `silent` | The dialog says that another application uses the port. It offers no way to quit it. |
+| Another application | `web-server`, `other-websocket`, `silent` | The dialog says that another application uses the port and names its process. It offers no way to quit it. |
 | Program on every network interface | Any case with `<port> 0.0.0.0` | Same as the case's row. |
 | Port that the system refuses | `NIGHTFALL_PORT=81` without privileges | The dialog shows the system's reason. |
 
@@ -53,7 +53,8 @@ The following table lists each case, how to reproduce it with the `port_holder` 
 ### The dialog
 
 - A port that another program holds gets the title **Port conflict**. A port that the system refuses gets **Could not start the Nightfall engine**, with the system's reason below the explanation.
-- The body names the port and says whether another instance of Nightfall or another application holds it.
+- The body says whether another instance of Nightfall or another application holds the port. A list below it gives the details that help the operator find that program: the port, then the showfile the other instance has open, or the name and process ID of the other application.
+- A detail the app can't learn is left out. A frozen instance doesn't name its showfile, and the system doesn't always name the process.
 - **Quit** sits alone on the left side of the dialog, apart from the actions that deal with the conflict. On the right are **Quit Other Instance**, when another Nightfall holds the port, and then **Try Again**. **Try Again** is the default action and only ever checks the port again.
 - A button whose action is under way keeps its label and shows a spinner. The other actions are disabled until the outcome arrives, except **Quit**.
 - The dialog can't be dismissed, because the app has nothing to show without an engine.
@@ -70,6 +71,7 @@ The following table lists each case, how to reproduce it with the `port_holder` 
 ### Recognizing Nightfall
 
 - A program is another instance of Nightfall when it sends an engine's first message, or when the process that listens on the port has a name that starts with `nightfall`. The name covers a frozen instance, which sends nothing.
+- The other instance names its open showfile in the state it sends when the app asks for a resync, as any client does.
 - The app offers to quit or force quit only a program it recognizes as Nightfall. It never ends another application.
 - A window connects only to an engine that accepts the ID of its own launch, so it can't show another instance's show even if the port check is wrong.
 

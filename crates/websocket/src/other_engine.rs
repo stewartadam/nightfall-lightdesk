@@ -17,6 +17,7 @@ use std::{net::Ipv4Addr, time::Duration};
 
 use futures_util::{SinkExt, StreamExt};
 use listeners::{Protocol, SocketState};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::{net::TcpStream, time::timeout};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async, tungstenite::Message};
@@ -24,6 +25,8 @@ use uuid::Uuid;
 
 /// How long another program has to introduce itself as an engine.
 const GREETING_TIMEOUT: Duration = Duration::from_secs(2);
+/// How long an engine has to say which showfile it has open.
+const SHOWFILE_TIMEOUT: Duration = Duration::from_secs(2);
 /// How long an engine has to save its draft and agree to quit.
 const QUIT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -38,13 +41,89 @@ pub enum QuitRefusal {
     Refused(String),
 }
 
-/// Returns whether the program on `port` of this computer is a Nightfall engine, including one
-/// that no longer responds.
-pub async fn is_engine_running(port: u16) -> bool {
-    connect(port).await.is_some()
-        || port_holders(port)
-            .iter()
-            .any(|(_, name)| name.to_lowercase().starts_with("nightfall"))
+/// A program that listens on a port of this computer.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct PortHolder {
+    /// The ID of its process.
+    pub pid: u32,
+    /// The name of its executable.
+    pub name: String,
+}
+
+/// Another Nightfall engine on this computer.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OtherEngine {
+    /// The name of the showfile it has open, when it says so.
+    pub showfile: Option<String>,
+}
+
+/// Returns the Nightfall engine on `port` of this computer, if a program there is one: it answers
+/// like an engine, or one of `holders` has a name that says so, which covers an engine that no
+/// longer responds.
+pub async fn find_engine(port: u16, holders: &[PortHolder]) -> Option<OtherEngine> {
+    if let Some(mut socket) = connect(port).await {
+        let showfile = timeout(SHOWFILE_TIMEOUT, open_showfile(&mut socket))
+            .await
+            .ok()
+            .flatten();
+        return Some(OtherEngine { showfile });
+    }
+    holders
+        .iter()
+        .any(|holder| holder.name.to_lowercase().starts_with("nightfall"))
+        .then(OtherEngine::default)
+}
+
+/// Asks the engine behind `socket` for its state and returns the name of the showfile it has
+/// open, which it reports while it sends that state. `None` if it finishes without naming one.
+async fn open_showfile(socket: &mut EngineSocket) -> Option<String> {
+    let command_id = Uuid::new_v4();
+    let command = json!({
+        "command_id": command_id,
+        "undo_id": command_id,
+        "module": "EngineCommand",
+        "command": { "type": "ResyncState" },
+    });
+    socket.send(Message::text(command.to_string())).await.ok()?;
+    while let Some(Ok(message)) = socket.next().await {
+        let Message::Binary(bytes) = message else {
+            continue;
+        };
+        let Some(body) = bytes.get(1..) else {
+            continue;
+        };
+        match minicbor_serde::from_slice::<StateMessage>(body) {
+            Ok(StateMessage::ResyncComplete) => return None,
+            Ok(StateMessage::UiNotification(Notification::CurrentShowfileChanged { name })) => {
+                return Some(name.unwrap_or_else(|| "default".to_string()));
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The messages of an engine's state that tell which showfile it has open. They are read into
+/// these types because they carry IDs as bytes, which [`decode`] can't represent.
+#[derive(Deserialize)]
+#[serde(tag = "type", content = "data")]
+enum StateMessage {
+    UiNotification(Notification),
+    ResyncComplete,
+    #[serde(other)]
+    Other,
+}
+
+/// The notifications of a [`StateMessage`] that matter here.
+#[derive(Deserialize)]
+#[serde(tag = "type", content = "data")]
+enum Notification {
+    CurrentShowfileChanged {
+        /// `None` for the default showfile.
+        name: Option<String>,
+    },
+    #[serde(other)]
+    Other,
 }
 
 /// Ends every other program that listens on `port` of this computer without letting it save.
@@ -55,15 +134,15 @@ pub fn force_quit_port_holders(port: u16) -> Result<(), String> {
     if holders.is_empty() {
         return Err(format!("No program that uses port {port} was found."));
     }
-    for (pid, name) in holders {
+    for PortHolder { pid, name } in holders {
         tracing::warn!("Force quitting {name} (process {pid}), which uses port {port}");
         kill(pid).map_err(|error| format!("{name} (process {pid}): {error}"))?;
     }
     Ok(())
 }
 
-/// Lists the process ID and name of every other program that listens on TCP `port`.
-fn port_holders(port: u16) -> Vec<(u32, String)> {
+/// Lists every other program that listens on TCP `port` of this computer.
+pub fn port_holders(port: u16) -> Vec<PortHolder> {
     let own = std::process::id();
     let all = listeners::get_all().unwrap_or_else(|error| {
         tracing::warn!(%error, "Could not list listening programs; treating port {port} as held by an unknown program");
@@ -77,11 +156,23 @@ fn port_holders(port: u16) -> Vec<(u32, String)> {
                 && listener.socket.port() == port
                 && listener.process.pid != own
         })
-        .map(|listener| (listener.process.pid, listener.process.name))
+        .map(|listener| PortHolder {
+            pid: listener.process.pid,
+            name: executable_name(&listener.process.path, listener.process.name),
+        })
         .collect();
     holders.sort();
     holders.dedup();
     holders
+}
+
+/// Returns the file name of the executable at `path`, or `name` when the system gave no path.
+/// Linux cuts the name it reports to 15 characters, so the path is preferred.
+fn executable_name(path: &str, name: String) -> String {
+    std::path::Path::new(path)
+        .file_name()
+        .map(|file| file.to_string_lossy().into_owned())
+        .unwrap_or(name)
 }
 
 /// Ends the process `pid` at once.
@@ -191,9 +282,11 @@ mod tests {
         Message::Binary(bytes.into())
     }
 
-    /// Starts a stand-in program that greets each connection with `greeting` and answers a quit
-    /// command with `outcome`, using the hyphen-free ID of a real engine, or by closing the connection when there is none.
-    async fn stand_in(greeting: Value, outcome: Option<Value>) -> u16 {
+    /// Starts a stand-in program that greets each connection with `greeting`, answers a request
+    /// for its state by naming `SHOWFILE` when `names_showfile`, and answers a quit command with
+    /// `outcome`, using the hyphen-free ID of a real engine, or by closing the connection when
+    /// there is none.
+    async fn stand_in(greeting: Value, outcome: Option<Value>, names_showfile: bool) -> u16 {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
         let port = listener.local_addr().unwrap().port();
         tokio::spawn(async move {
@@ -205,6 +298,14 @@ mod tests {
                 };
                 let command: Value = serde_json::from_str(&command).unwrap();
                 assert_eq!(command["module"], "EngineCommand");
+                if command["command"] == json!({ "type": "ResyncState" }) {
+                    if names_showfile {
+                        socket.send(showfile_notice()).await.unwrap();
+                    }
+                    let complete = json!({ "type": "ResyncComplete" });
+                    socket.send(encode(&complete)).await.unwrap();
+                    continue;
+                }
                 assert_eq!(command["command"], json!({ "type": "Quit" }));
                 if let Some(outcome) = &outcome {
                     let id = command["command_id"].as_str().unwrap();
@@ -220,6 +321,56 @@ mod tests {
         port
     }
 
+    /// The showfile that a stand-in engine says it has open.
+    const SHOWFILE: &str = "Friday night";
+
+    /// The message with which an engine names its open showfile, as it encodes it: the change ID
+    /// travels as bytes.
+    #[derive(serde::Serialize)]
+    struct ShowfileNotice {
+        r#type: &'static str,
+        data: ShowfileNotification,
+    }
+
+    /// The notification inside a [`ShowfileNotice`].
+    #[derive(serde::Serialize)]
+    struct ShowfileNotification {
+        r#type: &'static str,
+        data: ShowfileChange,
+    }
+
+    /// The showfile named by a [`ShowfileNotification`].
+    #[derive(serde::Serialize)]
+    struct ShowfileChange {
+        name: &'static str,
+        change_id: Uuid,
+    }
+
+    /// Encodes the message with which an engine names `SHOWFILE` as its open showfile.
+    fn showfile_notice() -> Message {
+        let notice = ShowfileNotice {
+            r#type: "UiNotification",
+            data: ShowfileNotification {
+                r#type: "CurrentShowfileChanged",
+                data: ShowfileChange {
+                    name: SHOWFILE,
+                    change_id: Uuid::new_v4(),
+                },
+            },
+        };
+        let mut bytes = vec![nightfall_engine::prelude::DISCRIMINATOR_NON_DROPPABLE];
+        bytes.extend(minicbor_serde::to_vec(&notice).unwrap());
+        Message::Binary(bytes.into())
+    }
+
+    /// An engine's open showfile is read from the state it sends on request.
+    #[tokio::test]
+    async fn engine_names_its_showfile() {
+        let port = stand_in(engine_greeting(), None, true).await;
+        let engine = find_engine(port, &[]).await.unwrap();
+        assert_eq!(engine.showfile.as_deref(), Some(SHOWFILE));
+    }
+
     /// Returns the first message every engine sends.
     fn engine_greeting() -> Value {
         json!({ "type": "ServerVersion", "data": "0.1.0-beta.2" })
@@ -229,8 +380,8 @@ mod tests {
     #[tokio::test]
     async fn engine_agrees_to_quit() {
         for outcome in [Some(json!({ "type": "Succeeded" })), None] {
-            let port = stand_in(engine_greeting(), outcome).await;
-            assert!(is_engine_running(port).await);
+            let port = stand_in(engine_greeting(), outcome, false).await;
+            assert_eq!(find_engine(port, &[]).await, Some(OtherEngine::default()));
             assert_eq!(request_engine_quit(port).await, Ok(()));
         }
     }
@@ -239,7 +390,7 @@ mod tests {
     #[tokio::test]
     async fn refused_quit_carries_the_reason() {
         let outcome = json!({ "type": "Failed", "data": { "code": "x", "message": "disk full" } });
-        let port = stand_in(engine_greeting(), Some(outcome)).await;
+        let port = stand_in(engine_greeting(), Some(outcome), false).await;
         assert_eq!(
             request_engine_quit(port).await,
             Err(QuitRefusal::Refused("disk full".to_string()))
@@ -249,8 +400,17 @@ mod tests {
     /// Another WebSocket server is not an engine and is never sent the quit command.
     #[tokio::test]
     async fn other_programs_are_not_engines() {
-        let port = stand_in(json!({ "type": "Hello" }), None).await;
-        assert!(!is_engine_running(port).await);
+        let port = stand_in(json!({ "type": "Hello" }), None, false).await;
+        assert_eq!(find_engine(port, &[]).await, None);
+        let holder = |name: &str| PortHolder {
+            pid: 1,
+            name: name.to_string(),
+        };
+        assert_eq!(find_engine(port, &[holder("python3")]).await, None);
+        assert_eq!(
+            find_engine(port, &[holder("nightfall-headless")]).await,
+            Some(OtherEngine::default())
+        );
         assert_eq!(
             request_engine_quit(port).await,
             Err(QuitRefusal::Unresponsive)
@@ -278,6 +438,10 @@ mod tests {
         let mut ready = [0; 5];
         std::io::Read::read_exact(holder.stdout.as_mut().unwrap(), &mut ready).unwrap();
 
+        let holders = port_holders(port);
+        assert_eq!(holders.len(), 1);
+        assert_eq!(holders[0].pid, holder.id());
+        assert!(holders[0].name.starts_with("python"));
         assert_eq!(force_quit_port_holders(port), Ok(()));
         assert!(!holder.wait().unwrap().success());
     }

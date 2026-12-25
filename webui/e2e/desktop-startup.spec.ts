@@ -177,6 +177,8 @@ test("desktop window explains a taken port and continues once it is free", async
     inUse: true,
     details: "another program is already using the port",
     byNightfall: true,
+    showfile: "Friday night",
+    holders: [{ pid: 1234, name: "nightfall-app" }],
     quitFailure: null,
   };
   await page.addInitScript(
@@ -252,8 +254,12 @@ test("desktop window explains a taken port and continues once it is free", async
   const dialog = page.getByRole("dialog", { name: "Port conflict" });
   const port = backendSlot.backendPort;
   await expect(dialog).toContainText(
-    `Nightfall failed to start because its port (${port}) is in use by another instance of Nightfall. Quit it, then try again.`,
+    "Nightfall failed to start because its port is in use by another instance of Nightfall. Quit it, then try again.",
   );
+  await expect(dialog.getByRole("listitem")).toHaveText([
+    `Port: ${port}`,
+    "Showfile: Friday night",
+  ]);
   await expect(page.getByTestId("startup-splash")).toBeVisible();
   await expect(dialog.getByRole("button").first()).toHaveText("Quit");
   await expect(dialog.getByRole("button").last()).toHaveText("Try Again");
@@ -320,10 +326,19 @@ test("desktop window explains a taken port and continues once it is free", async
   );
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
-  await emit({ ...taken, byNightfall: false });
+  await emit({
+    ...taken,
+    byNightfall: false,
+    showfile: null,
+    holders: [{ pid: 1234, name: "python3" }],
+  });
   await expect(dialog).toContainText(
-    `Nightfall failed to start because its port (${port}) is in use by another application. Quit it, then try again.`,
+    "Nightfall failed to start because its port is in use by another application. Quit it, then try again.",
   );
+  await expect(dialog.getByRole("listitem")).toHaveText([
+    `Port: ${port}`,
+    "Process: python3 (PID 1234)",
+  ]);
   await expect(quitOther).toHaveCount(0);
 
   const refused = page.getByRole("dialog", {

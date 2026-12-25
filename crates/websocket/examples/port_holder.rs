@@ -29,6 +29,8 @@ use tokio::{
 use tokio_tungstenite::{accept_async, tungstenite::Message};
 use uuid::Uuid;
 
+/// The showfile that the engine stand-ins say they have open.
+const SHOWFILE: &str = "Friday night";
 /// How long [`Case::QuitsSlowly`] keeps the port after it agrees to quit.
 const SLOW_QUIT: Duration = Duration::from_secs(5);
 
@@ -179,6 +181,14 @@ async fn serve_websocket(case: Case, stream: TcpStream, greeting: Message) {
         };
         println!("Received {text}");
         let command: Value = serde_json::from_str(&text).unwrap_or_default();
+        if command["command"]["type"] == "ResyncState" {
+            println!("Naming the open showfile, {SHOWFILE}");
+            let _ = socket.send(showfile_notice()).await;
+            let _ = socket
+                .send(encode(&json!({ "type": "ResyncComplete" })))
+                .await;
+            continue;
+        }
         if command["command"]["type"] != "Quit" {
             continue;
         }
@@ -215,6 +225,45 @@ async fn serve_websocket(case: Case, stream: TcpStream, greeting: Message) {
             process::exit(0);
         }
     }
+}
+
+/// The message with which an engine names its open showfile, as it encodes it: the change ID
+/// travels as bytes.
+#[derive(serde::Serialize)]
+struct ShowfileNotice {
+    r#type: &'static str,
+    data: ShowfileNotification,
+}
+
+/// The notification inside a [`ShowfileNotice`].
+#[derive(serde::Serialize)]
+struct ShowfileNotification {
+    r#type: &'static str,
+    data: ShowfileChange,
+}
+
+/// The showfile named by a [`ShowfileNotification`].
+#[derive(serde::Serialize)]
+struct ShowfileChange {
+    name: &'static str,
+    change_id: Uuid,
+}
+
+/// Encodes the message with which an engine names `SHOWFILE` as its open showfile.
+fn showfile_notice() -> Message {
+    let notice = ShowfileNotice {
+        r#type: "UiNotification",
+        data: ShowfileNotification {
+            r#type: "CurrentShowfileChanged",
+            data: ShowfileChange {
+                name: SHOWFILE,
+                change_id: Uuid::new_v4(),
+            },
+        },
+    };
+    let mut bytes = vec![DISCRIMINATOR_NON_DROPPABLE];
+    bytes.extend(minicbor_serde::to_vec(&notice).unwrap());
+    Message::Binary(bytes.into())
 }
 
 /// Encodes `message` the way an engine sends it.

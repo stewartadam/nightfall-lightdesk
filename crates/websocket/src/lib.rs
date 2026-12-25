@@ -38,7 +38,8 @@ pub use external_control::commands::ExternalControlCommand;
 pub use external_control::{ExternalControlSettings, ExternalControlState};
 pub use origin::is_local_client;
 pub use other_engine::{
-    QuitRefusal, force_quit_port_holders, is_engine_running, request_engine_quit,
+    OtherEngine, PortHolder, QuitRefusal, find_engine, force_quit_port_holders, port_holders,
+    request_engine_quit,
 };
 pub use pairing::{
     PUBLIC_API_PREFIX, RemotePairingAttempt, RemotePairingPin, RemotePairingStatus,

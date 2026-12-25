@@ -19,7 +19,9 @@ use std::sync::{
 use app_runtime::{monitor_bevy_session, run_bevy_session};
 use nightfall_config::RuntimeConfig;
 use nightfall_engine::logging::LogConfig;
-use nightfall_websocket::{PortReservation, QuitRefusal, SharedWebUiAssets};
+use nightfall_websocket::{
+    OtherEngine, PortHolder, PortReservation, QuitRefusal, SharedWebUiAssets,
+};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, async_runtime::block_on};
 
@@ -49,6 +51,10 @@ pub(crate) enum EngineStartStatus {
         in_use: bool,
         /// Whether that program is another Nightfall, which can be asked to quit.
         by_nightfall: bool,
+        /// The showfile that the other Nightfall has open, when it says so.
+        showfile: Option<String>,
+        /// The programs that listen on the port, as far as the system names them.
+        holders: Vec<PortProcess>,
         /// Why the other Nightfall still runs after the operator's last try to quit it.
         quit_failure: Option<QuitFailure>,
         /// The system's reason.
@@ -56,6 +62,23 @@ pub(crate) enum EngineStartStatus {
     },
     /// The engine owns its port, so windows may connect to it.
     Started,
+}
+
+/// A program that listens on the port, for the operator to find and quit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub(crate) struct PortProcess {
+    pid: u32,
+    name: String,
+}
+
+impl From<PortHolder> for PortProcess {
+    /// Carries a port holder to the windows.
+    fn from(holder: PortHolder) -> Self {
+        Self {
+            pid: holder.pid,
+            name: holder.name,
+        }
+    }
 }
 
 /// Why another Nightfall still runs after the operator tried to quit it.
@@ -85,17 +108,21 @@ impl From<QuitRefusal> for QuitFailure {
 }
 
 impl EngineStartStatus {
-    /// Describes a failure to reserve `port`, held by another Nightfall if `by_nightfall`.
+    /// Describes a failure to reserve `port`, held by `holders`, which include another Nightfall
+    /// if `other` is set.
     fn port_unavailable(
         port: u16,
         error: &std::io::Error,
-        by_nightfall: bool,
+        other: Option<OtherEngine>,
+        holders: Vec<PortHolder>,
         quit_failure: Option<QuitFailure>,
     ) -> Self {
         Self::PortUnavailable {
             port,
             in_use: error.kind() == std::io::ErrorKind::AddrInUse,
-            by_nightfall,
+            by_nightfall: other.is_some(),
+            showfile: other.and_then(|engine| engine.showfile),
+            holders: holders.into_iter().map(Into::into).collect(),
             quit_failure,
             details: error.to_string(),
         }
@@ -227,10 +254,19 @@ impl EngineStartController {
             Err(error) => {
                 let port = launch.runtime_config.server_port;
                 tracing::error!(%error, "Port {port} is unavailable; engine not started, asking whether to try again");
-                let by_nightfall = error.kind() == std::io::ErrorKind::AddrInUse
-                    && block_on(nightfall_websocket::is_engine_running(port));
+                let in_use = error.kind() == std::io::ErrorKind::AddrInUse;
+                let holders = if in_use {
+                    nightfall_websocket::port_holders(port)
+                } else {
+                    Vec::new()
+                };
+                let other = if in_use {
+                    block_on(nightfall_websocket::find_engine(port, &holders))
+                } else {
+                    None
+                };
                 let status =
-                    EngineStartStatus::port_unavailable(port, &error, by_nightfall, quit_failure);
+                    EngineStartStatus::port_unavailable(port, &error, other, holders, quit_failure);
                 self.publish(app, status, Some(launch));
             }
         }
@@ -335,7 +371,13 @@ mod tests {
         let taken = EngineStartStatus::port_unavailable(
             3030,
             &ErrorKind::AddrInUse.into(),
-            true,
+            Some(OtherEngine {
+                showfile: Some("Friday night".to_string()),
+            }),
+            vec![PortHolder {
+                pid: 1234,
+                name: "nightfall-app".to_string(),
+            }],
             Some(QuitFailure::Refused {
                 details: "disk full".to_string(),
             }),
@@ -345,11 +387,19 @@ mod tests {
         assert_eq!(json["port"], 3030);
         assert_eq!(json["inUse"], true);
         assert_eq!(json["byNightfall"], true);
+        assert_eq!(json["showfile"], "Friday night");
+        assert_eq!(json["holders"][0]["pid"], 1234);
+        assert_eq!(json["holders"][0]["name"], "nightfall-app");
         assert_eq!(json["quitFailure"]["reason"], "refused");
         assert_eq!(json["quitFailure"]["details"], "disk full");
 
-        let refused =
-            EngineStartStatus::port_unavailable(80, &Error::other("not allowed"), false, None);
+        let refused = EngineStartStatus::port_unavailable(
+            80,
+            &Error::other("not allowed"),
+            None,
+            vec![],
+            None,
+        );
         let json = serde_json::to_value(refused).unwrap();
         assert_eq!(json["inUse"], false);
         assert_eq!(json["details"], "not allowed");

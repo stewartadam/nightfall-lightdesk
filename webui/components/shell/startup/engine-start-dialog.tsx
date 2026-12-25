@@ -6,7 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { createSignal, Match, Show, Switch } from "solid-js";
+import { createSignal, For, Match, Show, Switch } from "solid-js";
 import {
   $engineStart,
   type EnginePortProblem,
@@ -91,6 +91,7 @@ export function EngineStartDialog() {
         return current && { ...current };
       return {
         ...current,
+        holders: current.holders.map((holder) => ({ ...holder })),
         quitFailure: current.quitFailure && { ...current.quitFailure },
       };
     },
@@ -163,13 +164,31 @@ export function EngineStartDialog() {
                   }
                 >
                   <p>
-                    Nightfall failed to start because its port ({current().port}
-                    ) is in use by{" "}
+                    Nightfall failed to start because its port is in use by{" "}
                     {current().byNightfall
                       ? "another instance of Nightfall"
                       : "another application"}
                     . Quit it, then try again.
                   </p>
+                  <ul class="list-disc space-y-1 pl-5">
+                    <li>Port: {current().port}</li>
+                    <Show
+                      when={current().byNightfall}
+                      fallback={
+                        <For each={current().holders}>
+                          {(holder) => (
+                            <li>
+                              Process: {holder.name} (PID {holder.pid})
+                            </li>
+                          )}
+                        </For>
+                      }
+                    >
+                      <Show when={current().showfile}>
+                        {(showfile) => <li>Showfile: {showfile()}</li>}
+                      </Show>
+                    </Show>
+                  </ul>
                 </Show>
               </DialogBody>
               <DialogFooter>

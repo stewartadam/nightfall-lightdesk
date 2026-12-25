@@ -22,6 +22,10 @@ export interface EnginePortProblem {
   inUse: boolean;
   /** Whether that program is another Nightfall, which can be asked to quit. */
   byNightfall: boolean;
+  /** The showfile that the other Nightfall has open, when it says so. */
+  showfile: string | null;
+  /** The programs that listen on the port, as far as the system names them. */
+  holders: { pid: number; name: string }[];
   /** Why the other Nightfall still runs after the operator's last try to quit it. */
   quitFailure: QuitFailure | null;
   /** The system's reason. */
