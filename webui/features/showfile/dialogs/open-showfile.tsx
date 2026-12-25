@@ -70,6 +70,8 @@ const log = getLogger(import.meta.url);
 interface OpenShowfileModalProps {
   open: boolean;
   onClose: () => void;
+  /** Whether a show must be chosen before the app is usable, so the dialog can't be closed. */
+  required?: boolean;
   onOpen: (selection: OpenShowfileSelection) => Promise<void> | void;
   /** Called once this computer follows a primary chosen in the dialog. */
   onFollowed?: () => void;
@@ -286,7 +288,7 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
   return (
     <>
       <Dialog
-        kind="info"
+        kind={props.required ? "required" : "info"}
         isOpen={props.open}
         usePortal={false}
         title="Showfiles"
