@@ -295,8 +295,8 @@ fn add_clip_412_fixture_shape(app: &mut App) -> Vec<FixtureRef> {
                 .id();
             // SAFETY: parameter_entity was spawned in this world with a Parameter component.
             let parameter = unsafe { Instance::from_entity_unchecked(parameter_entity) };
-            app.world()
-                .resource::<FixtureDataProviderExt>()
+            app.world_mut()
+                .resource_mut::<FixtureDataProviderExt>()
                 .add_parameter(fixture_ref, Attribute::Intensity, parameter);
         }
         whole_fixture_refs.push(FixtureRef {

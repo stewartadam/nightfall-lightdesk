@@ -79,7 +79,7 @@ fn publish_layer_stack(
 ) {
     projection.refresh_layout(
         &fixture_data_provider,
-        &fixture_data_provider.parameter_index(),
+        fixture_data_provider.parameter_index(),
         false,
     );
     send_layer_stack(

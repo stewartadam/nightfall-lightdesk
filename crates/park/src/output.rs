@@ -189,11 +189,9 @@ mod tests {
             .id();
         // SAFETY: entity was just spawned in this world with a Parameter component.
         let parameter = unsafe { Instance::from_entity_unchecked(entity) };
-        world.resource::<FixtureDataProviderExt>().add_parameter(
-            element.clone(),
-            attribute,
-            parameter,
-        );
+        world
+            .resource_mut::<FixtureDataProviderExt>()
+            .add_parameter(element.clone(), attribute, parameter);
         parameter
     }
 

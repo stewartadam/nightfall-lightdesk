@@ -1074,16 +1074,12 @@ mod tests {
 
         let intensity = spawn_parameter(world, Attribute::Intensity, MergeStrategy::HTP);
         let red = spawn_parameter(world, Attribute::Red, MergeStrategy::LTP);
-        world.resource::<FixtureDataProviderExt>().add_parameter(
-            fixture_ref.clone(),
-            Attribute::Intensity,
-            intensity,
-        );
-        world.resource::<FixtureDataProviderExt>().add_parameter(
-            fixture_ref.clone(),
-            Attribute::Red,
-            red,
-        );
+        world
+            .resource_mut::<FixtureDataProviderExt>()
+            .add_parameter(fixture_ref.clone(), Attribute::Intensity, intensity);
+        world
+            .resource_mut::<FixtureDataProviderExt>()
+            .add_parameter(fixture_ref.clone(), Attribute::Red, red);
 
         (fixture_ref, intensity, red)
     }

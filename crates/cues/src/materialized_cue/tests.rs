@@ -88,11 +88,9 @@ fn add_single_element_fixture(
 
     for (attribute, min, max) in attributes {
         let parameter = spawn_parameter(world, attribute.clone(), *min, *max);
-        world.resource::<FixtureDataProviderExt>().add_parameter(
-            fixture_ref.clone(),
-            attribute.clone(),
-            parameter,
-        );
+        world
+            .resource_mut::<FixtureDataProviderExt>()
+            .add_parameter(fixture_ref.clone(), attribute.clone(), parameter);
         parameters.insert(attribute.clone(), parameter);
     }
 
@@ -2225,7 +2223,7 @@ fn spawn_builtin_rgb_fixture(
                 parameter.metadata.functions = vec![function];
                 parameter.metadata.merge_type = MergeStrategy::LTP;
             }
-            let provider = world.resource::<FixtureDataProviderExt>();
+            let mut provider = world.resource_mut::<FixtureDataProviderExt>();
             provider.add_parameter(element_ref.clone(), Attribute::Intensity, dimmer);
             provider.add_parameter(element_ref, Attribute::Red, red);
             (dimmer, red)

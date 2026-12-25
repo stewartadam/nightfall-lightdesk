@@ -7,10 +7,9 @@
  */
 
 //! Provides access to fixture data and associated parameters.
-use std::sync::{RwLock, RwLockReadGuard};
+use std::collections::HashMap;
 
 use bevy_ecs::prelude::*;
-use dashmap::DashMap;
 use moonshine_kind::prelude::*;
 use nightfall::prelude::*;
 use nightfall_dmx::prelude::*;
@@ -27,11 +26,11 @@ pub struct FixtureDataProviderExt {
     /// Underlying data provider for fixtures.
     pub inner: DataProvider<Fixture>,
     /// Map of fixture element references to their parameter entities.
-    pub parameter_map: DashMap<FixtureRef, Vec<Instance<Parameter>>>,
+    pub parameter_map: HashMap<FixtureRef, Vec<Instance<Parameter>>>,
     /// Index between (fixture element reference, attribute) and parameter entity, both ways.
-    pub parameter_index: RwLock<ParameterIndex>,
+    pub parameter_index: ParameterIndex,
     /// Default color path assignments keyed by fixture or fixture element.
-    pub color_path_defaults: DashMap<FixtureRef, ColorPathId>,
+    pub color_path_defaults: HashMap<FixtureRef, ColorPathId>,
 }
 
 /// A concrete parameter resolved from a logical fixture attribute request.
@@ -182,15 +181,13 @@ impl FixtureDataProviderExt {
     pub fn color_path_default_for_element(&self, element_ref: &FixtureRef) -> Option<ColorPathId> {
         self.color_path_defaults
             .get(element_ref)
-            .map(|entry| *entry.value())
+            .copied()
             .or_else(|| {
                 let fixture_ref = FixtureRef {
                     fixture_uid: element_ref.fixture_uid,
                     index: None,
                 };
-                self.color_path_defaults
-                    .get(&fixture_ref)
-                    .map(|entry| *entry.value())
+                self.color_path_defaults.get(&fixture_ref).copied()
             })
     }
 
@@ -210,9 +207,9 @@ impl FixtureDataProviderExt {
     pub fn color_path_default_entries(&self) -> Vec<ColorPathDefault> {
         self.color_path_defaults
             .iter()
-            .map(|entry| ColorPathDefault {
-                fixture: entry.key().clone(),
-                color_path_id: *entry.value(),
+            .map(|(fixture, color_path_id)| ColorPathDefault {
+                fixture: fixture.clone(),
+                color_path_id: *color_path_id,
             })
             .collect()
     }
@@ -242,15 +239,14 @@ impl FixtureDataProviderExt {
         )
     }
 
-    /// Returns a read guard over the parameter index for batch lookups.
-    /// Use this when performing many lookups to avoid repeated lock acquisitions.
-    pub fn parameter_index(&self) -> RwLockReadGuard<'_, ParameterIndex> {
-        self.parameter_index.read().unwrap()
+    /// Returns the index between fixture elements, attributes and parameter entities.
+    pub fn parameter_index(&self) -> &ParameterIndex {
+        &self.parameter_index
     }
 
     /// Adds a parameter entity for a given fixture element and attribute.
     pub fn add_parameter(
-        &self,
+        &mut self,
         element_ref: FixtureRef,
         attribute: Attribute,
         parameter: Instance<Parameter>,
@@ -262,17 +258,11 @@ impl FixtureDataProviderExt {
             element_index = ?element_ref.index,
             "Adding parameter for fixture element"
         );
-        let parameters = self.parameter_map.get_mut(&element_ref);
-        if let Some(mut parameter_vec) = parameters {
-            parameter_vec.push(parameter);
-        } else {
-            self.parameter_map
-                .insert(element_ref.clone(), vec![parameter]);
-        }
-
+        self.parameter_map
+            .entry(element_ref.clone())
+            .or_default()
+            .push(parameter);
         self.parameter_index
-            .write()
-            .unwrap()
             .insert(element_ref, attribute, parameter);
     }
 
@@ -302,11 +292,11 @@ impl FixtureDataProviderExt {
                 fixture_uid: uuid,
                 index: Some(idx as u32 + 1),
             };
-            if let Some((_, params)) = self.parameter_map.remove(&element_ref) {
+            if let Some(params) = self.parameter_map.remove(&element_ref) {
                 removed_parameters.extend(params);
             }
         }
-        self.parameter_index.write().unwrap().remove_fixture(uuid);
+        self.parameter_index.remove_fixture(uuid);
         self.color_path_defaults
             .retain(|fixture_ref, _| fixture_ref.fixture_uid != uuid);
 

@@ -165,7 +165,7 @@ pub fn send_parameter_state(
     let build_start = Instant::now();
     projection.refresh_layout(
         &fixture_data_provider,
-        &fixture_data_provider.parameter_index(),
+        fixture_data_provider.parameter_index(),
         fixture_data_provider.is_changed(),
     );
     // Requests for every client are answered on the shared stream. Replies to individual clients

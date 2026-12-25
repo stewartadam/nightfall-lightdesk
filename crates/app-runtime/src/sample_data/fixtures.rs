@@ -200,7 +200,7 @@ fn add_fixture(world: &mut World, fixture: Fixture) {
 
             let mut system_state: SystemState<(ResMut<FixtureDataProviderExt>,)> =
                 SystemState::new(world);
-            let (fixture_data_provider,) = system_state
+            let (mut fixture_data_provider,) = system_state
                 .get_mut(world)
                 .expect("sample data system parameters should be available");
 

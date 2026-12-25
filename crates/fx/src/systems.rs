@@ -373,7 +373,6 @@ fn sample_work_item(
     playback: &StepFxPlayback,
     rig: &StepFxRig,
 ) -> Vec<StepFxAssertion> {
-    // One read guard per work item: taking the lock per lookup makes the threads contend on it.
     let parameter_index = rig.fixtures.parameter_index();
     let mut assertions = Vec::new();
     for segment in &item.segments {
@@ -408,7 +407,7 @@ fn sample_work_item(
                         &element_ref,
                         segment.span.invert,
                         rig,
-                        &parameter_index,
+                        parameter_index,
                         &mut assertions,
                     );
                 }
@@ -420,7 +419,7 @@ fn sample_work_item(
                     fixture_ref,
                     segment.span.invert,
                     rig,
-                    &parameter_index,
+                    parameter_index,
                     &mut assertions,
                 );
             }

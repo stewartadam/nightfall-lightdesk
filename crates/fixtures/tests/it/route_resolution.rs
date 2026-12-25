@@ -149,7 +149,7 @@ fn spawn_generic_rgb_strobe_bar_probe_fixture(
                 .id();
             unsafe {
                 let parameter: Instance<Parameter> = Instance::from_entity_unchecked(entity);
-                let data_provider = world.resource_mut::<FixtureDataProviderExt>();
+                let mut data_provider = world.resource_mut::<FixtureDataProviderExt>();
                 data_provider.add_parameter(fixture_ref.clone(), attribute.clone(), parameter);
             }
 
@@ -212,7 +212,7 @@ fn spawn_rotating_wash_beam_probe_fixture(
                 .id();
             unsafe {
                 let parameter: Instance<Parameter> = Instance::from_entity_unchecked(entity);
-                let data_provider = world.resource_mut::<FixtureDataProviderExt>();
+                let mut data_provider = world.resource_mut::<FixtureDataProviderExt>();
                 data_provider.add_parameter(fixture_ref.clone(), attribute.clone(), parameter);
             }
 
@@ -286,7 +286,7 @@ fn spawn_moving_spot_probe_fixture(world: &mut World, uid: Uuid) -> MovingSpotPr
         }
 
         unsafe {
-            let data_provider = world.resource_mut::<FixtureDataProviderExt>();
+            let mut data_provider = world.resource_mut::<FixtureDataProviderExt>();
             let parameter: Instance<Parameter> = Instance::from_entity_unchecked(parameter_entity);
             data_provider.add_parameter(
                 element_ref.clone(),
@@ -1325,7 +1325,7 @@ fn spawn_interleaved_fixture(world: &mut World, uid: Uuid) -> [Entity; 4] {
                 })
                 .id();
             unsafe {
-                let data_provider = world.resource_mut::<FixtureDataProviderExt>();
+                let mut data_provider = world.resource_mut::<FixtureDataProviderExt>();
                 let parameter: Instance<Parameter> = Instance::from_entity_unchecked(entity);
                 data_provider.add_parameter(
                     FixtureRef {
