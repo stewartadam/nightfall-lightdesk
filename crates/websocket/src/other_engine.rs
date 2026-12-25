@@ -70,8 +70,13 @@ pub async fn find_engine(port: u16, holders: &[PortHolder]) -> Option<OtherEngin
     }
     holders
         .iter()
-        .any(|holder| holder.name.to_lowercase().starts_with("nightfall"))
+        .any(is_named_nightfall)
         .then(OtherEngine::default)
+}
+
+/// Returns whether the executable of `holder` has a Nightfall name, such as `nightfall-app`.
+fn is_named_nightfall(holder: &PortHolder) -> bool {
+    holder.name.to_lowercase().starts_with("nightfall")
 }
 
 /// Asks the engine behind `socket` for its state and returns the name of the showfile it has
@@ -126,19 +131,33 @@ enum Notification {
     Other,
 }
 
-/// Ends every other program that listens on `port` of this computer without letting it save.
+/// Ends the other Nightfall that listens on `port` of this computer without letting it save.
 ///
-/// The error is the system's reason, for the operator.
+/// Programs can share a port number on different addresses, so only the ones named like Nightfall
+/// are ended. An engine under another name is ended only when it is the port's single program.
+/// The error is the reason, for the operator.
 pub fn force_quit_port_holders(port: u16) -> Result<(), String> {
-    let holders = port_holders(port);
-    if holders.is_empty() {
-        return Err(format!("No program that uses port {port} was found."));
-    }
+    let holders = force_quit_targets(port, port_holders(port))?;
     for PortHolder { pid, name } in holders {
         tracing::warn!("Force quitting {name} (process {pid}), which uses port {port}");
         kill(pid).map_err(|error| format!("{name} (process {pid}): {error}"))?;
     }
     Ok(())
+}
+
+/// Chooses which of the `holders` of `port` a force quit ends, or says why none can be chosen.
+fn force_quit_targets(port: u16, mut holders: Vec<PortHolder>) -> Result<Vec<PortHolder>, String> {
+    if holders.iter().any(is_named_nightfall) {
+        holders.retain(is_named_nightfall);
+        return Ok(holders);
+    }
+    match holders.len() {
+        0 => Err(format!("No program that uses port {port} was found.")),
+        1 => Ok(holders),
+        _ => Err(format!(
+            "Several programs use port {port}, and none of them is named Nightfall."
+        )),
+    }
 }
 
 /// Lists every other program that listens on TCP `port` of this computer.
@@ -319,6 +338,28 @@ mod tests {
             }
         });
         port
+    }
+
+    /// A force quit spares another application that shares the port number with Nightfall, and
+    /// ends a program under another name only when it holds the port alone.
+    #[test]
+    fn force_quit_spares_other_applications() {
+        let holder = |pid, name: &str| PortHolder {
+            pid,
+            name: name.to_string(),
+        };
+        let nightfall = holder(1, "Nightfall-app");
+        let other = holder(2, "python3");
+        assert_eq!(
+            force_quit_targets(1, vec![nightfall.clone(), other.clone()]),
+            Ok(vec![nightfall])
+        );
+        assert_eq!(
+            force_quit_targets(1, vec![other.clone()]),
+            Ok(vec![other.clone()])
+        );
+        assert!(force_quit_targets(1, vec![other, holder(3, "node")]).is_err());
+        assert!(force_quit_targets(1, vec![]).is_err());
     }
 
     /// The showfile that a stand-in engine says it has open.

@@ -73,6 +73,7 @@ The following table lists each case, how to reproduce it with the `port_holder` 
 - A program is another instance of Nightfall when it sends an engine's first message, or when the process that listens on the port has a name that starts with `nightfall`. The name covers a frozen instance, which sends nothing.
 - The other instance names its open showfile in the state it sends when the app asks for a resync, as any client does.
 - The app offers to quit or force quit only a program it recognizes as Nightfall. It never ends another application.
+- Programs can share a port number on different addresses. Force quit ends only the processes named like Nightfall. When none has such a name, it ends the port's single process, and refuses if several hold the port.
 - A window connects only to an engine that accepts the ID of its own launch, so it can't show another instance's show even if the port check is wrong.
 
 ## Out of scope
