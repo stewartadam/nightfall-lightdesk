@@ -177,7 +177,7 @@ impl CommandTracker {
 
     /// Wraps a typed payload in the context its ingress adapter registered for `command_id`.
     ///
-    /// Domain deserializers run after ingress registered the command, so the tracker holds the
+    /// Domains receive a command after ingress registered it, so the tracker holds the
     /// origin and reply target the transport assigned. An untracked command is logged and falls
     /// back to a broadcast Web UI context.
     pub fn admitted_envelope<T>(

@@ -11,7 +11,6 @@
 use bevy_ecs::prelude::*;
 use nightfall_engine::prelude::*;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use crate::descriptor::ActionSurface;
 use crate::invocation::{ActionInvocation, ActionReference, InvocationOutcome};
@@ -59,15 +58,13 @@ enum MappingModeRequest {
 
 impl IngressCommand for ActionCommand {}
 
-/// Deserializes an action command from websocket JSON into its typed envelope.
-pub fn deserialize_action_command(
+/// Writes a decoded action command as its typed envelope.
+pub fn submit_action_command(
     world: &mut World,
-    json: Value,
     command_id: CommandId,
     undo_id: UndoId,
-) -> Result<(), String> {
-    let command: ActionCommand = serde_json::from_value(json)
-        .map_err(|error| format!("Failed to parse ActionCommand: {error}"))?;
+    command: ActionCommand,
+) {
     world.write_message(CommandEnvelope::with_context(
         command_id,
         undo_id,
@@ -75,7 +72,6 @@ pub fn deserialize_action_command(
         ReplyTarget::ClientBroadcast,
         command,
     ));
-    Ok(())
 }
 
 /// Applies client action commands.

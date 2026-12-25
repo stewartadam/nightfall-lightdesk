@@ -241,13 +241,11 @@ pub fn apply_forwarded_entry(
                     ReplyTarget::Detached,
                 )
                 .map_err(|error| error.to_string())?;
-            let result =
-                world.resource_scope(|world, registry: Mut<CommandDeserializerRegistry>| {
-                    match registry.get(&module) {
-                        Some(deserializer) => deserializer(world, command, command_id, undo_id),
-                        None => Err(format!("No command module {module} is registered")),
-                    }
-                });
+            let result = world
+                .resource::<CommandDecoderRegistry>()
+                .decode(&module, &command)
+                .unwrap_or_else(|| Err(format!("No command module {module} is registered")))
+                .map(|submit| submit(world, command_id, undo_id));
             if let Err(error) = &result {
                 let _ = finish_command_in_world(
                     world,

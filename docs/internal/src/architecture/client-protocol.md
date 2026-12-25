@@ -71,7 +71,7 @@ The UI sends text frames that contain JSON. The host recognizes three shapes by 
 { "type": "WebSocketHeartbeat", "data": { "id": 7 } }
 ```
 
-- A **command** carries a `command_id`, an optional `undo_id`, the command `module`, and the command itself. The engine tracks it until it finishes and answers with a `CommandResult`. Each domain registers a deserializer for its module name, such as `ClipCommand` or `EngineCommand`.
+- A **command** carries a `command_id`, an optional `undo_id`, the command `module`, and the command itself. The engine tracks it until it finishes and answers with a `CommandResult`. Each domain registers a decoder for its module name, such as `ClipCommand` or `EngineCommand`. The host decodes the command before it queues it for the engine, so a large command, such as a patch of a whole rig, does not delay a frame.
 - An **update** carries only a `module` and a payload. The engine applies it without tracking, undo, or a reply. Faders, watches, and keyframe requests are updates.
 - A **heartbeat** never reaches the engine. The host answers it directly with a `WebSocketHeartbeatResponse` frame, and the transport worker turns the round trip into the latency figure the UI shows. The worker sends one every second. Neither side closes a connection because heartbeats stop.
 

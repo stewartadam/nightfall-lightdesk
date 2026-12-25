@@ -43,9 +43,10 @@ use serde::Serialize;
 use crate::{
     CommandFeedbackEgress, EnginePlugin, InputHandling,
     client_ingress::{
-        CommandJsonEnvelopeReceiver, UpdateJsonEnvelopeReceiver, process_json_envelopes,
+        QueuedCommandReceiver, UpdateJsonEnvelopeReceiver, process_queued_commands,
         process_update_json_envelopes,
     },
+    command_decoding::{CommandDecoderRegistry, QueuedCommand},
     command_lifecycle::CommandNoticeReply,
     frame_waker::FrameWaker,
     prelude::{ClientId, CommandReply, EngineClientMessage, PendingCommandBuffer, ReplyTarget},
@@ -305,36 +306,49 @@ impl ClientEventSink {
 
 /// Submits lifecycle-tracked commands to the engine.
 ///
-/// Every accepted command also wakes the frame limiter, so the engine starts processing it right
-/// away instead of sleeping until the next frame tick.
+/// Commands are decoded on the submitting thread, so a large one does not hold up the engine
+/// frame that receives it. Every accepted command also wakes the frame limiter, so the engine
+/// starts processing it right away instead of sleeping until the next frame tick.
 #[derive(Clone)]
 pub struct CommandSender {
-    tx: Sender<CommandJsonEnvelope>,
+    tx: Sender<QueuedCommand>,
     waker: FrameWaker,
+    decoders: CommandDecoderRegistry,
 }
 
 impl CommandSender {
-    /// Wraps a command channel so every submitted command also wakes `waker`.
-    pub fn new(tx: Sender<CommandJsonEnvelope>, waker: FrameWaker) -> Self {
-        Self { tx, waker }
+    /// Wraps a command channel so every submitted command is decoded with `decoders` and wakes
+    /// `waker`.
+    pub fn new(
+        tx: Sender<QueuedCommand>,
+        waker: FrameWaker,
+        decoders: CommandDecoderRegistry,
+    ) -> Self {
+        Self {
+            tx,
+            waker,
+            decoders,
+        }
     }
 
-    /// Queues a command, waiting for capacity, then wakes the engine frame loop.
+    /// Decodes and queues a command, waiting for capacity, then wakes the engine frame loop.
     pub async fn send(
         &self,
         envelope: CommandJsonEnvelope,
-    ) -> Result<(), Box<async_channel::SendError<CommandJsonEnvelope>>> {
-        self.tx.send(envelope).await.map_err(Box::new)?;
+    ) -> Result<(), Box<async_channel::SendError<QueuedCommand>>> {
+        let command = QueuedCommand::decode(envelope, &self.decoders);
+        self.tx.send(command).await.map_err(Box::new)?;
         self.waker.wake();
         Ok(())
     }
 
-    /// Queues a command without waiting, then wakes the engine frame loop.
+    /// Decodes and queues a command without waiting, then wakes the engine frame loop.
     pub fn try_send(
         &self,
         envelope: CommandJsonEnvelope,
-    ) -> Result<(), Box<async_channel::TrySendError<CommandJsonEnvelope>>> {
-        self.tx.try_send(envelope).map_err(Box::new)?;
+    ) -> Result<(), Box<async_channel::TrySendError<QueuedCommand>>> {
+        let command = QueuedCommand::decode(envelope, &self.decoders);
+        self.tx.try_send(command).map_err(Box::new)?;
         self.waker.wake();
         Ok(())
     }
@@ -451,8 +465,8 @@ impl ClientBridgeHost {
 /// active.
 #[derive(Resource, Clone)]
 pub struct SharedClientBridge {
-    command_tx: Sender<CommandJsonEnvelope>,
-    command_rx: Receiver<CommandJsonEnvelope>,
+    command_tx: Sender<QueuedCommand>,
+    command_rx: Receiver<QueuedCommand>,
     update_tx: Sender<UpdateJsonEnvelope>,
     update_rx: Receiver<UpdateJsonEnvelope>,
     presence_tx: Sender<ClientDisconnectReport>,
@@ -521,12 +535,13 @@ impl Plugin for ClientBridgePlugin {
             .unwrap_or_default();
 
         app.insert_resource(ClientEventSink::new(output_tx));
-        app.insert_resource(CommandJsonEnvelopeReceiver(command_rx));
+        app.insert_resource(QueuedCommandReceiver(command_rx));
         app.insert_resource(UpdateJsonEnvelopeReceiver(update_rx));
         app.insert_resource(ClientPresenceReceiver(presence_rx));
         app.insert_resource(frame_waker.clone());
+        let decoders = app.world().resource::<CommandDecoderRegistry>().clone();
         app.insert_resource(ClientBridgeHost {
-            command_tx: CommandSender::new(command_tx, frame_waker.clone()),
+            command_tx: CommandSender::new(command_tx, frame_waker.clone(), decoders),
             update_tx,
             presence_tx: ClientPresenceSender::new(presence_tx, frame_waker),
             output_rx: Some(output_rx),
@@ -538,7 +553,7 @@ impl Plugin for ClientBridgePlugin {
             Update,
             (
                 forward_client_presence,
-                process_json_envelopes,
+                process_queued_commands,
                 process_update_json_envelopes,
                 forward_command_feedback,
             )
@@ -612,7 +627,7 @@ fn forward_command_feedback(
 }
 
 // ============================================================================
-// Command Deserializer Registry
+// Ingress envelopes and update deserializers
 // ============================================================================
 
 use std::collections::HashMap;
@@ -620,71 +635,6 @@ use std::collections::HashMap;
 use serde_json::Value;
 
 use crate::prelude::{CommandId, CommandOrigin, UndoId};
-
-/// Type alias for command deserializer functions.
-///
-/// Deserializers receive the raw JSON command and semantic lifecycle identities, and are
-/// responsible for deserializing the command and sending it as a typed event.
-/// Returns `Ok(())` on success, or an error message on failure.
-pub type CommandDeserializerFn =
-    Box<dyn Fn(&mut World, Value, CommandId, UndoId) -> Result<(), String> + Send + Sync>;
-
-/// Registry for command deserializers.
-///
-/// Plugins register deserializers for their command types at app startup.
-/// The client ingress pipeline looks up deserializers by command module name
-/// and dispatches to the appropriate plugin.
-///
-/// # Self-Registration
-///
-/// Each plugin registers its own deserializer in its `build()` method:
-///
-/// ```ignore
-/// impl Plugin for MyPlugin {
-///     fn build(&self, app: &mut App) {
-///         // Register deserializer
-///         app.world_mut()
-///             .resource_mut::<CommandDeserializerRegistry>()
-///             .register("MyCommand", my_deserializer_fn);
-///     }
-/// }
-/// ```
-#[derive(Resource, Default)]
-pub struct CommandDeserializerRegistry {
-    deserializers: HashMap<String, CommandDeserializerFn>,
-}
-
-impl CommandDeserializerRegistry {
-    /// Create a new empty registry.
-    pub fn new() -> Self {
-        Self {
-            deserializers: HashMap::new(),
-        }
-    }
-
-    /// Register a deserializer for a command module.
-    ///
-    /// The `module_name` should match the discriminator tag value used in the
-    /// JSON command envelope (e.g., "CueCommand", "GroupCommand").
-    pub fn register<F>(&mut self, module_name: impl Into<String>, deserializer: F)
-    where
-        F: Fn(&mut World, Value, CommandId, UndoId) -> Result<(), String> + Send + Sync + 'static,
-    {
-        let name = module_name.into();
-        tracing::trace!("Registering command deserializer for module '{}'", name);
-        self.deserializers.insert(name, Box::new(deserializer));
-    }
-
-    /// Look up a deserializer by module name.
-    pub fn get(&self, module_name: &str) -> Option<&CommandDeserializerFn> {
-        self.deserializers.get(module_name)
-    }
-
-    /// Check if a deserializer is registered for a module.
-    pub fn contains(&self, module_name: &str) -> bool {
-        self.deserializers.contains_key(module_name)
-    }
-}
 
 /// Envelope for incoming commands from the UI.
 ///
@@ -706,7 +656,7 @@ pub struct CommandJsonEnvelope {
     pub undo_id: Option<UndoId>,
     /// The command module discriminator (e.g., "CueCommand")
     pub module: String,
-    /// The raw command JSON to be deserialized by the plugin
+    /// The raw command JSON, decoded by the domain that registered the module
     pub command: Value,
     /// Where the command's feedback goes, assigned by the host transport after parsing.
     ///

@@ -11,7 +11,6 @@
 use bevy_ecs::prelude::*;
 use nightfall_engine::prelude::*;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use super::view::{DraftInfo, FixtureDraftView};
 use crate::commands::{FixtureLibraryEntry, GetFixtureProfileResponse};
@@ -404,20 +403,17 @@ impl FixtureEditorCommandResult {
     }
 }
 
-/// Deserializes one fixture-editor command into its semantic envelope.
-pub(super) fn deserialize_fixture_editor_command(
+/// Writes one decoded fixture-editor command as its semantic envelope.
+pub(super) fn submit_fixture_editor_command(
     world: &mut World,
-    json: Value,
     command_id: CommandId,
     undo_id: UndoId,
-) -> Result<(), String> {
-    let command: FixtureEditorCommand = serde_json::from_value(json)
-        .map_err(|error| format!("Failed to parse FixtureEditorCommand: {error}"))?;
+    command: FixtureEditorCommand,
+) {
     let envelope = world
         .resource::<CommandTracker>()
         .admitted_envelope(command_id, undo_id, command);
     world.write_message(envelope);
-    Ok(())
 }
 
 /// Publishes terminal results for fixture-editor commands.

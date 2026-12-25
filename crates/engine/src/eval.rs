@@ -293,22 +293,20 @@ fn fail_eval(
     }
 }
 
-/// Deserializes engine commands, capturing undo for evals so the commands they produce can be
+/// Submits decoded engine commands, capturing undo for evals so the commands they produce can be
 /// undone as one step.
-pub(crate) fn deserialize_engine_command(
+pub(crate) fn submit_engine_command(
     world: &mut World,
-    json: serde_json::Value,
     command_id: CommandId,
     undo_id: UndoId,
-) -> Result<(), String> {
-    let command = decode_client_command::<EngineCommand>(json)?;
+    command: EngineCommand,
+) {
     let undo = if matches!(command, EngineCommand::Eval(_)) {
         Undo::Captured
     } else {
         Undo::Skipped
     };
     submit_client_command(world, command_id, undo_id, command, undo);
-    Ok(())
 }
 
 #[cfg(test)]
@@ -317,18 +315,17 @@ mod tests {
 
     /// Verifies client eval input enters the queue that expands before typed dispatch.
     #[test]
-    fn eval_deserialization_queues_pre_dispatch_expansion() {
+    fn eval_submission_queues_pre_dispatch_expansion() {
         let mut world = World::new();
         world.init_resource::<PendingCommandBuffer>();
         let command_id = CommandId::new();
 
-        deserialize_engine_command(
+        submit_engine_command(
             &mut world,
-            serde_json::json!({ "type": "Eval", "data": "fps 44" }),
             command_id,
             command_id.into(),
-        )
-        .expect("eval command should deserialize");
+            EngineCommand::Eval("fps 44".to_string()),
+        );
 
         let queued = world.resource_mut::<PendingCommandBuffer>().drain();
         assert_eq!(queued.len(), 1);
