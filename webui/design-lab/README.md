@@ -1,6 +1,12 @@
 # Nightfall design lab
 
-Open `/design-lab.html` on the worktree's Vite development server. This development-only entry runs independently of the backend and uses local sample data.
+Open `/design-lab.html` on the worktree's Vite development server. The lab runs independently of the backend and uses local sample data. The app never ships it.
+
+The docs site serves the lab beside the Developer Guide at `developer-guide/design-lab/`. `pnpm run design-lab:build` builds that copy into `webui/design-lab/dist/`, where every address is relative so the folder works anywhere.
+
+Add `?component=<id>` to the address to open one demo, such as `?component=badges`. The IDs are in `componentDemos` in `main.tsx`. The address follows the demo in view, so copying it links to that demo.
+
+The lab follows the UI design principles in the Developer Guide. Title each demo with the component's name, head its sections in sentence case, and use shared components and theme tokens for the lab's own controls.
 
 The left **Components** index opens or focuses one Dockview demo panel per reusable widget. Selecting an already open demo preserves its values and never creates a duplicate. Closed demos can be reopened from the index.
 
@@ -27,7 +33,7 @@ The lab renders application widgets:
 - **Badges** shows the shared `Badge` in every tone, appearance and size, with icons and monospace identifiers, and `CountBadge` corner counts on a toolbar button and plain anchors, including a capped `99+` count.
 - **Sparklines** compares variable, flat, single-sample, and empty metric histories. **Tooltips** demonstrates four placements, wrapped guidance, focus activation, and interactive content.
 - **Dialogs** opens one shared `Dialog` of each `kind`, which derives every close affordance the app's dialogs inherit. **Task** dialogs show the shared close button and a footer Cancel, ignore outside clicks, and lock every way out while busy. **Info** dialogs show only the close button and also close on Escape or an outside click. **Required** choices have no close button and ignore Escape. Every kind is a native modal `<dialog>`: Tab stays inside it, the page behind is inert, and focus returns to the launcher on close.
-- **Popups & popouts** launches the shared entity editor and delete confirmation dialogs, a floating Dockview preview, and an actual separate window using the development-only `design-lab-popout.html` host.
+- **Popups and popouts** launches the shared entity editor and delete confirmation dialogs, a floating Dockview preview, and an actual separate window using the `design-lab-popout.html` host.
 - **Toasts** uses the application's `pushToast` service with information, success, warning, and error examples, custom text, and automatic or manual dismissal. Undo and Retry demonstrate dismissing actions; Details keeps its toast open. Pass actions as the fourth argument: `pushToast(level, message, ttlMs, [{ label, onClick, dismissOnClick }])`. The service batches updates every 50 ms, limits the stack to three visible toasts and ten queued presentations, combines repeated messages, and summarizes overflow. Notification history retains up to 100 entries, prioritizing actionable messages; actions work from either history or a toast and dismissing actions execute once.
 - `components/overlays/context-menu`: the shared context-menu host, available on tiles, cue cells, and the **Object actions** button. Examples include nested, checked, disabled, and destructive actions.
 - `components/shell/docking/dockview/dockview-host.tsx`: a reusable Solid host for real Dockview panels. It uses portals to retain provider context and owns panel lifecycle cleanup.
@@ -39,7 +45,7 @@ The application and lab both load `index.css`, which imports the shared palette,
 
 **Tab menu** hosts the production `IconTabRenderer` with sample panels. Hovering the active tab turns its icon into a caret that opens the tab menu; right-clicking any tab opens the same menu. Panels that register the `OPEN_PANEL_SETTINGS_CAPABILITY` panel capability get **Settings…** at the top of that menu. Devices without hover always show the caret on the active tab.
 
-Tabs use Dockview's smooth drag animation and can be dragged and closed; grips resize regions. **Top tabs / Bottom tabs** moves existing tab strips without discarding edits. **Reset layout** restores the composition and resets panel-local sample edits. Opening or resetting on narrow screens stacks the panels. Native selects only serve as Preline's hidden data backing, never as visible dropdowns.
+Tabs use Dockview's smooth drag animation and can be dragged and closed; grips resize regions. The **Tab position** control moves existing tab strips without discarding edits. **Reset layout** restores the composition and resets panel-local sample edits. Opening or resetting on narrow screens stacks the panels. Native selects only serve as Preline's hidden data backing, never as visible dropdowns.
 
 Grid selections draw a perimeter around the union of selected cells, ranges, rows, and columns. Shared edges disappear with **Column guides** off and use one thin divider with guides on. `--data-grid-column-border` controls guides; `--data-grid-selection-divider` optionally overrides dividers inside selections.
 

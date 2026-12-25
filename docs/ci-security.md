@@ -99,7 +99,7 @@ Publication (fresh runner; contents: write; no Apple credentials)
   job uses a write-capable GitHub token; the reusable-workflow caller supplies
   that permission ceiling, while the signer retains `permissions: {}`.
 - **Preview:** for same-repository PRs (drafts when opened and through `/republish`), a fresh runner downloads this run's
-  browser-demo artifact (and, when the PR changes them, its built mdBooks) as data
+  browser-demo and design lab artifacts (and, when the PR changes them, its built mdBooks) as data
   and uploads them as a private Cloudflare Workers
   Preview, then comments the link on the PR. It is the one credentialed job that
   runs installed tooling: the pinned `cloudflare/wrangler-action` installs an exact

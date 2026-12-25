@@ -540,6 +540,7 @@ through. Commands for the whole repository use a plain verb; the rest are named
 | `test:webui-playwright` | Run Playwright specs through the wrapper. Pass `--headed`, `--ui`, `--target embedded-demo` or spec paths. |
 | `test:webui-smoke`, `test:webui-hmr` | Run the CI smoke specs, or the dev-server hot-reload specs. |
 | `playwright:install` | Install the Playwright browsers into the shared cache. |
+| `design-lab:build` | Build the design lab as a standalone page in `webui/design-lab/dist/`, from a WASM bridge that is already built. CI publishes it beside the Developer Guide. |
 | `demo:build` | Build the WASM packages, then `demo:bundle`. |
 | `demo:bundle` | Package the browser demo from WASM that is already built; CI uses this. |
 | `demo:test` | Run the browser demo and notice specs against the packaged demo. Run `demo:build` first. |

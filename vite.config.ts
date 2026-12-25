@@ -243,17 +243,25 @@ const e2eOutDir =
   process.env.NIGHTFALL_E2E_OUT_DIR ??
   resolve(projectRoot, "node_modules/.nightfall-e2e-build");
 
-/** Returns every HTML page an e2e build emits, keyed by Rollup input name. */
-function e2eBuildInputs(): Record<string, string> {
+/**
+ * Build mode for the standalone design lab that the docs site serves beside the
+ * Developer Guide. `scripts/package-design-lab.mjs` turns its output into a
+ * folder that works at any address.
+ */
+const DESIGN_LAB_MODE = "design-lab";
+const designLabPages = ["design-lab.html", "design-lab-popout.html"];
+const e2ePages = [
+  "index.html",
+  ...designLabPages,
+  "worktree-dashboard.html",
+  "e2e/fixtures/harness.html",
+  "e2e/fixtures/optics.html",
+];
+
+/** Returns HTML pages under `webui/` as build inputs, keyed by Rollup input name. */
+function pageInputs(pages: string[]): Record<string, string> {
   return Object.fromEntries(
-    [
-      "index.html",
-      "design-lab.html",
-      "design-lab-popout.html",
-      "worktree-dashboard.html",
-      "e2e/fixtures/harness.html",
-      "e2e/fixtures/optics.html",
-    ].map((page) => [
+    pages.map((page) => [
       page.replace(/\.html$/, "").replaceAll("/", "-"),
       resolve(projectRoot, "webui", page),
     ]),
@@ -446,16 +454,25 @@ export default defineConfig(({ mode, command }) => {
     envPrefix: ["VITE_", "TAURI_", "NIGHTFALL_"],
     build: {
       reportCompressedSize: false,
-      sourcemap: true,
+      sourcemap: mode !== DESIGN_LAB_MODE,
       license: { fileName: "notices/frontend.json" },
       ...(mode === E2E_MODE
         ? {
             outDir: e2eOutDir,
             emptyOutDir: true,
             rolldownOptions: {
-              input: e2eBuildInputs(),
+              input: pageInputs(e2ePages),
               output: { chunkFileNames: e2eChunkFileName },
             },
+          }
+        : {}),
+      ...(mode === DESIGN_LAB_MODE
+        ? {
+            outDir: resolve(projectRoot, "webui/design-lab/dist"),
+            emptyOutDir: true,
+            // The lab uses none of the app's public files except the logo.
+            copyPublicDir: false,
+            rolldownOptions: { input: pageInputs(designLabPages) },
           }
         : {}),
     },
