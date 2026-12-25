@@ -89,16 +89,32 @@ import { createBeatModelDownload } from "../beat-detection";
 import { GdtfShareSettings } from "../gdtf-share";
 import { KeybindingsSettings } from "../keybindings";
 import {
+  DEFAULT_VISUALIZER_LOOK,
+  VISUALIZER_LOOK_LIMITS,
   type VisualizerCameraRotationMode,
+  type VisualizerLook,
   visualizerCameraRotationMode,
   visualizerDarkness,
   visualizerHighlightSelection,
+  visualizerLook,
   visualizerShowOrbitTargetIndicator,
 } from "../visualizer";
 import { AppearanceSettings } from "./appearance-settings";
 import { PrivacySettings } from "./privacy-settings";
 
 const log = getLogger(import.meta.url);
+
+/** Formats exposure stops with an explicit sign, such as "+0.5 EV" or "0 EV". */
+function formatExposure(exposureEv: number): string {
+  const rounded = Math.round(exposureEv * 10) / 10;
+  return `${rounded > 0 ? "+" : ""}${rounded} EV`;
+}
+
+/** Formats a look multiplier as a whole percentage, such as "100%". */
+function formatPercent(multiplier: number): string {
+  return `${Math.round(multiplier * 100)}%`;
+}
+
 const DEFAULT_INPUT_SIGNAL_LOSS_TIMEOUT_MS = 2000;
 const DEFAULT_SHOWFILE_BACKUP_RETENTION = 20;
 /** Largest value a Rust `u32` command field accepts. */
@@ -221,6 +237,17 @@ export function SettingsOverlay() {
   const rotationMode = useStore(visualizerCameraRotationMode);
   const showOrbitTargetIndicator = useStore(visualizerShowOrbitTargetIndicator);
   const darkness = useStore(visualizerDarkness);
+  const look = useStore(visualizerLook);
+  /** Stores one changed look value, keeping the others, as one undoable settings action. */
+  const setLookValue = (
+    key: keyof VisualizerLook,
+    value: number,
+    name: string,
+  ) =>
+    setStoreAction(visualizerLook, `Set Visualizer ${name}`, {
+      ...look(),
+      [key]: value,
+    });
   const dismissed = useStore(dismissedPrompts);
   const [chosenTab, setActiveTab] = createSignal<SettingsTab>("general");
   /** Tabs with something to show on this engine; Accounts holds only GDTF Share for now. */
@@ -1223,6 +1250,72 @@ export function SettingsOverlay() {
                             "Set Visualizer Darkness",
                             value,
                           )
+                        }
+                      />
+                    )}
+                  </SettingsRow>
+                  <SettingsRow
+                    label={`Exposure (${formatExposure(look().exposureEv)})`}
+                    labelControl={false}
+                    description="Brightens or darkens the whole image. Each stop doubles or halves it."
+                  >
+                    {(field) => (
+                      <RangeSlider
+                        value={look().exposureEv}
+                        min={VISUALIZER_LOOK_LIMITS.exposureEv.min}
+                        max={VISUALIZER_LOOK_LIMITS.exposureEv.max}
+                        step={0.1}
+                        format={formatExposure}
+                        detents={[DEFAULT_VISUALIZER_LOOK.exposureEv]}
+                        ariaLabel="Exposure"
+                        describedBy={field.describedBy}
+                        showPips={false}
+                        showInputs={false}
+                        containerClass="w-56"
+                        onChange={(value) =>
+                          setLookValue("exposureEv", value, "Exposure")
+                        }
+                      />
+                    )}
+                  </SettingsRow>
+                  <SettingsRow
+                    label={`Haze (${formatPercent(look().haze)})`}
+                    labelControl={false}
+                    description="How strongly beams show in the air. At 0% only lit surfaces and lenses remain."
+                  >
+                    {(field) => (
+                      <RangeSlider
+                        value={look().haze * 100}
+                        max={VISUALIZER_LOOK_LIMITS.haze.max * 100}
+                        detents={[DEFAULT_VISUALIZER_LOOK.haze * 100]}
+                        ariaLabel="Haze"
+                        describedBy={field.describedBy}
+                        showPips={false}
+                        showInputs={false}
+                        containerClass="w-56"
+                        onChange={(value) =>
+                          setLookValue("haze", value / 100, "Haze")
+                        }
+                      />
+                    )}
+                  </SettingsRow>
+                  <SettingsRow
+                    label={`Glow (${formatPercent(look().bloom)})`}
+                    labelControl={false}
+                    description="The soft halo around bright lenses and beams."
+                  >
+                    {(field) => (
+                      <RangeSlider
+                        value={look().bloom * 100}
+                        max={VISUALIZER_LOOK_LIMITS.bloom.max * 100}
+                        detents={[DEFAULT_VISUALIZER_LOOK.bloom * 100]}
+                        ariaLabel="Glow"
+                        describedBy={field.describedBy}
+                        showPips={false}
+                        showInputs={false}
+                        containerClass="w-56"
+                        onChange={(value) =>
+                          setLookValue("bloom", value / 100, "Glow")
                         }
                       />
                     )}

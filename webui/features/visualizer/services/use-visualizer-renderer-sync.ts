@@ -19,6 +19,7 @@ import type { SelectionTarget } from "../../../lib/selection-targets";
 import { createEffect } from "../../../lib/solid-compat";
 import { useWorkspaceActivity } from "../../../lib/workspace-activity";
 import type { RenderableFixture, RenderableSceneObject } from "../model/types";
+import type { VisualizerLook } from "../rendering/look";
 import type {
   IVisualizerRenderer,
   VisualizerCameraRotationMode,
@@ -41,6 +42,7 @@ interface UseVisualizerRendererSyncOptions {
   showSceneObjects: () => boolean;
   showOrbitTargetIndicator: () => boolean;
   darkness: () => number;
+  look: () => VisualizerLook;
   showLabels: () => boolean;
   toolMode: () => VisualizerInteractionMode;
   rotationMode: () => VisualizerCameraRotationMode;
@@ -290,6 +292,12 @@ export function useVisualizerRendererSync(
     r.setOrbitTargetIndicatorEnabled(enabled),
   );
   syncToRenderer(options.darkness, (r, darkness) => r.setDarkness(darkness));
+  // Copying reads each field, so a single changed value re-runs the sync, and gives the
+  // worker a plain object it can clone.
+  syncToRenderer(
+    () => ({ ...options.look() }),
+    (r, look) => r.setLook(look),
+  );
   syncToRenderer(options.showLabels, (r, enabled) =>
     r.setSnapPointsEnabled(enabled),
   );
