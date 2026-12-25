@@ -14,8 +14,8 @@
 //! start of its SHA-256 digest, so saving a cue edit leaves the audio where it is. Revisions and
 //! media never change.
 //!
-//! The revision folders are the list of saves. A save is published by renaming a finished
-//! temporary folder, so a folder with a manifest is always complete. A revision without a
+//! The revision folders are the list of saves. Native writers rename a finished folder.
+//! Browser writers move the checked manifest last. A revision without a
 //! manifest is skipped as if the show did not have it, so a revision folder can be deleted by
 //! hand. A revision whose manifest cannot be read is reported as damaged and nothing is deleted
 //! while one exists.
@@ -356,6 +356,51 @@ fn read_manifest(folder: &Path, id: &str) -> io::Result<Manifest> {
     Ok(manifest)
 }
 
+/// OPFS supports file moves. Reserve a fresh folder and expose the checked manifest
+/// only after the snapshot is in place. An interrupted installation is skipped by readers.
+#[cfg(any(all(target_os = "wasi", feature = "browser-opfs"), test))]
+fn publish_files(staging: &Path, destination: &Path) -> io::Result<()> {
+    fs::create_dir(destination)?;
+    fs::rename(staging.join(SNAPSHOT), destination.join(SNAPSHOT))?;
+    fs::rename(staging.join(MANIFEST), destination.join(MANIFEST))
+}
+
+/// A failed second move leaves no visible revision and cannot clobber a prior save.
+#[test]
+fn publish_files_exposes_only_complete_saves() -> io::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path().join("show");
+    let mut writer = HistoryWriter::open(&root)?;
+    let revision = |snapshot| NewRevision {
+        snapshot,
+        showfile_version: 32,
+        nightfall_version: "test",
+        state_hash: "state",
+        assets: Assets::new(),
+        saved_at_ms: Some(0),
+    };
+    let old = writer.publish(revision(b"old"), u32::MAX, |_| Ok(()))?;
+    let new = writer.publish(revision(b"new"), u32::MAX, |_| Ok(()))?;
+    drop(writer);
+    let revisions = root.join(REVISIONS);
+    let staging = temp.path().join("staging");
+    fs::rename(revisions.join(&new), &staging)?;
+    assert!(publish_files(&staging, &revisions.join(&old)).is_err());
+    let partial = revisions.join(revision_id(0, b"partial")?);
+    let failed = temp.path().join("failed");
+    fs::create_dir(&failed)?;
+    fs::write(failed.join(SNAPSHOT), b"partial")?;
+    assert!(publish_files(&failed, &partial).is_err());
+    assert!(partial.join(SNAPSHOT).is_file());
+    let history = History::open(&root)?;
+    assert_eq!(history.saved().collect::<Vec<_>>(), [old.as_str()]);
+    assert_eq!(history.snapshot(&old)?, b"old");
+    assert_eq!(history.skipped().len(), 1);
+    publish_files(&staging, &revisions.join(&new))?;
+    assert_eq!(History::open(&root)?.snapshot(&new)?, b"new");
+    Ok(())
+}
+
 impl History {
     /// Return whether a folder is laid out as a show that keeps its own saves.
     pub fn is_show(root: &Path) -> bool {
@@ -530,6 +575,9 @@ impl HistoryWriter {
             .append(true)
             .create(true)
             .open(path)?;
+        // The browser host holds a root Web Lock and an exclusive OPFS handle on
+        // this file for the writer's lifetime. WASI has no advisory file locking.
+        #[cfg(not(all(target_os = "wasi", feature = "browser-opfs")))]
         lock.try_lock()?;
         Ok(Self {
             history: History::open(root)?,
@@ -628,14 +676,19 @@ impl HistoryWriter {
         }
         read_manifest(folder.path(), &id)?;
         check(&written)?;
-        fs::rename(folder.path(), parent.join(&id))?;
-        // The folder has moved, so there is nothing left to clean up under its temporary name.
-        let _ = folder.keep();
+        #[cfg(all(target_os = "wasi", feature = "browser-opfs"))]
+        publish_files(folder.path(), &parent.join(&id))?;
+        #[cfg(not(all(target_os = "wasi", feature = "browser-opfs")))]
+        {
+            fs::rename(folder.path(), parent.join(&id))?;
+            // The folder has moved, so there is nothing left to clean up under its temporary name.
+            let _ = folder.keep();
+        }
         sync_directory(&parent);
         self.history.revisions.push((id.clone(), manifest));
 
         if retention != 0 && self.damaged.is_empty() {
-            let excess = self.revisions.len().saturating_sub(retention as usize + 1);
+            let excess = (self.revisions.len() - 1).saturating_sub(retention as usize);
             let expired: Vec<_> = self.history.revisions.drain(..excess).collect();
             for (expired_id, _) in expired {
                 self.remove_revision(&expired_id)?;
