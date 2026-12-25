@@ -106,6 +106,10 @@ impl MaterializedSequence {
     }
 
     /// Returns whether a step holds an older version of its stored cue.
+    ///
+    /// Compares contents instead of following the store's changes, because a playback can be
+    /// spawned with a copy of the cue taken before an edit in the same tick. That edit is not a
+    /// change since the playback started, but the copy is outdated all the same.
     fn has_outdated_step(&self, cue_data_provider: &DataProvider<Cue>) -> bool {
         self.steps.iter().any(|step| {
             cue_data_provider

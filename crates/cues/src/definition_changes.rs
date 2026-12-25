@@ -8,12 +8,31 @@
 
 //! Finds the sequences that stored cue and sequence changes affect, so systems that derive state
 //! from sequences can leave the others alone.
+//!
+//! All cues live in one [`DataProvider`] resource, so Bevy's change detection reports that some
+//! cue changed, but not which one. The provider's journal records the changed UIDs. This module
+//! tracks nothing itself: a [`DefinitionCursor`] remembers the journal revisions a system last
+//! read, and [`DefinitionChanges`] matches what changed since against the cues a sequence uses.
+//!
+//! # When to use `ObjectChanged` instead
+//!
+//! [`ObjectChanged`] messages come from the same journals and suit systems that run in `Update`
+//! after [`ObjectChangePublication`]. The systems that use a cursor run at other times:
+//!
+//! - [`sync_release_cue_rows`](crate::events::sync_release_cue_rows) runs while commands are being
+//!   applied, before the messages are written, so its rows would lag behind the edit.
+//! - [`send_sequence_lookahead_states`](crate::websocket::send_sequence_lookahead_states) runs in
+//!   `Render`, which updates that only handle input skip. Bevy drops messages after two updates,
+//!   so it could miss an edit. A cursor reports every change since its last read, however long
+//!   ago that was.
 
 use nightfall_engine::prelude::*;
 
 use crate::cue::{Cue, Sequence};
 
 /// How far a system has followed the cue and sequence stores.
+///
+/// Each system keeps its own, usually in a `Local`, because systems read at different times.
 #[derive(Debug, Default)]
 pub struct DefinitionCursor {
     cues: DataRevision,
