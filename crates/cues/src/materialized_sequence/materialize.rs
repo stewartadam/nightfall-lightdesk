@@ -265,7 +265,8 @@ impl MaterializedSequence {
             activation_time,
             playback_start_position: Duration::ZERO,
             last_activation_position: Duration::ZERO,
-            sources: MaterializationSources::current(selection_resolver, color_path_data_provider),
+            look_before_group_change: None,
+            departed_values: None,
         };
 
         msequence.setup_cue.set_activation_time(activation_time);

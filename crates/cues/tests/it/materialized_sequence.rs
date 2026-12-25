@@ -16,11 +16,12 @@ use bevy_ecs::system::SystemState;
 use moonshine_kind::{Instance, InstanceMut, InstanceRef};
 use nightfall::prelude::*;
 use nightfall_clips::{Clip, Source};
-use nightfall_compositor::prelude::ReleaseMarker;
+use nightfall_compositor::prelude::*;
 use nightfall_cues::cue::TrackingMode;
 use nightfall_cues::lookahead_projection::project_authored_sequence_lookahead;
 use nightfall_cues::materialized_sequence::{
-    MaterializedSequence, rematerialize_sequences_after_cue_definition_change,
+    MaterializedSequence, paint_materialized_sequences, release_materialized_sequences,
+    rematerialize_cues_after_input_changes,
     rematerialize_sequences_after_sequence_definition_change,
 };
 use nightfall_cues::prelude::{
@@ -43,6 +44,30 @@ fn build_sequence(label: &str, steps: Vec<SimpleUuid>) -> Sequence {
     sequence.identifiers.label = label.to_string();
     sequence.steps = steps;
     sequence
+}
+
+/// Publishes the changes of everything materialized cues are built from, and adds the systems
+/// that keep running sequences in step with them.
+fn follow_definition_changes(app: &mut App) {
+    app.init_resource::<DataProvider<Cue>>();
+    app.init_resource::<DataProvider<Sequence>>();
+    app.init_resource::<DataProvider<Group>>();
+    app.init_resource::<FixtureDataProviderExt>();
+    app.publish_object_changes::<Cue>();
+    app.publish_object_changes::<Sequence>();
+    app.publish_object_changes::<Group>();
+    app.publish_object_changes::<Blueprint>();
+    app.publish_object_changes::<ColorPath>();
+    app.publish_object_changes_from::<FixtureDataProviderExt, Fixture>(|fixtures| &fixtures.inner);
+    app.add_systems(
+        Update,
+        (
+            rematerialize_cues_after_input_changes,
+            rematerialize_sequences_after_sequence_definition_change,
+        )
+            .chain()
+            .after(ObjectChangePublication),
+    );
 }
 
 #[test]
@@ -7451,10 +7476,7 @@ fn release_cue_edits_keep_materialized_steps() {
     app.init_resource::<DataProvider<Sequence>>();
     app.init_resource::<DataProvider<Group>>();
     app.init_resource::<FixtureDataProviderExt>();
-    app.add_systems(
-        Update,
-        rematerialize_sequences_after_sequence_definition_change,
-    );
+    follow_definition_changes(&mut app);
 
     let (fixture_ref, _) = add_single_parameter_fixture(app.world_mut(), 712, Attribute::Intensity);
     let intensity_cue = |id, fade_out| {
@@ -7477,6 +7499,7 @@ fn release_cue_edits_keep_materialized_steps() {
         .resource_mut::<DataProvider<Cue>>()
         .add(step)
         .unwrap();
+    app.update();
     let marker = Duration::from_secs(77);
     let mut msequence = materialize_sequence(&mut app, &sequence);
     msequence.mcues[0].max_delay_in = marker;
@@ -7503,24 +7526,21 @@ fn release_cue_edits_keep_materialized_steps() {
     assert_eq!(store(&sequence), Duration::from_secs(3));
 }
 
-/// Verifies a sequence edit replaces a step that holds an older version of its stored cue, as when
-/// the playback launched in the same frame as the cue edit.
+/// Verifies a playback that launched with a copy of a cue taken before an edit in the same frame
+/// gets the edited cue.
 #[test]
-fn sequence_edits_replace_outdated_steps() {
+fn playback_launched_during_a_cue_edit_gets_the_edit() {
     let mut app = App::new();
     app.init_resource::<DataProvider<Cue>>();
     app.init_resource::<DataProvider<Sequence>>();
     app.init_resource::<DataProvider<Group>>();
     app.init_resource::<FixtureDataProviderExt>();
-    app.add_systems(
-        Update,
-        rematerialize_sequences_after_sequence_definition_change,
-    );
+    follow_definition_changes(&mut app);
 
     let (fixture_ref, parameter) =
         add_single_parameter_fixture(app.world_mut(), 713, Attribute::Intensity);
     let cue_uid = Uuid::new_v4();
-    let mut store_cue = |app: &mut App, value| {
+    let store_cue = |app: &mut App, value| {
         app.world_mut()
             .resource_mut::<DataProvider<Cue>>()
             .add(cue_with_parameter(
@@ -7535,16 +7555,12 @@ fn sequence_edits_replace_outdated_steps() {
             .unwrap();
     };
     store_cue(&mut app, 100.0);
-    let mut sequence = build_sequence("running", vec![cue_uid.into()]);
+    app.update();
+    let sequence = build_sequence("running", vec![cue_uid.into()]);
     let msequence = materialize_sequence(&mut app, &sequence);
     let entity = app.world_mut().spawn(msequence).id();
     store_cue(&mut app, 150.0);
 
-    sequence.identifiers.label = "renamed".to_owned();
-    app.world_mut()
-        .resource_mut::<DataProvider<Sequence>>()
-        .add(sequence)
-        .unwrap();
     app.update();
 
     let msequence = app
@@ -7559,6 +7575,338 @@ fn sequence_edits_replace_outdated_steps() {
     assert_eq!(*value, ParameterValue::Absolute { value: 150.0 });
 }
 
+/// Running sequence whose one cue lights fixtures 1 and 2 through a group, for group edits.
+struct GroupPlayback {
+    app: App,
+    group: Group,
+    fixtures: [FixtureRef; 2],
+    parameters: [Instance<Parameter>; 2],
+    entity: Entity,
+}
+
+impl GroupPlayback {
+    /// Starts the sequence with `release` as the timing of its release cue rows. With `tracked`,
+    /// an earlier cue sets both fixtures to 50 without using the group.
+    fn start(release: PartialTransition, tracked: bool) -> Self {
+        Self::start_fading_in(PartialTransition::default(), release, tracked)
+    }
+
+    /// Does the same as [`Self::start`] with `fade_in` as the timing of the cue.
+    fn start_fading_in(
+        fade_in: PartialTransition,
+        release: PartialTransition,
+        tracked: bool,
+    ) -> Self {
+        let mut app = App::new();
+        follow_definition_changes(&mut app);
+        app.add_systems(PostUpdate, paint_materialized_sequences);
+        let (first, first_parameter) =
+            add_single_parameter_fixture(app.world_mut(), 1, Attribute::Intensity);
+        let (second, second_parameter) =
+            add_single_parameter_fixture(app.world_mut(), 2, Attribute::Intensity);
+        let group = Group {
+            identifiers: Identifiers {
+                id: 1,
+                uid: Uuid::new_v4(),
+                label: "Front".to_owned(),
+            },
+            selection: SelectionExpr::Resolved(vec![first.clone(), second.clone()]).into(),
+            ..Default::default()
+        };
+        let intensity_cue = |id, selection: SelectionExpr, value, transitions| Cue {
+            identifiers: Identifiers {
+                id,
+                uid: Uuid::new_v4(),
+                label: format!("Cue {id}"),
+            },
+            instructions: vec![BoundAssertionSet {
+                selection: selection.into(),
+                assertions: AssertionSet {
+                    values: HashMap::from([(
+                        Attribute::Intensity,
+                        ValueSource::Inline(ParameterValue::Absolute { value }),
+                    )]),
+                    transitions,
+                    ..Default::default()
+                },
+            }],
+            ..Default::default()
+        };
+        let in_group = SelectionExpr::Group(GroupRefExpr::ByUid {
+            uid: group.identifiers.uid,
+        });
+        let both = SelectionExpr::Resolved(vec![first.clone(), second.clone()]);
+        let mut cues = vec![intensity_cue(2, in_group.clone(), 200.0, fade_in)];
+        if tracked {
+            cues.insert(
+                0,
+                intensity_cue(1, both, 50.0, PartialTransition::default()),
+            );
+        }
+        let mut sequence = build_sequence(
+            "group",
+            cues.iter().map(|cue| cue.identifiers.uid.into()).collect(),
+        );
+        sequence.release_cue = intensity_cue(9, in_group, 200.0, release);
+        let step_count = cues.len() as u32;
+        app.world_mut()
+            .resource_mut::<DataProvider<Group>>()
+            .add(group.clone())
+            .unwrap();
+        app.world_mut()
+            .resource_mut::<DataProvider<Cue>>()
+            .extend(cues);
+        let mut msequence = materialize_sequence(&mut app, &sequence);
+        msequence.set_position_at_playback_position(step_count, Some(Duration::ZERO));
+        let entity = app
+            .world_mut()
+            .spawn((msequence, InstanceClock::default()))
+            .id();
+        app.update();
+        Self {
+            app,
+            group,
+            fixtures: [first, second],
+            parameters: [first_parameter, second_parameter],
+            entity,
+        }
+    }
+
+    /// Stores the group with `fixtures` as its members.
+    fn set_members(&mut self, fixtures: &[FixtureRef]) {
+        self.group.selection = SelectionExpr::Resolved(fixtures.to_vec()).into();
+        self.app
+            .world_mut()
+            .resource_mut::<DataProvider<Group>>()
+            .add(self.group.clone())
+            .unwrap();
+    }
+
+    /// Runs one frame at `position` and returns what the sequence outputs for each fixture.
+    fn output_at(&mut self, position: Duration) -> [Option<f32>; 2] {
+        self.app
+            .world_mut()
+            .get_mut::<InstanceClock>(self.entity)
+            .unwrap()
+            .seek_to(position);
+        self.app.update();
+        let world = self.app.world_mut();
+        let mut layer = world.get::<Layer>(self.entity).unwrap().clone();
+        let context = *world.get::<LayerCompositingContext>(self.entity).unwrap();
+        let mut parameter_query = world.query::<InstanceMut<Parameter>>();
+        let computed = nightfall_compositor::stages::apply_transitions_with_compositing_context(
+            &mut layer,
+            &ComputedLayer::default(),
+            &parameter_query.query_mut(world),
+            context.released_at.is_some(),
+            context,
+        );
+        self.parameters
+            .map(|parameter| computed.absolute.get(parameter).copied())
+    }
+}
+
+/// Release cue timing that fades out over two seconds.
+fn two_second_release() -> PartialTransition {
+    PartialTransition {
+        fade_out: Some(TransitionMode::Fixed(Duration::from_secs(2))),
+        ..Default::default()
+    }
+}
+
+/// Verifies a fixture taken out of a group fades out with the sequence's release timing while the
+/// rest of the group stays lit, and that it then leaves the sequence's output.
+#[test]
+fn fixture_leaving_a_group_releases_from_the_running_sequence() {
+    let mut playback = GroupPlayback::start(two_second_release(), false);
+    let start = Duration::from_secs(10);
+    assert_eq!(playback.output_at(start), [Some(200.0), Some(200.0)]);
+
+    let kept = playback.fixtures[0].clone();
+    playback.set_members(std::slice::from_ref(&kept));
+    assert_eq!(playback.output_at(start), [Some(200.0), Some(200.0)]);
+    assert_eq!(
+        playback.output_at(start + Duration::from_secs(1)),
+        [Some(200.0), Some(100.0)]
+    );
+    assert_eq!(
+        playback.output_at(start + Duration::from_secs(3)),
+        [Some(200.0), None]
+    );
+}
+
+/// Verifies a fixture taken out of a group while its cue still fades in releases from the value
+/// it reached, not from the value the cue fades to.
+#[test]
+fn fixture_leaving_a_group_during_a_fade_releases_from_its_visible_value() {
+    let fade_in = PartialTransition {
+        fade_in: Some(TransitionMode::Fixed(Duration::from_secs(4))),
+        ..Default::default()
+    };
+    let mut playback = GroupPlayback::start_fading_in(fade_in, two_second_release(), false);
+    let start = Duration::from_secs(2);
+    assert_eq!(playback.output_at(start), [Some(100.0), Some(100.0)]);
+
+    let kept = playback.fixtures[0].clone();
+    playback.set_members(&[kept]);
+    assert_eq!(playback.output_at(start), [Some(100.0), Some(100.0)]);
+    assert_eq!(
+        playback.output_at(start + Duration::from_secs(1)),
+        [Some(150.0), Some(50.0)]
+    );
+}
+
+/// Verifies moving a playback back to before the group change ends the release, so the fixture
+/// doesn't stay lit until the playback catches up again.
+#[test]
+fn moving_back_before_a_group_change_ends_the_release() {
+    let mut playback = GroupPlayback::start(two_second_release(), false);
+    let start = Duration::from_secs(10);
+    playback.output_at(start);
+    let kept = playback.fixtures[0].clone();
+    playback.set_members(&[kept]);
+    playback.output_at(start);
+
+    assert_eq!(
+        playback.output_at(Duration::from_secs(5)),
+        [Some(200.0), None]
+    );
+}
+
+/// Verifies a fixture that leaves a group drops out at once when the sequence has no release
+/// timing, as it does when the sequence stops.
+#[test]
+fn fixture_leaving_a_group_drops_out_without_release_timing() {
+    let mut playback = GroupPlayback::start(PartialTransition::default(), false);
+    let start = Duration::from_secs(10);
+    playback.output_at(start);
+
+    let kept = playback.fixtures[0].clone();
+    playback.set_members(&[kept]);
+    assert_eq!(playback.output_at(start), [Some(200.0), None]);
+}
+
+/// Verifies a fixture that leaves a group goes back to the value an earlier cue still tracks.
+#[test]
+fn fixture_leaving_a_group_returns_to_its_tracked_value() {
+    let mut playback = GroupPlayback::start(two_second_release(), true);
+    let start = Duration::from_secs(10);
+    assert_eq!(playback.output_at(start), [Some(200.0), Some(200.0)]);
+
+    let kept = playback.fixtures[0].clone();
+    playback.set_members(&[kept]);
+    assert_eq!(playback.output_at(start), [Some(200.0), Some(50.0)]);
+}
+
+/// Verifies a fixture put back into a group while it releases gets its cue value again.
+#[test]
+fn fixture_returning_to_a_group_ends_its_release() {
+    let mut playback = GroupPlayback::start(two_second_release(), false);
+    let start = Duration::from_secs(10);
+    playback.output_at(start);
+    let both = playback.fixtures.clone();
+    playback.set_members(&both[..1]);
+    playback.output_at(start);
+    playback.output_at(start + Duration::from_secs(1));
+
+    playback.set_members(&both);
+    for seconds in [1, 5] {
+        assert_eq!(
+            playback.output_at(start + Duration::from_secs(seconds)),
+            [Some(200.0), Some(200.0)]
+        );
+    }
+}
+
+/// Verifies stopping the sequence lets a fixture that already left its group finish its own
+/// fade, whether the group changed earlier or in the same frame as the stop.
+#[test]
+fn stopping_a_sequence_keeps_departed_fixtures_releasing() {
+    for changed_earlier in [true, false] {
+        let mut playback = GroupPlayback::start(two_second_release(), false);
+        playback
+            .app
+            .add_systems(Last, release_materialized_sequences);
+        let start = Duration::from_secs(10);
+        playback.output_at(start);
+        let kept = playback.fixtures[0].clone();
+        playback.set_members(&[kept]);
+        let stopped = if changed_earlier {
+            playback.output_at(start);
+            start + Duration::from_secs(1)
+        } else {
+            start
+        };
+        playback
+            .app
+            .world_mut()
+            .entity_mut(playback.entity)
+            .insert(ReleaseMarker::default());
+        playback.output_at(stopped);
+
+        let expected = if changed_earlier {
+            [Some(150.0), Some(50.0)]
+        } else {
+            [Some(150.0), Some(150.0)]
+        };
+        assert_eq!(
+            playback.output_at(stopped + Duration::from_millis(500)),
+            expected,
+            "changed earlier: {changed_earlier}"
+        );
+    }
+}
+
+/// Verifies a fixture added to a group joins the running look in the same update.
+#[test]
+fn fixture_joining_a_group_joins_the_running_sequence() {
+    let mut playback = GroupPlayback::start(two_second_release(), false);
+    let both = playback.fixtures.clone();
+    playback.set_members(&both[..1]);
+    let start = Duration::from_secs(10);
+    playback.output_at(start);
+    playback.output_at(start + Duration::from_secs(5));
+
+    playback.set_members(&both);
+    assert_eq!(
+        playback.output_at(start + Duration::from_secs(5)),
+        [Some(200.0), Some(200.0)]
+    );
+}
+
+/// Verifies an edit to a cue that a later cue took over from keeps its tracked value lit.
+#[test]
+fn editing_an_earlier_cue_keeps_its_tracked_value() {
+    let mut playback = GroupPlayback::start(two_second_release(), true);
+    let start = Duration::from_secs(10);
+    let kept = playback.fixtures[0].clone();
+    playback.set_members(&[kept]);
+    playback.output_at(start);
+
+    let sequence = playback
+        .app
+        .world()
+        .get::<MaterializedSequence>(playback.entity);
+    let mut earlier = sequence.unwrap().mcues[0].cue.clone();
+    earlier.instructions[0].assertions.values.insert(
+        Attribute::Intensity,
+        ValueSource::Inline(ParameterValue::Absolute { value: 80.0 }),
+    );
+    playback
+        .app
+        .world_mut()
+        .resource_mut::<DataProvider<Cue>>()
+        .add(earlier)
+        .unwrap();
+
+    for seconds in [0, 5] {
+        assert_eq!(
+            playback.output_at(start + Duration::from_secs(seconds)),
+            [Some(200.0), Some(80.0)]
+        );
+    }
+}
+
 /// Verifies active sequences pick up edits to their embedded release cue.
 #[test]
 fn sequence_definition_change_rematerializes_embedded_release_cue() {
@@ -7567,10 +7915,7 @@ fn sequence_definition_change_rematerializes_embedded_release_cue() {
     app.init_resource::<DataProvider<Sequence>>();
     app.init_resource::<DataProvider<Group>>();
     app.init_resource::<FixtureDataProviderExt>();
-    app.add_systems(
-        Update,
-        rematerialize_sequences_after_sequence_definition_change,
-    );
+    follow_definition_changes(&mut app);
 
     let (fixture_ref, parameter) =
         add_single_parameter_fixture(app.world_mut(), 707, Attribute::Intensity);
@@ -7693,10 +8038,7 @@ fn sequence_definition_change_keeps_release_of_releasing_playback() {
     app.init_resource::<DataProvider<Sequence>>();
     app.init_resource::<DataProvider<Group>>();
     app.init_resource::<FixtureDataProviderExt>();
-    app.add_systems(
-        Update,
-        rematerialize_sequences_after_sequence_definition_change,
-    );
+    follow_definition_changes(&mut app);
 
     let (fixture_ref, _parameter) =
         add_single_parameter_fixture(app.world_mut(), 708, Attribute::Intensity);
@@ -7846,10 +8188,7 @@ fn sequence_definition_reorder_preserves_active_cue_identity() {
     app.init_resource::<DataProvider<Sequence>>();
     app.init_resource::<DataProvider<Group>>();
     app.init_resource::<FixtureDataProviderExt>();
-    app.add_systems(
-        Update,
-        rematerialize_sequences_after_sequence_definition_change,
-    );
+    follow_definition_changes(&mut app);
 
     let cue_a = Cue {
         identifiers: Identifiers {
@@ -7929,10 +8268,7 @@ fn sequence_definition_delete_active_cue_activates_prior_survivor() {
     app.init_resource::<DataProvider<Sequence>>();
     app.init_resource::<DataProvider<Group>>();
     app.init_resource::<FixtureDataProviderExt>();
-    app.add_systems(
-        Update,
-        rematerialize_sequences_after_sequence_definition_change,
-    );
+    follow_definition_changes(&mut app);
 
     let cue_a = Cue {
         identifiers: Identifiers {
@@ -8008,10 +8344,7 @@ fn sequence_definition_delete_active_first_cue_activates_new_first_cue() {
     app.init_resource::<DataProvider<Sequence>>();
     app.init_resource::<DataProvider<Group>>();
     app.init_resource::<FixtureDataProviderExt>();
-    app.add_systems(
-        Update,
-        rematerialize_sequences_after_sequence_definition_change,
-    );
+    follow_definition_changes(&mut app);
 
     let cue_a = Cue {
         identifiers: Identifiers {
@@ -8088,10 +8421,7 @@ fn sequence_definition_delete_all_cues_marks_playback_for_release() {
     app.init_resource::<DataProvider<Sequence>>();
     app.init_resource::<DataProvider<Group>>();
     app.init_resource::<FixtureDataProviderExt>();
-    app.add_systems(
-        Update,
-        rematerialize_sequences_after_sequence_definition_change,
-    );
+    follow_definition_changes(&mut app);
 
     let cue = Cue {
         identifiers: Identifiers {
@@ -8205,7 +8535,7 @@ fn cue_definition_change_rematerializes_fixture_timing_overrides() {
     msequence.mcues[0].set_start_position(original_start_position);
     let msequence_entity = app.world_mut().spawn(msequence).id();
 
-    app.add_systems(Update, rematerialize_sequences_after_cue_definition_change);
+    follow_definition_changes(&mut app);
 
     let updated_cue = Cue {
         instructions: vec![BoundAssertionSet {
@@ -8266,7 +8596,7 @@ fn cue_definition_change_rematerializes_fixture_timing_overrides() {
 }
 
 /// Verifies a cue edit rematerializes only the steps that use the edited cue, leaving the other
-/// steps and other running sequences with the state they had unless the patch changed.
+/// steps and other running sequences with the state they had.
 #[test]
 fn cue_definition_change_leaves_other_steps_alone() {
     let mut app = App::new();
@@ -8299,7 +8629,7 @@ fn cue_definition_change_leaves_other_steps_alone() {
     });
     let [with_edit, without_edit] =
         sequences.map(|msequence| app.world_mut().spawn(msequence).id());
-    app.add_systems(Update, rematerialize_sequences_after_cue_definition_change);
+    follow_definition_changes(&mut app);
     app.update();
     for entity in [with_edit, without_edit] {
         let mut msequence = app
@@ -8334,11 +8664,11 @@ fn cue_definition_change_leaves_other_steps_alone() {
         [vec![Duration::ZERO, marker], vec![marker]]
     );
 
-    // A patch change makes every materialized step out of date, so the next edit rebuilds them.
+    // Patching a fixture that no cue uses leaves the other steps alone too.
     add_single_parameter_fixture(app.world_mut(), 606, Attribute::Intensity);
     assert_eq!(
         store_edit(&mut app, "edited again"),
-        [vec![Duration::ZERO; 2], vec![Duration::ZERO]]
+        [vec![Duration::ZERO, marker], vec![marker]]
     );
 }
 
@@ -8412,7 +8742,7 @@ fn cue_definition_change_rematerializes_implicit_htp_timing() {
     );
     let msequence_entity = app.world_mut().spawn(msequence).id();
 
-    app.add_systems(Update, rematerialize_sequences_after_cue_definition_change);
+    follow_definition_changes(&mut app);
 
     {
         let mut cue_data_provider = app.world_mut().resource_mut::<DataProvider<Cue>>();
@@ -8490,7 +8820,7 @@ fn cue_definition_change_preserves_clocked_transition_anchors() {
     msequence.mcues[0].release_at_playback_position(Some(original_release_position));
     let msequence_entity = app.world_mut().spawn(msequence).id();
 
-    app.add_systems(Update, rematerialize_sequences_after_cue_definition_change);
+    follow_definition_changes(&mut app);
 
     let updated_cue = cue_with_parameter(
         30,
@@ -8532,10 +8862,8 @@ fn cue_definition_change_preserves_clocked_transition_anchors() {
     assert_eq!(transition.fade_in(), Duration::from_millis(500));
     assert_eq!(transition.fade_out(), Duration::from_millis(600));
     assert_eq!(transition.start_position(), original_start_position);
-    assert_eq!(
-        transition.release_position(),
-        Some(original_release_position)
-    );
+    // The step's values keep tracking after a later cue takes over, so they must not fade out.
+    assert_eq!(transition.release_position(), None);
 }
 
 /// Verifies cue rematerialization leaves unreleased cues without source-local release anchors.
@@ -8572,7 +8900,7 @@ fn cue_definition_change_preserves_absent_release_position() {
     msequence.mcues[0].release_position = None;
     let msequence_entity = app.world_mut().spawn(msequence).id();
 
-    app.add_systems(Update, rematerialize_sequences_after_cue_definition_change);
+    follow_definition_changes(&mut app);
 
     let updated_cue = cue_with_parameter(
         31,

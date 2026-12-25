@@ -379,10 +379,15 @@ fn blueprint_definition_change_rematerializes_active_cue() {
     app.init_resource::<DataProvider<Group>>();
     app.init_resource::<DataProvider<Blueprint>>();
     app.init_resource::<FixtureDataProviderExt>();
+    app.init_resource::<DataProvider<Cue>>();
+    app.publish_object_changes::<Cue>();
+    app.publish_object_changes::<Group>();
     app.publish_object_changes::<Blueprint>();
+    app.publish_object_changes::<ColorPath>();
+    app.publish_object_changes_from::<FixtureDataProviderExt, Fixture>(|fixtures| &fixtures.inner);
     app.add_systems(
         Update,
-        crate::materialized_sequence::rematerialize_after_blueprint_definition_change
+        crate::materialized_sequence::rematerialize_cues_after_input_changes
             .after(ObjectChangePublication),
     );
     let (fixture_ref, parameters) =

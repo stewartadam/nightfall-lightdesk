@@ -17,7 +17,9 @@
 use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{ApplyDeferred, SystemCondition};
-use nightfall::prelude::{Blueprint, ColorPath, ColorPathId, ObjectRef, builtin_color_paths};
+use nightfall::prelude::{
+    Blueprint, ColorPath, ColorPathId, Group, ObjectRef, builtin_color_paths,
+};
 use nightfall_clips::{ClipSourceAppExt, ClipSourceDomain, ClipSourceKind};
 use nightfall_engine::prelude::*;
 use nightfall_instances::{InstanceId, InstanceKind};
@@ -38,6 +40,7 @@ pub enum CueLifecycleOperation {
 impl EnginePayload for CueLifecycleOperation {}
 impl EngineOperation for CueLifecycleOperation {}
 
+mod cue_input_changes;
 mod definition_changes;
 mod object_lookup;
 mod sequence_lookahead;
@@ -129,6 +132,11 @@ impl Plugin for CuePlugin {
         app.init_resource::<DataProvider<cue::Sequence>>();
         app.init_resource::<DataProvider<ColorPath>>();
         app.init_resource::<websocket::SequenceLookaheadStatesRequested>();
+        app.publish_object_changes::<cue::Cue>();
+        app.publish_object_changes::<cue::Sequence>();
+        app.publish_object_changes::<ColorPath>();
+        app.publish_object_changes::<Blueprint>();
+        app.publish_object_changes::<Group>();
         app.add_message::<websocket::CueDefinitionChange>();
         app.add_message::<websocket::SequenceDefinitionChange>();
         app.add_message::<EngineOperationEnvelope<CueStoreOperation>>();

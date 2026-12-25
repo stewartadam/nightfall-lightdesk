@@ -199,6 +199,12 @@ pub fn paint_materialized_sequences(
 
         let mut param_query = parameter_queries.p0();
         let mut new_layer = msequence.to_layer_at_clock(&mut param_query, clock);
+        msequence.apply_departed_values(
+            &mut new_layer,
+            clock.map(|clock| clock.position),
+            &fixture_data_provider,
+            &param_query.as_readonly(),
+        );
         if let Some(existing_layer) = existing_layer {
             new_layer.activation_time = existing_layer.activation_time;
         }

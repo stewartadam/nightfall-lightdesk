@@ -59,6 +59,9 @@ pub fn apply_transitions_with_compositing_context(
 /// Evaluates the assertions a layer makes on the parameters of `shard`, applying transitions and
 /// delays against the composite below it, without mutating the layer.
 ///
+/// `is_releasing` releases the whole layer. An assertion whose own transition is marked released
+/// fades out even when the rest of the layer stays, so a playback can let go of some parameters.
+///
 /// Returns the computed layer and the assertions skipped this frame, which the caller must leave
 /// out of attribution.
 pub fn evaluate_transitions_with_compositing_context(
@@ -82,6 +85,7 @@ pub fn evaluate_transitions_with_compositing_context(
     layer
         .absolute
         .for_each_in_shard(shard, |param_ref, (value, transition)| {
+            let is_releasing = is_releasing || is_released(transition.as_ref());
             if !is_releasing {
                 if let (ParameterValue::Absolute { value }, None) = (value, transition.as_ref()) {
                     if parameters
@@ -152,6 +156,7 @@ pub fn evaluate_transitions_with_compositing_context(
     layer
         .relative
         .for_each_in_shard(shard, |param_ref, (value, transition)| {
+            let is_releasing = is_releasing || is_released(transition.as_ref());
             if let Some(param) = parameters.parameter_compositing_context(param_ref) {
                 let _span = trace_parameters.then(|| parameter_span(parameters, param_ref));
 
@@ -207,6 +212,11 @@ pub fn evaluate_transitions_with_compositing_context(
         });
 
     (computed_layer, skipped)
+}
+
+/// Returns whether an assertion releases on its own, apart from the layer it is in.
+fn is_released(transition: Option<&MaterializedTransition>) -> bool {
+    transition.is_some_and(MaterializedTransition::is_released)
 }
 
 /// Enters the trace span that scopes one parameter's transition logs, so they can be filtered by
@@ -533,6 +543,42 @@ mod tests {
         // Should have the resolved absolute value
         assert!(computed.absolute.contains_key(param));
         assert_eq!(*computed.absolute.get(param).unwrap(), 100.0);
+    }
+
+    /// Verifies an assertion marked released fades out and then leaves the output while the rest
+    /// of its layer stays.
+    #[test]
+    fn released_assertion_fades_out_of_a_running_layer() {
+        let mut world = World::new();
+        let kept = create_test_parameter(&mut world, TestMergeMode::Ltp, Attribute::Red);
+        let released = create_test_parameter(&mut world, TestMergeMode::Ltp, Attribute::Green);
+        let mut fade = create_test_transition(
+            Duration::ZERO,
+            Duration::ZERO,
+            Duration::ZERO,
+            Duration::from_secs(2),
+        );
+        let value = ParameterValue::Absolute { value: 100.0 };
+        let mut layer = Layer::new("test".to_string(), Priority(1));
+        layer.absolute.insert(kept, (value, Some(fade.clone())));
+        fade.set_released_at_position(Duration::from_secs(10));
+        layer.absolute.insert(released, (value, Some(fade)));
+
+        for (seconds, expected) in [(10, Some(100.0)), (11, Some(50.0)), (12, None)] {
+            let mut query = world.query::<InstanceMut<TestParameter>>();
+            let computed = apply_transitions_with_compositing_context(
+                &mut layer.clone(),
+                &ComputedLayer::default(),
+                &query.query_mut(&mut world),
+                false,
+                LayerCompositingContext {
+                    position: Duration::from_secs(seconds),
+                    released_at: None,
+                },
+            );
+            assert_eq!(computed.absolute.get(kept).copied(), Some(100.0));
+            assert_eq!(computed.absolute.get(released).copied(), expected);
+        }
     }
 
     #[test]

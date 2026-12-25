@@ -112,6 +112,7 @@ The runtime fields that drive playback are:
 | `render_prefix_cache` | Rendered state for the stable start of `composition_order`. |
 | `last_rendered_layer` | The most recent output, which release freezes. |
 | `release_layer` | The frozen output that the sequence renders while it releases. |
+| `departed_values` | Values of fixtures that left a group, while they release. |
 
 All of these positions are source-local: they come from the playback's `InstanceClock`, which runs at the playback's own speed and can be repositioned by a timeline. The `activation_time` fields hold host wall-clock time and only feed the status that the UI shows.
 
@@ -120,7 +121,9 @@ A beat-timed sequence's positions count beats instead of seconds. `sync_sequence
 > [!NOTE]
 > The **Cue Editor** shows a cue's own times in seconds even when the cue belongs to a beat-timed sequence, where playback reads them as beats.
 
-When a stored cue, sequence, or blueprint changes while a sequence runs, the engine rematerializes the affected cues in place and keeps their activation and release positions, so a running fade continues with the new values. A sequence edit only reconciles playbacks of that sequence, and skips playbacks that are releasing, because their release fade runs from a frozen snapshot that rebuilding would discard. Programmer stores, cue edits, release cue row sync, and the rematerialization that follows cue and sequence edits all run in order in the same pass of the `ApplyCommands` schedule, so a stored cue reaches a running playback in the same update.
+A materialized cue holds values resolved from the cue, the blueprints and color paths it uses, the groups it selects, and the patch. When one of those changes while a sequence runs, `rematerialize_cues_after_input_changes` reads the `ObjectChanged` messages and rematerializes only the cues that refer to a changed object. The rebuilt cues keep their activation and release positions, so a running fade continues with the new values.
+
+A sequence edit only reconciles playbacks of that sequence, and skips playbacks that are releasing, because their release fade runs from a frozen snapshot that rebuilding would discard. Programmer stores, cue edits, release cue row sync, the publication of change messages, and rematerialization all run in order in the same pass of the `ApplyCommands` schedule, so a stored cue reaches a running playback in the same update.
 
 Cue preview in the **Sequence Editor** uses the same types at priority 126. It spawns a standalone `MaterializedCue` or a `MaterializedSequence`.
 
@@ -222,6 +225,16 @@ HTP parameters use the release cue's out timing, and LTP parameters use its in t
 
 When every release transition has finished, plus a 10-millisecond grace period, `despawn_materialized_sequences` removes the playback entity.
 
+### Fixtures that leave a group
+
+Taking a fixture out of a group releases it from every running sequence that lit it through that group. The rest of the sequence keeps playing.
+
+The fixture fades from the value it showed when the group changed, with the timing the release cue gave it at that moment. The release cue selects the same groups, so its timing for the fixture is gone once it is rebuilt. That is why the engine keeps the look and its release timing from just before the change. Without release timing the values drop out at once, as they do when the sequence stops.
+
+A parameter that another cue in the sequence still tracks goes back to that cue's value instead. If the fixture returns to the group while it fades, it gets its cue value again. Only group changes release this way: removing a fixture from a cue's own selection drops its values at once.
+
+The releasing values stay in the sequence's layer. Each has a transition that is marked released, which the compositor fades out even though the layer itself isn't releasing.
+
 ## In the code
 
 | Concept | Where to look |
@@ -240,7 +253,9 @@ When every release transition has finished, plus a 10-millisecond grace period, 
 | Retained-prefix cache | `crates/cues/src/materialized_sequence/rendering/cache.rs` |
 | Sequence release | `crates/cues/src/materialized_sequence/release.rs` |
 | Release cue rows and `sync_release_cue_rows` | `crates/cues/src/release_cue_rows.rs`, `crates/cues/src/events/sequence_crud.rs` |
-| Rematerialization after definition changes | `crates/cues/src/materialized_sequence/rematerialize.rs` |
+| Release of fixtures that leave a group | `crates/cues/src/materialized_sequence/departures.rs` |
+| Changes that make a materialized cue out of date | `crates/cues/src/cue_input_changes.rs` |
+| Rematerialization after changes | `crates/cues/src/materialized_sequence/rematerialize.rs` |
 | Seek replay for timelines | `crates/cues/src/sequence_planning.rs` |
 | Planning contracts and `PlaybackReconstructionTiming` | `crates/playback-planner/src/lib.rs` |
 | `InstanceClock`, `InstanceClockSource`, and `Timebase` | `crates/instances/src/lib.rs` |
