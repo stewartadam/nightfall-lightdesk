@@ -712,6 +712,7 @@ storage root.
 | --- | --- |
 | Inject a quota error before dispatch | Rust reported storage full. The original revision remained current and the incomplete folder was skipped. |
 | Terminate before dispatch | The original revision remained current and the incomplete folder was skipped. |
+| Request termination immediately after dispatch | Four runs per browser each reopened a complete revision, either the original or its successor. A fresh worker verified the subsequent edit. |
 | Terminate after the move resolves, before Rust receives success | Both revisions were listed. The second was current despite the lost acknowledgment. |
 
 In all cases the next writer published another metadata edit with opens
@@ -720,9 +721,10 @@ the original track checksum. On an uncertain outcome, reopen the history
 before deciding whether to retry.
 
 These tests exercise the shared history crate. They do not measure end-to-end
-show loading or playback. The interval while a move is in flight, real device
-quota exhaustion, draft installation, power loss and WebKit remain unverified
-for the folder layout.
+show loading or playback. The browser can finish the move before worker
+termination takes effect, so the dispatch test cannot exclude a delayed
+move in every case. Real device quota exhaustion, draft installation, power
+loss and WebKit remain unverified for the folder layout.
 
 ### Earlier index-based experiment
 
