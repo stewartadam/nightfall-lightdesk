@@ -39,10 +39,17 @@ fn main() -> io::Result<()> {
             assert_eq!(manifest.assets.len(), 1);
             return writer.verify_asset(manifest.assets.values().next().unwrap());
         }
-        assert_eq!(snapshot, b"seed");
-        assert_eq!(writer.saved().len(), 1);
-        if action == "edited" {
-            assert_eq!(writer.skipped().len(), 1);
+        let previous = env::args().nth(2);
+        if previous.as_deref() == Some("unacknowledged") {
+            assert_eq!(snapshot, b"unacknowledged");
+            assert_eq!(writer.saved().len(), 2);
+            assert!(writer.skipped().is_empty());
+        } else {
+            assert_eq!(snapshot, b"seed");
+            assert_eq!(writer.saved().len(), 1);
+            if action == "edited" {
+                assert_eq!(writer.skipped().len(), 1);
+            }
         }
         assets = manifest.assets.clone();
     }

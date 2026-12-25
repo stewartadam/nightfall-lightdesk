@@ -95,7 +95,7 @@ async function run(page: Page, root: string, index: number, args: string[]) {
     { root, index, args },
   );
   expect(result.ok, result.output).toBe(true);
-  if (args[0] === "interrupt") {
+  if (args[0] === "interrupt" || args[0] === "unacknowledged") {
     // Worker termination is asynchronous. Wait for actual lock release before takeover.
     await page.evaluate(
       (name) => navigator.locks.request(`nightfall-demo:${name}`, () => {}),
@@ -120,17 +120,17 @@ test("WASI history tests run on OPFS", async ({ page }) => {
 });
 
 /** Lose a worker or fail a manifest move, then recover from another worker and save. */
-test("WASI preserves the old save on interruption and quota failure", async ({
+test("WASI reopens the last published save after quota failure or worker loss", async ({
   page,
 }) => {
   const binaries = compile(["build", "--example", "browser_session"]);
   expect(binaries).toHaveLength(1);
   await prepare(page, binaries);
-  for (const fault of ["quota", "interrupt"]) {
+  for (const fault of ["quota", "interrupt", "unacknowledged"]) {
     const root = crypto.randomUUID();
     await run(page, root, 0, ["seed"]);
     expect(await run(page, root, 0, [fault])).toContain(fault);
-    await run(page, root, 0, ["edited"]);
+    await run(page, root, 0, ["edited", fault]);
     await run(page, root, 0, ["verify"]);
   }
 });

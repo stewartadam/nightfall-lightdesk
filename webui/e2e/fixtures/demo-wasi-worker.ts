@@ -30,17 +30,19 @@ self.onmessage = async ({ data: { root, url, args } }) => {
           return open(path, mode);
         };
       }
-      if (action === "quota" || action === "interrupt") {
+      if (["quota", "interrupt", "unacknowledged"].includes(action)) {
         const move = files.move.bind(files);
         /** Interrupt only the final manifest move, after the snapshot has landed. */
         files.move = async (from, to) => {
           if (/\/revisions\/[^./][^/]*\/manifest\.json$/.test(to)) {
-            if (action === "interrupt") {
-              self.postMessage({ ok: true, output: action });
-              await new Promise(() => {});
+            if (action === "quota") {
+              output += action;
+              throw new DOMException("Full", "QuotaExceededError");
             }
-            output += action;
-            throw new DOMException("Full", "QuotaExceededError");
+            if (action === "unacknowledged") await move(from, to);
+            // Stop before JSPI can return a result to the suspended Rust writer.
+            self.postMessage({ ok: true, output: action });
+            await new Promise(() => {});
           }
           await move(from, to);
         };

@@ -105,6 +105,16 @@ export function mountDemoFiles(
   const descriptors = new Map<number, Entry>([[3, { path: "" }]]);
   let next = 4;
   const ids = new Map<string, number>();
+  let nextId = 1;
+
+  /** Keep directory listings and metadata consistent across temporary-file publication. */
+  function inode(name: string) {
+    const id = ids.get(name);
+    if (id !== undefined) return id;
+    const allocated = nextId++;
+    ids.set(name, allocated);
+    return allocated;
+  }
 
   /** Reacquire views after guest allocations that may have grown linear memory. */
   function bytes(start: number, size: number) {
@@ -147,9 +157,8 @@ export function mountDemoFiles(
 
   /** Encode the filestat fields used by Rust's metadata and same-file checks. */
   function stat(out: number, name: string, directory: boolean, size: number) {
-    if (!ids.has(name)) ids.set(name, ids.size + 1);
     bytes(out, 64).fill(0);
-    wide(out + 8, ids.get(name)!);
+    wide(out + 8, inode(name));
     word(out + 16, directory ? Filetype.Directory : Filetype.Regular);
     wide(out + 24, 1);
     wide(out + 32, size);
@@ -195,6 +204,7 @@ export function mountDemoFiles(
       if (!name) throw new WasiError(Errno.Busy);
       try {
         await files.remove(name, directory);
+        ids.delete(name);
       } catch (error) {
         if (error instanceof DOMException) {
           if (error.name === "InvalidModificationError")
@@ -276,6 +286,10 @@ export function mountDemoFiles(
       const to = path(target, q, size);
       if (!from || !to) throw new WasiError(Errno.Busy);
       await files.move(from, to);
+      const id = ids.get(from);
+      ids.delete(from);
+      if (id === undefined) ids.delete(to);
+      else ids.set(to, id);
     }),
     path_link: () => Errno.Notsup,
     path_remove_directory: remove(true),
@@ -341,7 +355,10 @@ export function mountDemoFiles(
           break;
         }
         wide(offset, i + 1);
-        wide(offset + 8, i + 1);
+        wide(
+          offset + 8,
+          inode(dir.path ? `${dir.path}/${child.name}` : child.name),
+        );
         word(offset + 16, name.length);
         word(
           offset + 20,
