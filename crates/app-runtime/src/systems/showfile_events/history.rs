@@ -311,6 +311,18 @@ pub(super) fn bind_saved(root: &Path, draft: &Path) -> io::Result<Vec<String>> {
     Ok(removed)
 }
 
+/// Return which of the media `names` the show in `snapshot` does not use.
+pub(super) fn unused_media<'a>(
+    snapshot: &ShowfileSnapshot,
+    names: impl IntoIterator<Item = &'a String>,
+) -> std::collections::HashSet<&'a String> {
+    let models = model_bundles(snapshot);
+    names
+        .into_iter()
+        .filter(|name| !referenced(snapshot, &models, name))
+        .collect()
+}
+
 /// Forget media that a resumed draft no longer uses. Undo starts empty, so nothing can bring it
 /// back.
 pub(super) fn remove_unused_media(snapshot: &ShowfileSnapshot, draft: &Path) -> Result<(), String> {
@@ -362,12 +374,19 @@ pub(super) fn materialize(source: &Path, dest: &Path) -> Result<(), String> {
 
 /// Expand the show at `source` into `staging` when its media is not stored under its own names.
 /// Returns the folder to read the show's files from.
-pub(super) fn plain_media_dir(source: &Path, staging: &Path) -> Result<PathBuf, String> {
+///
+/// Only the media of a saved show that `wanted` accepts by name is copied and checked, so a
+/// caller that needs part of a show neither waits for the rest nor fails on its damage.
+pub(super) fn plain_media_dir(
+    source: &Path,
+    staging: &Path,
+    wanted: impl Fn(&str) -> bool,
+) -> Result<PathBuf, String> {
     let expanded = staging.join("show");
     if let Some((history, id)) = selected(source)? {
         let manifest = history.manifest(&id).map_err(|error| error.to_string())?;
         history
-            .extract(manifest, &expanded)
+            .extract_matching(manifest, &expanded, wanted)
             .map_err(|error| error.to_string())?;
         return Ok(expanded);
     }

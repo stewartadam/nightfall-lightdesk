@@ -210,7 +210,18 @@ pub(super) fn check_show(
     if *target == CheckTarget::Draft {
         let bindings = draft_assets::bindings(&draft_dir)
             .map_err(|error| format!("Cannot read the draft's media list: {error}"))?;
-        let assets = bindings.iter().map(|(name, binding)| {
+        // A draft keeps the media of replaced tracks and images so that undo can bring them
+        // back. The draft that opens does not use them, so their state is not its problem. A
+        // draft that cannot be read is checked in full, and opening it reports why.
+        let unused = super::storage::read_showfile_snapshot_from_path(
+            &showfile_snapshot_path_in_dir(&draft_dir),
+        )
+        .map(|snapshot| super::history::unused_media(&snapshot, bindings.keys()))
+        .unwrap_or_default();
+        let checked = bindings
+            .iter()
+            .filter(|(name, _)| !unused.contains(name) && !draft_dir.join(name.as_str()).is_file());
+        let assets = checked.map(|(name, binding)| {
             let asset = Asset {
                 file: binding.file.clone(),
                 sha256: binding.sha256.clone(),

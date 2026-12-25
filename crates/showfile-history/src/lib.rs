@@ -447,9 +447,20 @@ impl History {
 
     /// Expand a revision's media into a fresh directory under the names the show uses.
     pub fn extract(&self, manifest: &Manifest, destination: &Path) -> io::Result<()> {
+        self.extract_matching(manifest, destination, |_| true)
+    }
+
+    /// Expand the media of a revision that `wanted` accepts by name into a fresh directory.
+    /// Media it rejects is neither read nor checked, so its damage does not fail the call.
+    pub fn extract_matching(
+        &self,
+        manifest: &Manifest,
+        destination: &Path,
+        wanted: impl Fn(&str) -> bool,
+    ) -> io::Result<()> {
         check_names(&manifest.assets)?;
         fs::create_dir(destination)?;
-        for (name, asset) in &manifest.assets {
+        for (name, asset) in manifest.assets.iter().filter(|(name, _)| wanted(name)) {
             let source = File::open(self.asset_path(asset)?)?;
             let path = destination.join(name);
             fs::create_dir_all(path.parent().unwrap())?;
