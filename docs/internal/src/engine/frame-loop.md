@@ -120,12 +120,71 @@ Some sets in `Render` skip work when nothing changed. The compositor returns ear
 
 The output systems in `DmxOutput` don't transmit anything themselves. The Art-Net, sACN, and USB outputs each replace the frames that their worker thread sends, and each worker transmits the latest frames on its own fixed-rate clock. When a render pass runs late, the Art-Net and sACN workers send the previous frames again on their tick. The USB worker hands each tick's frames to the interface's driver. uDMX and DMX USB Pro interfaces hold their last universe, so the worker writes to them only when channels change, and Open DMX dongles get a writer thread of their own that repeats the latest frame continuously.
 
+The following diagram shows which thread does what, from an input to the wire:
+
+```mermaid
+flowchart TB
+  accTitle: Data flow between the input, engine, and output threads
+  accDescr: The web UI, MIDI, OSC, Art-Net, and sACN inputs each receive on their own threads and queue what arrives. The engine thread, which runs the Bevy world and its ECS systems, takes the queued input, applies commands and show edits, runs playback and merging, and packs DMX frames. It publishes the frames to buffers in memory that hold only the latest ones, and publishes state to the web UI. The Art-Net, sACN, and USB workers run on their own threads, read the latest frames on every tick, and send them to the lighting hardware.
+  inputs["Input threads:<br/>web UI, MIDI, OSC,<br/>Art-Net, sACN"]
+  subgraph engine["Engine thread: Bevy world + ECS"]
+    direction LR
+    apply["Commands, edits,<br/>patching, saving"] --> playback["Clips, cues, FX,<br/>timelines"]
+    playback --> merge["Merge layers,<br/>pack DMX"]
+  end
+  latest[("Latest DMX frames,<br/>held in memory")]
+  outputs["Output threads:<br/>Art-Net, sACN, USB"]
+  hardware([Lighting hardware])
+  ui([Web UI])
+  inputs -- "queued input" --> engine
+  engine -- "replaced after each render" --> latest
+  engine -- "published state" --> ui
+  latest -- "read on every tick" --> outputs
+  outputs -- "DMX" --> hardware
+```
+
+Everything inside the engine thread runs one step at a time, so a slow step delays the steps after it. The latest DMX frames are the only connection between the engine and the output workers. They stay in the memory of the Nightfall process, and nothing writes them to disk. Art-Net, sACN, and USB each have their own buffer, which the engine and that output's worker share. The engine replaces the contents of a buffer in one short step after each render, so reading it never waits for a frame to finish.
+
 Each worker asks the operating system for real-time priority when it starts, so a tick runs on time even when every core is busy with the engine. When the request is denied or fails, the worker logs that and runs at normal priority, where ticks can run late under load. Intel Macs don't make the request at all.
 
 When universe sync is on in the IO settings, the Art-Net worker ends each tick with an ArtSync broadcast, and the sACN worker sends a synchronization packet on the sync universe. Nodes that support sync then apply every universe of that tick at once, so an effect that spans several universes never shows parts of two frames. Both are off by default.
 
 > [!WARNING]
 > Running a system under `ClientOutput` doesn't guarantee that DMX packing has run. If your system requires DMX output values, order it after `DmxOutput`.
+
+### A slow frame never stops DMX output
+
+A frame that takes too long delays the next new look, not the DMX output. Suppose a large patch keeps the engine thread busy for 300 ms at 44 Hz. During that time, the Art-Net and sACN workers continue to transmit on every tick, and USB interfaces hold or repeat their last universe. All of them have only the last look the engine published. The lighting hardware receives about 13 identical frames, holds the look still, and then jumps to where playback has moved in the meantime. It never loses its DMX signal.
+
+The following diagram shows a patch that takes longer than two frames:
+
+```mermaid
+sequenceDiagram
+  accTitle: DMX output during a slow patch
+  accDescr: The engine publishes look A and the Art-Net worker sends it on tick 1. A large patch then keeps the engine busy. The worker sends look A again on ticks 2 and 3. After the patch, the engine renders and publishes look B, and the worker sends look B on tick 4.
+  participant EN as Engine thread
+  participant LF as Latest DMX frames
+  participant AN as Art-Net worker
+  participant HW as Lighting hardware
+  EN->>LF: Publish look A
+  AN->>LF: Tick 1: read
+  AN->>HW: Send look A
+  Note over EN: A large patch keeps the engine busy
+  AN->>LF: Tick 2: read
+  AN->>HW: Send look A again
+  AN->>LF: Tick 3: read
+  AN->>HW: Send look A again
+  Note over EN: The patch is done, so the engine renders
+  EN->>LF: Publish look B
+  AN->>LF: Tick 4: read
+  AN->>HW: Send look B
+```
+
+This separation decides which slow work matters:
+
+- A one-off pause that the operator causes, such as patching a rig, is acceptable. The look holds until the change is ready.
+- Work that repeats during a show, such as a periodic save, belongs in a background task. Each pause makes running fades and movement stutter, even though output continues.
+- Code that runs on an output worker's thread must never wait for a frame to finish. A blocked worker does stop DMX output.
 
 ## PostUpdate acknowledges commands
 
@@ -227,7 +286,7 @@ Every system therefore adds directly to frame time. A profiling run in October 2
 | Idle | 44, the frame limit | 0.42 of a core |
 | Every sample clip running | 10.5 | 1.0 core, saturated |
 
-When the render pass overruns the frame period, the frame rate drops, and the output workers resend stale frames until a new render publishes.
+When the render pass overruns the frame period, the frame rate drops, and the output workers resend stale frames until a new render publishes, as [a slow frame never stops DMX output](#a-slow-frame-never-stops-dmx-output) describes.
 
 A few heavy systems spread their own work across cores with `orx-parallel` on native hosts. The compositor splits a large pass into up to eight parameter shards and composites them in parallel, the FX painter renders attributes in parallel, and Step FX samples large selections in parallel runs of fixtures. The compositor and Step FX keep small workloads on one thread, and the browser demo on WASM runs all of them on one thread. The engine thread still waits for this work to finish, so it adds to frame time like any other system.
 
