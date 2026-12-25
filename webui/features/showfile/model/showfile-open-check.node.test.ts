@@ -19,7 +19,6 @@ import {
   saveTimePhrase,
   unopenableSaveMessage,
   unopenableSaveTitle,
-  unreadableLatestSaveMessage,
 } from "./showfile-open-check";
 
 /** A local time on the day the tests treat as today. */
@@ -86,23 +85,25 @@ test("a damaged save is explained with what the operator can do", () => {
     unopenableSaveTitle("Tour", check),
     "The Tour showfile is damaged",
   );
-  const message = unopenableSaveMessage("Tour", check, "Main Stage", NOW_MS);
+  const [first, second, ...rest] = unopenableSaveMessage(
+    "Tour",
+    check,
+    "Main Stage",
+    NOW_MS,
+  );
+  assert.deepEqual(rest, []);
   assert.match(
-    message,
-    /^The Tour save from today at \S+( [AP]M)? is damaged and could not be loaded\./,
+    first,
+    /^The Tour save from today at [^.]+ is damaged and could not be loaded\. You can try loading an earlier revision, or return to the current Main Stage show\.$/,
+  );
+  assert.match(second, /^The preceding save is from today at [^.]+\.$/);
+  assert.match(
+    unopenableSaveMessage("Tour", check, "Tour", NOW_MS)[0],
+    /or return to Tour as you have it open\.$/,
   );
   assert.match(
-    message,
-    /You can try loading an earlier revision, or return to the current Main Stage show\./,
-  );
-  assert.match(message, /The preceding save is from \S+ at [^.]+\.$/);
-  assert.match(
-    unopenableSaveMessage("Tour", check, "Tour", NOW_MS),
-    /or return to Tour as you have it open\./,
-  );
-  assert.match(
-    unopenableSaveMessage("Tour", check, null, NOW_MS),
-    /You can try loading an earlier revision\. The preceding save/,
+    unopenableSaveMessage("Tour", check, null, NOW_MS)[0],
+    /You can try loading an earlier revision\.$/,
   );
   const alone = unopenableSaveMessage(
     "Tour",
@@ -110,24 +111,8 @@ test("a damaged save is explained with what the operator can do", () => {
     null,
     NOW_MS,
   );
-  assert.doesNotMatch(alone, /earlier revision|return to|preceding/);
-});
-
-/** Verifies an unreadable latest save names the save that opens instead. */
-test("an unreadable latest save names the save before it", () => {
-  const check = damagedCheck({ save: "ok", unreadableNewerSave: true });
-  const message = unreadableLatestSaveMessage(
-    "Tour",
-    check,
-    "Main Stage",
-    NOW_MS,
-  );
-  assert.match(
-    message,
-    /^The latest Tour save is damaged and could not be loaded\./,
-  );
-  assert.match(message, /or return to the current Main Stage show\./);
-  assert.match(message, /The preceding save is from today at [^.]+\.$/);
+  assert.equal(alone.length, 1);
+  assert.doesNotMatch(alone[0], /earlier revision|return to/);
 });
 
 /** Verifies a save from a newer version asks for an update instead of calling it damaged. */
@@ -137,7 +122,7 @@ test("a save from a newer version asks for an update", () => {
     unopenableSaveTitle("Tour", check),
     "Tour was saved by a newer version of Nightfall",
   );
-  const message = unopenableSaveMessage("Tour", check, null, NOW_MS);
+  const message = unopenableSaveMessage("Tour", check, null, NOW_MS).join(" ");
   assert.match(message, /needs Nightfall 1\.2\.0 or newer\./);
   assert.match(message, /Update Nightfall to open it\./);
   assert.doesNotMatch(message, /damaged/);

@@ -21,11 +21,6 @@ export interface ShowfileCheck {
   save: "ok" | "damaged" | "newer";
   /** Whether the checked save is the show's newest one. */
   latest: boolean;
-  /**
-   * Whether the show has a save after the checked one that cannot be read at all, so the
-   * checked save is not what the operator saved last.
-   */
-  unreadableNewerSave?: boolean;
   /** When the checked save was made, in milliseconds since the Unix epoch. */
   savedAtMs?: number | null;
   /** Version that wrote the checked save. */

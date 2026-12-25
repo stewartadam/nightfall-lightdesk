@@ -78,9 +78,6 @@ pub(super) struct ShowCheck {
     pub(super) save: SaveState,
     /// Whether the checked save is the show's newest one.
     pub(super) latest: bool,
-    /// Whether the show has a save after the checked one that cannot be read at all, so the
-    /// checked save is not what the operator saved last.
-    pub(super) unreadable_newer_save: bool,
     /// When the checked save was made, in milliseconds since the Unix epoch.
     pub(super) saved_at_ms: Option<u64>,
     /// Version that wrote the checked save.
@@ -99,7 +96,6 @@ impl ShowCheck {
         Self {
             save: SaveState::Ok,
             latest: true,
-            unreadable_newer_save: false,
             saved_at_ms: None,
             nightfall_version: None,
             earlier_save: None,
@@ -192,6 +188,18 @@ fn check_media<'a>(
     problems
 }
 
+/// Return when the save in the folder `id` was made according to the folder's name, in
+/// milliseconds since the Unix epoch.
+fn save_time_ms(id: &str) -> Option<u64> {
+    let time =
+        jiff::civil::DateTime::strptime("%Y%m%dT%H%M%SZ", super::history::save_time(id)).ok()?;
+    let time = time
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .ok()?
+        .timestamp();
+    u64::try_from(time.as_millisecond()).ok()
+}
+
 /// Check what `target` selects in the show folder `show_dir`.
 ///
 /// A save whose show data cannot be opened is reported without checking its media, because the
@@ -238,24 +246,41 @@ pub(super) fn check_show(
         CheckTarget::Revision(id) => Some(id.clone()),
         _ => newest.clone(),
     };
+    let earlier = |before: Option<&str>| {
+        history
+            .saved()
+            .take_while(|saved| Some(*saved) != before)
+            .last()
+            .and_then(|earlier| {
+                let manifest = history.manifest(earlier).ok()?;
+                let show_name = super::paths::showfile_name_from_dir(show_dir).ok()?;
+                Some(EarlierSave {
+                    revision: super::history::revision_name(&show_name, manifest),
+                    saved_at_ms: manifest.timestamp_ms,
+                })
+            })
+    };
+    if *target == CheckTarget::Latest
+        && let Some(unreadable) = super::history::unreadable_latest(&history)
+    {
+        tracing::warn!(
+            "The save {unreadable} of {} cannot be read",
+            show_dir.display()
+        );
+        return Ok(ShowCheck {
+            save: SaveState::Damaged,
+            saved_at_ms: save_time_ms(unreadable),
+            earlier_save: earlier(None),
+            ..ShowCheck::nothing_to_check(has_draft)
+        });
+    }
     let Some(id) = id else {
         return Ok(ShowCheck::nothing_to_check(has_draft));
     };
     let manifest = history
         .manifest(&id)
         .map_err(|_| "This save is no longer available".to_owned())?;
-    let earlier_save = history
-        .saved()
-        .take_while(|saved| *saved != id)
-        .last()
-        .and_then(|earlier| {
-            let manifest = history.manifest(earlier).ok()?;
-            let show_name = super::paths::showfile_name_from_dir(show_dir).ok()?;
-            Some(EarlierSave {
-                revision: super::history::revision_name(&show_name, manifest),
-                saved_at_ms: manifest.timestamp_ms,
-            })
-        });
+    let earlier_save = earlier(Some(id.as_str()));
     let save = if manifest.showfile_version > CURRENT_SHOWFILE_VERSION {
         SaveState::Newer
     } else if let Err(error) = history.snapshot(&id) {
@@ -277,18 +302,9 @@ pub(super) fn check_show(
         }
         _ => vec![],
     };
-    // A save that cannot be read has no number to order it by, so its folder name decides: it
-    // starts with the save time. A save from the same second counts as later, because an
-    // unneeded message costs less than a save that is skipped without one.
-    let save_time = |id: &str| id.split('-').next().unwrap_or_default().to_owned();
-    let unreadable_newer_save = history
-        .damaged()
-        .iter()
-        .any(|damaged| save_time(damaged) >= save_time(&id));
     Ok(ShowCheck {
         save,
         latest: newest.as_deref() == Some(id.as_str()),
-        unreadable_newer_save,
         saved_at_ms: Some(manifest.timestamp_ms),
         nightfall_version: Some(manifest.nightfall_version.clone()),
         earlier_save,

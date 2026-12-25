@@ -38,7 +38,6 @@ import {
   mediaProblemsTitle,
   unopenableSaveMessage,
   unopenableSaveTitle,
-  unreadableLatestSaveMessage,
 } from "../model/showfile-open-check";
 
 const log = getLogger(import.meta.url);
@@ -54,11 +53,8 @@ interface RunningCheck {
 
 /** A finding the operator has to answer, with the function that takes the answer. */
 interface CheckQuestion {
-  /**
-   * What the question is about: a save that cannot be opened, a latest save that cannot be
-   * read at all while the save before it can, or media that is missing or changed.
-   */
-  kind: "unopenable" | "unreadable-latest" | "media";
+  /** What the question is about: a save that cannot be opened, or missing or changed media. */
+  kind: "unopenable" | "media";
   showName: string;
   check: ShowfileCheck;
   /** Whether the draft was what the operator chose to open. */
@@ -171,12 +167,6 @@ export async function confirmShowfileOpen(
   if (check.save !== "ok") {
     return otherChoice(await ask("unopenable", showName, check, draftChosen));
   }
-  // The save that was checked is the newest one that can be read. When a later save exists
-  // that cannot, the operator has to know before that older state opens.
-  if (check.unreadableNewerSave && selection.type === "showfile") {
-    const answer = await ask("unreadable-latest", showName, check, false);
-    if (answer !== "open") return otherChoice(answer);
-  }
   if (check.media.length > 0) {
     const answer = await ask("media", showName, check, draftChosen);
     if (answer !== "open") return null;
@@ -201,13 +191,11 @@ export function ShowfileOpenCheckHost() {
     return current && current.kind !== "media" ? current : null;
   };
   /**
-   * The answer that opens the save the open question offers instead: the checked save itself
-   * when only a later one is unreadable, and the save before it otherwise.
+   * The answer that opens the save before the one that cannot be opened, when there is one.
    */
   const priorSaveAnswer = (): CheckAnswer | null => {
     const current = unopenable();
     if (!current) return null;
-    if (current.kind === "unreadable-latest") return "open";
     return current.check.earlierSave ? "earlier-save" : null;
   };
   /** The open question when the save opens but media is missing or changed. */
@@ -259,21 +247,21 @@ export function ShowfileOpenCheckHost() {
         blockBackgroundKeys
       >
         <DialogBody
-          class="text-sm text-neutral-200"
+          class="space-y-3 text-sm text-neutral-200"
           data-testid="showfile-check-unopenable"
         >
           <Show when={unopenable()}>
             {(current) => (
-              <p>
-                {(current().kind === "unreadable-latest"
-                  ? unreadableLatestSaveMessage
-                  : unopenableSaveMessage)(
+              <For
+                each={unopenableSaveMessage(
                   current().showName,
                   current().check,
                   openShowName(),
                   Date.now(),
                 )}
-              </p>
+              >
+                {(paragraph) => <p>{paragraph}</p>}
+              </For>
             )}
           </Show>
         </DialogBody>

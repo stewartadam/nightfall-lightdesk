@@ -208,7 +208,7 @@ The check compares the chosen save's snapshot and every file the save uses with 
 
 - **Damaged save.** The snapshot is missing or has changed. The message says which show and save are damaged and when the save before it was made, and offers a return to the show that is open, the save before it, the draft if there is one, or another choice. The earlier save is checked when the operator picks it.
 - **Save from a newer version.** The manifest's schema version is newer than this build's. The message names the version that wrote it and offers the same choices.
-- **Latest save that can't be read.** A save whose manifest is unreadable is left out of the show's saves, so the save before it is the one that opens. The check reports that a later save exists, and the UI asks before it opens the older state.
+- **Latest save that can't be read.** A save whose manifest is unreadable is left out of the show's saves, so the save before it would open as if it were the latest. The check reports it as a damaged latest save instead, with its save time taken from its folder name, and the newest save that can be read is offered and listed as an earlier save.
 - **Missing or changed files.** The message lists the files. The operator can open the show anyway and replace them.
 
 A check never changes or repairs anything. A load that doesn't go through the web UI, such as a startup command, skips it. Opening then logs the files that are missing and still opens the show.

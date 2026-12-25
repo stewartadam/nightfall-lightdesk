@@ -401,6 +401,26 @@ pub(super) fn plain_media_dir(
     Ok(expanded)
 }
 
+/// Return the part of a save's folder name that gives its save time, such as `20261224T100947Z`.
+pub(super) fn save_time(id: &str) -> &str {
+    id.split('-').next().unwrap_or_default()
+}
+
+/// Return the folder name of the show's latest save when its description cannot be read.
+///
+/// Such a save is not among the show's saves and has no number to order it by, so its folder
+/// name decides: it starts with the save time. A save from the same second as the newest
+/// readable one counts as later, because an unneeded message costs less than a save that is
+/// skipped without one.
+pub(super) fn unreadable_latest(history: &History) -> Option<&str> {
+    let newest = history.newest().map_or("", |(id, _)| save_time(id));
+    history
+        .damaged()
+        .iter()
+        .rfind(|damaged| save_time(damaged) >= newest)
+        .map(String::as_str)
+}
+
 /// Return the name clients use for an earlier save of the show called `show_name`: the show's
 /// name, the local save time and the save's number.
 pub(super) fn revision_name(show_name: &str, manifest: &Manifest) -> String {
@@ -420,7 +440,8 @@ pub(super) fn revision_name(show_name: &str, manifest: &Manifest) -> String {
 ///
 /// Names carry the save time and the save's sequence number, which keeps two saves within one
 /// second apart. Only manifests are read, so a damaged save still appears here and is reported
-/// when it is opened.
+/// when it is opened. When the show's latest save cannot be read at all, the newest save that
+/// can is an earlier save too.
 pub(super) fn revisions(root: &Path) -> Result<Vec<(String, PathBuf, u64)>, String> {
     if !managed(root) {
         return Ok(vec![]);
@@ -428,7 +449,8 @@ pub(super) fn revisions(root: &Path) -> Result<Vec<(String, PathBuf, u64)>, Stri
     let name = showfile_name_from_dir(root)?;
     let history = open(root)?;
     let mut revisions = vec![];
-    for id in history.saved().rev().skip(1) {
+    let latest_is_listed = usize::from(unreadable_latest(&history).is_none());
+    for id in history.saved().rev().skip(latest_is_listed) {
         let manifest = history.manifest(id).map_err(|error| error.to_string())?;
         revisions.push((
             revision_name(&name, manifest),
