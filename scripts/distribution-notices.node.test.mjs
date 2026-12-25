@@ -212,6 +212,20 @@ test("distribution contains full Preline terms and upstream artwork copyright", 
   );
 });
 
+/** The browser shim ships the LLVM exceptions alongside the underlying Apache terms. */
+test("the Preview 1 notice includes both the license and exceptions", () => {
+  const name = "@bytecodealliance/preview1-shim";
+  const { version } = JSON.parse(
+    readFileSync(
+      new URL(`../node_modules/${name}/package.json`, import.meta.url),
+      "utf8",
+    ),
+  );
+  const [notice] = frontendNotices([{ name, version }]);
+  assert.match(notice.text, /Apache License/);
+  assert.match(notice.text, /LLVM Exceptions to the Apache 2.0 License/);
+});
+
 /** Normalize Windows checkouts when verifying pinned legal texts. */
 test("notice hashes are independent of checkout line endings", () => {
   assert.equal(textHash("one\ntwo\n"), textHash("one\r\ntwo\r\n"));

@@ -24,7 +24,7 @@ const PROHIBITED_PACKAGES = new Set([
 ]);
 
 /** Read the resolved browser-runtime dependency graph from Cargo. */
-function browserDependencyGraph() {
+function browserDependencyGraph(target) {
   const result = spawnSync(
     "cargo",
     [
@@ -32,7 +32,7 @@ function browserDependencyGraph() {
       "-p",
       "nightfall-browser-runtime",
       "--target",
-      "wasm32-unknown-unknown",
+      target,
       "--prefix",
       "none",
       "--format",
@@ -58,8 +58,8 @@ function packageNames(graph) {
 }
 
 /** Fail when the wasm32 graph includes a native service or runtime dependency. */
-function main() {
-  const names = packageNames(browserDependencyGraph());
+function checkTarget(target) {
+  const names = packageNames(browserDependencyGraph(target));
   const prohibited = [...PROHIBITED_PACKAGES].filter((name) => names.has(name));
   if (prohibited.length > 0) {
     throw new Error(
@@ -67,8 +67,9 @@ function main() {
     );
   }
   process.stdout.write(
-    `Browser runtime dependency graph passed (${names.size} unique packages).\n`,
+    `Browser runtime dependency graph passed for ${target} (${names.size} unique packages).\n`,
   );
 }
 
-main();
+checkTarget("wasm32-unknown-unknown");
+checkTarget("wasm32-wasip1");

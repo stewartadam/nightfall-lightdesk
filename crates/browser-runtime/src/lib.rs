@@ -10,13 +10,15 @@
 //!
 //! [`BrowserEngine`] builds the engine from a sample showfile with the shared [`ShowPlugins`]
 //! and a built-in fixture library, leaving out native-only crates such as the network
-//! transports. The worker calls [`BrowserEngine::tick`] at the engine's frame rate, queues client
+//! transports. The worker advances the engine at its frame rate, queues client
 //! commands and updates for the next tick, and drains the encoded messages that a websocket
 //! would otherwise carry.
 
 #![warn(missing_docs)]
 
 pub mod fixture_library;
+#[cfg(target_os = "wasi")]
+mod wasi;
 
 #[cfg(target_arch = "wasm32")]
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -38,6 +40,7 @@ use nightfall_fixtures::prelude::FixturePlugin;
 use nightfall_framepace::prelude::{FramepaceSettings, Limiter};
 use nightfall_timeline::prelude::TimelinePlugin;
 use serde::Serialize;
+#[cfg(not(target_os = "wasi"))]
 use wasm_bindgen::prelude::*;
 
 use crate::fixture_library::BuiltinFixtureLibraryPlugin;
@@ -74,7 +77,7 @@ pub struct RuntimeInfo {
 }
 
 /// Browser-owned engine instance that runs entirely inside a dedicated worker.
-#[wasm_bindgen]
+#[cfg_attr(not(target_os = "wasi"), wasm_bindgen)]
 pub struct BrowserEngine {
     app: App,
     command_tx: CommandSender,
@@ -83,6 +86,7 @@ pub struct BrowserEngine {
     runtime_info: RuntimeInfo,
 }
 
+#[cfg(not(target_os = "wasi"))]
 #[wasm_bindgen]
 impl BrowserEngine {
     /// Create a reduced engine from release-selected canonical showfile JSON.
@@ -137,7 +141,7 @@ impl BrowserEngine {
 }
 
 /// Forward Rust panic details through the worker's existing error message channel.
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", not(target_os = "wasi")))]
 fn install_worker_panic_hook() {
     use wasm_bindgen::JsCast;
 

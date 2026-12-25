@@ -227,9 +227,12 @@ const appBuildId = readBuildId();
 const appBuildName = readBuildName();
 const appTitle = formatAppTitle(appName, appBuildName);
 const viteWatchIgnored = ["**/*.spec.ts"];
+const wasiDemo = process.env.NIGHTFALL_DEMO_WASI === "1";
 const embeddedRuntimeModule = resolve(
   projectRoot,
-  "webui/assets/browser-runtime/nightfall_browser_runtime.js",
+  wasiDemo
+    ? "webui/assets/browser-runtime-wasi/nightfall_browser_runtime_bg.wasm.gz"
+    : "webui/assets/browser-runtime/nightfall_browser_runtime.js",
 );
 
 /**
@@ -430,6 +433,18 @@ export default defineConfig(({ mode, command }) => {
         : undefined,
     resolve: {
       alias: [
+        // Resolve only the selected engine so previews never ship both modules.
+        ...(wasiDemo
+          ? [
+              {
+                find: "./embedded-engine-bindgen",
+                replacement: resolve(
+                  projectRoot,
+                  "webui/lib/embedded-engine-wasi.ts",
+                ),
+              },
+            ]
+          : []),
         {
           find: "#engine-runtime-worker?worker",
           replacement: `${resolve(

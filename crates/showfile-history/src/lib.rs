@@ -342,6 +342,9 @@ fn publish_files(staging: &Path, destination: &Path) -> io::Result<()> {
 /// A failed second move leaves no visible revision and cannot clobber a prior save.
 #[test]
 fn publish_files_exposes_only_complete_saves() -> io::Result<()> {
+    #[cfg(target_os = "wasi")]
+    let temp = tempfile::tempdir_in("/tmp")?;
+    #[cfg(not(target_os = "wasi"))]
     let temp = tempfile::tempdir()?;
     let root = temp.path().join("show");
     let mut writer = HistoryWriter::open(&root)?;
@@ -358,7 +361,11 @@ fn publish_files_exposes_only_complete_saves() -> io::Result<()> {
     drop(writer);
     let revisions = root.join(REVISIONS);
     let staging = temp.path().join("staging");
-    fs::rename(revisions.join(&new), &staging)?;
+    fs::create_dir(&staging)?;
+    for name in [MANIFEST, SNAPSHOT] {
+        fs::rename(revisions.join(&new).join(name), staging.join(name))?;
+    }
+    fs::remove_dir(revisions.join(&new))?;
     assert!(publish_files(&staging, &revisions.join(&old)).is_err());
     let partial = revisions.join(revision_id(0, b"partial")?);
     let failed = temp.path().join("failed");
