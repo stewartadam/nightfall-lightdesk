@@ -39,8 +39,9 @@ test("downloads a live showfile ZIP from the browser footer menu", async ({
   );
   const source = join(
     backendSlot.dataDir,
-    "drafts",
+    "shows",
     "browser-export-test.nightfall-show",
+    "draft",
   );
   const before = readShowfileJsonSync(join(source, "showfile.json"));
   writeFileSync(join(source, "extra.txt"), "showfile reference");

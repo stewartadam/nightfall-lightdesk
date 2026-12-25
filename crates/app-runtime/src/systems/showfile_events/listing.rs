@@ -6,17 +6,16 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-use std::{collections::HashSet, path::Path, time::UNIX_EPOCH};
+use std::{path::Path, time::UNIX_EPOCH};
 
 use serde::Serialize;
 
 use super::{
-    backup::list_show_data_backup_directories,
+    conversion::PendingConversion,
     manifest::read_current_showfile_manifest_from_dir,
     paths::{
-        DEFAULT_SHOWFILE_NAME, SHOWFILE_DRAFTS_DIR, SHOWFILE_FOLDER_EXTENSION,
-        showfile_draft_dir_path_in_root, showfile_folder_name, showfile_name_from_dir,
-        showfile_name_stem, showfile_snapshot_path_in_dir,
+        DEFAULT_SHOWFILE_NAME, SHOWFILE_FOLDER_EXTENSION, draft_dir_in_show, showfile_folder_name,
+        showfile_name_from_dir, showfile_name_stem, showfile_snapshot_path_in_dir,
     },
     trash::DeletedShowfile,
 };
@@ -71,6 +70,9 @@ pub(super) struct AvailableShowfilesResponse {
     pub(super) showfiles: Vec<AvailableShowfile>,
     /// Recently deleted shows that can still be restored.
     pub(super) trash: Vec<DeletedShowfile>,
+    /// Shows of an earlier version that are waiting to be converted, if there are any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) conversion: Option<PendingConversion>,
 }
 
 /// Response returned by the targeted available-draft endpoint.
@@ -80,7 +82,37 @@ pub(super) struct AvailableShowfileDraftResponse {
     pub(super) draft: Option<AvailableShowfileDraft>,
 }
 
-/// Discover showfile folders in a root directory.
+/// What the newest save of a show says about it, read from its manifest alone.
+struct SavedShow {
+    revision: String,
+    state_hash: String,
+    saved_ms: u64,
+}
+
+/// Read the newest save of a show folder without parsing show data.
+fn saved_show(show_dir: &Path) -> Option<SavedShow> {
+    if !super::history::managed(show_dir) {
+        return None;
+    }
+    let history = match super::history::open(show_dir) {
+        Ok(history) => history,
+        Err(error) => {
+            tracing::warn!("{error}");
+            return None;
+        }
+    };
+    let (revision, manifest) = history.newest()?;
+    Some(SavedShow {
+        revision: revision.to_owned(),
+        state_hash: manifest.state_hash.clone(),
+        saved_ms: manifest.timestamp_ms,
+    })
+}
+
+/// Discover the shows in a root directory.
+///
+/// A show is listed when it has a save or a draft. Only manifests are read, so a damaged save
+/// still appears and is reported when it is opened.
 pub(super) fn list_available_showfiles_in_root(
     root: &Path,
 ) -> Result<Vec<AvailableShowfile>, String> {
@@ -109,43 +141,28 @@ pub(super) fn list_available_showfiles_in_root(
         let Some(file_name) = path.file_name().and_then(|name| name.to_str()) else {
             continue;
         };
-        if !file_name.ends_with(&format!(".{SHOWFILE_FOLDER_EXTENSION}")) {
+        if file_name.starts_with('.')
+            || !file_name.ends_with(&format!(".{SHOWFILE_FOLDER_EXTENSION}"))
+            || !path.is_dir()
+        {
             continue;
         }
-
-        let snapshot_path = showfile_snapshot_path_in_dir(&path);
-        if !snapshot_path.is_file() {
-            continue;
-        }
-
         let name = showfile_name_from_dir(&path)?;
-        let modified_ms = snapshot_path
-            .metadata()
-            .ok()
-            .and_then(|metadata| metadata.modified().ok())
-            .and_then(|modified| modified.duration_since(UNIX_EPOCH).ok())
-            .map(|duration| duration.as_millis() as u64);
-        let saved_manifest = read_current_showfile_manifest_from_dir(&path).ok();
-        let draft = available_showfile_draft_in_root(
-            root,
-            &name,
-            saved_manifest
-                .as_ref()
-                .map(|manifest| manifest.state_hash()),
-            modified_ms,
-        )?;
+        let saved = saved_show(&path);
+        let draft = available_showfile_draft_from_dir(&name, &path, saved.as_ref())?;
+        if saved.is_none() && draft.is_none() {
+            continue;
+        }
         showfiles.push(AvailableShowfile {
             name,
             path: path.display().to_string(),
-            has_saved_snapshot: true,
-            modified_ms,
+            has_saved_snapshot: saved.is_some(),
+            modified_ms: saved.as_ref().map(|saved| saved.saved_ms),
             validation_status: AvailableShowfileValidationStatus::Unchecked,
             draft,
-            revisions: list_showfile_revisions(&path)?,
+            revisions: list_showfile_revisions(&path),
         });
     }
-
-    append_orphaned_showfile_drafts(root, &mut showfiles)?;
     sort_available_showfiles(&mut showfiles);
     Ok(showfiles)
 }
@@ -156,139 +173,42 @@ pub(super) fn available_showfile_draft_for_name_in_root(
     requested_name: &str,
 ) -> Result<Option<AvailableShowfileDraft>, String> {
     let name = showfile_name_stem(Some(requested_name))?;
-    let saved_dir = root.join(showfile_folder_name(Some(&name))?);
-    let saved_snapshot_path = showfile_snapshot_path_in_dir(&saved_dir);
-    let saved_modified_ms = snapshot_modified_ms(&saved_snapshot_path);
-    let saved_manifest = read_current_showfile_manifest_from_dir(&saved_dir).ok();
-    available_showfile_draft_in_root(
-        root,
-        &name,
-        saved_manifest
-            .as_ref()
-            .map(|manifest| manifest.state_hash()),
-        saved_modified_ms,
-    )
+    let show_dir = root.join(showfile_folder_name(Some(&name))?);
+    available_showfile_draft_from_dir(&name, &show_dir, saved_show(&show_dir).as_ref())
 }
 
-/// Return the single draft metadata for a showfile when its draft folder exists.
-fn available_showfile_draft_in_root(
-    root: &Path,
-    showfile_name: &str,
-    saved_state_hash: Option<&str>,
-    saved_modified_ms: Option<u64>,
-) -> Result<Option<AvailableShowfileDraft>, String> {
-    let draft_dir = showfile_draft_dir_path_in_root(root, Some(showfile_name))?;
-    available_showfile_draft_from_dir(
-        showfile_name,
-        &draft_dir,
-        saved_state_hash,
-        saved_modified_ms,
-    )
-}
-
-/// Return draft metadata for a draft directory when it is recoverable.
+/// Return draft metadata for a show folder when its draft holds more than the newest save.
 fn available_showfile_draft_from_dir(
     showfile_name: &str,
-    draft_dir: &Path,
-    saved_state_hash: Option<&str>,
-    saved_modified_ms: Option<u64>,
+    show_dir: &Path,
+    saved: Option<&SavedShow>,
 ) -> Result<Option<AvailableShowfileDraft>, String> {
-    let snapshot_path = showfile_snapshot_path_in_dir(draft_dir);
+    let draft_dir = draft_dir_in_show(show_dir);
+    let snapshot_path = showfile_snapshot_path_in_dir(&draft_dir);
     if !snapshot_path.is_file() {
         return Ok(None);
     }
-    let manifest = read_current_showfile_manifest_from_dir(draft_dir).ok();
-    if saved_state_hash.is_some_and(|saved_state_hash| {
-        manifest
-            .as_ref()
-            .is_some_and(|manifest| manifest.matches_clean_state_hash(saved_state_hash))
+    let manifest = read_current_showfile_manifest_from_dir(&draft_dir).ok();
+    if manifest.as_ref().is_some_and(|manifest| {
+        manifest.is_clean_draft_of(
+            saved.map(|saved| saved.revision.as_str()),
+            saved.map(|saved| saved.state_hash.as_str()),
+        )
     }) {
         return Ok(None);
     }
-
-    let name = draft_dir
-        .file_name()
-        .and_then(|file_name| file_name.to_str())
-        .ok_or_else(|| format!("invalid draft showfile directory {}", draft_dir.display()))?
-        .to_string();
     let modified_ms = snapshot_modified_ms(&snapshot_path);
     Ok(Some(AvailableShowfileDraft {
         showfile_name: showfile_name.to_string(),
-        name,
+        name: showfile_folder_name(Some(showfile_name))?,
         path: draft_dir.display().to_string(),
         modified_ms: manifest
             .as_ref()
             .map(|manifest| manifest.updated_at_unix_ms())
             .or(modified_ms),
-        saved_modified_ms,
+        saved_modified_ms: saved.map(|saved| saved.saved_ms),
         validation_status: AvailableShowfileValidationStatus::Unchecked,
     }))
-}
-
-/// Append draft folders that do not have a corresponding saved showfile folder.
-fn append_orphaned_showfile_drafts(
-    root: &Path,
-    showfiles: &mut Vec<AvailableShowfile>,
-) -> Result<(), String> {
-    let mut known_showfile_names = showfiles
-        .iter()
-        .map(|showfile| showfile.name.clone())
-        .collect::<HashSet<_>>();
-    let drafts_root = root.join(SHOWFILE_DRAFTS_DIR);
-    let entries = match std::fs::read_dir(&drafts_root) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => {
-            return Err(format!(
-                "failed to read showfile drafts directory {}: {}",
-                drafts_root.display(),
-                error
-            ));
-        }
-    };
-
-    for entry in entries {
-        let entry = entry.map_err(|error| {
-            format!(
-                "failed to read showfile draft directory entry in {}: {}",
-                drafts_root.display(),
-                error
-            )
-        })?;
-        let draft_dir = entry.path();
-        let Some(file_name) = draft_dir.file_name().and_then(|name| name.to_str()) else {
-            continue;
-        };
-        if !file_name.ends_with(&format!(".{SHOWFILE_FOLDER_EXTENSION}")) {
-            continue;
-        }
-
-        let showfile_name = showfile_name_from_dir(&draft_dir)?;
-        if known_showfile_names.contains(&showfile_name) {
-            continue;
-        }
-        let Some(draft) =
-            available_showfile_draft_from_dir(&showfile_name, &draft_dir, None, None)?
-        else {
-            continue;
-        };
-        known_showfile_names.insert(showfile_name.clone());
-
-        showfiles.push(AvailableShowfile {
-            name: showfile_name.clone(),
-            path: root
-                .join(format!("{showfile_name}.{SHOWFILE_FOLDER_EXTENSION}"))
-                .display()
-                .to_string(),
-            has_saved_snapshot: false,
-            modified_ms: None,
-            validation_status: AvailableShowfileValidationStatus::Unchecked,
-            draft: Some(draft),
-            revisions: Vec::new(),
-        });
-    }
-
-    Ok(())
 }
 
 /// Sort available showfiles with the default show first and names stable after that.
@@ -307,36 +227,24 @@ fn sort_available_showfiles(showfiles: &mut [AvailableShowfile]) {
     });
 }
 
-/// Return backup revisions for one show folder in newest-first order.
-fn list_showfile_revisions(show_data_dir: &Path) -> Result<Vec<AvailableShowfileRevision>, String> {
-    let mut revision_dirs = list_show_data_backup_directories(show_data_dir)?;
-    revision_dirs.reverse();
-
-    let mut revisions = Vec::with_capacity(revision_dirs.len());
-    for revision_dir in revision_dirs {
-        let snapshot_path = showfile_snapshot_path_in_dir(&revision_dir);
-        if !snapshot_path.is_file() {
-            continue;
-        }
-
-        let Some(name) = revision_dir
-            .file_name()
-            .and_then(|file_name| file_name.to_str())
-            .map(str::to_string)
-        else {
-            continue;
-        };
-
-        let modified_ms = snapshot_modified_ms(&snapshot_path);
-        revisions.push(AvailableShowfileRevision {
+/// Return the earlier saves of one show folder in newest-first order.
+fn list_showfile_revisions(show_data_dir: &Path) -> Vec<AvailableShowfileRevision> {
+    let revisions = super::history::revisions(show_data_dir).unwrap_or_else(|error| {
+        tracing::warn!(
+            "Could not list revisions of {}: {error}",
+            show_data_dir.display()
+        );
+        Vec::new()
+    });
+    revisions
+        .into_iter()
+        .map(|(name, path, time)| AvailableShowfileRevision {
             name,
-            path: revision_dir.display().to_string(),
-            modified_ms,
+            path: path.display().to_string(),
+            modified_ms: Some(time),
             validation_status: AvailableShowfileValidationStatus::Unchecked,
-        });
-    }
-
-    Ok(revisions)
+        })
+        .collect()
 }
 
 /// Return the filesystem modification timestamp for a snapshot when available.

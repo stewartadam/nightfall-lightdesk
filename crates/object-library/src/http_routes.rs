@@ -102,7 +102,17 @@ pub async fn serve_object_model(Path(object_path_encoded): Path<String>) -> Resp
             });
 
             (
-                showfile_snapshot_dir.join(&object_model_path.bundle_filename),
+                // A model the show lost is looked up in the library instead.
+                showfile_snapshot_dir
+                    .parent()
+                    .and_then(|draft| {
+                        let name = format!("scene-objects/{}", object_model_path.bundle_filename);
+                        nightfall::draft_assets::resolve(draft, &name).ok()
+                    })
+                    .map_or_else(
+                        || showfile_snapshot_dir.join(&object_model_path.bundle_filename),
+                        |(_, path)| path,
+                    ),
                 fallback_bundle_path,
             )
         }

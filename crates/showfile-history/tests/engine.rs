@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: MPL-2.0
+
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+#![cfg(feature = "engine")]
+
+use std::io::Write;
+
+use flate2::{Compression, write::GzEncoder};
+use nightfall_showfile::{CURRENT_SHOWFILE_VERSION, current_showfile_metadata};
+use nightfall_showfile_history::{
+    Assets, EncodedSnapshot, HistoryWriter, NewRevision, missing_media,
+};
+
+/// Store bytes as a revision without parsing them, the way a conversion copies an old save.
+fn save_raw(history: &mut HistoryWriter, bytes: &[u8], schema: u32, assets: Assets) -> String {
+    history
+        .publish(
+            NewRevision {
+                snapshot: bytes,
+                showfile_version: schema,
+                nightfall_version: "0.1.0-alpha.2",
+                state_hash: "state",
+                assets,
+                saved_at_ms: None,
+            },
+            0,
+            |_| Ok(()),
+        )
+        .unwrap()
+}
+
+/// An old revision opens as a migrated show, its bytes stay as they were, and saving it again
+/// adds a revision in the current schema.
+#[test]
+fn migrate_the_real_schema_19_demo_and_preserve_original_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut history = HistoryWriter::open(&dir.path().join("show")).unwrap();
+    let demo =
+        include_bytes!("../../../webui/public/nightfall-demo.nightfall-show/showfile.json.gz");
+    let incomplete = save_raw(&mut history, demo, 19, Assets::new());
+    let (snapshot, manifest) = history.decode(&incomplete).unwrap();
+    assert_eq!(missing_media(&snapshot, &manifest.assets).len(), 2);
+    let mut assets = Assets::new();
+    for (timeline, name) in [
+        ("098145c1934b4ed6b20078df6c6da180", "lofi.mp3"),
+        ("87db6c536c244243894b725cef5e6301", "rap.mp3"),
+    ] {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../app-runtime/assets/sample-audio")
+            .join(name);
+        let logical = format!("timeline-audio/{timeline}/{name}");
+        let asset = history.intern_file(&logical, &path).unwrap();
+        assets.insert(logical, asset);
+    }
+    let id = save_raw(&mut history, demo, 19, assets.clone());
+    let (mut restored, manifest) = history.decode(&id).unwrap();
+    assert!(missing_media(&restored, &manifest.assets).is_empty());
+    assert_eq!(restored.metadata.showfile_version, CURRENT_SHOWFILE_VERSION);
+    restored.metadata = current_showfile_metadata();
+    let encoded = EncodedSnapshot::new(&restored).unwrap();
+    let saved = history
+        .publish_snapshot(&encoded, "state", assets, 0)
+        .unwrap();
+    assert_eq!(history.saved().len(), 3);
+    assert_eq!(
+        history.manifest(&saved).unwrap().showfile_version,
+        CURRENT_SHOWFILE_VERSION
+    );
+    assert_eq!(history.snapshot(&id).unwrap(), &demo[..]);
+}
+
+/// A revision this build cannot read can still be recovered as a standalone folder.
+#[test]
+fn unsupported_schema_is_recoverable() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = HistoryWriter::open(&dir.path().join("show")).unwrap();
+    let mut gzip = GzEncoder::new(Vec::new(), Compression::fast());
+    gzip.write_all(br#"{"metadata":{"showfileVersion":1}}"#)
+        .unwrap();
+    let bytes = gzip.finish().unwrap();
+    let old = save_raw(&mut h, &bytes, 1, Assets::new());
+    assert!(
+        h.decode(&old)
+            .err()
+            .unwrap()
+            .contains("unsupported showfile version")
+    );
+    let recovered = dir.path().join("standalone");
+    h.recover(&old, &recovered).unwrap();
+    assert_eq!(
+        std::fs::read(recovered.join("showfile.json.gz")).unwrap(),
+        bytes
+    );
+}

@@ -69,10 +69,16 @@ export async function failedCommandKeys<TKey>(
     .map(({ key }) => key);
 }
 
+/**
+ * A failure the backend reported for a command. The shared command result handler already
+ * shows its message to the operator, so callers must not show it a second time.
+ */
+export class CommandFailedError extends Error {}
+
 /** Throws the command's structured failure when the result was not successful. */
 export function requireCommandSuccess(result: types.CommandResult): void {
   const failure = commandFailure(result);
   if (failure) {
-    throw new Error(failure.message);
+    throw new CommandFailedError(failure.message);
   }
 }

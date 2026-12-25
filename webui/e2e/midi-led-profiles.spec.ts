@@ -6,9 +6,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { saveEditedShowfileSync } from "../../scripts/showfile-storage.mjs";
 import {
   globalMaster,
   makeGlobalMasterToggle,
@@ -45,10 +44,10 @@ async function saveLaunchpadDevice(page: Page, dataDir: string): Promise<void> {
     name,
   );
   expect(saved.outcome.type).toBe("Succeeded");
-  const path = join(dataDir, `${name}.nightfall-show`, "showfile.json.gz");
-  const showfile = JSON.parse(gunzipSync(readFileSync(path)).toString("utf8"));
-  showfile.midiDevices = [{ id: LAUNCHPAD_ID, model: LAUNCHPAD, number: 1 }];
-  writeFileSync(path, gzipSync(JSON.stringify(showfile)));
+  const show = join(dataDir, "shows", `${name}.nightfall-show`);
+  saveEditedShowfileSync(show, (showfile: any) => {
+    showfile.midiDevices = [{ id: LAUNCHPAD_ID, model: LAUNCHPAD, number: 1 }];
+  });
   await page.evaluate(
     (name) =>
       (window as any).appStores.send({

@@ -377,7 +377,7 @@ test("skips draft recovery and prompts for a startup showfile", async ({
               draft: {
                 showfile_name: "default",
                 name: "default.nightfall-show",
-                path: "/tmp/drafts/default.nightfall-show",
+                path: "/tmp/default.nightfall-show/draft",
                 modified_ms: 1_700_000_100_000,
                 saved_modified_ms: 1_700_000_000_000,
               },
@@ -422,7 +422,7 @@ test("prompts to load a newer startup draft", async ({ page }) => {
               draft: {
                 showfile_name: "default",
                 name: "default.nightfall-show",
-                path: "/tmp/drafts/default.nightfall-show",
+                path: "/tmp/default.nightfall-show/draft",
                 modified_ms: 1_700_000_100_000,
                 saved_modified_ms: 1_700_000_000_000,
               },
@@ -521,7 +521,7 @@ test("load draft sends one startup draft load", async ({ page }) => {
               draft: {
                 showfile_name: "default",
                 name: "default.nightfall-show",
-                path: "/tmp/drafts/default.nightfall-show",
+                path: "/tmp/default.nightfall-show/draft",
                 modified_ms: 1_700_000_100_000,
                 saved_modified_ms: 1_700_000_000_000,
               },
@@ -581,7 +581,7 @@ test("opens another showfile from the startup draft prompt", async ({
               draft: {
                 showfile_name: "default",
                 name: "default.nightfall-show",
-                path: "/tmp/drafts/default.nightfall-show",
+                path: "/tmp/default.nightfall-show/draft",
                 modified_ms: 1_700_000_100_000,
                 saved_modified_ms: 1_700_000_000_000,
               },
@@ -661,7 +661,7 @@ test("creates a new show from the startup draft prompt", async ({
               draft: {
                 showfile_name: "default",
                 name: "default.nightfall-show",
-                path: "/tmp/drafts/default.nightfall-show",
+                path: "/tmp/default.nightfall-show/draft",
                 modified_ms: 1_700_000_100_000,
                 saved_modified_ms: 1_700_000_000_000,
               },
@@ -756,7 +756,7 @@ test("enter in the new show name over the startup draft prompt creates the show"
               draft: {
                 showfile_name: "default",
                 name: "default.nightfall-show",
-                path: "/tmp/drafts/default.nightfall-show",
+                path: "/tmp/default.nightfall-show/draft",
                 modified_ms: 1_700_000_100_000,
                 saved_modified_ms: 1_700_000_000_000,
               },
@@ -834,7 +834,7 @@ test("keeps startup shell hidden while another showfile load is pending", async 
               draft: {
                 showfile_name: "default",
                 name: "default.nightfall-show",
-                path: "/tmp/drafts/default.nightfall-show",
+                path: "/tmp/default.nightfall-show/draft",
                 modified_ms: 1_700_000_100_000,
                 saved_modified_ms: 1_700_000_000_000,
               },
@@ -1053,7 +1053,7 @@ test("does not show connection overlay immediately after startup draft recovery"
               draft: {
                 showfile_name: "default",
                 name: "default.nightfall-show",
-                path: "/tmp/drafts/default.nightfall-show",
+                path: "/tmp/default.nightfall-show/draft",
                 modified_ms: 1_700_000_100_000,
                 saved_modified_ms: 1_700_000_000_000,
               },
@@ -1101,7 +1101,7 @@ test("keeps saved startup showfile by discarding draft and loading saved copy", 
               draft: {
                 showfile_name: "tour",
                 name: "tour.nightfall-show",
-                path: "/tmp/drafts/tour.nightfall-show",
+                path: "/tmp/tour.nightfall-show/draft",
                 modified_ms: 1_700_000_100_000,
                 saved_modified_ms: 1_700_000_000_000,
               },
@@ -1234,7 +1234,7 @@ test("shows an error when keeping the saved startup showfile fails", async ({
               draft: {
                 showfile_name: "tour",
                 name: "tour.nightfall-show",
-                path: "/tmp/drafts/tour.nightfall-show",
+                path: "/tmp/tour.nightfall-show/draft",
                 modified_ms: 1_700_000_100_000,
                 saved_modified_ms: 1_700_000_000_000,
               },
@@ -1303,7 +1303,7 @@ test("shows startup splash while keeping saved showfile is pending", async ({
               draft: {
                 showfile_name: "tour",
                 name: "tour.nightfall-show",
-                path: "/tmp/drafts/tour.nightfall-show",
+                path: "/tmp/tour.nightfall-show/draft",
                 modified_ms: 1_700_000_100_000,
                 saved_modified_ms: 1_700_000_000_000,
               },
@@ -1357,7 +1357,7 @@ test("opens a selected available showfile from the status bar menu", async ({
             revisions: [
               {
                 name: "tour-20260520-010203.nightfall-show",
-                path: "/tmp/backups/tour-20260520-010203.nightfall-show",
+                path: "/tmp/tour.nightfall-show/revisions/20260520T010203Z-0a1b2c3d",
                 modified_ms: 1_700_000_500_000,
               },
             ],
@@ -1516,7 +1516,7 @@ test("expands a showfile and opens a backup revision", async ({ page }) => {
             revisions: [
               {
                 name: "tour-20260520-010203.nightfall-show",
-                path: "/tmp/backups/tour-20260520-010203.nightfall-show",
+                path: "/tmp/tour.nightfall-show/revisions/20260520T010203Z-0a1b2c3d",
                 modified_ms: 1_700_000_500_000,
               },
             ],
@@ -1539,7 +1539,7 @@ test("expands a showfile and opens a backup revision", async ({ page }) => {
     }),
   ).toBeVisible();
   await expect(
-    dialog.getByText("backups/tour-20260520-010203.nightfall-show"),
+    dialog.getByText("tour-20260520-010203.nightfall-show", { exact: true }),
   ).toBeVisible();
   await expect(dialog.getByText("Unknown")).toHaveCount(0);
   await page.screenshot({
@@ -1637,7 +1637,7 @@ test("badges the most recently updated showfile group", async ({ page }) => {
             draft: {
               showfile_name: "tour",
               name: "tour.nightfall-show",
-              path: "/tmp/drafts/tour.nightfall-show",
+              path: "/tmp/tour.nightfall-show/draft",
               modified_ms: 1_700_000_700_000,
               saved_modified_ms: 1_700_000_500_000,
             },
@@ -1679,7 +1679,7 @@ test("expands a showfile and opens a draft", async ({ page }) => {
             draft: {
               showfile_name: "tour",
               name: "tour.nightfall-show",
-              path: "/tmp/drafts/tour.nightfall-show",
+              path: "/tmp/tour.nightfall-show/draft",
               modified_ms: 1_700_000_700_000,
               saved_modified_ms: 1_700_000_600_000,
             },
@@ -1701,7 +1701,7 @@ test("expands a showfile and opens a draft", async ({ page }) => {
     dialog.getByRole("button", { name: "Revert to saved showfile tour" }),
   ).toBeVisible();
   await expect(
-    dialog.getByText("drafts/tour.nightfall-show", { exact: true }),
+    dialog.getByText("tour.nightfall-show/draft", { exact: true }),
   ).toBeVisible();
   await expect(
     dialog.getByText("tour.nightfall-show", { exact: true }),

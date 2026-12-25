@@ -47,9 +47,7 @@ pub(super) fn import_showfile_path(options: &ShowfileImportOptions) -> Result<Pa
         .filter(|path| !path.is_empty())
     {
         Some(path) => resolve_import_showfile_path(Path::new(path), &showfile_library_root_path()?),
-        None => Ok(showfile_snapshot_path_in_dir(&library_showfile_dir_path(
-            None,
-        )?)),
+        None => library_showfile_dir_path(None),
     }
 }
 

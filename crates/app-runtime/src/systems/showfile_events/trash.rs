@@ -21,12 +21,9 @@ use std::{
 use jiff::ZonedDateTime;
 use serde::{Deserialize, Serialize};
 
-use super::{
-    backup::list_show_data_backup_directories,
-    paths::{
-        SHOWFILE_BACKUPS_DIR, SHOWFILE_DRAFTS_DIR, SHOWFILE_TRASH_DIR, showfile_folder_name,
-        showfile_name_stem, validate_new_showfile_name_in_root,
-    },
+use super::paths::{
+    SHOWFILE_TRASH_DIR, free_showfile_name_in_root, showfile_folder_name, showfile_name_stem,
+    validate_new_showfile_name_in_root,
 };
 
 /// How long a deleted show stays recoverable before it is purged.
@@ -43,6 +40,9 @@ struct ShowfileTrashEntryMetadata {
     showfile_name: String,
     /// Wall-clock deletion time in milliseconds since the Unix epoch.
     deleted_at_ms: u64,
+    /// Whether the entry holds a show as it was before its conversion to the current layout.
+    #[serde(default)]
+    before_conversion: bool,
 }
 
 /// A recoverable deleted show as presented by the showfile listing endpoint.
@@ -57,6 +57,11 @@ pub(super) struct DeletedShowfile {
     pub(super) deleted_at_ms: u64,
     /// Time after which the entry is purged, in milliseconds since the Unix epoch.
     pub(super) expires_at_ms: u64,
+    /// Name the show can be restored under: its own while that is free, otherwise the next
+    /// free numbered name.
+    pub(super) restore_name: String,
+    /// Whether the entry holds a show as it was before its conversion to the current layout.
+    pub(super) before_conversion: bool,
 }
 
 /// Return the current wall-clock time in milliseconds since the Unix epoch.
@@ -72,22 +77,13 @@ fn trash_root_dir(root: &Path) -> PathBuf {
     root.join(SHOWFILE_TRASH_DIR)
 }
 
-/// Collect the existing saved, draft, and backup folders of a show, relative to the root.
+/// Return the show's folder relative to the root, if the show exists.
 fn show_storage_relative_paths(root: &Path, showfile_name: &str) -> Result<Vec<PathBuf>, String> {
-    let folder_name = showfile_folder_name(Some(showfile_name))?;
-    let saved = PathBuf::from(&folder_name);
-    let draft = Path::new(SHOWFILE_DRAFTS_DIR).join(&folder_name);
-    let mut relative_paths: Vec<PathBuf> = [saved.clone(), draft]
-        .into_iter()
+    let folder = PathBuf::from(showfile_folder_name(Some(showfile_name))?);
+    Ok(Some(folder)
         .filter(|relative| root.join(relative).exists())
-        .collect();
-    for backup in list_show_data_backup_directories(&root.join(&saved))? {
-        let backup_name = backup
-            .file_name()
-            .ok_or_else(|| format!("invalid showfile backup path {}", backup.display()))?;
-        relative_paths.push(Path::new(SHOWFILE_BACKUPS_DIR).join(backup_name));
-    }
-    Ok(relative_paths)
+        .into_iter()
+        .collect())
 }
 
 /// Failure to move a set of show folders between two roots.
@@ -150,7 +146,7 @@ fn next_trash_entry_id(trash_root: &Path, showfile_name: &str) -> Result<String,
         .ok_or_else(|| format!("failed to allocate a trash entry for {showfile_name}"))
 }
 
-/// Move a show's saved folder, draft, and backups into a new trash entry.
+/// Move a show's folder, with its saves, media and draft, into a new trash entry.
 ///
 /// Returns the trash entry id. Fails without changing anything when the show has no stored
 /// folders.
@@ -185,6 +181,7 @@ pub(super) fn trash_showfile_in_root(
     let metadata = ShowfileTrashEntryMetadata {
         showfile_name: showfile_name.clone(),
         deleted_at_ms,
+        before_conversion: false,
     };
     let write_metadata = serde_json::to_vec_pretty(&metadata)
         .map_err(|error| error.to_string())
@@ -216,6 +213,56 @@ pub(super) fn trash_showfile_in_root(
     }
 }
 
+/// Move the folders of a show that was just converted into a new trash entry, where the show
+/// stays restorable as it was before its conversion.
+///
+/// `folders` are relative to `old_root`, the data directory of the earlier layout, and keep
+/// those relative places inside the entry. Folders that are already gone are skipped, so a
+/// conversion that was interrupted here can finish. Returns the trash entry id.
+pub(super) fn trash_show_before_conversion(
+    root: &Path,
+    old_root: &Path,
+    showfile_name: &str,
+    folders: &[PathBuf],
+    deleted_at_ms: u64,
+) -> Result<String, String> {
+    let remaining: Vec<PathBuf> = folders
+        .iter()
+        .filter(|folder| old_root.join(folder).exists())
+        .cloned()
+        .collect();
+    let trash_root = trash_root_dir(root);
+    let entry_id = next_trash_entry_id(&trash_root, showfile_name)?;
+    let entry_dir = trash_root.join(&entry_id);
+    let metadata = ShowfileTrashEntryMetadata {
+        showfile_name: showfile_name.to_owned(),
+        deleted_at_ms,
+        before_conversion: true,
+    };
+    let bytes = serde_json::to_vec_pretty(&metadata).map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(&entry_dir)
+        .and_then(|()| std::fs::write(entry_dir.join(SHOWFILE_TRASH_ENTRY_FILENAME), bytes))
+        .map_err(|error| {
+            format!(
+                "failed to create showfile trash entry {}: {}",
+                entry_dir.display(),
+                error
+            )
+        })?;
+    match move_relative_paths(&remaining, old_root, &entry_dir) {
+        Ok(()) => Ok(entry_id),
+        Err(error) => {
+            if error.rolled_back {
+                let _ = std::fs::remove_dir_all(&entry_dir);
+            }
+            Err(format!(
+                "failed to move the original of {showfile_name} to Recently deleted: {}",
+                error.message
+            ))
+        }
+    }
+}
+
 /// Resolve an existing trash entry folder from an id supplied by a client.
 fn trash_entry_dir(root: &Path, entry_id: &str) -> Result<PathBuf, String> {
     let mut components = Path::new(entry_id).components();
@@ -238,61 +285,81 @@ fn read_trash_entry_metadata(entry_dir: &Path) -> Result<ShowfileTrashEntryMetad
         .map_err(|error| format!("failed to parse {}: {}", path.display(), error))
 }
 
-/// Collect the folders stored in a trash entry, relative to the entry root.
-fn trash_entry_relative_paths(
-    entry_dir: &Path,
-    showfile_name: &str,
-) -> Result<Vec<PathBuf>, String> {
-    let mut relative_paths = Vec::new();
-    for relative in [
-        PathBuf::from(showfile_folder_name(Some(showfile_name))?),
-        Path::new(SHOWFILE_DRAFTS_DIR).join(showfile_folder_name(Some(showfile_name))?),
-    ] {
-        if entry_dir.join(&relative).exists() {
-            relative_paths.push(relative);
-        }
-    }
-    let backups_dir = entry_dir.join(SHOWFILE_BACKUPS_DIR);
-    if backups_dir.is_dir() {
-        let entries = std::fs::read_dir(&backups_dir)
-            .map_err(|error| format!("failed to read {}: {}", backups_dir.display(), error))?;
-        for entry in entries {
-            let entry = entry
-                .map_err(|error| format!("failed to read {}: {}", backups_dir.display(), error))?;
-            relative_paths.push(Path::new(SHOWFILE_BACKUPS_DIR).join(entry.file_name()));
-        }
-    }
-    Ok(relative_paths)
+/// Why a deleted show could not be restored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum RestoreError {
+    /// A show with the entry's name exists. `free_name` is the first numbered name nothing uses.
+    NameTaken { name: String, free_name: String },
+    /// Anything else, described for the operator.
+    Other(String),
 }
 
-/// Move a trash entry's folders back into the showfile root and remove the entry.
+impl std::fmt::Display for RestoreError {
+    /// Describes the failure for the operator, with both ways out of a taken name.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NameTaken { name, free_name } => write!(
+                formatter,
+                "A show named \"{name}\" already exists. Delete or rename that show, or restore \
+                 this one as \"{free_name}\"."
+            ),
+            Self::Other(message) => formatter.write_str(message),
+        }
+    }
+}
+
+impl From<String> for RestoreError {
+    /// Wraps a plain failure description.
+    fn from(message: String) -> Self {
+        Self::Other(message)
+    }
+}
+
+/// Move a trash entry's show back into the showfile root and remove the entry.
 ///
-/// Returns the restored showfile name. Refuses to restore over a show or draft that now uses
-/// the same name.
+/// An entry that holds a show in the layout of an earlier version is converted instead, and the
+/// entry stays until it expires.
+///
+/// The show comes back under `restore_as` when given, and under its own name otherwise. Returns
+/// the name it was restored under. A name that another show uses is never overwritten: the error
+/// carries the next free name to offer.
 pub(super) fn restore_trashed_showfile_in_root(
     root: &Path,
     entry_id: &str,
-) -> Result<String, String> {
+    restore_as: Option<&str>,
+) -> Result<String, RestoreError> {
     let entry_dir = trash_entry_dir(root, entry_id)?;
     let metadata = read_trash_entry_metadata(&entry_dir)?;
-    let showfile_name = showfile_name_stem(Some(&metadata.showfile_name))?;
+    let original_name = showfile_name_stem(Some(&metadata.showfile_name))?;
+    let showfile_name = showfile_name_stem(Some(restore_as.unwrap_or(&original_name)))?;
     if validate_new_showfile_name_in_root(root, Some(&showfile_name)).is_err() {
-        return Err(format!(
-            "Cannot restore \"{showfile_name}\" because a show with that name already exists. \
-             Delete that show first."
-        ));
+        return Err(RestoreError::NameTaken {
+            free_name: free_showfile_name_in_root(root, &original_name)?,
+            name: showfile_name,
+        });
     }
-    let relative_paths = trash_entry_relative_paths(&entry_dir, &showfile_name)?;
-    if let Some(occupied) = relative_paths
-        .iter()
-        .find(|relative| root.join(relative).exists())
-    {
-        return Err(format!(
-            "Cannot restore \"{showfile_name}\": {} already exists",
-            root.join(occupied).display()
-        ));
+    let source = entry_dir.join(showfile_folder_name(Some(&original_name))?);
+    let destination = root.join(showfile_folder_name(Some(&showfile_name))?);
+    // An entry that holds the show in the layout of an earlier version is converted into place
+    // and stays in the trash as it is until it expires.
+    let old_show = super::conversion::old_shows(&entry_dir)?
+        .into_iter()
+        .find(|show| show.name == original_name);
+    if let Some(old_show) = old_show {
+        super::conversion::convert_old_show(&entry_dir, &old_show, &destination)?;
+        return Ok(showfile_name);
     }
-    move_relative_paths(&relative_paths, &entry_dir, root).map_err(|error| error.message)?;
+    if !source.is_dir() {
+        return Err(format!("The deleted show \"{original_name}\" has no files to restore").into());
+    }
+    std::fs::rename(&source, &destination).map_err(|error| {
+        format!(
+            "failed to move {} to {}: {}",
+            source.display(),
+            destination.display(),
+            error
+        )
+    })?;
     if let Err(error) = std::fs::remove_dir_all(&entry_dir) {
         tracing::warn!(
             "Failed to remove restored showfile trash entry {}: {}",
@@ -367,9 +434,12 @@ pub(super) fn list_deleted_showfiles_in_root(
         }
         deleted.push(DeletedShowfile {
             id,
+            restore_name: free_showfile_name_in_root(root, &metadata.showfile_name)
+                .unwrap_or_else(|_| metadata.showfile_name.clone()),
             name: metadata.showfile_name,
             deleted_at_ms: metadata.deleted_at_ms,
             expires_at_ms,
+            before_conversion: metadata.before_conversion,
         });
     }
     deleted.sort_by(|left, right| {
@@ -396,73 +466,34 @@ mod tests {
         std::fs::read_to_string(path.join("showfile.json.gz")).unwrap()
     }
 
-    /// Lay out a saved show, its draft, one backup, and an unrelated show under one root.
+    /// Lay out a show with a draft, and an unrelated show, under one root.
     fn seed_root(root: &Path) {
-        write_show_dir(&root.join("Tour.nightfall-show"), "saved");
-        write_show_dir(&root.join("drafts/Tour.nightfall-show"), "draft");
-        write_show_dir(
-            &root.join("backups/Tour-20261001-120000.nightfall-show"),
-            "backup",
-        );
-        write_show_dir(&root.join("Other.nightfall-show"), "other");
-        write_show_dir(
-            &root.join("backups/Other-20261001-120000.nightfall-show"),
-            "other-backup",
-        );
+        write_show_dir(&root.join("Tour.nightfall-show/revisions/one"), "saved");
+        write_show_dir(&root.join("Tour.nightfall-show/draft"), "draft");
+        write_show_dir(&root.join("Other.nightfall-show/draft"), "other");
     }
 
-    /// Deleting moves the saved folder, draft, and backups together and leaves other shows alone.
+    /// Deleting moves the show's folder with its saves and draft and leaves other shows alone.
     #[test]
-    fn trash_moves_saved_draft_and_backups() {
+    fn trash_moves_the_whole_show_folder() {
         let root = tempfile::tempdir().unwrap();
         seed_root(root.path());
 
         let id = trash_showfile_in_root(root.path(), Some("Tour"), 1_000).unwrap();
 
         assert!(!root.path().join("Tour.nightfall-show").exists());
-        assert!(!root.path().join("drafts/Tour.nightfall-show").exists());
-        assert!(
-            !root
-                .path()
-                .join("backups/Tour-20261001-120000.nightfall-show")
-                .exists()
-        );
         let entry = root.path().join("trash").join(&id);
-        assert_eq!(read_marker(&entry.join("Tour.nightfall-show")), "saved");
         assert_eq!(
-            read_marker(&entry.join("drafts/Tour.nightfall-show")),
+            read_marker(&entry.join("Tour.nightfall-show/revisions/one")),
+            "saved"
+        );
+        assert_eq!(
+            read_marker(&entry.join("Tour.nightfall-show/draft")),
             "draft"
         );
         assert_eq!(
-            read_marker(&entry.join("backups/Tour-20261001-120000.nightfall-show")),
-            "backup"
-        );
-        assert_eq!(
-            read_marker(&root.path().join("Other.nightfall-show")),
+            read_marker(&root.path().join("Other.nightfall-show/draft")),
             "other"
-        );
-        assert!(
-            root.path()
-                .join("backups/Other-20261001-120000.nightfall-show")
-                .exists()
-        );
-    }
-
-    /// A show with only an unsaved draft can still be deleted.
-    #[test]
-    fn trash_accepts_draft_only_shows() {
-        let root = tempfile::tempdir().unwrap();
-        write_show_dir(&root.path().join("drafts/Fresh.nightfall-show"), "draft");
-
-        let id = trash_showfile_in_root(root.path(), Some("Fresh"), 1_000).unwrap();
-
-        assert!(!root.path().join("drafts/Fresh.nightfall-show").exists());
-        assert!(
-            root.path()
-                .join("trash")
-                .join(id)
-                .join("drafts/Fresh.nightfall-show")
-                .exists()
         );
     }
 
@@ -474,49 +505,65 @@ mod tests {
         assert!(!root.path().join("trash").exists());
     }
 
-    /// Restoring puts every folder back where it was and removes the trash entry.
+    /// Restoring puts the show back where it was and removes the trash entry.
     #[test]
-    fn restore_round_trips_all_folders() {
+    fn restore_round_trips_the_show_folder() {
         let root = tempfile::tempdir().unwrap();
         seed_root(root.path());
         let id = trash_showfile_in_root(root.path(), Some("Tour"), 1_000).unwrap();
 
-        let restored = restore_trashed_showfile_in_root(root.path(), &id).unwrap();
+        let restored = restore_trashed_showfile_in_root(root.path(), &id, None).unwrap();
 
         assert_eq!(restored, "Tour");
         assert_eq!(
-            read_marker(&root.path().join("Tour.nightfall-show")),
+            read_marker(&root.path().join("Tour.nightfall-show/revisions/one")),
             "saved"
         );
         assert_eq!(
-            read_marker(&root.path().join("drafts/Tour.nightfall-show")),
+            read_marker(&root.path().join("Tour.nightfall-show/draft")),
             "draft"
-        );
-        assert_eq!(
-            read_marker(
-                &root
-                    .path()
-                    .join("backups/Tour-20261001-120000.nightfall-show")
-            ),
-            "backup"
         );
         assert!(!root.path().join("trash").join(&id).exists());
     }
 
-    /// Restoring refuses to overwrite a show that reused the deleted name.
+    /// Restoring never overwrites a show that reused the deleted name. The failure names the
+    /// next free name, and restoring under that name keeps both shows.
     #[test]
-    fn restore_rejects_name_collisions() {
+    fn restore_offers_a_free_name_when_the_name_is_taken() {
         let root = tempfile::tempdir().unwrap();
         seed_root(root.path());
         let id = trash_showfile_in_root(root.path(), Some("Tour"), 1_000).unwrap();
-        write_show_dir(&root.path().join("drafts/tour.nightfall-show"), "new");
+        write_show_dir(&root.path().join("tour.nightfall-show/draft"), "new");
 
-        assert!(restore_trashed_showfile_in_root(root.path(), &id).is_err());
+        let listed = list_deleted_showfiles_in_root(root.path(), 2_000).unwrap();
+        assert_eq!(listed[0].restore_name, "Tour (2)");
+        let error = restore_trashed_showfile_in_root(root.path(), &id, None).unwrap_err();
+        assert_eq!(
+            error,
+            RestoreError::NameTaken {
+                name: "Tour".to_string(),
+                free_name: "Tour (2)".to_string(),
+            }
+        );
+        assert!(error.to_string().contains("Delete or rename that show"));
         assert!(root.path().join("trash").join(&id).exists());
         assert_eq!(
-            read_marker(&root.path().join("drafts/tour.nightfall-show")),
+            read_marker(&root.path().join("tour.nightfall-show/draft")),
             "new"
         );
+
+        let restored =
+            restore_trashed_showfile_in_root(root.path(), &id, Some("Tour (2)")).unwrap();
+        assert_eq!(restored, "Tour (2)");
+        assert_eq!(
+            read_marker(&root.path().join("Tour (2).nightfall-show/draft")),
+            "draft"
+        );
+        assert_eq!(
+            read_marker(&root.path().join("tour.nightfall-show/draft")),
+            "new"
+        );
+        assert!(!root.path().join("trash").join(&id).exists());
     }
 
     /// Client-supplied ids cannot escape the trash folder.
@@ -526,7 +573,7 @@ mod tests {
         seed_root(root.path());
         trash_showfile_in_root(root.path(), Some("Tour"), 1_000).unwrap();
         for id in ["..", "../Other.nightfall-show", "a/b", "", "a\\b"] {
-            assert!(restore_trashed_showfile_in_root(root.path(), id).is_err());
+            assert!(restore_trashed_showfile_in_root(root.path(), id, None).is_err());
         }
     }
 
@@ -548,12 +595,16 @@ mod tests {
                     name: "Tour".to_string(),
                     deleted_at_ms: 5_000,
                     expires_at_ms: 5_000 + retention_ms,
+                    restore_name: "Tour".to_string(),
+                    before_conversion: false,
                 },
                 DeletedShowfile {
                     id: old_id.clone(),
                     name: "Other".to_string(),
                     deleted_at_ms: 1_000,
                     expires_at_ms: 1_000 + retention_ms,
+                    restore_name: "Other".to_string(),
+                    before_conversion: false,
                 },
             ]
         );

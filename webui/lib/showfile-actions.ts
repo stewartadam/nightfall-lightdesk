@@ -7,6 +7,7 @@
  */
 
 import type * as types from "../types";
+import { getBackendUrl } from "./api";
 import { requireCommandSuccess } from "./command-result";
 import { commandClient } from "./engine-commands";
 import {
@@ -144,14 +145,64 @@ export async function deleteShowfileAndAwait(
   });
 }
 
-/** Restores a deleted show from its trash entry and resolves once it is listed again. */
+/**
+ * Sends a showfile request that the backend answers once its file work is done, and rejects
+ * with the backend's message when it fails. Work that copies a show's files goes this way
+ * instead of through a command, so the engine keeps running while it lasts.
+ */
+async function postShowfileRequest(
+  path: string,
+  body?: unknown,
+): Promise<Response> {
+  const response = await fetch(`${getBackendUrl()}${path}`, {
+    method: "POST",
+    headers: body === undefined ? {} : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new Error((await response.text()) || `HTTP ${response.status}`);
+  }
+  return response;
+}
+
+/**
+ * Restores a deleted show from its trash entry and resolves once it is listed again. The
+ * show comes back under `restoreAs` when given, and under its own name otherwise.
+ */
 export async function restoreDeletedShowfileAndAwait(
   trashEntryId: string,
+  restoreAs?: string,
 ): Promise<void> {
-  await sendShowfileCommandAndAwait({
-    type: "RestoreDeletedShowfile",
-    data: trashEntryId,
-  });
+  const restore: types.DeletedShowfileRestore = {
+    entryId: trashEntryId,
+    restoreAs,
+  };
+  await postShowfileRequest("/api/showfiles/trash/restore", restore);
+}
+
+/** What a conversion of the shows of an earlier version did. */
+export interface ShowfileConversionOutcome {
+  /** Number of shows that were converted. */
+  converted: number;
+  /** Why each show that could not be converted failed. */
+  failed: string[];
+}
+
+/**
+ * Converts the shows an earlier version stored to the current layout and resolves with what
+ * was converted and what failed. The originals move to Recently deleted. Rejects when the
+ * conversion could not run at all.
+ */
+export async function convertOldShowfilesAndAwait(): Promise<ShowfileConversionOutcome> {
+  const response = await postShowfileRequest("/api/showfiles/convert");
+  return (await response.json()) as ShowfileConversionOutcome;
+}
+
+/** Asks the backend to quit, which also closes the desktop app. */
+export async function quitAppAndAwait(): Promise<void> {
+  requireCommandSuccess(
+    await commandClient.invoke("EngineCommand", { type: "Quit" }),
+  );
 }
 
 /** Permanently removes every deleted show held in the backend trash. */

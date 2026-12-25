@@ -50,8 +50,11 @@ pub struct FixtureProfile {
     pub make: String,
     /// Model name
     pub model: String,
-    /// File path for file-backed profiles, empty for built-ins.
+    /// Path of the file holding the definition, empty for built-ins.
     pub file_path: PathBuf,
+    /// File name the open show lists the definition under, for definitions that belong to the
+    /// show. The show can keep the contents under another name in its stored media.
+    pub package_file: Option<String>,
     /// Content fingerprint identifying this revision of the definition.
     pub revision: String,
 }
@@ -251,20 +254,20 @@ impl FixtureLibraryManager {
                 listed.file_name == file.file_name && listed.in_showfile == file.in_showfile
             })
             .ok_or_else(|| FixtureLibraryError::UnloadableNotFound(file.file_name.clone()))?;
-        let folder = if file.in_showfile {
-            self.showfile_directory
-                .as_ref()
-                .map(|directory| directory.join("fixtures"))
-                .ok_or_else(|| FixtureLibraryError::UnloadableNotFound(file.file_name.clone()))?
+        let package = self
+            .showfile_directory
+            .as_deref()
+            .filter(|_| file.in_showfile);
+        let path = if file.in_showfile {
+            let package = package
+                .ok_or_else(|| FixtureLibraryError::UnloadableNotFound(file.file_name.clone()))?;
+            let name = format!("{PACKAGE_FIXTURES_DIR}/{}", file.file_name);
+            nightfall::draft_assets::resolve(package, &name)
+                .map_or_else(|_| package.join(&name), |(_, path)| path)
         } else {
-            self.library_path.clone()
+            self.library_path.join(&file.file_name)
         };
-        let path = folder.join(&file.file_name);
-        match std::fs::remove_file(&path) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error.into()),
-        }
+        remove_definition_file(package, &path)?;
         tracing::info!(path = %path.display(), "Deleted unloadable fixture file");
         self.unloadable.remove(index);
         Ok(())
@@ -317,11 +320,7 @@ impl FixtureLibraryManager {
     fn default_rank(&self, profile: &FixtureProfile) -> DefaultRank {
         let source = if matches!(profile.source, FixtureSource::BuiltIn { .. }) {
             0
-        } else if self
-            .showfile_directory
-            .as_ref()
-            .is_some_and(|directory| profile.file_path.starts_with(directory))
-        {
+        } else if profile.package_file.is_some() {
             2
         } else {
             1
@@ -651,8 +650,7 @@ impl FixtureLibraryManager {
 
         // Delete every identical copy so none reappears on rescan
         for file_path in file_paths {
-            if file_path.exists() {
-                std::fs::remove_file(&file_path)?;
+            if remove_definition_file(self.showfile_directory.as_deref(), &file_path)? {
                 tracing::info!(
                     path = %file_path.display(),
                     make,
@@ -680,14 +678,48 @@ impl FixtureLibraryManager {
     }
 }
 
-/// Scans the `fixtures` folder of the show package at `directory`, marking each file that
-/// fails to load as part of the show.
+/// Name of the folder of a show package that holds its fixture definitions.
+const PACKAGE_FIXTURES_DIR: &str = "fixtures";
+
+/// Loads the fixture definitions of the show package at `directory`, marking each definition
+/// and each file that fails to load as part of the show.
+///
+/// A working draft lists definitions that its show's saves store without holding a copy, so
+/// the files are taken from the draft's file list instead of from its `fixtures` folder alone.
 fn scan_package(directory: &Path) -> Result<crate::scanner::LibraryScan> {
-    let mut scan = crate::scanner::FixtureScanner::new(&directory.join("fixtures")).scan()?;
+    let folder = directory.join(PACKAGE_FIXTURES_DIR);
+    let files = nightfall::draft_assets::list(directory, PACKAGE_FIXTURES_DIR)?;
+    let names: HashMap<PathBuf, String> = files
+        .iter()
+        .map(|(name, path)| (path.clone(), name.clone()))
+        .collect();
+    let mut scan = crate::scanner::FixtureScanner::new(&folder).scan_files(files);
+    for profile in &mut scan.profiles {
+        profile.package_file = names.get(&profile.file_path).cloned();
+    }
     for file in &mut scan.unloadable {
         file.in_showfile = true;
     }
     Ok(scan)
+}
+
+/// Removes one fixture definition file from disk.
+///
+/// A file in the stored media of the open show at `package` stays on disk, because earlier
+/// saves still use it. The show's draft stops listing it instead, so the next save leaves it
+/// out. Files that are already gone are not an error.
+fn remove_definition_file(package: Option<&Path>, path: &Path) -> std::io::Result<bool> {
+    if let Some(package) = package
+        && !path.starts_with(package)
+        && nightfall::draft_assets::unbind_object(package, path)?
+    {
+        return Ok(true);
+    }
+    match std::fs::remove_file(path) {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 /// Orders unloadable files with installed library files before package files, each by file name.
@@ -713,6 +745,7 @@ fn builtin_fixture_profiles() -> impl Iterator<Item = FixtureProfile> {
             make: profile.make.to_string(),
             model: profile.model.to_string(),
             file_path: PathBuf::new(),
+            package_file: None,
             revision: profile.asset_etag.to_string(),
         })
 }
@@ -1045,6 +1078,37 @@ mod revision_tests {
         manager.delete_fixture("Rev Test", "Fixture").unwrap();
         assert!(!dir.path().join("a.gdtf").exists());
         assert!(!dir.path().join("b.gdtf").exists());
+        manager.scan().unwrap();
+        assert!(manager.find_fixture("Rev Test", "Fixture").is_none());
+    }
+
+    /// Verifies a working draft's fixture definitions are found in its show's stored media and
+    /// listed under the name the show knows them by, and that deleting one keeps the stored
+    /// file for the show's earlier saves.
+    #[test]
+    fn package_definitions_load_from_stored_media() {
+        use nightfall::draft_assets::{Binding, write_bindings};
+        let (_dir, mut manager) = library(&[]);
+        let show = tempfile::tempdir().unwrap();
+        let draft = show.path().join("draft");
+        let assets = show.path().join("assets");
+        std::fs::create_dir_all(&draft).unwrap();
+        std::fs::create_dir_all(&assets).unwrap();
+        let stored = assets.join("spot-0a1b2c3d.gdtf");
+        revision("Body", 0.0, "Dimmer").write_to(&stored);
+        let binding = Binding {
+            file: "spot-0a1b2c3d.gdtf".into(),
+            sha256: "0".repeat(64),
+        };
+        write_bindings(&draft, &[("fixtures/spot.gdtf".into(), binding)].into()).unwrap();
+
+        manager.set_showfile_directory(Some(draft.clone())).unwrap();
+        let profile = manager.find_fixture("Rev Test", "Fixture").unwrap();
+        assert_eq!(profile.file_path, stored);
+        assert_eq!(profile.package_file.as_deref(), Some("spot.gdtf"));
+
+        manager.delete_fixture("Rev Test", "Fixture").unwrap();
+        assert!(stored.is_file());
         manager.scan().unwrap();
         assert!(manager.find_fixture("Rev Test", "Fixture").is_none());
     }

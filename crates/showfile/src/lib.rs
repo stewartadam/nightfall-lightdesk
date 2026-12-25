@@ -31,8 +31,8 @@ pub use apply::{
 pub const CURRENT_SHOWFILE_VERSION: u32 = 37;
 pub use ast_conv::ShowfileAstConverter;
 pub use command::{
-    NewShowfileOptions, ShowfileCommand, ShowfileImportOptions, ShowfileImportPolicy,
-    ShowfileRevisionSelection, reject_disk_storage_commands,
+    DeletedShowfileRestore, NewShowfileOptions, ShowfileCommand, ShowfileImportOptions,
+    ShowfileImportPolicy, ShowfileRevisionSelection, reject_disk_storage_commands,
 };
 pub use selection_refs::stabilize_showfile_group_refs;
 pub use settings::{

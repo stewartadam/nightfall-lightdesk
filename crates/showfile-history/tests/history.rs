@@ -1,0 +1,326 @@
+// SPDX-License-Identifier: MPL-2.0
+
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+use std::{
+    collections::BTreeSet,
+    fs,
+    io::{self, Read},
+};
+
+use nightfall_showfile_history::{
+    Asset, Assets, History, HistoryWriter, NewRevision, asset_file_name,
+};
+
+/// Name one stored file as the show's only track.
+fn audio(asset: &Asset) -> Assets {
+    [("timeline-audio/t1/music.wav".into(), asset.clone())].into()
+}
+
+/// Save raw bytes as a revision without parsing them.
+fn save(
+    history: &mut HistoryWriter,
+    bytes: &[u8],
+    assets: Assets,
+    keep: u32,
+) -> io::Result<String> {
+    history.publish(
+        NewRevision {
+            snapshot: bytes,
+            showfile_version: 32,
+            nightfall_version: "current",
+            state_hash: "state",
+            assets,
+            saved_at_ms: None,
+        },
+        keep,
+        |_| Ok(()),
+    )
+}
+
+/// Saving cue edits keeps one copy of the audio and never rewrites it.
+#[test]
+fn cue_edits_preserve_one_media_object_and_reopen() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let show = dir.path().join("Tour.nightfall-show");
+    let mut history = HistoryWriter::open(&show)?;
+    let size = 16 * 1024 * 1024;
+    let track = history.import("timeline-audio/t1/music.wav", io::repeat(42).take(size))?;
+    let path = show.join("assets").join(&track.file);
+    let before = fs::metadata(&path)?;
+    for n in 1..=10 {
+        save(&mut history, &[n], audio(&track), 0)?;
+    }
+    drop(history);
+    let history = History::open(&show)?;
+    assert_eq!(history.saved().len(), 10);
+    assert_eq!(fs::read_dir(show.join("assets"))?.count(), 1);
+    assert_eq!(before.len(), size);
+    assert_eq!(before.modified()?, fs::metadata(path)?.modified()?);
+    let (newest, manifest) = history.newest().unwrap();
+    assert_eq!(history.snapshot(newest)?, [10]);
+    assert_eq!(manifest.snapshot_size, 1);
+    assert_eq!(manifest.state_hash, "state");
+    Ok(())
+}
+
+/// Stored media keeps the name the show uses for it, and board images keep an opaque name.
+#[test]
+fn media_files_are_named_after_their_original_name() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join("show");
+    let mut h = HistoryWriter::open(&root)?;
+    let track = h.import("timeline-audio/t1/Opening Track.MP3", &b"audio"[..])?;
+    assert_eq!(
+        track.file,
+        format!("Opening Track-{}.mp3", &track.sha256[..8])
+    );
+    assert!(root.join("assets").join(&track.file).is_file());
+    let image = h.import("board-images/0123abcd", &b"image"[..])?;
+    assert_eq!(image.file, image.sha256);
+    assert_eq!(
+        asset_file_name("fixtures/a/b:c?.gdtf", &track.sha256),
+        format!("b_c_-{}.gdtf", &track.sha256[..8])
+    );
+    assert_eq!(
+        asset_file_name("modules/...", &track.sha256),
+        format!("file-{}", &track.sha256[..8])
+    );
+    Ok(())
+}
+
+/// Audio stays while a kept revision or a pinned file uses it, and only then.
+#[test]
+fn old_audio_survives_retention_and_pins() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut h = HistoryWriter::open(&dir.path().join("show"))?;
+    let a = h.import("timeline-audio/t1/music.wav", &b"first"[..])?;
+    save(&mut h, b"one", audio(&a), 1)?;
+    let b = h.import("timeline-audio/t1/music.wav", &b"second"[..])?;
+    save(&mut h, b"two", audio(&b), 1)?;
+    h.collect(Default::default())?;
+    assert!(h.asset_path(&a).is_ok());
+    save(&mut h, b"three", audio(&b), 1)?;
+    assert_eq!(h.saved().len(), 2);
+    h.collect(BTreeSet::from([a.file.clone()]))?;
+    assert!(h.asset_path(&a).is_ok());
+    h.collect(Default::default())?;
+    assert!(h.asset_path(&a).is_err());
+    assert!(h.asset_path(&b).is_ok());
+    Ok(())
+}
+
+/// A damaged manifest stops every deletion, and an unsafe media name never becomes a save.
+#[test]
+fn corrupt_manifest_blocks_all_cleanup() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join("show");
+    let mut h = HistoryWriter::open(&root)?;
+    let first = save(&mut h, b"old", Assets::new(), 1)?;
+    let unused = h.import("timeline-audio/t1/pending.wav", &b"pending"[..])?;
+    let escape = Asset {
+        file: "../escape".into(),
+        sha256: unused.sha256.clone(),
+    };
+    assert!(save(&mut h, b"x", audio(&escape), 1).is_err());
+    assert_eq!(h.saved().len(), 1);
+    drop(h);
+    fs::write(
+        root.join("revisions").join(&first).join("manifest.json"),
+        b"{}",
+    )?;
+    let mut h = HistoryWriter::open(&root)?;
+    assert_eq!(h.damaged(), [first.clone()]);
+    assert_eq!(h.saved().len(), 0);
+    for n in [b"two", b"six", b"ten"] {
+        save(&mut h, n, Assets::new(), 1)?;
+    }
+    assert_eq!(h.saved().len(), 3);
+    assert!(h.collect(Default::default()).is_err());
+    assert!(h.asset_path(&unused).is_ok());
+    assert!(root.join("revisions").join(&first).is_dir());
+    Ok(())
+}
+
+/// A save that does not parse back from disk is never published and expires nothing.
+#[test]
+fn a_save_that_fails_its_check_is_not_published() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join("show");
+    let mut h = HistoryWriter::open(&root)?;
+    let kept = save(&mut h, b"one", Assets::new(), 1)?;
+    let second = save(&mut h, b"two", Assets::new(), 1)?;
+    let failed = h.publish(
+        NewRevision {
+            snapshot: b"bad",
+            showfile_version: 32,
+            nightfall_version: "current",
+            state_hash: "state",
+            assets: Assets::new(),
+            saved_at_ms: None,
+        },
+        1,
+        |bytes| {
+            assert_eq!(bytes, b"bad");
+            Err(io::Error::other("does not parse"))
+        },
+    );
+    assert!(failed.is_err());
+    assert_eq!(
+        h.saved().collect::<Vec<_>>(),
+        [kept.as_str(), second.as_str()]
+    );
+    drop(h);
+    let mut h = HistoryWriter::open(&root)?;
+    assert_eq!(h.saved().len(), 2);
+    h.collect(Default::default())?;
+    assert_eq!(fs::read_dir(root.join("revisions"))?.count(), 2);
+    Ok(())
+}
+
+/// A revision written by a newer container format is reported as damaged and left as it is.
+#[test]
+fn incompatible_revision_is_never_deleted() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join("show");
+    let mut h = HistoryWriter::open(&root)?;
+    let id = save(&mut h, b"one", Assets::new(), 1)?;
+    drop(h);
+    let folder = root.join("revisions").join(&id);
+    let manifest = fs::read_to_string(folder.join("manifest.json"))?
+        .replace("\"container_version\": 2", "\"container_version\": 99");
+    fs::write(folder.join("manifest.json"), manifest)?;
+    let mut h = HistoryWriter::open(&root)?;
+    assert_eq!(h.damaged(), [id]);
+    for n in [b"two", b"six", b"ten"] {
+        save(&mut h, n, Assets::new(), 1)?;
+    }
+    assert!(folder.join("showfile.json.gz").is_file());
+    Ok(())
+}
+
+/// Listing a show's revisions works while another thread saves it, and a second writer fails
+/// instead of waiting.
+#[test]
+fn readers_do_not_need_the_writer_lock() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join("show");
+    let mut writer = HistoryWriter::open(&root)?;
+    save(&mut writer, b"one", Assets::new(), 0)?;
+    assert_eq!(History::open(&root)?.saved().len(), 1);
+    assert!(HistoryWriter::open(&root).is_err());
+    drop(writer);
+    HistoryWriter::open(&root)?;
+    Ok(())
+}
+
+/// Importing a good copy of a track repairs the damaged file with the same contents, and the
+/// show's snapshot stays readable in between.
+#[test]
+fn importing_again_repairs_a_damaged_track() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join("show");
+    let mut h = HistoryWriter::open(&root)?;
+    let track = h.import("timeline-audio/t1/music.wav", &b"track"[..])?;
+    let id = save(&mut h, b"one", audio(&track), 0)?;
+    fs::write(root.join("assets").join(&track.file), b"trash")?;
+    assert!(h.verify_asset(&track).is_err());
+    assert!(
+        h.extract(h.manifest(&id)?, &dir.path().join("out"))
+            .is_err()
+    );
+    assert_eq!(h.snapshot(&id)?, b"one");
+    assert_eq!(
+        h.import("timeline-audio/t1/music.wav", &b"track"[..])?,
+        track
+    );
+    assert!(h.verify_asset(&track).is_ok());
+    Ok(())
+}
+
+/// Each save is one folder holding its show data and manifest, and folder names sort by save time.
+#[test]
+fn revisions_are_folders_named_by_save_time() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join("show");
+    let mut h = HistoryWriter::open(&root)?;
+    let before = jiff::Timestamp::now()
+        .strftime("%Y%m%dT%H%M%SZ")
+        .to_string();
+    let id = save(&mut h, b"one", Assets::new(), 0)?;
+    let after = jiff::Timestamp::now()
+        .strftime("%Y%m%dT%H%M%SZ")
+        .to_string();
+    let (time, hash) = id.split_once('-').unwrap();
+    assert!(before.as_str() <= time && time <= after.as_str());
+    assert_eq!(hash.len(), 8);
+    let mut names: Vec<_> = fs::read_dir(root.join("revisions").join(&id))?
+        .map(|entry| entry.map(|entry| entry.file_name()))
+        .collect::<Result<_, _>>()?;
+    names.sort();
+    assert_eq!(names, ["manifest.json", "showfile.json.gz"]);
+    assert_eq!(fs::read_dir(root.join("revisions"))?.count(), 1);
+    let mut top: Vec<_> = fs::read_dir(&root)?
+        .map(|entry| entry.map(|entry| entry.file_name()))
+        .collect::<Result<_, _>>()?;
+    top.sort();
+    assert_eq!(top, [".writer", "assets", "revisions"]);
+    Ok(())
+}
+
+/// The list of saves is read from the revision folders, in save order, without any index file.
+#[test]
+fn saves_are_listed_from_their_folders() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join("show");
+    let mut h = HistoryWriter::open(&root)?;
+    let mut ids = vec![];
+    for n in [b"one", b"two", b"six"] {
+        ids.push(save(&mut h, n, Assets::new(), 0)?);
+    }
+    drop(h);
+    fs::create_dir(root.join("revisions/not-a-save"))?;
+    fs::create_dir(root.join("revisions/.tmpleftover"))?;
+    let h = History::open(&root)?;
+    assert_eq!(h.saved().collect::<Vec<_>>(), ids);
+    assert!(h.skipped().is_empty() && h.damaged().is_empty());
+    Ok(())
+}
+
+/// A revision whose folder or manifest is gone is skipped, and saving and cleanup carry on without
+/// it. Show data left without a manifest is never deleted.
+#[test]
+fn revisions_without_a_manifest_are_skipped() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join("show");
+    let mut h = HistoryWriter::open(&root)?;
+    let mut ids = vec![];
+    for n in [b"one", b"two", b"six"] {
+        ids.push(save(&mut h, n, Assets::new(), 0)?);
+    }
+    drop(h);
+    let revisions = root.join("revisions");
+    fs::remove_dir_all(revisions.join(&ids[0]))?;
+    fs::remove_file(revisions.join(&ids[2]).join("manifest.json"))?;
+
+    let mut h = HistoryWriter::open(&root)?;
+    assert_eq!(h.saved().collect::<Vec<_>>(), [ids[1].as_str()]);
+    assert_eq!(h.skipped(), [ids[2].clone()]);
+    assert!(h.snapshot(&ids[2]).is_err());
+    let next = save(&mut h, b"ten", Assets::new(), 1)?;
+    h.collect(Default::default())?;
+    assert_eq!(
+        h.saved().collect::<Vec<_>>(),
+        [ids[1].as_str(), next.as_str()]
+    );
+    assert!(revisions.join(&ids[2]).join("showfile.json.gz").is_file());
+
+    save(&mut h, b"end", Assets::new(), 1)?;
+    assert!(!revisions.join(&ids[1]).exists());
+    assert!(revisions.join(&ids[2]).join("showfile.json.gz").is_file());
+    Ok(())
+}

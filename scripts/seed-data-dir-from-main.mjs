@@ -77,9 +77,13 @@ async function resolveTargetDataDir(projectRoot) {
  * Returns whether an entry from the source data directory should be seeded.
  */
 export function shouldCopySeedDataDirEntry(sourceDataDir, sourcePath) {
-  const backupDir = resolve(sourceDataDir, "backups");
   const entryPath = resolve(sourcePath);
-  return entryPath !== backupDir && !entryPath.startsWith(`${backupDir}${sep}`);
+  return ["backups", join("shows", "backups")].every((folder) => {
+    const backupDir = resolve(sourceDataDir, folder);
+    return (
+      entryPath !== backupDir && !entryPath.startsWith(`${backupDir}${sep}`)
+    );
+  });
 }
 
 /**

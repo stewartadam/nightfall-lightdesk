@@ -1,0 +1,290 @@
+// SPDX-License-Identifier: MPL-2.0
+
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+//! Checks a show's stored files before it opens.
+//!
+//! Listing shows never reads their data, so damage is found when a show is about to open. The
+//! check compares the show data of the chosen save and every media file it uses with the
+//! digests recorded when they were saved. It runs off the engine thread and reports how far it
+//! is, so the show that is open keeps running and the operator sees progress.
+//!
+//! A check never changes or repairs anything. The client decides with the operator what to do
+//! about what it found.
+
+use std::{
+    io::{self, Read},
+    path::Path,
+};
+
+use nightfall::draft_assets;
+use nightfall_showfile::CURRENT_SHOWFILE_VERSION;
+use nightfall_showfile_history::{Asset, History, reader_digest};
+use serde::Serialize;
+
+use super::paths::{draft_dir_in_show, showfile_snapshot_path_in_dir};
+
+/// Whether the show data of a save can be opened.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum SaveState {
+    /// The show data is as it was saved, or the check was not about a save.
+    Ok,
+    /// The show data is missing or has changed since it was saved.
+    Damaged,
+    /// The save was written by a newer version that this one cannot read.
+    Newer,
+}
+
+/// What is wrong with one media file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum MediaProblemKind {
+    /// The file is not in the show folder.
+    Missing,
+    /// The file's contents are not what was saved.
+    Changed,
+}
+
+/// One media file that cannot be used as it was saved.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct MediaProblem {
+    /// Name of the file as the show refers to it, such as `timeline-audio/song.mp3`.
+    pub(super) name: String,
+    /// What is wrong with it.
+    pub(super) problem: MediaProblemKind,
+}
+
+/// Another save of the same show that the operator can open instead.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct EarlierSave {
+    /// Name under which clients open the save.
+    pub(super) revision: String,
+    /// When it was saved, in milliseconds since the Unix epoch.
+    pub(super) saved_at_ms: u64,
+}
+
+/// What a check found.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ShowCheck {
+    /// Whether the show data of the checked save can be opened.
+    pub(super) save: SaveState,
+    /// Whether the checked save is the show's newest one.
+    pub(super) latest: bool,
+    /// Whether the show has a save after the checked one that cannot be read at all, so the
+    /// checked save is not what the operator saved last.
+    pub(super) unreadable_newer_save: bool,
+    /// When the checked save was made, in milliseconds since the Unix epoch.
+    pub(super) saved_at_ms: Option<u64>,
+    /// Version that wrote the checked save.
+    pub(super) nightfall_version: Option<String>,
+    /// The save before the checked one. It has not been checked.
+    pub(super) earlier_save: Option<EarlierSave>,
+    /// Whether the show has a working draft.
+    pub(super) has_draft: bool,
+    /// Media files that are missing or changed, by name.
+    pub(super) media: Vec<MediaProblem>,
+}
+
+impl ShowCheck {
+    /// Return the result for a show with nothing to check.
+    fn nothing_to_check(has_draft: bool) -> Self {
+        Self {
+            save: SaveState::Ok,
+            latest: true,
+            unreadable_newer_save: false,
+            saved_at_ms: None,
+            nightfall_version: None,
+            earlier_save: None,
+            has_draft,
+            media: vec![],
+        }
+    }
+}
+
+/// What a check looks at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum CheckTarget {
+    /// The show's newest save.
+    Latest,
+    /// One save, by its folder name.
+    Revision(String),
+    /// The working draft, of which only the media it shares with the saves is checked.
+    Draft,
+}
+
+/// Reader that reports every chunk it passes on.
+struct Counted<R, F> {
+    /// Where the bytes come from.
+    inner: R,
+    /// Called with the size of each chunk.
+    read: F,
+}
+
+impl<R: Read, F: FnMut(u64)> Read for Counted<R, F> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let count = self.inner.read(buffer)?;
+        (self.read)(count as u64);
+        Ok(count)
+    }
+}
+
+/// Compare stored media with its recorded digests. `progress` gets the bytes read so far and
+/// the bytes to read in all.
+fn check_media<'a>(
+    history: &History,
+    assets: impl Iterator<Item = (&'a String, Asset)>,
+    mut progress: impl FnMut(u64, u64),
+) -> Vec<MediaProblem> {
+    let mut problems = vec![];
+    let mut present = vec![];
+    let mut total = 0;
+    for (name, asset) in assets {
+        match history.asset_path(&asset).and_then(|path| {
+            let size = path.metadata()?.len();
+            Ok((path, size))
+        }) {
+            Ok((path, size)) => {
+                total += size;
+                present.push((name, asset, path));
+            }
+            Err(_) => problems.push(MediaProblem {
+                name: name.clone(),
+                problem: MediaProblemKind::Missing,
+            }),
+        }
+    }
+    let mut done = 0;
+    progress(done, total);
+    for (name, asset, path) in present {
+        let digest = std::fs::File::open(&path).and_then(|file| {
+            reader_digest(Counted {
+                inner: file,
+                read: |count| {
+                    done += count;
+                    progress(done, total);
+                },
+            })
+        });
+        match digest {
+            Ok(digest) if digest == asset.sha256 => {}
+            Ok(_) => problems.push(MediaProblem {
+                name: name.clone(),
+                problem: MediaProblemKind::Changed,
+            }),
+            Err(error) => {
+                tracing::warn!("Cannot read {}: {error}", path.display());
+                problems.push(MediaProblem {
+                    name: name.clone(),
+                    problem: MediaProblemKind::Missing,
+                });
+            }
+        }
+    }
+    problems.sort_by(|a, b| a.name.cmp(&b.name));
+    problems
+}
+
+/// Check what `target` selects in the show folder `show_dir`.
+///
+/// A save whose show data cannot be opened is reported without checking its media, because the
+/// operator has to pick another save first.
+pub(super) fn check_show(
+    show_dir: &Path,
+    target: &CheckTarget,
+    progress: impl FnMut(u64, u64),
+) -> Result<ShowCheck, String> {
+    let draft_dir = draft_dir_in_show(show_dir);
+    let has_draft = showfile_snapshot_path_in_dir(&draft_dir).is_file();
+    if !History::is_show(show_dir) {
+        return Ok(ShowCheck::nothing_to_check(has_draft));
+    }
+    let history = super::history::open(show_dir)?;
+    if *target == CheckTarget::Draft {
+        let bindings = draft_assets::bindings(&draft_dir)
+            .map_err(|error| format!("Cannot read the draft's media list: {error}"))?;
+        let assets = bindings.iter().map(|(name, binding)| {
+            let asset = Asset {
+                file: binding.file.clone(),
+                sha256: binding.sha256.clone(),
+            };
+            (name, asset)
+        });
+        return Ok(ShowCheck {
+            media: check_media(&history, assets, progress),
+            ..ShowCheck::nothing_to_check(has_draft)
+        });
+    }
+    let newest = history.newest().map(|(id, _)| id.to_owned());
+    let id = match target {
+        CheckTarget::Revision(id) => Some(id.clone()),
+        _ => newest.clone(),
+    };
+    let Some(id) = id else {
+        return Ok(ShowCheck::nothing_to_check(has_draft));
+    };
+    let manifest = history
+        .manifest(&id)
+        .map_err(|_| "This save is no longer available".to_owned())?;
+    let earlier_save = history
+        .saved()
+        .take_while(|saved| *saved != id)
+        .last()
+        .and_then(|earlier| {
+            let manifest = history.manifest(earlier).ok()?;
+            let show_name = super::paths::showfile_name_from_dir(show_dir).ok()?;
+            Some(EarlierSave {
+                revision: super::history::revision_name(&show_name, manifest),
+                saved_at_ms: manifest.timestamp_ms,
+            })
+        });
+    let save = if manifest.showfile_version > CURRENT_SHOWFILE_VERSION {
+        SaveState::Newer
+    } else if let Err(error) = history.snapshot(&id) {
+        tracing::warn!(
+            "The save {id} of {} is damaged: {error}",
+            show_dir.display()
+        );
+        SaveState::Damaged
+    } else {
+        SaveState::Ok
+    };
+    let media = match save {
+        SaveState::Ok => {
+            let assets = manifest
+                .assets
+                .iter()
+                .map(|(name, asset)| (name, asset.clone()));
+            check_media(&history, assets, progress)
+        }
+        _ => vec![],
+    };
+    // A save that cannot be read has no number to order it by, so its folder name decides: it
+    // starts with the save time. A save from the same second counts as later, because an
+    // unneeded message costs less than a save that is skipped without one.
+    let save_time = |id: &str| id.split('-').next().unwrap_or_default().to_owned();
+    let unreadable_newer_save = history
+        .damaged()
+        .iter()
+        .any(|damaged| save_time(damaged) >= save_time(&id));
+    Ok(ShowCheck {
+        save,
+        latest: newest.as_deref() == Some(id.as_str()),
+        unreadable_newer_save,
+        saved_at_ms: Some(manifest.timestamp_ms),
+        nightfall_version: Some(manifest.nightfall_version.clone()),
+        earlier_save,
+        has_draft,
+        media,
+    })
+}
+
+#[cfg(test)]
+mod tests;

@@ -167,7 +167,15 @@ pub fn prepare_showfile_export(
     };
     let destination = prepared.path();
     if policy != ShowfileExportPolicy::ShowfileOnly && source.exists() {
-        copy_directory_recursive(source, &destination)?;
+        if let Some((history, id)) = super::history::selected(source)? {
+            let manifest = history.manifest(&id).map_err(|error| error.to_string())?;
+            history
+                .extract(&manifest, &destination)
+                .map_err(|error| error.to_string())?;
+        } else {
+            copy_directory_recursive(source, &destination)?;
+            super::history::materialize(source, &destination)?;
+        }
         remove_export_links(&destination, &mut prepared.warnings)?;
     } else {
         std::fs::create_dir(&destination).map_err(|error| error.to_string())?;
@@ -452,6 +460,8 @@ fn collect_fixtures(
             // Package the definition the fixture renders with: its own revision,
             // or the compatible fallback used when that revision is gone.
             match library.profile_for_fixture(fixture) {
+                // The show already packages this definition, so the export has it.
+                Some(profile) if profile.package_file.is_some() => {}
                 Some(profile) if !profile.file_path.as_os_str().is_empty() => {
                     collector.copy(Ok(profile.file_path.clone()), "fixtures", None)?;
                 }

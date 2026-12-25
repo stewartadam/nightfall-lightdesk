@@ -126,6 +126,18 @@ pub struct NewShowfileOptions {
     pub include_sample_data: bool,
 }
 
+/// Selects a deleted show to restore and the name it comes back under.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[typeshare::typeshare]
+#[serde(rename_all = "camelCase")]
+pub struct DeletedShowfileRestore {
+    /// Trash entry to restore.
+    pub entry_id: String,
+    /// Name to restore the show under when its own name is taken.
+    #[serde(default)]
+    pub restore_as: Option<String>,
+}
+
 /// Identifies one timestamped backup revision and its owning showfile.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[typeshare::typeshare]
@@ -220,10 +232,10 @@ pub enum ShowfileCommand {
     LoadShowfileRevision(ShowfileRevisionSelection),
     /// Delete a draft from the app data drafts folder.
     DiscardDraftShowfile(String),
-    /// Move a show that is not currently loaded, with its draft and backups, into the trash.
+    /// Move a show that is not currently loaded, with its saves and draft, into the trash.
     DeleteShowfile(String),
-    /// Restore a deleted show from the trash entry with this id.
-    RestoreDeletedShowfile(String),
+    /// Restore a deleted show from its trash entry, optionally under another name.
+    RestoreDeletedShowfile(DeletedShowfileRestore),
     /// Permanently remove every deleted show from the trash.
     EmptyShowfileTrash,
     /// Import selected object collections from a showfile

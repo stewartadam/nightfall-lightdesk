@@ -9,8 +9,8 @@
 use std::path::{Component, Path, PathBuf};
 
 pub(super) const SHOWFILE_TIMELINE_AUDIO_DIR: &str = "timeline-audio";
-pub(super) const SHOWFILE_BACKUPS_DIR: &str = "backups";
-pub(super) const SHOWFILE_DRAFTS_DIR: &str = "drafts";
+/// Working draft folder inside a show folder.
+pub(super) const SHOWFILE_DRAFT_DIR: &str = nightfall::draft_assets::DRAFT_DIR;
 pub(super) const SHOWFILE_TRASH_DIR: &str = "trash";
 pub(super) const SHOWFILE_FOLDER_EXTENSION: &str = "nightfall-show";
 pub(super) const SHOWFILE_SNAPSHOT_FILENAME: &str = "showfile.json";
@@ -18,11 +18,6 @@ pub(super) const SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME: &str = "showfile.json.gz
 pub(super) const SHOWFILE_MANIFEST_FILENAME: &str = "showfile-manifest.json";
 pub(super) const LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME: &str = "metadata.json";
 pub(super) const DEFAULT_SHOWFILE_NAME: &str = "default";
-
-/// Resolve the on-disk path for the canonical or named showfile JSON snapshot.
-pub(super) fn showfile_path(name: Option<&str>) -> Result<PathBuf, String> {
-    Ok(showfile_snapshot_path_in_dir(&showfile_dir_path(name)?))
-}
 
 /// Normalize a loaded showfile name for active runtime state.
 pub(super) fn current_showfile_name(name: Option<&str>) -> Result<Option<String>, String> {
@@ -93,22 +88,14 @@ pub(super) fn showfile_name_from_dir(show_data_dir: &Path) -> Result<String, Str
         .ok_or_else(|| format!("invalid showfile directory {}", show_data_dir.display()))
 }
 
-/// Resolve the backups directory for a show folder.
-pub(super) fn showfile_backup_root_dir(show_data_dir: &Path) -> Result<PathBuf, String> {
-    Ok(show_data_dir
-        .parent()
-        .ok_or_else(|| format!("invalid showfile directory {}", show_data_dir.display()))?
-        .join(SHOWFILE_BACKUPS_DIR))
-}
-
-/// Resolve the root folder that contains one draft folder per showfile.
-pub(super) fn showfile_drafts_root_dir() -> Result<PathBuf, String> {
-    Ok(showfile_root_dir_path()?.join(SHOWFILE_DRAFTS_DIR))
+/// Resolve the working draft folder inside a show folder.
+pub(super) fn draft_dir_in_show(show_dir: &Path) -> PathBuf {
+    show_dir.join(SHOWFILE_DRAFT_DIR)
 }
 
 /// Resolve the draft folder for a showfile in the configured app data root.
 pub(super) fn showfile_draft_dir_path(name: Option<&str>) -> Result<PathBuf, String> {
-    Ok(showfile_drafts_root_dir()?.join(showfile_folder_name(name)?))
+    Ok(draft_dir_in_show(&showfile_dir_path(name)?))
 }
 
 /// Resolve the draft folder for a showfile under an explicit showfile root.
@@ -116,9 +103,7 @@ pub(super) fn showfile_draft_dir_path_in_root(
     root: &Path,
     name: Option<&str>,
 ) -> Result<PathBuf, String> {
-    Ok(root
-        .join(SHOWFILE_DRAFTS_DIR)
-        .join(showfile_folder_name(name)?))
+    Ok(draft_dir_in_show(&root.join(showfile_folder_name(name)?)))
 }
 
 /// Resolve the stored gzip snapshot, or the plain JSON interchange snapshot in a show folder.
@@ -170,7 +155,7 @@ pub(super) fn showfile_root_dir_path() -> Result<PathBuf, String> {
 /// Resolve the root directory that contains this computer's own showfile folders, which the
 /// showfile list, trash and imports work with whichever show is open.
 pub(super) fn showfile_library_root_path() -> Result<PathBuf, String> {
-    nightfall::nightfall_data_dir()
+    nightfall::showfile_library_dir()
         .ok_or_else(|| "could not determine Nightfall app data directory".to_string())
 }
 
@@ -198,63 +183,78 @@ pub(crate) fn select_library_show_storage() {
     nightfall::set_show_storage_failover(false);
 }
 
-/// Reject names already occupied by this computer's saved shows or working drafts, including
-/// case variants.
+/// Reject names already occupied by this computer's shows, including case variants.
 pub(super) fn validate_new_showfile_name(name: Option<&str>) -> Result<(), String> {
     validate_new_showfile_name_in_root(&showfile_library_root_path()?, name)
 }
 
-/// Check both storage locations without relying on readable snapshot or manifest contents.
+/// Check the show folders without relying on readable snapshot or manifest contents.
 pub(super) fn validate_new_showfile_name_in_root(
     root: &Path,
     name: Option<&str>,
 ) -> Result<(), String> {
     let folder = showfile_folder_name(name)?.to_lowercase();
-    for directory in [root.to_path_buf(), root.join(SHOWFILE_DRAFTS_DIR)] {
-        let entries = match std::fs::read_dir(&directory) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(error) => return Err(format!("Cannot check existing show names: {error}")),
-        };
-        for entry in entries {
-            let entry =
-                entry.map_err(|error| format!("Cannot check existing show names: {error}"))?;
-            if entry.file_name().to_string_lossy().to_lowercase() == folder {
-                return Err(format!(
-                    "A show named \"{}\" already exists. Choose a different name.",
-                    showfile_name_stem(name)?
-                ));
-            }
+    let entries = match std::fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(format!("Cannot check existing show names: {error}")),
+    };
+    for entry in entries {
+        let entry = entry.map_err(|error| format!("Cannot check existing show names: {error}"))?;
+        if entry.file_name().to_string_lossy().to_lowercase() == folder {
+            return Err(format!(
+                "A show named \"{}\" already exists. Choose a different name.",
+                showfile_name_stem(name)?
+            ));
         }
     }
     Ok(())
+}
+
+/// Return the first of `name`, `name (2)`, `name (3)` and so on that no show in `root` uses.
+pub(super) fn free_showfile_name_in_root(root: &Path, name: &str) -> Result<String, String> {
+    let stem = showfile_name_stem(Some(name))?;
+    if validate_new_showfile_name_in_root(root, Some(&stem)).is_ok() {
+        return Ok(stem);
+    }
+    (2..10_000)
+        .map(|number| format!("{stem} ({number})"))
+        .find(|candidate| validate_new_showfile_name_in_root(root, Some(candidate)).is_ok())
+        .ok_or_else(|| format!("Cannot find a free name for \"{stem}\""))
 }
 
 #[cfg(test)]
 mod name_tests {
     use super::*;
 
-    /// Saved folders and orphan drafts reserve names regardless of casing or snapshot validity.
+    /// Show folders reserve names regardless of casing or of what they contain, and a taken
+    /// name gets the next free number.
     #[test]
-    fn new_names_reject_saved_and_draft_collisions() {
+    fn new_names_reject_collisions_and_find_a_free_number() {
         let root = tempfile::tempdir().unwrap();
-        for parent in [
-            root.path().to_path_buf(),
-            root.path().join(SHOWFILE_DRAFTS_DIR),
-        ] {
-            std::fs::create_dir_all(&parent).unwrap();
-            let existing = parent.join("Tour.nightfall-show");
-            std::fs::create_dir(&existing).unwrap();
-            std::fs::write(existing.join("showfile.json"), b"preserve me").unwrap();
-            for name in ["Tour", " tour ", "Tour.nightfall-show"] {
-                assert!(validate_new_showfile_name_in_root(root.path(), Some(name)).is_err());
-            }
-            assert!(validate_new_showfile_name_in_root(root.path(), Some("Other")).is_ok());
-            assert_eq!(
-                std::fs::read(existing.join("showfile.json")).unwrap(),
-                b"preserve me"
-            );
-            std::fs::remove_dir_all(existing).unwrap();
+        let existing = root.path().join("Tour.nightfall-show");
+        std::fs::create_dir(&existing).unwrap();
+        std::fs::write(existing.join("showfile.json"), b"preserve me").unwrap();
+        for name in ["Tour", " tour ", "Tour.nightfall-show"] {
+            assert!(validate_new_showfile_name_in_root(root.path(), Some(name)).is_err());
         }
+        assert!(validate_new_showfile_name_in_root(root.path(), Some("Other")).is_ok());
+        assert_eq!(
+            free_showfile_name_in_root(root.path(), "Other").unwrap(),
+            "Other"
+        );
+        assert_eq!(
+            free_showfile_name_in_root(root.path(), "Tour").unwrap(),
+            "Tour (2)"
+        );
+        std::fs::create_dir(root.path().join("tour (2).nightfall-show")).unwrap();
+        assert_eq!(
+            free_showfile_name_in_root(root.path(), "Tour").unwrap(),
+            "Tour (3)"
+        );
+        assert_eq!(
+            std::fs::read(existing.join("showfile.json")).unwrap(),
+            b"preserve me"
+        );
     }
 }

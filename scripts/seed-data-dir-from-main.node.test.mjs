@@ -22,9 +22,9 @@ import {
 } from "./seed-data-dir-from-main.mjs";
 
 /**
- * Verifies that worktree data-dir seeding leaves root-level backups behind.
+ * Verifies that worktree data-dir seeding leaves show backups behind.
  */
-test("seed data dir copy filter excludes only the root backups folder", async () => {
+test("seed data dir copy filter excludes only show backups", async () => {
   const tempRoot = await mkdtemp(join(tmpdir(), "nightfall-seed-data-dir-"));
   const sourceDataDir = join(tempRoot, "source");
   const targetDataDir = join(tempRoot, "target");
@@ -69,10 +69,16 @@ test("seed data dir copy filter excludes only the root backups folder", async ()
     assert.equal(
       shouldCopySeedDataDirEntry(
         sourceDataDir,
-        join(sourceDataDir, "fixtures", "backups"),
+        join(sourceDataDir, "shows", "backups", "default.nightfall-show"),
       ),
-      true,
+      false,
     );
+    for (const folder of ["fixtures/backups", "shows/tour.nightfall-show"]) {
+      assert.equal(
+        shouldCopySeedDataDirEntry(sourceDataDir, join(sourceDataDir, folder)),
+        true,
+      );
+    }
 
     await assert.rejects(
       () => cp(join(targetDataDir, "backups"), join(tempRoot, "probe")),

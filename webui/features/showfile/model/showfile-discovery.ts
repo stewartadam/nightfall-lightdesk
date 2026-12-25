@@ -54,11 +54,40 @@ export interface DeletedShowfile {
   deletedAtMs: number;
   /** Time after which the backend purges the entry. */
   expiresAtMs: number;
+  /**
+   * Name the show can be restored under: its own while no other show uses it, otherwise
+   * the next free numbered name.
+   */
+  restoreName: string;
+  /** Whether the entry holds a show as it was before its conversion to the current layout. */
+  beforeConversion: boolean;
+}
+
+/** Names a deleted show the way the Recently deleted list and its messages show it. */
+export function deletedShowfileLabel(entry: DeletedShowfile): string {
+  return entry.beforeConversion
+    ? `${entry.name}, before conversion`
+    : entry.name;
+}
+
+/** Shows of an earlier version that wait to be converted to the current storage layout. */
+export interface PendingShowfileConversion {
+  /** Number of shows that will be converted. */
+  shows: number;
+}
+
+/** Formats a number of bytes for progress text, such as "1.4 GB". */
+export function diskSpaceLabel(bytes: number): string {
+  const megabytes = Math.max(1, bytes / 1_000_000);
+  if (megabytes < 1000) return `${Math.ceil(megabytes)} MB`;
+  return `${(Math.ceil(megabytes / 100) / 10).toFixed(1)} GB`;
 }
 
 export interface AvailableShowfilesResponse {
   showfiles: AvailableShowfile[];
   trash?: DeletedShowfile[];
+  /** Present while shows of an earlier version wait to be converted. */
+  conversion?: PendingShowfileConversion;
 }
 
 /** Returns the most recently deleted trash entry for a show name, if any. */
@@ -171,19 +200,21 @@ export function savedShowfileRevisionName(showfile: AvailableShowfile): string {
   );
 }
 
-/** Returns a compact revision path, preserving draft and backup root folders. */
+/**
+ * Returns the short path shown beside a listed entry. A draft is shown with its show's
+ * folder. An earlier save has a folder name without the show name, so it gets the fallback
+ * name. Anything else is shown by its folder name.
+ */
 export function showfileRevisionPathLabel(
   path: string,
   fallback: string,
 ): string {
   const pathParts = path.split(/[\\/]/).filter(Boolean);
-  const prefixedRootIndex = pathParts.findIndex((part) =>
-    ["drafts", "backups"].includes(part),
-  );
-  if (prefixedRootIndex >= 0) {
-    return pathParts.slice(prefixedRootIndex).join("/");
-  }
-  return pathParts[pathParts.length - 1] || fallback;
+  const folder = pathParts[pathParts.length - 1];
+  const parent = pathParts[pathParts.length - 2];
+  if (parent === "revisions") return fallback;
+  if (folder === "draft" && parent) return `${parent}/draft`;
+  return folder || fallback;
 }
 
 /** Returns whether a showfile has a saved snapshot row to display. */

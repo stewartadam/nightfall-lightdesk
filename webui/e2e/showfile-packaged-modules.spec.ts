@@ -32,8 +32,9 @@ test("creates module FX from the active show's packaged modules", async ({
   expect(saved.outcome.type).toBe("Succeeded");
   const show = join(
     backendSlot.dataDir,
-    "drafts",
+    "shows",
     "packaged-modules.nightfall-show",
+    "draft",
   );
   for (const root of [backendSlot.dataDir, show]) {
     const modules = join(root, "fx-modules");

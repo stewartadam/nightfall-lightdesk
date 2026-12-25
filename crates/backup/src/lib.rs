@@ -541,9 +541,23 @@ fn open_failover_show(state: &BackupState) -> Result<MirroredShowfileReady, Stri
         .ok_or("This computer has no failover show to open.")?;
     let root = nightfall::failover_data_dir().ok_or("Could not find the app data folder.")?;
     let folder = show.folder_name();
-    let directory = [root.join("drafts").join(&folder), root.join(&folder)]
+    // A draft holds the work done here since taking over, so it wins over the primary's copy.
+    let show_dir = root.join(&folder);
+    let draft = show_dir.join(nightfall::draft_assets::DRAFT_DIR);
+    let has_show_data = |directory: &std::path::Path| {
+        ["showfile.json.gz", "showfile.json"]
+            .iter()
+            .any(|name| directory.join(name).is_file())
+    };
+    let directory = [draft, show_dir.join(link::MIRROR_DIR_NAME)]
         .into_iter()
-        .find(|directory| directory.is_dir())
+        .find(|directory| has_show_data(directory))
+        .or_else(|| {
+            show_dir
+                .join("revisions")
+                .is_dir()
+                .then(|| show_dir.clone())
+        })
         .ok_or_else(|| format!("The failover folder no longer holds {folder}."))?;
     Ok(MirroredShowfileReady {
         showfile_name: show.name.clone(),

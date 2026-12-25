@@ -110,7 +110,7 @@ test.describe("prepare", () => {
         command: actions.saveNamedShowfileCommand(name),
       });
     }, SHOWFILE_NAME);
-    const saved = join(backendSlot.dataDir, SHOWFILE_FOLDER);
+    const saved = join(backendSlot.dataDir, "shows", SHOWFILE_FOLDER);
     await expect.poll(() => existsSync(saved)).toBe(true);
     await rm(SEED_DIR, { recursive: true, force: true });
     await mkdir(join(SEED_DIR, ".."), { recursive: true });
@@ -255,7 +255,7 @@ for (let run = 0; run < RUNS; run++) {
         "Set NIGHTFALL_LOAD_TIMING=1 to run the startup load timing probe",
       );
       test.setTimeout(90_000);
-      await cp(SEED_DIR, join(backendSlot.dataDir, SHOWFILE_FOLDER), {
+      await cp(SEED_DIR, join(backendSlot.dataDir, "shows", SHOWFILE_FOLDER), {
         recursive: true,
       });
       await installStartupProbe(page);
