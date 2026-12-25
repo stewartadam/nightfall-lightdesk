@@ -125,25 +125,25 @@ The following diagram shows which thread does what, from an input to the wire:
 ```mermaid
 flowchart TB
   accTitle: Data flow between the input, engine, and output threads
-  accDescr: The web UI, MIDI, OSC, Art-Net, and sACN inputs each receive on their own threads and queue what arrives. One engine thread, which owns the only Bevy world, takes the queued input, applies commands and show edits, runs playback and merging, and packs DMX frames. It publishes the frames to a store that holds only the latest ones, and publishes state to the web UI. The Art-Net, sACN, and USB workers run on their own threads, read the latest frames on every tick, and send them to the fixtures.
+  accDescr: The web UI, MIDI, OSC, Art-Net, and sACN inputs each receive on their own threads and queue what arrives. One engine thread, which owns the only Bevy world, takes the queued input, applies commands and show edits, runs playback and merging, and packs DMX frames. It publishes the frames to buffers in memory that hold only the latest ones, and publishes state to the web UI. The Art-Net, sACN, and USB workers run on their own threads, read the latest frames on every tick, and send them to the lighting hardware.
   inputs["Input threads:<br/>web UI, MIDI, OSC,<br/>Art-Net, sACN"]
   subgraph engine["Engine thread: one Bevy world that owns the show"]
     direction LR
     apply["Commands, edits,<br/>patching, saving"] --> playback["Clips, cues, FX,<br/>timelines"]
     playback --> merge["Merge layers,<br/>pack DMX"]
   end
-  latest[("Latest DMX frames")]
+  latest[("Latest DMX frames,<br/>held in memory")]
   outputs["Output threads:<br/>Art-Net, sACN, USB"]
-  fixtures([Fixtures])
+  hardware([Lighting hardware])
   ui([Web UI])
   inputs -- "queued input" --> engine
   engine -- "replaced after each render" --> latest
   engine -- "published state" --> ui
   latest -- "read on every tick" --> outputs
-  outputs -- "DMX" --> fixtures
+  outputs -- "DMX" --> hardware
 ```
 
-Everything inside the engine thread runs one step at a time, so a slow step delays the steps after it. The latest DMX frames are the only connection between the engine and the output workers, and reading them never waits for a frame to finish.
+Everything inside the engine thread runs one step at a time, so a slow step delays the steps after it. The latest DMX frames are the only connection between the engine and the output workers. They stay in the memory of the Nightfall process, and nothing writes them to disk. Art-Net, sACN, and USB each have their own buffer, which the engine and that output's worker share. The engine replaces the contents of a buffer in one short step after each render, so reading it never waits for a frame to finish.
 
 Each worker asks the operating system for real-time priority when it starts, so a tick runs on time even when every core is busy with the engine. When the request is denied or fails, the worker logs that and runs at normal priority, where ticks can run late under load. Intel Macs don't make the request at all.
 
@@ -154,7 +154,7 @@ When universe sync is on in the IO settings, the Art-Net worker ends each tick w
 
 ### A slow frame never stops DMX output
 
-A frame that takes too long delays the next new look, not the DMX output. Suppose a large patch keeps the engine thread busy for 300 ms at 44 Hz. During that time, the Art-Net and sACN workers continue to transmit on every tick, and USB interfaces hold or repeat their last universe. All of them have only the last look the engine published. Fixtures receive about 13 identical frames, hold still, and then jump to where playback has moved in the meantime. No fixture loses its DMX signal.
+A frame that takes too long delays the next new look, not the DMX output. Suppose a large patch keeps the engine thread busy for 300 ms at 44 Hz. During that time, the Art-Net and sACN workers continue to transmit on every tick, and USB interfaces hold or repeat their last universe. All of them have only the last look the engine published. The lighting hardware receives about 13 identical frames, holds the look still, and then jumps to where playback has moved in the meantime. It never loses its DMX signal.
 
 The following diagram shows a patch that takes longer than two frames:
 
@@ -165,19 +165,19 @@ sequenceDiagram
   participant EN as Engine thread
   participant LF as Latest DMX frames
   participant AN as Art-Net worker
-  participant FX as Fixtures
+  participant HW as Lighting hardware
   EN->>LF: Publish look A
   AN->>LF: Tick 1: read
-  AN->>FX: Send look A
+  AN->>HW: Send look A
   Note over EN: A large patch keeps the engine busy
   AN->>LF: Tick 2: read
-  AN->>FX: Send look A again
+  AN->>HW: Send look A again
   AN->>LF: Tick 3: read
-  AN->>FX: Send look A again
+  AN->>HW: Send look A again
   Note over EN: The patch is done, so the engine renders
   EN->>LF: Publish look B
   AN->>LF: Tick 4: read
-  AN->>FX: Send look B
+  AN->>HW: Send look B
 ```
 
 This separation decides which slow work matters:
