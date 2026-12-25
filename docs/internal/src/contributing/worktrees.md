@@ -113,7 +113,7 @@ Run `wt service start -s <service>`. It prints the error and log tail. Every ser
 
 ### The status says "external process detected"
 
-Something the dashboard didn't start is listening on the service's port. That's often a server you started by hand, or one left over from a dashboard that was killed before it could stop its services. `start` leaves it running and reports it as unmanaged. `stop` and `restart` stop whatever listens on the port.
+Something the dashboard didn't start is listening on the service's port. That's often a server you started by hand, or one left over from a dashboard that was killed before it could stop its services. `start` leaves it running and reports it as unmanaged. For the backend, `start` does this only when the process is a Nightfall executable. If another program holds the backend's port, `start` fails and names the program, because the web UI would otherwise talk to it. `stop` and `restart` stop whatever listens on the port.
 
 ### A service name or column is missing
 

@@ -16,6 +16,8 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
+use crate::ports::PortHolder;
+
 /// A service the dashboard can start in any worktree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -75,6 +77,36 @@ impl Service {
     /// Whether the service can't start without a port (the books pass theirs to mdBook).
     pub fn requires_port(self) -> bool {
         matches!(self, Service::DocsUser | Service::DocsDev)
+    }
+
+    /// Returns why a start must fail when `holders` already listen on this
+    /// service's port, or `None` when the service itself is among them and
+    /// counts as already running.
+    ///
+    /// Only the backend is checked. Its executables all have names that start
+    /// with `nightfall`, while the web UI and the books run under general
+    /// tools whose names say nothing about what they serve.
+    pub fn port_conflict(self, port: u16, holders: &[PortHolder]) -> Option<String> {
+        if self != Service::Backend {
+            return None;
+        }
+        if holders.is_empty() {
+            return Some(format!(
+                "{self} not started: port {port} is in use by a program the system doesn't name"
+            ));
+        }
+        let is_backend = |holder: &PortHolder| holder.name.to_lowercase().starts_with("nightfall");
+        if holders.iter().any(is_backend) {
+            return None;
+        }
+        let names: Vec<_> = holders
+            .iter()
+            .map(|holder| format!("{} (PID {})", holder.name, holder.pid))
+            .collect();
+        Some(format!(
+            "{self} not started: port {port} is in use by {}",
+            names.join(", ")
+        ))
     }
 
     /// Whether the dashboard can open this service's log; one-shot builds keep none worth opening.
@@ -393,6 +425,31 @@ mod tests {
                 format!("{service} needs a valid NIGHTFALL_PORT in .env")
             );
         }
+    }
+
+    /// Checks that a backend start fails when another program holds its port,
+    /// names that program, and treats a Nightfall executable as the backend
+    /// already running. Other services accept any program on their port.
+    #[test]
+    fn backend_start_fails_when_another_program_holds_its_port() {
+        let holder = |name: &str| PortHolder {
+            pid: 42,
+            name: name.to_owned(),
+        };
+        let conflict = |holders: &[PortHolder]| Service::Backend.port_conflict(3030, holders);
+
+        assert_eq!(
+            conflict(&[holder("python3")]).as_deref(),
+            Some("backend not started: port 3030 is in use by python3 (PID 42)")
+        );
+        assert_eq!(
+            conflict(&[]).as_deref(),
+            Some("backend not started: port 3030 is in use by a program the system doesn't name")
+        );
+        // Linux cuts executable names to 15 characters.
+        assert_eq!(conflict(&[holder("nightfall-headl")]), None);
+        assert_eq!(conflict(&[holder("Nightfall")]), None);
+        assert_eq!(Service::Ui.port_conflict(3031, &[holder("python3")]), None);
     }
 
     /// Checks each service's port, including services without one and an

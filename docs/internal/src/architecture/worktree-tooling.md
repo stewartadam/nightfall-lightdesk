@@ -98,7 +98,7 @@ Each service is a variant of `Service` in `worktree-dashboard/src/services.rs`, 
 
 The three actions work like this:
 
-- Start: skips a service the dashboard already runs, and leaves an external process on the service's port running and reports it as unmanaged. Otherwise it reads the worktree's `.env`, layers it over the environment the dashboard started with, and spawns the command in the worktree with output going to a new log file. On macOS and Linux the command leads its own process group, so stopping it also stops what it spawned, such as the backend that `cargo run` builds and runs.
+- Start: skips a service the dashboard already runs, and leaves an external process on the service's port running and reports it as unmanaged. A backend start fails instead when the process on its port isn't a Nightfall executable, and the error names the process. Otherwise it reads the worktree's `.env`, layers it over the environment the dashboard started with, and spawns the command in the worktree with output going to a new log file. On macOS and Linux the command leads its own process group, so stopping it also stops what it spawned, such as the backend that `cargo run` builds and runs.
 - Stop: sends `SIGTERM` to the process group, then `SIGKILL` after 3 seconds. On Windows it ends the process tree with `taskkill`. If the port still answers, it terminates whatever listens there, so stop also clears external processes.
 - Recycle: stops, clears the port, and starts again.
 
