@@ -167,7 +167,7 @@ test("properties form uses inline labels and preserves edits between layouts", a
   for (const width of [1600, 390]) {
     await page.setViewportSize({ width, height: 1200 });
     for (const density of ["Comfort", "Compact"]) {
-      await page.getByRole("button", { name: density, exact: true }).click();
+      await page.getByRole("radio", { name: density, exact: true }).click();
       const rows = panel.locator(".input-form-field");
       for (const row of await rows.all()) {
         const label = (await row
@@ -378,7 +378,7 @@ test("input forms fit narrow panels", async ({ page }, testInfo) => {
     path: testInfo.outputPath("input-forms-narrow.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Compact", exact: true }).click();
+  await page.getByRole("radio", { name: "Compact", exact: true }).click();
   await panel.getByRole("button", { name: "Reset form", exact: true }).click();
   await expect(name).toHaveValue("Opening wash");
   expect(

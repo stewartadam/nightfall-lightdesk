@@ -36,13 +36,12 @@ export function SwitchDemo() {
   const [output, setOutput] = createSignal(false);
   return (
     <section class="properties lab-panel" aria-label="Switch examples">
-      <div class="eyebrow">TOGGLE SWITCHES</div>
-      <h2>Independent inputs and outputs.</h2>
+      <h2>Switches</h2>
       <p class="field-help">
         Enable each direction independently. Tab to a switch and press Space to
         toggle it.
       </p>
-      <div class="widget-sample-card">
+      <div class="property-section">
         <div class="section-label">Art-Net · Preview</div>
         <div class="widget-switch-row">
           <ToggleSwitch
@@ -62,7 +61,7 @@ export function SwitchDemo() {
           Input {input() ? "on" : "off"} · Output {output() ? "on" : "off"}
         </p>
       </div>
-      <div class="widget-sample-card">
+      <div class="property-section">
         <div class="section-label">Unavailable controls</div>
         <div class="widget-switch-row">
           <ToggleSwitch
@@ -84,7 +83,7 @@ export function SwitchDemo() {
           Disabled controls retain their on or off state.
         </p>
       </div>
-      <div class="widget-sample-card" data-testid="switch-layouts">
+      <div class="property-section" data-testid="switch-layouts">
         <div class="section-label">Layouts</div>
         <div class="widget-switch-stack">
           <ToggleSwitch
@@ -120,7 +119,7 @@ export function SwitchDemo() {
           </p>
         </div>
       </div>
-      <div class="widget-sample-card" data-testid="settings-rows">
+      <div class="property-section" data-testid="settings-rows">
         <SettingsSection title="Settings rows">
           <SettingsRow
             label="Settings row switch"
@@ -168,8 +167,7 @@ export function FaderDemo() {
   const [disabled, setDisabled] = createSignal(false);
   return (
     <section class="properties lab-panel" aria-label="Fader examples">
-      <div class="eyebrow">VERTICAL FADERS</div>
-      <h2>Levels at a glance.</h2>
+      <h2>Vertical faders</h2>
       <div class="widget-fader-bank">
         <div class="widget-fader">
           <span>Intensity</span>
@@ -295,13 +293,12 @@ export function SegmentedControlDemo() {
       class="properties lab-panel"
       aria-label="Segmented control examples"
     >
-      <div class="eyebrow">SEGMENTED CONTROLS</div>
-      <h2>One value from a few.</h2>
+      <h2>Segmented controls</h2>
       <p class="field-help">
         Tab to the selected option, then use the arrow keys to move and select.
         Use segmented tabs instead when the choice switches content.
       </p>
-      <div class="widget-sample-card">
+      <div class="property-section">
         <div class="section-label">Comfortable · text</div>
         <SegmentedControl
           label="Beam quality"
@@ -310,7 +307,7 @@ export function SegmentedControlDemo() {
           onChange={setQuality}
         />
       </div>
-      <div class="widget-sample-card">
+      <div class="property-section">
         <div class="section-label">Icons, labels and a disabled option</div>
         <SegmentedControl
           label="Timecode source"
@@ -319,7 +316,7 @@ export function SegmentedControlDemo() {
           onChange={setSource}
         />
       </div>
-      <div class="widget-sample-card">
+      <div class="property-section">
         <div class="section-label">Compact · icon only · in a toolbar</div>
         <Toolbar label="Effect playback" class="flex items-center gap-2">
           <SegmentedControl
@@ -338,7 +335,7 @@ export function SegmentedControlDemo() {
           </ToggleToolbarButton>
         </Toolbar>
       </div>
-      <div class="widget-sample-card">
+      <div class="property-section">
         <div class="section-label">Compact · fill</div>
         <SegmentedControl
           class="w-48"
@@ -368,9 +365,8 @@ export function AttributeDemo() {
       class="properties lab-panel"
       aria-label="Attribute slider examples"
     >
-      <div class="eyebrow">ATTRIBUTE SLIDERS</div>
-      <h2>A value or an adjustment.</h2>
-      <div class="widget-sample-card">
+      <h2>Attribute sliders</h2>
+      <div class="property-section">
         <AttributeSlider
           label="Dimmer"
           mode={mode()}

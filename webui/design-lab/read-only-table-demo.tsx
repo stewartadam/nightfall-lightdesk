@@ -15,6 +15,7 @@ import {
 } from "@stewartadam/nightfall-data-grid/types";
 import { createMemo, createSignal, For } from "solid-js";
 import { NativeSelect } from "../components/ui/form-controls";
+import PanelToolbar from "../components/ui/panel-toolbar";
 import { Table, TableScroll } from "../components/ui/table";
 import { ToggleSwitch } from "../components/ui/toggle-switch";
 import DataGrid, {
@@ -214,31 +215,35 @@ export function ReadOnlyTableDemo(props: {
   );
   return (
     <div class="data-grid-demo lab-panel">
-      <div class="panel-toolbar flex-wrap">
-        <span class="toolbar-title">
-          Timecode sources <span class="count">{sources().length} sources</span>
-        </span>
-        <ToggleSwitch
-          label="Live updates"
-          ariaLabel="Live updates"
-          checked={live()}
-          onChange={setLive}
-        />
-        <NativeSelect
-          aria-label="Selection mode"
-          density="compact"
-          class="w-auto"
-          value={selectionMode()}
-          onChange={(event) =>
-            setSelectionMode(event.currentTarget.value as DataGridSelectionMode)
-          }
-        >
-          <option value="cell">Cell selection</option>
-          <option value="row">Row selection</option>
-          <option value="text">Text selection</option>
-          <option value="none">No selection</option>
-        </NativeSelect>
-      </div>
+      <PanelToolbar
+        left={
+          <>
+            <ToggleSwitch
+              label="Live updates"
+              ariaLabel="Live updates"
+              checked={live()}
+              onChange={setLive}
+            />
+            <NativeSelect
+              aria-label="Selection mode"
+              density="compact"
+              class="w-auto"
+              value={selectionMode()}
+              onChange={(event) =>
+                setSelectionMode(
+                  event.currentTarget.value as DataGridSelectionMode,
+                )
+              }
+            >
+              <option value="cell">Cell selection</option>
+              <option value="row">Row selection</option>
+              <option value="text">Text selection</option>
+              <option value="none">No selection</option>
+            </NativeSelect>
+          </>
+        }
+        right={<span class="toolbar-readout">{sources().length} sources</span>}
+      />
       <div class="lab-data-grid">
         <DataGrid
           ariaLabel="Timecode source status"
@@ -260,11 +265,10 @@ export function ReadOnlyTableDemo(props: {
         columnGuides={props.columnGuides}
       />
       <div class="panel-footnote">
-        <span>Live sample · No output</span>
         <span>
           {selectedSource()
             ? `${selectedSource()} selected`
-            : "Sort headers · Select and copy"}
+            : "Click a header to sort. Select cells to copy them."}
         </span>
       </div>
     </div>

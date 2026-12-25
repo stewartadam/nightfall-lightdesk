@@ -22,8 +22,7 @@ export function ColorPickerDemo() {
 
   return (
     <section class="properties lab-panel" aria-label="Color picker examples">
-      <div class="eyebrow">COLOR PICKER</div>
-      <h2>Explore hue, saturation, and brightness.</h2>
+      <h2>Color picker</h2>
       <p class="field-help">
         Choose a preset or drag through the spectrum. Switch between square and
         circular views.
@@ -47,7 +46,6 @@ export function ColorPickerDemo() {
             style={{ background: color().hex }}
           />
           <output aria-label="Selected hex color">{color().hex}</output>
-          <p class="field-help">Local preview · no live output</p>
           <Button onClick={() => setColor(initialColor)}>Reset color</Button>
         </div>
       </div>

@@ -6,16 +6,14 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-.component-index > h2 {
-  padding-right: 9px;
+.component-index .nf-button {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  border-color: transparent;
 }
-.component-index h2 span,
-.component-index h3 span {
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-.component-index svg {
-  flex-shrink: 0;
+.component-index .nf-button[aria-current="page"] {
+  background: var(--accent-soft);
 }
 .component-index-section + .component-index-section {
   margin-top: 16px;
@@ -23,17 +21,8 @@
   border-top: 1px solid var(--line);
 }
 .component-index-section h3 {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 0 9px 8px;
+  margin: 0 8px 6px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.8px;
-  text-transform: uppercase;
-}
-.component-index-section h3 span {
-  font-weight: 400;
-  letter-spacing: 0;
 }

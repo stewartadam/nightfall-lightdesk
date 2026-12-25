@@ -69,7 +69,7 @@ export function InputFormsDemo() {
     createSignal<(typeof layouts)[number]>("Standard");
   const [values, setValues] = createSignal({ ...initialValues });
   const [submitted, setSubmitted] = createSignal(false);
-  const [notice, setNotice] = createSignal("Changes stay in this sample form.");
+  const [notice, setNotice] = createSignal("");
   let nameInput!: HTMLInputElement;
   let fadeInput!: HTMLInputElement;
   const numericInputs: Partial<Record<NumericFieldKey, HTMLInputElement>> = {};
@@ -124,8 +124,7 @@ export function InputFormsDemo() {
 
   return (
     <section class="properties lab-panel" aria-label="Input form examples">
-      <div class="eyebrow">INPUT FORMS</div>
-      <h2>Details, ready to edit.</h2>
+      <h2>Input forms</h2>
       <p class="field-help">
         A sample cue with labels, hints, and validation. Required fields are
         marked *.

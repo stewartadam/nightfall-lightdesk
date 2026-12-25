@@ -60,8 +60,7 @@ export function AnimationsDemo() {
 
   return (
     <section class="properties lab-panel" aria-label="Animation examples">
-      <div class="eyebrow">ANIMATIONS</div>
-      <h2>Bring content into view.</h2>
+      <h2>Animations</h2>
       <p class="field-help">
         Replay an entrance below. Sweeps start from the named edge and follow
         your reduced-motion preference. Adjust the duration before replaying.
@@ -172,7 +171,6 @@ export function AnimationsDemo() {
           class="lab-animation-content"
           data-testid="animation-content"
         >
-          <div class="eyebrow">CONTENT PREVIEW</div>
           <h3>Evening wash</h3>
           <p class="field-help">
             A soft wash across the stage, ready for the next cue.
