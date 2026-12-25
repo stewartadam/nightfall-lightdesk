@@ -277,29 +277,6 @@ fn layer_absolute_dmx_value(
     parameter.resolve_value(&value.0)
 }
 
-pub(super) fn apply_sequence_tracking_markers(
-    mcue: &MaterializedCue,
-    seq_layer: &mut Layer,
-    cue_layer: &mut Layer,
-    tracking_cue_layer: &mut Layer,
-    base_layer: &mut ComputedLayer,
-    compositing_context: Option<nightfall_compositor::types::LayerCompositingContext>,
-) {
-    for parameter in active_sequence_release_marker_parameters(mcue, compositing_context) {
-        seq_layer.absolute.remove(parameter);
-        seq_layer.relative.remove(parameter);
-        seq_layer.transitioning.remove(parameter);
-        cue_layer.absolute.remove(parameter);
-        cue_layer.relative.remove(parameter);
-        cue_layer.transitioning.remove(parameter);
-        tracking_cue_layer.absolute.remove(parameter);
-        tracking_cue_layer.relative.remove(parameter);
-        tracking_cue_layer.transitioning.remove(parameter);
-        base_layer.absolute.remove(parameter);
-        base_layer.relative.remove(parameter);
-    }
-}
-
 /// Returns release markers whose assertion delay has elapsed in the given context.
 pub(super) fn active_sequence_release_marker_parameters(
     mcue: &MaterializedCue,
@@ -367,7 +344,7 @@ pub(super) fn clear_release_marker_parameters_from_layer(
     }
 }
 
-/// Removes release-marked parameters from one completed tracking base.
+/// Removes release-marked parameters from one computed base.
 pub(super) fn clear_release_marker_parameters_from_computed_layer(
     layer: &mut ComputedLayer,
     parameters: &[ParameterRef],

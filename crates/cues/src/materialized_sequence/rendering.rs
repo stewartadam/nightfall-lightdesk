@@ -12,9 +12,9 @@ use super::*;
 
 mod cache;
 mod color_path;
-mod completed;
 mod footprint;
 mod lookahead;
+mod release_markers;
 mod setup;
 mod stages;
 mod transition;
@@ -100,17 +100,16 @@ impl MaterializedSequence {
             param_query,
             clock,
         );
-        let completed_prefix_snapshot = self.render_completed_tracking_base(
+        let release_marker_parameters = self.apply_release_markers(
             &mut seq_layer,
-            setup_base_layer,
             &composition_order,
             cached_prefix.as_ref(),
-            visible_prefix_snapshot.as_ref(),
-            param_query,
+            visible_prefix_snapshot
+                .as_ref()
+                .map_or(0, |snapshot| snapshot.order_len),
             clock,
         );
-        if let (Some(visible_prefix_snapshot), Some(completed_prefix_snapshot)) =
-            (visible_prefix_snapshot, completed_prefix_snapshot)
+        if let Some(visible_prefix_snapshot) = visible_prefix_snapshot
             && visible_prefix_snapshot.order_len > cached_order_len
         {
             self.render_prefix_cache = Some(RenderPrefixCache {
@@ -118,8 +117,7 @@ impl MaterializedSequence {
                 valid_from_position: render_position,
                 visible_seq_layer: visible_prefix_snapshot.seq_layer,
                 visible_base_layer: visible_prefix_snapshot.visible_base_layer,
-                completed_base_layer: completed_prefix_snapshot.completed_base_layer,
-                release_marker_parameters: completed_prefix_snapshot.release_marker_parameters,
+                release_marker_parameters,
             });
         } else if let Some(cached_prefix) = cached_prefix {
             self.render_prefix_cache = Some(cached_prefix);

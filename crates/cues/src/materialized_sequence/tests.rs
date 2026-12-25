@@ -1661,7 +1661,6 @@ fn setup_blueprint_rematerialization_invalidates_render_prefix_cache() {
                 valid_from_position: None,
                 visible_seq_layer: Layer::new("cached".to_owned(), Priority::default()),
                 visible_base_layer: ComputedLayer::default(),
-                completed_base_layer: ComputedLayer::default(),
                 release_marker_parameters: Vec::new(),
             }),
             ..Default::default()

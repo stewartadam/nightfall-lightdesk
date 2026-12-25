@@ -178,13 +178,13 @@ A beat-timed sequence on a timeline counts beats at the timeline's tempo. The ti
 ```mermaid
 flowchart TB
   accTitle: Rendering a sequence layer
-  accDescr: A releasing sequence returns its frozen release layer. Otherwise the setup cue renders first. The visible pass renders retained cues in composition order with live transitions. The completed pass renders them again with every transition finished to compute tracking and Release markers. The result is cached for the stable prefix.
+  accDescr: A releasing sequence returns its frozen release layer. Otherwise the setup cue renders first. The visible pass renders retained cues in composition order with live transitions. Release markers then remove their parameters. The result is cached for the stable prefix.
   start([to_layer_at_clock]) --> releasing{Releasing?}
   releasing -- yes --> frozen[Return the frozen release layer]
   releasing -- no --> setup[Render the setup cue]
   setup --> visible[Visible pass over composition_order]
-  visible --> completed[Completed pass: tracking and Release markers]
-  completed --> cache[Update the retained-prefix cache]
+  visible --> markers[Apply Release markers]
+  markers --> cache[Update the retained-prefix cache]
 ```
 
 The setup cue renders first, onto an empty base, so its values sit at the bottom of the sequence layer.
@@ -193,7 +193,7 @@ The visible pass renders the output you see. For each retained cue, it renders t
 
 Fades in a sequence run inside the sequence. Each value fades from the sequence's running base, or from the parameter's default value when nothing earlier in the sequence set it. The sequence then hands the compositor a value whose fade-in is already applied.
 
-The completed pass walks the same order with every transition finished, using a context position 24 hours in. It computes the tracking base from cue targets instead of half-faded samples, which keeps relative values correct. It also applies `Release` markers. A marker removes its parameter from the layer once the instruction's delay has passed. The fade time doesn't apply, so the value leaves at once and lower layers show through.
+After the visible pass, the sequence applies the `Release` markers of all retained cues. A marker removes its parameter from the layer once the instruction's delay has passed. The fade time doesn't apply, so the value leaves at once and lower layers show through.
 
 ### The retained-prefix cache
 
@@ -235,7 +235,7 @@ When every release transition has finished, plus a 10-millisecond grace period, 
 | Go, Back, Goto, triggers, and prefix reconstruction | `crates/cues/src/materialized_sequence/navigation.rs` |
 | Sequence playback operation handlers | `crates/cues/src/events/instance.rs` |
 | Systems that advance, paint, release, and despawn sequences | `crates/cues/src/materialized_sequence/systems.rs` |
-| Visible and completed rendering passes | `crates/cues/src/materialized_sequence/rendering/` |
+| Visible rendering pass and Release markers | `crates/cues/src/materialized_sequence/rendering/` |
 | Tracking policy and `Release` markers | `crates/cues/src/materialized_sequence/tracking.rs` |
 | Retained-prefix cache | `crates/cues/src/materialized_sequence/rendering/cache.rs` |
 | Sequence release | `crates/cues/src/materialized_sequence/release.rs` |

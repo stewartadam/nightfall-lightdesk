@@ -228,8 +228,6 @@ struct RenderPrefixCache {
     visible_seq_layer: Layer,
     /// Visible computed base after the cached prefix.
     visible_base_layer: ComputedLayer,
-    /// Completed tracking base after the cached prefix.
-    completed_base_layer: ComputedLayer,
     /// Release-marker parameters from cached cues to remove after visible tail rendering.
     release_marker_parameters: Vec<ParameterRef>,
 }
