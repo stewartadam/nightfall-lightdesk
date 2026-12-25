@@ -5881,6 +5881,7 @@ dependencies = [
  "minicbor",
  "minicbor-serde",
  "nightfall",
+ "nightfall-config",
  "nightfall-engine",
  "nightfall-io",
  "nightfall-workspace-hack",

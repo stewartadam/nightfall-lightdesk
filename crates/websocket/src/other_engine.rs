@@ -38,7 +38,7 @@ pub async fn is_engine_running(port: u16) -> bool {
 pub async fn request_engine_quit(port: u16) -> Result<(), String> {
     let mut socket = connect(port)
         .await
-        .ok_or("It isn't responding.".to_string())?;
+        .ok_or("It isn't responding. You may have to force it to quit.".to_string())?;
     let command_id = Uuid::new_v4();
     let command = json!({
         "command_id": command_id,
@@ -52,7 +52,9 @@ pub async fn request_engine_quit(port: u16) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     timeout(QUIT_TIMEOUT, quit_outcome(&mut socket, command_id))
         .await
-        .unwrap_or_else(|_| Err("It didn't respond in time.".to_string()))
+        .unwrap_or_else(|_| {
+            Err("It didn't respond in time. You may have to force it to quit.".to_string())
+        })
 }
 
 /// Connects to the program on `port` and returns the connection if it greets like an engine, whose

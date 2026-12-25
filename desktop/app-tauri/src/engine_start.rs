@@ -144,9 +144,10 @@ impl EngineStartController {
             )) {
                 Ok(()) => {
                     let reserved = nightfall_websocket::reserve_port_after_quit(port);
-                    let still_open = reserved
-                        .is_err()
-                        .then(|| "It is taking too long to close.".to_string());
+                    let still_open = reserved.is_err().then(|| {
+                        "It is taking too long to close. You may have to force it to quit."
+                            .to_string()
+                    });
                     (reserved, still_open)
                 }
                 Err(error) => {

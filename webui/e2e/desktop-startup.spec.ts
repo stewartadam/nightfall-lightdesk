@@ -281,6 +281,7 @@ test("desktop window explains a taken port and continues once it is free", async
   await expect(
     dialog.getByRole("button", { name: "Quitting Other Copy…" }),
   ).toBeDisabled();
+  await expect(dialog).toBeFocused();
   await emit({ ...taken, quitError: "Its draft can't be saved." });
   await expect(dialog.getByRole("alert")).toContainText(
     "The other copy didn't quit. Its draft can't be saved.",
