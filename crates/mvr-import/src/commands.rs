@@ -122,13 +122,13 @@ impl ShowState<'_> {
         }
 
         let mut show = ShowFixtures::default();
-        for entry in self.fixtures.inner.iter() {
-            let fixture = entry.value();
-            let (mut patch, shared_patch) = patches.remove(entry.key()).unwrap_or_default();
+        for fixture in self.fixtures.inner.iter() {
+            let (mut patch, shared_patch) =
+                patches.remove(&fixture.identifiers.uid).unwrap_or_default();
             patch.sort_by_key(|entry| entry.dmx_break);
             show.ids.insert(fixture.identifiers.id);
             show.fixtures.insert(
-                *entry.key(),
+                fixture.identifiers.uid,
                 ShowFixture {
                     id: fixture.identifiers.id,
                     label: fixture.identifiers.label.clone(),

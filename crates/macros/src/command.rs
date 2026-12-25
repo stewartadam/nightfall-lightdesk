@@ -180,7 +180,7 @@ fn deleted_uid(command: &MacroCommand, macros: &DataProvider<Macro>) -> Option<u
 fn resolve(macros: &DataProvider<Macro>, id: u32) -> Result<Macro, CommandError> {
     macros
         .from_id(id)
-        .map(|definition| definition.clone())
+        .cloned()
         .map_err(|_| CommandError::new("macro.not_found", format!("Macro {id} does not exist")))
 }
 

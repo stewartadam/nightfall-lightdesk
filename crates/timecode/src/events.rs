@@ -175,9 +175,7 @@ pub fn crud_events(
                         format!("Timecode {new_id} already exists"),
                     )))
                 } else {
-                    let timecode = timecode_data_provider
-                        .from_id(*id)
-                        .map(|value| value.clone());
+                    let timecode = timecode_data_provider.from_id(*id).cloned();
                     match timecode {
                         Ok(mut timecode) => {
                             let uid = timecode.identifiers.uid;

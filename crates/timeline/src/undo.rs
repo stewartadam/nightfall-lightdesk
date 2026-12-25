@@ -209,7 +209,7 @@ impl Undoable for TimelineCommand {
                 let timeline = timelines.from_id(*timeline_id).ok()?;
                 edit_inverse(
                     *timeline_id,
-                    recorded_insert_inverse(&timeline, track_id, actions),
+                    recorded_insert_inverse(timeline, track_id, actions),
                 )
             }
             TimelineCommand::EditTimeline { timeline_id, edit } => {
@@ -231,12 +231,12 @@ impl Undoable for TimelineCommand {
                 ..
             } => {
                 let timeline = timelines.from_id(*timeline_id).ok()?;
-                edit_inverse(*timeline_id, nudge_inverse(&timeline, selection))
+                edit_inverse(*timeline_id, nudge_inverse(timeline, selection))
             }
             TimelineCommand::ApplyBeatgridProposal { timeline_id, .. }
             | TimelineCommand::SetBeatgridStart { timeline_id, .. } => {
                 let timeline = timelines.from_id(*timeline_id).ok()?;
-                edit_inverse(*timeline_id, Some(beatgrid_inverse(&timeline)))
+                edit_inverse(*timeline_id, Some(beatgrid_inverse(timeline)))
             }
             TimelineCommand::DeleteTimeline(id) => {
                 // Capture full timeline before deletion
@@ -522,7 +522,7 @@ impl Undoable for TimelineOperation {
         let timeline = timelines.from_id(*timeline_id).ok()?;
         edit_inverse(
             *timeline_id,
-            recorded_insert_inverse(&timeline, track_id, actions),
+            recorded_insert_inverse(timeline, track_id, actions),
         )
     }
 

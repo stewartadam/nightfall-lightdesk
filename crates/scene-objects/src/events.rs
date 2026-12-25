@@ -82,7 +82,7 @@ fn apply_scene_object_command(
             tracing::debug!(scene_object_id = id, "updating_scene_object_placement");
             let mut scene_object = scene_object_provider
                 .from_id(*id)
-                .map(|object| object.clone())
+                .cloned()
                 .map_err(|_| scene_object_not_found(*id))?;
 
             if let Some(position) = position {
@@ -130,7 +130,7 @@ fn apply_scene_object_command(
             tracing::debug!(scene_object_id = id, "updating_scene_object_properties");
             let mut scene_object = scene_object_provider
                 .from_id(*id)
-                .map(|object| object.clone())
+                .cloned()
                 .map_err(|_| scene_object_not_found(*id))?;
             scene_object.properties = properties.clone();
             scene_object.object_type = properties.object_type();

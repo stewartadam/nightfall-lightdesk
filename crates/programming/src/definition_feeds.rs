@@ -48,11 +48,7 @@ pub(crate) struct GroupsFeed<'w> {
 impl ClientFeed for GroupsFeed<'static> {
     /// Publishes every group definition.
     fn publish(feed: &GroupsFeed<'_>, sink: &ClientEventSink) {
-        let groups: Vec<Group> = feed
-            .groups
-            .iter()
-            .map(|entry| entry.value().clone())
-            .collect();
+        let groups: Vec<Group> = feed.groups.iter().cloned().collect();
         sink.publish(
             DISCRIMINATOR_NON_DROPPABLE,
             &DefinitionWsMessage::GroupDefinitions(&groups),
@@ -69,11 +65,7 @@ pub(crate) struct BlueprintsFeed<'w> {
 impl ClientFeed for BlueprintsFeed<'static> {
     /// Publishes every Blueprint definition.
     fn publish(feed: &BlueprintsFeed<'_>, sink: &ClientEventSink) {
-        let blueprints: Vec<Blueprint> = feed
-            .blueprints
-            .iter()
-            .map(|entry| entry.value().clone())
-            .collect();
+        let blueprints: Vec<Blueprint> = feed.blueprints.iter().cloned().collect();
         sink.publish(
             DISCRIMINATOR_NON_DROPPABLE,
             &DefinitionWsMessage::BlueprintDefinitions(&blueprints),

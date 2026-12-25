@@ -290,10 +290,7 @@ pub fn handle_restore_offset_snapshot(
             .collect();
 
         // Update the fixture data in DataProvider
-        let maybe_fixture = data_provider
-            .inner
-            .from_id(snapshot.fixture_id)
-            .map(|fixture| fixture.clone());
+        let maybe_fixture = data_provider.inner.from_id(snapshot.fixture_id).cloned();
 
         if let Ok(mut fixture) = maybe_fixture {
             // Update offset in fixture definition per-element

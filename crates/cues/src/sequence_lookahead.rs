@@ -71,8 +71,7 @@ impl SequenceLookaheadStates {
             .retain(|sequence_uid, _| inputs.sequences.get(*sequence_uid).is_ok());
         let mut updated = self.states.len() != stored_count;
 
-        for entry in inputs.sequences.iter() {
-            let sequence = entry.value();
+        for sequence in inputs.sequences.iter() {
             if !selections_changed && !changes.affect_sequence(sequence) {
                 continue;
             }

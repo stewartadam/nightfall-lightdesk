@@ -8,7 +8,6 @@
 
 //! Extensions for cue-specific data provider lookups.
 
-use dashmap::mapref::one::Ref;
 use nightfall_engine::prelude::{DataProvider, DataStoreError};
 use uuid::Uuid;
 
@@ -22,7 +21,7 @@ pub trait CueDataProviderExt {
         sequence_data_provider: &DataProvider<Sequence>,
         sequence_id: u32,
         cue_id: u32,
-    ) -> Result<Ref<'_, Uuid, Cue>, DataStoreError<Cue>>;
+    ) -> Result<&Cue, DataStoreError<Cue>>;
 }
 
 impl CueDataProviderExt for DataProvider<Cue> {
@@ -31,7 +30,7 @@ impl CueDataProviderExt for DataProvider<Cue> {
         sequence_data_provider: &DataProvider<Sequence>,
         sequence_id: u32,
         cue_id: u32,
-    ) -> Result<Ref<'_, Uuid, Cue>, DataStoreError<Cue>> {
+    ) -> Result<&Cue, DataStoreError<Cue>> {
         let sequence = sequence_data_provider
             .from_id(sequence_id)
             .map_err(|_| DataStoreError::no_such_id(cue_id))?;

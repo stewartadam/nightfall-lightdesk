@@ -633,7 +633,7 @@ mod tests {
                 let (provider, parameters, assertions) = state
                     .get(world)
                     .expect("projection test resources should exist");
-                projection.refresh_layout(&provider, &provider.parameter_index(), false);
+                projection.refresh_layout(&provider, provider.parameter_index(), false);
                 let layout_reply = projection.layout_reply().is_some();
                 let keyframe_reply = projection
                     .keyframe_reply(now)
@@ -966,7 +966,7 @@ mod tests {
         let repatched = app.world_mut().resource_scope(
             |world, mut projection: Mut<ParameterStateProjection>| {
                 let provider = world.resource::<FixtureDataProviderExt>();
-                projection.refresh_layout(provider, &provider.parameter_index(), true);
+                projection.refresh_layout(provider, provider.parameter_index(), true);
                 projection.layout.layout_id
             },
         );
@@ -1172,7 +1172,7 @@ mod tests {
         let world = app.world_mut();
         world.resource_scope(|world, mut projection: Mut<ParameterStateProjection>| {
             let provider = world.resource::<FixtureDataProviderExt>();
-            projection.refresh_layout(provider, &provider.parameter_index(), true);
+            projection.refresh_layout(provider, provider.parameter_index(), true);
         });
 
         let projection = app.world().resource::<ParameterStateProjection>();

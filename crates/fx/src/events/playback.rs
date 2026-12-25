@@ -162,7 +162,7 @@ pub fn handle_events(
                     fx.identifiers().label,
                 );
 
-                let mfx = MaterializedFx::materialize(&fx, context.priority);
+                let mfx = MaterializedFx::materialize(fx, context.priority);
 
                 if let Some((mfx_entity, instance_id)) = fx_instances_by_clip
                     .get(&context.clip_id)

@@ -8,7 +8,6 @@ edition.workspace = true
 bevy_app.workspace = true
 bevy_diagnostic.workspace = true
 bevy_ecs.workspace = true
-dashmap.workspace = true
 moonshine-kind.workspace = true
 nightfall = { path = "../common" }
 nightfall-cmd-parse = { path = "../cmd-parse" }

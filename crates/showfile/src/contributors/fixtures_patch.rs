@@ -100,12 +100,7 @@ impl FixturesPatchSaveContributor<'_> {
 impl ShowfileSaveContributor for FixturesPatchSaveContributor<'_> {
     /// Copy fixture patch state into the stable showfile fixture and route fields.
     fn save_contribution(&self) -> ShowfileContribution<'static> {
-        let mut fixtures: Vec<_> = self
-            .fixture_data_provider
-            .inner
-            .iter()
-            .map(|entry| (*entry.value()).clone())
-            .collect();
+        let mut fixtures: Vec<_> = self.fixture_data_provider.inner.iter().cloned().collect();
         fixtures.sort_by_key(|a| a.identifiers.id);
         let fixture_geometries = self.geometries_to_save(&fixtures);
 

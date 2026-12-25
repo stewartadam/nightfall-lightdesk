@@ -147,7 +147,7 @@ impl Undoable for RestoreFixtureSnapshot {
         let fixtures = ctx.world.resource::<FixtureDataProviderExt>();
         match fixtures.inner.get(self.0.fixture.identifiers.uid) {
             Ok(current) => Some(Box::new(RestoreFixtureSnapshot(snapshot_fixture(
-                ctx, &current,
+                ctx, current,
             )))),
             Err(_) => Some(Box::new(FixtureCommand::DeleteFixture(
                 self.0.fixture.identifiers.id,
@@ -193,7 +193,7 @@ impl Undoable for RestorePatchedFixtures {
             .remove
             .iter()
             .filter_map(|uid| fixtures.inner.get(*uid).ok())
-            .map(|fixture| snapshot_fixture(ctx, &fixture))
+            .map(|fixture| snapshot_fixture(ctx, fixture))
             .collect();
         let remove = self
             .0
@@ -380,7 +380,7 @@ impl Undoable for FixtureCommand {
                 match fixtures.inner.get(fixture.identifiers.uid) {
                     Ok(existing) => {
                         // Update: snapshot existing state for restoration
-                        let snapshot = snapshot_fixture(ctx, &existing);
+                        let snapshot = snapshot_fixture(ctx, existing);
                         Some(Box::new(RestoreFixtureSnapshot(snapshot)))
                     }
                     Err(_) => {
@@ -397,7 +397,7 @@ impl Undoable for FixtureCommand {
                 fixtures.inner.from_id(*id).ok().map(|fixture_ref| {
                     let snapshot = FixtureSnapshot {
                         routes: Some(snapshot_dmx_routes(ctx)),
-                        ..snapshot_fixture(ctx, &fixture_ref)
+                        ..snapshot_fixture(ctx, fixture_ref)
                     };
                     Box::new(RestoreFixtureSnapshot(snapshot)) as Box<dyn Undoable>
                 })
@@ -452,7 +452,7 @@ impl Undoable for FixtureCommand {
                 restore: remove
                     .iter()
                     .filter_map(|uid| fixtures.inner.get(*uid).ok())
-                    .map(|fixture| snapshot_fixture(ctx, &fixture))
+                    .map(|fixture| snapshot_fixture(ctx, fixture))
                     .collect(),
                 revert: update
                     .iter()

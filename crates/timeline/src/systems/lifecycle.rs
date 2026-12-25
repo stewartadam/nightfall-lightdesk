@@ -39,7 +39,7 @@ pub(super) fn spawn_fire_cue_at_playback_position(
         }
     };
     let mut mcue = MaterializedCue::materialize_with_sources(
-        &cue,
+        cue,
         color_path_data_provider,
         blueprint_data_provider,
         fixture_data_provider,

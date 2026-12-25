@@ -449,8 +449,8 @@ pub(crate) fn capture_live_master_levels(world: &mut World) -> Vec<LiveMasterLev
     let mut levels: Vec<LiveMasterLevel> = masters
         .iter()
         .map(|entry| LiveMasterLevel {
-            uid: *entry.key(),
-            level_percent: entry.value().level_percent,
+            uid: entry.identifiers.uid,
+            level_percent: entry.level_percent,
         })
         .collect();
     levels.sort_by_key(|level| level.uid);
@@ -514,7 +514,7 @@ pub fn apply_playback_speed_masters(
         .collect::<HashSet<_>>();
 
     let active_speed_masters = master_data_provider.iter().filter_map(|entry| {
-        let master = entry.value().clone();
+        let master = entry.clone();
         (master.kind == MasterKind::PlaybackSpeed && master.is_active()).then_some(master)
     });
 
@@ -562,7 +562,7 @@ pub fn apply_master_inhibition(
     let active_masters: Vec<_> = master_data_provider
         .iter()
         .filter_map(|entry| {
-            let master = entry.value().clone();
+            let master = entry.clone();
             // A master at full level scales by 1.0, so skipping it keeps the default global
             // master from forcing the per-parameter loop every frame.
             (master.kind == MasterKind::InhibitiveIntensity
@@ -637,10 +637,7 @@ fn update_master_by_id(
     master_data_provider: &mut DataProvider<Master>,
     update: impl FnOnce(&mut Master),
 ) -> Result<(), CommandError> {
-    let Ok(mut master) = master_data_provider
-        .from_id(id)
-        .map(|master| master.clone())
-    else {
+    let Ok(mut master) = master_data_provider.from_id(id).cloned() else {
         return Err(CommandError::new(
             "master.not_found",
             format!("Failed to update master {id}: not found"),

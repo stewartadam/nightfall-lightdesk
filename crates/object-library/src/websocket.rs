@@ -363,15 +363,12 @@ fn find_scene_object(
     scene_objects: &SceneObjectDataProvider,
     id: u32,
 ) -> Result<SceneObject, CommandError> {
-    scene_objects
-        .from_id(id)
-        .map(|object| object.clone())
-        .map_err(|_| {
-            CommandError::new(
-                "object_library.scene_object_not_found",
-                format!("Scene object {id} does not exist"),
-            )
-        })
+    scene_objects.from_id(id).cloned().map_err(|_| {
+        CommandError::new(
+            "object_library.scene_object_not_found",
+            format!("Scene object {id} does not exist"),
+        )
+    })
 }
 
 /// Returns custom properties or rejects non-library-compatible scene-object kinds.

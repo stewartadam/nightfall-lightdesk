@@ -29,7 +29,7 @@ enum MacroWsMessage<'a> {
 
 /// Collects macro definitions in ID order.
 fn sorted_macros(macros: &DataProvider<Macro>) -> Vec<Macro> {
-    let mut macros: Vec<Macro> = macros.iter().map(|entry| entry.value().clone()).collect();
+    let mut macros: Vec<Macro> = macros.iter().cloned().collect();
     macros.sort_by_key(|definition| definition.identifiers.id);
     macros
 }

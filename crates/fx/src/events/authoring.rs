@@ -71,7 +71,7 @@ pub fn crud_events(
 
             FxCommand::RenameFx { id, new_id } => {
                 tracing::debug!("Renaming fx with ID: {} to {}", id, new_id);
-                let Ok(mut fx) = fx_data_provider.from_id(*id).map(|fx| fx.clone()) else {
+                let Ok(mut fx) = fx_data_provider.from_id(*id).cloned() else {
                     tracing::debug!(
                         "No regular fx matched rename {} -> {}; trying extension domains",
                         id,
@@ -137,15 +137,12 @@ fn resolve_step_fx_blueprint_address(
     address: &BlueprintAddress,
 ) -> Result<Blueprint, CommandError> {
     match address {
-        BlueprintAddress::Id(id) => provider
-            .from_id(*id)
-            .map(|blueprint| blueprint.clone())
-            .map_err(|_| {
-                CommandError::new(
-                    "blueprint.not_found",
-                    format!("Blueprint {id} was not found"),
-                )
-            }),
+        BlueprintAddress::Id(id) => provider.from_id(*id).cloned().map_err(|_| {
+            CommandError::new(
+                "blueprint.not_found",
+                format!("Blueprint {id} was not found"),
+            )
+        }),
         BlueprintAddress::Label(label) => {
             let mut matches = provider
                 .iter()

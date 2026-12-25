@@ -275,9 +275,9 @@ fn flush_autostart(
         }
     };
     let (msequence, instance_options) =
-        deferred.materialize(&sequence, &context.sources, DeferredSpawnMode::Autostart);
+        deferred.materialize(sequence, &context.sources, DeferredSpawnMode::Autostart);
     let (marker, owner, instance_id, instance_metadata) =
-        instance_identity(&msequence, &sequence, deferred);
+        instance_identity(&msequence, sequence, deferred);
     let instance_controls = InstanceControls::default();
     let instance_clock = deferred
         .instance_clock_timing
@@ -330,9 +330,9 @@ fn flush_release(
         }
     };
     let (msequence, instance_options) =
-        deferred.materialize(&sequence, &context.sources, DeferredSpawnMode::Release);
+        deferred.materialize(sequence, &context.sources, DeferredSpawnMode::Release);
     let (marker, owner, instance_id, instance_metadata) =
-        instance_identity(&msequence, &sequence, deferred);
+        instance_identity(&msequence, sequence, deferred);
     let instance_controls = InstanceControls::default();
     let instance_clock = instance_clock_from_reconstruction_timing(stop_timing);
     let instance_status = msequence.runtime_status_at_clock(Some(&instance_clock));

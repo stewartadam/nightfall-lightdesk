@@ -30,7 +30,7 @@ enum BoardWsMessage<'a> {
 
 /// Collects board definitions in ID order.
 fn sorted_boards(boards: &DataProvider<Board>) -> Vec<Board> {
-    let mut boards: Vec<Board> = boards.iter().map(|entry| entry.value().clone()).collect();
+    let mut boards: Vec<Board> = boards.iter().cloned().collect();
     boards.sort_by_key(|board| board.identifiers.id);
     boards
 }

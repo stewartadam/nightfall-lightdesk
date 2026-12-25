@@ -201,7 +201,7 @@ fn resolved_sequence_timing<'a>(
             wrap: sequence.wrap,
             steps: sequence.steps.iter().map(|cue_uid| cue_uid.0).collect(),
             step_timings: stored_sequence_step_timings(
-                &sequence,
+                sequence,
                 &inputs.cue_data_provider,
                 &inputs.fixture_data_provider,
                 inputs.blueprint_data_provider.as_deref(),
@@ -237,15 +237,15 @@ fn resolve_timeline_planned_cues(
         .iter()
         .filter_map(|timeline| {
             let planning_actions =
-                timeline_planning_actions(timeline.value(), inputs.action_registry.as_deref())
+                timeline_planning_actions(timeline, inputs.action_registry.as_deref())
                     .collect::<Vec<_>>();
             planning_actions
                 .iter()
                 .any(|action| navigation_clip_uid(&action.action).is_some())
                 .then(|| {
                     (
-                        timeline.value().identifiers.uid,
-                        timeline.value().beats_per_second(),
+                        timeline.identifiers.uid,
+                        timeline.beats_per_second(),
                         planning_actions,
                     )
                 })

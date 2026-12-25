@@ -312,7 +312,7 @@ pub fn handle_domain_playback_reconstruction_requests(
         spawn_reconstructed_flow_for_clip(
             &mut commands,
             event.clip_uid,
-            &flow,
+            flow,
             &registry,
             &mut instances,
             event.clock.clone(),
@@ -369,7 +369,7 @@ pub fn handle_events(
                 if restarted {
                     Ok(FlowCommandSuccess::Applied)
                 } else {
-                    match flow_data_provider.from_id(*id).map(|flow| flow.clone()) {
+                    match flow_data_provider.from_id(*id).cloned() {
                         Ok(definition) => {
                             let label = definition.identifiers.label.clone();
                             let runtime = FlowRuntime::new(definition);
@@ -437,7 +437,7 @@ pub fn handle_events(
                 context,
             } => {
                 let context = *context;
-                let Ok(flow) = flow_data_provider.get(*flow_uid).map(|flow| flow.clone()) else {
+                let Ok(flow) = flow_data_provider.get(*flow_uid).cloned() else {
                     tracing::warn!(
                         clip_id = context.clip_id,
                         flow_uid = %flow_uid,
@@ -787,7 +787,7 @@ pub fn crud_events(
             }
             FlowCommand::RenameFlow { id, new_id } => {
                 tracing::debug!("Renaming flow with ID: {} to {}", id, new_id);
-                match flow_data_provider.from_id(*id).map(|flow| flow.clone()) {
+                match flow_data_provider.from_id(*id).cloned() {
                     Ok(mut flow) => {
                         flow.identifiers.id = *new_id;
                         match flow_data_provider.add(flow) {
@@ -836,10 +836,7 @@ pub fn crud_events(
             FlowCommand::ApplyDelta(delta) => {
                 let mut delta = delta.clone();
                 stabilize_flow_delta_group_refs(&mut delta, &selection_resolver);
-                let (ack, result) = match flow_data_provider
-                    .from_id(delta.flow_id)
-                    .map(|flow| flow.clone())
-                {
+                let (ack, result) = match flow_data_provider.from_id(delta.flow_id).cloned() {
                     Ok(mut candidate) => {
                         let application = candidate.apply_delta(&delta);
                         let mut ack = FlowAck {
@@ -1074,7 +1071,7 @@ mod tests {
             app.world()
                 .resource::<DataProvider<FlowDefinition>>()
                 .iter()
-                .any(|entry| entry.value().identifiers.id == 1)
+                .any(|entry| entry.identifiers.id == 1)
         );
         submit_flow_command(&mut app, FlowCommand::StartFlow(1));
         app.update();
@@ -1291,7 +1288,6 @@ mod tests {
             .unwrap();
         assert_eq!(stored.flow_version, 0);
         assert!(stored.nodes.is_empty());
-        drop(stored);
         assert!(matches!(
             take_flow_result(&mut app).outcome,
             CommandOutcome::Failed(CommandError { ref code, .. })

@@ -99,12 +99,12 @@ fn start_clip(
     if let Some((msequence_entity, instance_id)) =
         existing_sequence_playback(context, clip_id, *sequence_uid, &tick.detaching_instances)
     {
-        let mut msequence = context.sources.materialize_initial(&sequence);
+        let mut msequence = context.sources.materialize_initial(sequence);
         msequence.set_priority(clip.priority);
         if let Some(timing) = start_timing {
             msequence.set_sequence_start_timing(timing);
         }
-        let instance_options = instance_options_for_sequence(&sequence, lookahead_enabled);
+        let instance_options = instance_options_for_sequence(sequence, lookahead_enabled);
         tracing::debug!(
             uid = %sequence.identifiers().uid,
             clip = %clip.identifiers().uid,

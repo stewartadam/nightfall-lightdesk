@@ -308,7 +308,7 @@ impl MacroRuns {
             |run| {
                 !macros
                     .get(run.macro_uid)
-                    .is_ok_and(|definition| run.phase.body(&definition) == run.body)
+                    .is_ok_and(|definition| run.phase.body(definition) == run.body)
             },
             RunEnding::Release,
             macros,
@@ -360,7 +360,7 @@ impl MacroRuns {
 fn release_stored_body(run: &mut MacroRun, macros: &DataProvider<Macro>) -> bool {
     macros
         .get(run.macro_uid)
-        .is_ok_and(|definition| run.begin_release(&definition))
+        .is_ok_and(|definition| run.begin_release(definition))
 }
 
 /// Converts a count or position to the `u32` clients receive, saturating on overflow.

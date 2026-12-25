@@ -95,7 +95,7 @@ fn invoke_board_press(
         let board = boards.get(arguments.board).map_err(|_| {
             InvocationError::new("board.not_found", "The pressed board no longer exists")
         })?;
-        plan_press(&board, &objects, &arguments)?
+        plan_press(board, &objects, &arguments)?
     };
 
     let undo_id = UndoId::new();

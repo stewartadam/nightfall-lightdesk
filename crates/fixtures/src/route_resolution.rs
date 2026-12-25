@@ -962,7 +962,7 @@ mod tests {
     #[test]
     fn slotless_dimmers_are_laid_out_only_when_virtual_parameters_are_requested() {
         let mut world = World::new();
-        let provider = FixtureDataProviderExt::default();
+        let mut provider = FixtureDataProviderExt::default();
         let fixture_uid = Uuid::new_v4();
         let element = FixtureRef {
             fixture_uid,

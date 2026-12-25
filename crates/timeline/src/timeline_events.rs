@@ -153,7 +153,7 @@ fn actions_to_store<'a>(
             .collect(),
         TimelineCommand::EditTimeline { timeline_id, edit } => {
             let stored = timelines.from_id(*timeline_id).ok();
-            edit.actions_to_validate(stored.as_deref())
+            edit.actions_to_validate(stored)
         }
         _ => Vec::new(),
     }

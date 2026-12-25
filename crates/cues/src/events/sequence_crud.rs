@@ -51,7 +51,7 @@ pub fn sequence_crud_events(
                     );
                     continue;
                 }
-                let maybe_sequence = sequence_data_provider.from_id(*id).map(|seq| seq.clone());
+                let maybe_sequence = sequence_data_provider.from_id(*id).cloned();
                 if let Ok(mut sequence) = maybe_sequence {
                     sequence.identifiers.id = *new_id;
                     // This is an update (same UID, new ID) so it should always succeed
@@ -117,9 +117,8 @@ pub fn sync_release_cue_rows(
 
     let updated: Vec<Sequence> = sequence_data_provider
         .iter()
-        .filter(|entry| changes.affect_sequence(entry.value()))
-        .filter_map(|entry| {
-            let sequence = entry.value();
+        .filter(|sequence| changes.affect_sequence(sequence))
+        .filter_map(|sequence| {
             let release_cue = crate::release_cue_rows::release_cue_rows_update(sequence, |uid| {
                 cue_data_provider.get(uid).ok()
             })?;

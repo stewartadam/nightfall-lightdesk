@@ -346,7 +346,7 @@ fn commit_library_fixtures(
     let mut undo = LibraryFixtureUndo::default();
     for fixture in replacements {
         if let Ok(existing) = fixtures.inner.get(fixture.identifiers.uid) {
-            let snapshot = snapshot_fixture_state(fixtures, &existing, &parameter_values);
+            let snapshot = snapshot_fixture_state(fixtures, existing, &parameter_values);
             undo.replaced.push(snapshot);
         }
         replace_fixture(commands, fixtures, fixture)?;
@@ -380,7 +380,7 @@ fn updated_fixture(
     let existing = fixtures
         .inner
         .from_id(fixture_id)
-        .map(|fixture| fixture.clone())
+        .cloned()
         .map_err(|_| fixture_not_found_error(fixture_id))?;
     let mut updated = template.clone();
     carry_offsets(&existing, &mut updated);

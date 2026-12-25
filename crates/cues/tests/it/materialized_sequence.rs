@@ -123,11 +123,9 @@ fn add_two_element_fixture(world: &mut World, fixture_id: u32) -> Vec<FixtureRef
                 index: Some(index),
             };
             let parameter = spawn_parameter(world, Attribute::Intensity);
-            world.resource::<FixtureDataProviderExt>().add_parameter(
-                fixture_ref.clone(),
-                Attribute::Intensity,
-                parameter,
-            );
+            world
+                .resource_mut::<FixtureDataProviderExt>()
+                .add_parameter(fixture_ref.clone(), Attribute::Intensity, parameter);
             fixture_ref
         })
         .collect()
@@ -173,11 +171,9 @@ fn add_single_parameter_fixture(
         .expect("fixture should be added");
 
     let parameter = spawn_parameter(world, attribute.clone());
-    world.resource::<FixtureDataProviderExt>().add_parameter(
-        fixture_ref.clone(),
-        attribute,
-        parameter,
-    );
+    world
+        .resource_mut::<FixtureDataProviderExt>()
+        .add_parameter(fixture_ref.clone(), attribute, parameter);
 
     (fixture_ref, parameter)
 }
@@ -244,11 +240,9 @@ fn add_rgb_fixture(
             .expect("rgb parameter should exist")
             .metadata
             .merge_type = MergeStrategy::LTP;
-        world.resource::<FixtureDataProviderExt>().add_parameter(
-            fixture_ref.clone(),
-            attribute,
-            parameter,
-        );
+        world
+            .resource_mut::<FixtureDataProviderExt>()
+            .add_parameter(fixture_ref.clone(), attribute, parameter);
     }
 
     (fixture_ref, red_parameter, green_parameter, blue_parameter)
@@ -320,11 +314,9 @@ fn add_intensity_red_fixture(
         (Attribute::Intensity, intensity_parameter),
         (Attribute::Red, red_parameter),
     ] {
-        world.resource::<FixtureDataProviderExt>().add_parameter(
-            fixture_ref.clone(),
-            attribute,
-            parameter,
-        );
+        world
+            .resource_mut::<FixtureDataProviderExt>()
+            .add_parameter(fixture_ref.clone(), attribute, parameter);
     }
 
     (fixture_ref, intensity_parameter, red_parameter)
@@ -394,11 +386,9 @@ fn add_moving_fixture(
                 .metadata
                 .merge_type = MergeStrategy::LTP;
         }
-        world.resource::<FixtureDataProviderExt>().add_parameter(
-            fixture_ref.clone(),
-            attribute,
-            parameter,
-        );
+        world
+            .resource_mut::<FixtureDataProviderExt>()
+            .add_parameter(fixture_ref.clone(), attribute, parameter);
     }
 
     (
@@ -479,11 +469,9 @@ fn add_rgbw_fixture(
             .expect("rgbw parameter should exist")
             .metadata
             .merge_type = MergeStrategy::LTP;
-        world.resource::<FixtureDataProviderExt>().add_parameter(
-            fixture_ref.clone(),
-            attribute,
-            parameter,
-        );
+        world
+            .resource_mut::<FixtureDataProviderExt>()
+            .add_parameter(fixture_ref.clone(), attribute, parameter);
     }
 
     (
@@ -557,11 +545,9 @@ fn add_cmy_fixture(
             .expect("cmy parameter should exist")
             .metadata
             .merge_type = MergeStrategy::LTP;
-        world.resource::<FixtureDataProviderExt>().add_parameter(
-            fixture_ref.clone(),
-            attribute,
-            parameter,
-        );
+        world
+            .resource_mut::<FixtureDataProviderExt>()
+            .add_parameter(fixture_ref.clone(), attribute, parameter);
     }
 
     (
@@ -7056,15 +7042,15 @@ fn sequence_release_fixture_level_htp_holds_ltp_on_sibling_element() {
         .get_mut::<Parameter>(red_parameter.entity())
         .expect("red parameter should exist")
         .metadata = red_metadata;
-    app.world()
-        .resource::<FixtureDataProviderExt>()
+    app.world_mut()
+        .resource_mut::<FixtureDataProviderExt>()
         .add_parameter(
             dimmer_ref.clone(),
             Attribute::Intensity,
             intensity_parameter,
         );
-    app.world()
-        .resource::<FixtureDataProviderExt>()
+    app.world_mut()
+        .resource_mut::<FixtureDataProviderExt>()
         .add_parameter(emitter_ref.clone(), Attribute::Red, red_parameter);
 
     let cue_uid = Uuid::new_v4();

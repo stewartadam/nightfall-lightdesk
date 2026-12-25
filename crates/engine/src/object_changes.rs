@@ -132,7 +132,7 @@ fn publish_object_changes<T: HasIdentifiers + Send + Sync + 'static>(
         DataChanges::All => changes.write_batch(
             provider
                 .iter()
-                .map(|entry| ObjectChanged::new(*entry.key())),
+                .map(|entry| ObjectChanged::new(entry.identifiers().uid)),
         ),
         DataChanges::Items(uids) => changes.write_batch(uids.into_iter().map(ObjectChanged::new)),
     };

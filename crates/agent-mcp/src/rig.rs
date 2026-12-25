@@ -272,8 +272,8 @@ fn fixture_uid(world: &World, id: u32) -> Result<Uuid, String> {
         .ok_or("The patch is unavailable")?
         .inner
         .iter()
-        .find(|entry| entry.value().identifiers.id == id)
-        .map(|entry| *entry.key())
+        .find(|entry| entry.identifiers.id == id)
+        .map(|entry| entry.identifiers.uid)
         .ok_or_else(|| format!("Fixture {id} does not exist"))
 }
 
@@ -296,7 +296,7 @@ pub fn repatch_fixtures(
             .get_resource::<FixtureDataProviderExt>()
             .and_then(|fixtures| fixtures.inner.get(uid).ok())
         {
-            require_one_break(&fixture)?;
+            require_one_break(fixture)?;
         }
         update.push(RigFixtureUpdate {
             uid,

@@ -38,11 +38,7 @@ pub(crate) struct SceneObjectsFeed<'w> {
 impl ClientFeed for SceneObjectsFeed<'static> {
     /// Publishes every scene object definition.
     fn publish(feed: &SceneObjectsFeed<'_>, sink: &ClientEventSink) {
-        let scene_objects: Vec<SceneObject> = feed
-            .scene_objects
-            .iter()
-            .map(|entry| entry.value().clone())
-            .collect();
+        let scene_objects: Vec<SceneObject> = feed.scene_objects.iter().cloned().collect();
         sink.publish(
             DISCRIMINATOR_NON_DROPPABLE,
             &SceneObjectWsMessage::SceneObjectDefinitions(&scene_objects),

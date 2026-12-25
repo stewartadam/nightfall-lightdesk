@@ -234,8 +234,7 @@ pub(super) fn handle_command(
                 tracing::debug!("Renaming timeline with ID: {} to {}", id, new_id);
 
                 // Update in DataProvider
-                let Ok(mut timeline) = timeline_data_provider.from_id(*id).map(|tl| tl.clone())
-                else {
+                let Ok(mut timeline) = timeline_data_provider.from_id(*id).cloned() else {
                     tracing::warn!("Failed to rename timeline {} -> {}: not found", id, new_id);
                     fail_timeline_command(
                         responder,

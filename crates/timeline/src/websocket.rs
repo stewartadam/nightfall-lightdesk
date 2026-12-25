@@ -105,11 +105,7 @@ pub(crate) struct TimelinesFeed<'w> {
 impl ClientFeed for TimelinesFeed<'static> {
     /// Publishes every timeline definition in ID order.
     fn publish(feed: &TimelinesFeed<'_>, sink: &ClientEventSink) {
-        let mut list: Vec<Timeline> = feed
-            .timelines
-            .iter()
-            .map(|timeline| timeline.value().clone())
-            .collect();
+        let mut list: Vec<Timeline> = feed.timelines.iter().cloned().collect();
         list.sort_by_key(|timeline| timeline.identifiers.id);
         sink.publish(
             DISCRIMINATOR_NON_DROPPABLE,

@@ -163,8 +163,7 @@ fn snapshot(
             .fixtures
             .inner
             .iter()
-            .map(|entry| {
-                let f = entry.value();
+            .map(|f| {
                 let source = f
                     .library_asset_etag
                     .as_deref()
@@ -177,11 +176,7 @@ fn snapshot(
                 (f.clone(), source)
             })
             .collect();
-        let scenery = show
-            .scene_objects
-            .iter()
-            .map(|entry| entry.value().clone())
-            .collect();
+        let scenery = show.scene_objects.iter().cloned().collect();
         let mut patch = BTreeMap::<Uuid, Patch>::new();
         for ((uid, dmx_break), address) in
             nightfall_fixtures::route_validation::console_break_addresses(

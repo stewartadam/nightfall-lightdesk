@@ -290,7 +290,7 @@ fn master_set_changed(
     if !masters.is_changed() && last_uids.is_some() {
         return false;
     }
-    let uids: BTreeSet<Uuid> = masters.iter().map(|entry| *entry.key()).collect();
+    let uids: BTreeSet<Uuid> = masters.iter().map(|entry| entry.identifiers.uid).collect();
     let changed = last_uids.as_ref() != Some(&uids);
     *last_uids = Some(uids);
     changed
@@ -368,7 +368,7 @@ fn resolve_master(world: &World, uid: Uuid) -> Result<Master, InvocationError> {
             )
         })?
         .get(uid)
-        .map(|master| master.clone())
+        .cloned()
         .map_err(|_| {
             InvocationError::new(
                 "master.not_found",

@@ -77,7 +77,7 @@ pub(crate) struct FxFeed<'w> {
 impl ClientFeed for FxFeed<'static> {
     /// Publishes every FX definition.
     fn publish(feed: &FxFeed<'_>, sink: &ClientEventSink) {
-        let fx_list: Vec<Fx> = feed.fx.iter().map(|entry| entry.value().clone()).collect();
+        let fx_list: Vec<Fx> = feed.fx.iter().cloned().collect();
         sink.publish(
             DISCRIMINATOR_NON_DROPPABLE,
             &FxWsMessage::FxDefinitions(&fx_list),

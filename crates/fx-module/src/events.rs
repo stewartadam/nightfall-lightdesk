@@ -149,7 +149,7 @@ pub fn handle_events(
                     .modules
                     .from_id(request.identifiers.id)
                     .ok()
-                    .map(|fx_module| fx_module.clone());
+                    .cloned();
 
                 if existing.is_none() && request.selection.is_none() {
                     fail_fx_module_command(
@@ -252,11 +252,7 @@ pub fn handle_events(
                     continue;
                 }
 
-                let Ok(mut definition) = management
-                    .modules
-                    .from_id(*id)
-                    .map(|definition| definition.clone())
-                else {
+                let Ok(mut definition) = management.modules.from_id(*id).cloned() else {
                     fail_fx_module_command(
                         &mut responder,
                         event.command_id,
@@ -308,11 +304,7 @@ pub fn handle_events(
             }
             FxModuleCommand::DeleteFxModule(id) => {
                 let capture_undo = management.forwarded_commands.0.remove(&event.command_id);
-                let Ok(definition) = management
-                    .modules
-                    .from_id(*id)
-                    .map(|definition| definition.clone())
-                else {
+                let Ok(definition) = management.modules.from_id(*id).cloned() else {
                     fail_fx_module_command(
                         &mut responder,
                         event.command_id,
