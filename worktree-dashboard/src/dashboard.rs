@@ -413,6 +413,12 @@ impl Dashboard {
         if let Some(port) = port
             && ports::is_open(port).await
         {
+            let holders = ports::port_holders(port).await?;
+            if let Some(conflict) = service.port_conflict(port, &holders) {
+                let mut result = ActionResult::new(false, conflict, state);
+                result.port = Some(port);
+                return Ok(result);
+            }
             let mut result = ActionResult::new(
                 true,
                 format!("{service} already running (unmanaged)"),

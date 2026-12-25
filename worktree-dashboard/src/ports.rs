@@ -41,6 +41,41 @@ pub async fn listening_pids(port: u16) -> Result<Vec<u32>, String> {
     Ok(listening_tcp().await?.remove(&port).unwrap_or_default())
 }
 
+/// A process that listens on a port.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct PortHolder {
+    pub pid: u32,
+    /// The executable's name as the OS reports it, which some systems cut short.
+    pub name: String,
+}
+
+/// Returns the processes listening on TCP `port` (IPv4 and IPv6), sorted and
+/// excluding the dashboard itself.
+pub async fn port_holders(port: u16) -> Result<Vec<PortHolder>, String> {
+    let own = std::process::id();
+    let all = tokio::task::spawn_blocking(|| {
+        listeners::get_all().map_err(|error| format!("listing listening sockets failed: {error}"))
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+    let mut holders: Vec<_> = all
+        .into_iter()
+        .filter(|listener| {
+            listener.protocol == Protocol::TCP
+                && listener.state == SocketState::Listen
+                && listener.socket.port() == port
+                && listener.process.pid != own
+        })
+        .map(|listener| PortHolder {
+            pid: listener.process.pid,
+            name: listener.process.name,
+        })
+        .collect();
+    holders.sort();
+    holders.dedup();
+    Ok(holders)
+}
+
 /// Maps every listening TCP port on the machine to the PIDs listening there,
 /// sorted and excluding the dashboard itself, from one scan of the OS socket
 /// tables. Snapshots call this once and look up every worktree's ports in it.
@@ -217,6 +252,18 @@ mod tests {
         let evicted = evict(port).await.unwrap();
         assert_eq!(evicted.terminated, vec![pid]);
         assert!(child.wait().await.is_ok());
+    }
+
+    /// Checks that a listener in another process is reported with its executable's name.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn names_external_listener() {
+        let _serial = PORT_TESTS.lock().await;
+        let (child, port) = external_listener("127.0.0.1", "AF_INET").await;
+        let holders = port_holders(port).await.unwrap();
+        assert_eq!(holders.len(), 1);
+        assert_eq!(holders[0].pid, child.id().unwrap());
+        assert!(holders[0].name.to_lowercase().contains("python"));
     }
 
     /// Checks that an IPv6-only loopback listener in another process is found

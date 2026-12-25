@@ -412,11 +412,26 @@ async function fetchDashboard(
 
   const text = await response.text();
   if (!response.ok) {
+    const refusal = refusalReason(text);
+    if (refusal) throw new Error(refusal);
     throw new Error(
       `Dashboard request failed (${response.status}): ${text || response.statusText}`,
     );
   }
   return text;
+}
+
+/**
+ * Returns the reason a dashboard gave for refusing an action, from the `error`
+ * field of its JSON answer, or null when the answer carries none.
+ */
+function refusalReason(text) {
+  try {
+    const error = JSON.parse(text)?.error;
+    return typeof error === "string" && error ? error : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Fetches the full state of every worktree the dashboard discovered. */
