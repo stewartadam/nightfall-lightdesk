@@ -181,6 +181,16 @@ CARGO_TARGET_WASM32_WASIP1_RUNNER="node ../../scripts/run-wasi-test.mjs" \
   --target wasm32-wasip1 --features browser-opfs
 ```
 
+To run those Rust tests on real OPFS, build the demo preview and run
+the worker specs below. They require JSPI, Web Locks and OPFS synchronous
+access handles. Each test mounts a fresh storage root. Recovery tests stop
+a worker or inject a quota failure just before it publishes the manifest.
+
+```sh
+NIGHTFALL_DEMO_WASI=1 pnpm run test:webui-playwright --target embedded-demo \
+  --vite-mode preview webui/e2e/demo-wasi.spec.ts webui/e2e/demo-opfs.spec.ts
+```
+
 Production web and Tauri builds generate dependency notices with the pinned
 `cargo-about` from `pnpm run setup:tools`.
 See [distribution notices](docs/internal/src/contributing/distribution-notices.md)

@@ -54,7 +54,7 @@ async function parent(root: FileSystemDirectoryHandle, path: string) {
 }
 
 /** Own the OPFS handles for one session, including opens still in progress. */
-class DemoFiles {
+export class DemoFiles {
   private readonly files = new Map<string, OpenFile>();
   private readonly moves = new Map<string, Promise<void>>();
   private readonly root: FileSystemDirectoryHandle;
@@ -63,6 +63,62 @@ class DemoFiles {
   /** Bind file names to this session's private root. */
   constructor(root: FileSystemDirectoryHandle) {
     this.root = root;
+  }
+
+  /** Resolve the mount itself or a directory below it for one serialized guest call. */
+  async directory(path: string) {
+    if (this.stopped) throw new Error("Demo storage closed");
+    if (!path) return this.root;
+    const { dir, name } = await parent(this.root, path);
+    return dir.getDirectoryHandle(name);
+  }
+
+  /** Inspect a file without opening another handle or reading its payload. */
+  async stat(path: string) {
+    if (this.stopped) throw new Error("Demo storage closed");
+    if (!path) return { directory: true, size: 0 };
+    const open = this.files.get(path);
+    if (open) return { directory: false, size: (await open.handle).getSize() };
+    const { dir, name } = await parent(this.root, path);
+    try {
+      const file = await dir.getFileHandle(name);
+      return { directory: false, size: (await file.getFile()).size };
+    } catch (error) {
+      if (
+        !(error instanceof DOMException && error.name === "TypeMismatchError")
+      )
+        throw error;
+      return { directory: true, size: 0 };
+    }
+  }
+
+  /** The root lock and serialized guest calls make the existence check exclusive. */
+  async requireMissing(path: string) {
+    try {
+      await this.stat(path);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "NotFoundError")
+        return;
+      throw error;
+    }
+    throw new DOMException("Entry exists", "InvalidModificationError");
+  }
+
+  /** Refuse an existing directory even though OPFS create would silently reuse it. */
+  async mkdir(path: string) {
+    await this.requireMissing(path);
+    const { dir, name } = await parent(this.root, path);
+    await dir.getDirectoryHandle(name, { create: true });
+  }
+
+  /** Check the entry kind before using OPFS's combined, nonrecursive removal API. */
+  async remove(path: string, directory: boolean) {
+    if (this.stopped || this.files.has(path) || this.moves.has(path))
+      throw new DOMException("File is busy", "InvalidStateError");
+    const { dir, name } = await parent(this.root, path);
+    if (directory) await dir.getDirectoryHandle(name);
+    else await dir.getFileHandle(name);
+    await dir.removeEntry(name);
   }
 
   /** Resolve the actual handle only once for overlapping reads of the same path. */
