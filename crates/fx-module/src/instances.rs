@@ -1081,6 +1081,13 @@ pub fn fx_module_path_in(
             }
             return Ok(canonical);
         }
+        // A working draft can list a module that its show's saves store without holding a copy.
+        let name = format!("fx-modules/{file_name}");
+        if let Ok((folder, stored)) = nightfall::draft_assets::resolve(root, &name)
+            && folder != root
+        {
+            return Ok(stored);
+        }
     }
     Ok(data_dir.join("fx-modules").join(file_name))
 }
@@ -2636,6 +2643,39 @@ mod tests {
 #[cfg(test)]
 mod showfile_path_tests {
     use super::fx_module_path_in;
+
+    /// A module that the show's saves store resolves without a copy in the working draft, and a
+    /// copy in the draft takes precedence over it.
+    #[test]
+    fn stored_modules_resolve_through_the_draft() {
+        use nightfall::draft_assets::{Binding, write_bindings};
+        let directory = tempfile::tempdir().unwrap();
+        let draft = directory.path().join("draft");
+        let assets = directory.path().join("assets");
+        let data = directory.path().join("data");
+        std::fs::create_dir_all(draft.join("fx-modules")).unwrap();
+        std::fs::create_dir_all(&assets).unwrap();
+        std::fs::write(assets.join("sparkle-0a1b2c3d.wasm"), b"stored").unwrap();
+        let binding = Binding {
+            file: "sparkle-0a1b2c3d.wasm".into(),
+            sha256: "0".repeat(64),
+        };
+        write_bindings(
+            &draft,
+            &[("fx-modules/sparkle.wasm".into(), binding)].into(),
+        )
+        .unwrap();
+
+        let resolved = fx_module_path_in("sparkle", Some(&draft), &data).unwrap();
+        assert_eq!(std::fs::read(resolved).unwrap(), b"stored");
+        let listed = crate::list_available_fx_modules_in(&data, Some(&draft)).unwrap();
+        assert_eq!(listed.modules.len(), 1);
+        assert_eq!(listed.modules[0].filename, "sparkle.wasm");
+
+        std::fs::write(draft.join("fx-modules/sparkle.wasm"), b"replaced").unwrap();
+        let resolved = fx_module_path_in("sparkle", Some(&draft), &data).unwrap();
+        assert_eq!(std::fs::read(resolved).unwrap(), b"replaced");
+    }
 
     /// Packaged components override installed versions and aliases resolve to the same stable filename.
     #[test]

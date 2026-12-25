@@ -22,6 +22,26 @@ pub(super) fn effective_save_showfile_name(
     }
 }
 
+/// Have the fixture library look up the show's fixture files again after a save moved them out
+/// of the draft, since it remembers the path of each file it loaded.
+fn refresh_fixture_files(commands: &mut Commands, stored_media: &[String]) {
+    #[cfg(feature = "fixture-library")]
+    if let Some(name) = stored_media
+        .iter()
+        .find(|name| name.starts_with("fixtures/"))
+    {
+        use nightfall_fixture_library::watcher::FixtureLibraryEvent;
+        let path = std::path::PathBuf::from(name);
+        commands.queue(move |world: &mut World| {
+            if let Some(mut events) = world.get_resource_mut::<Messages<FixtureLibraryEvent>>() {
+                events.write(FixtureLibraryEvent::FileRemoved { path });
+            }
+        });
+    }
+    #[cfg(not(feature = "fixture-library"))]
+    let _ = (commands, stored_media);
+}
+
 /// Routes showfile save/load commands and emits their terminal command results.
 pub fn handle_events(
     mut showfile_state: ParamSet<(ShowfileSaveState, ShowfileLoadState)>,
@@ -87,7 +107,11 @@ pub fn handle_events(
                         tracing::error!("Failed to save showfile: {}", error);
                         fail_showfile_command(&mut responder, event.command_id, error);
                     }
-                    Ok(snapshot) => {
+                    Ok(SavedShowfile {
+                        baseline,
+                        stored_media,
+                    }) => {
+                        refresh_fixture_files(&mut commands, &stored_media);
                         if matches!(&event.command, ShowfileCommand::SaveNamedShowfile(_)) {
                             ui_notifications.write(UiNotification::current_showfile_renamed(
                                 showfile_name.clone(),
@@ -95,11 +119,7 @@ pub fn handle_events(
                             ));
                             current_showfile.name = showfile_name.clone();
                         }
-                        if let Err(error) =
-                            update_clean_snapshot_hash(&mut clean_snapshot_hash, &snapshot)
-                        {
-                            tracing::warn!("Failed to update clean showfile hash: {}", error);
-                        }
+                        *clean_snapshot_hash = baseline;
                         clear_draft_save_failure(&mut draft_save_status);
                         write_showfile_saved_feedback(event, &mut responder, &mut ui_notifications);
                     }
@@ -270,10 +290,15 @@ pub fn handle_events(
                 }
             }
 
-            ShowfileCommand::RestoreDeletedShowfile(entry_id) => {
-                match showfile_library_root_path()
-                    .and_then(|root| restore_trashed_showfile_in_root(&root, entry_id))
-                {
+            ShowfileCommand::RestoreDeletedShowfile(restore) => {
+                match showfile_library_root_path().and_then(|root| {
+                    restore_trashed_showfile_in_root(
+                        &root,
+                        &restore.entry_id,
+                        restore.restore_as.as_deref(),
+                    )
+                    .map_err(|error| error.to_string())
+                }) {
                     Ok(_) => succeed_showfile_command(&mut responder, event.command_id),
                     Err(error) => fail_showfile_command(&mut responder, event.command_id, error),
                 }

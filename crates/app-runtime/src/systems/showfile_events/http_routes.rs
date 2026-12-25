@@ -23,6 +23,8 @@ use nightfall_websocket::prelude::HttpRouteRegistry;
 use tower_http::services::ServeFile;
 
 use super::{
+    check::{CheckTarget, check_show},
+    conversion::pending_conversion,
     listing::{
         AvailableShowfileDraftResponse, AvailableShowfilesResponse,
         available_showfile_draft_for_name_in_root, list_available_showfiles_in_root,
@@ -35,6 +37,12 @@ use super::{
 pub(crate) fn register_showfile_http_routes(registry: &mut HttpRouteRegistry) {
     registry.register("/api/showfiles", get(list_available_showfiles));
     registry.register("/api/showfiles/validate-new-name", get(validate_new_name));
+    registry.register("/api/showfiles/check", get(check_showfile));
+    registry.register("/api/showfiles/convert", post(convert_old_showfiles));
+    registry.register(
+        "/api/showfiles/trash/restore",
+        post(restore_deleted_showfile),
+    );
     registry.register(
         "/api/showfiles/current/export",
         post(export_current_showfile),
@@ -52,6 +60,154 @@ pub(crate) fn register_showfile_http_routes(registry: &mut HttpRouteRegistry) {
         "/api/showfiles/{showfile_name}/draft",
         get(get_available_showfile_draft),
     );
+}
+
+/// Converts the shows an earlier version stored and answers with how many were converted and
+/// what failed.
+///
+/// A conversion copies and hashes every file of every show, so it runs on a blocking thread
+/// and the engine keeps running.
+async fn convert_old_showfiles() -> Response {
+    match tokio::task::spawn_blocking(super::conversion::convert_library).await {
+        Ok(Ok(report)) => {
+            if let Some(problems) = report.problems() {
+                tracing::warn!("{problems}");
+            }
+            without_showfile_resource_cache(Json(report.outcome()).into_response())
+        }
+        Ok(Err(error)) => showfile_resource_error(StatusCode::INTERNAL_SERVER_ERROR, error),
+        Err(error) => {
+            tracing::warn!(%error, "Showfile conversion task failed");
+            showfile_resource_error(StatusCode::INTERNAL_SERVER_ERROR, "Conversion failed")
+        }
+    }
+}
+
+/// Restores a deleted show from its trash entry, under another name when one is given.
+///
+/// Restoring a show that was deleted by an earlier version converts it, which copies and
+/// hashes its files, so this runs on a blocking thread and the engine keeps running. A name
+/// that another show uses answers with a conflict.
+async fn restore_deleted_showfile(
+    Json(restore): Json<nightfall_showfile::DeletedShowfileRestore>,
+) -> Response {
+    let result = tokio::task::spawn_blocking(move || {
+        let root = showfile_library_root_path()?;
+        super::trash::restore_trashed_showfile_in_root(
+            &root,
+            &restore.entry_id,
+            restore.restore_as.as_deref(),
+        )
+    })
+    .await;
+    match result {
+        Ok(Ok(_)) => without_showfile_resource_cache(StatusCode::NO_CONTENT.into_response()),
+        Ok(Err(error @ super::trash::RestoreError::NameTaken { .. })) => {
+            showfile_resource_error(StatusCode::CONFLICT, error.to_string())
+        }
+        Ok(Err(error)) => {
+            showfile_resource_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
+        }
+        Err(error) => {
+            tracing::warn!(%error, "Showfile restore task failed");
+            showfile_resource_error(StatusCode::INTERNAL_SERVER_ERROR, "Restore failed")
+        }
+    }
+}
+
+/// What the client is about to open.
+#[derive(serde::Deserialize)]
+struct ShowfileCheckQuery {
+    /// Name of the show.
+    name: String,
+    /// Name of one earlier save, as the list of shows gives it. The newest save is checked when
+    /// this is left out.
+    revision: Option<String>,
+    /// Whether the working draft is about to open instead of a save.
+    #[serde(default)]
+    draft: bool,
+}
+
+/// One line of the check's answer.
+#[derive(serde::Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+enum ShowfileCheckLine {
+    /// How much media has been read so far.
+    Progress { bytes_done: u64, bytes_total: u64 },
+    /// What the check found. This is the last line.
+    Result { check: super::check::ShowCheck },
+    /// Why the check could not run. This is the last line.
+    Failed { message: String },
+}
+
+/// Media read between two progress lines.
+const CHECK_PROGRESS_STEP_BYTES: u64 = 4 * 1024 * 1024;
+
+/// Checks the stored files of a show that is about to open and streams the answer as one JSON
+/// value per line: progress while media is read, then the result.
+///
+/// The check runs on a blocking thread, so the show that is open keeps running.
+async fn check_showfile(Query(query): Query<ShowfileCheckQuery>) -> Response {
+    let show_dir = match super::paths::library_showfile_dir_path(Some(&query.name)) {
+        Ok(show_dir) => show_dir,
+        Err(error) => return showfile_resource_error(StatusCode::BAD_REQUEST, error),
+    };
+    let target = match (query.draft, query.revision) {
+        (true, _) => CheckTarget::Draft,
+        (false, Some(revision)) => {
+            let selection = nightfall_showfile::ShowfileRevisionSelection {
+                showfile_name: query.name.clone(),
+                revision_name: revision,
+            };
+            let id = super::revision::resolve_showfile_revision_directory(&selection)
+                .ok()
+                .and_then(|path| Some(path.file_name()?.to_str()?.to_owned()));
+            match id {
+                Some(id) => CheckTarget::Revision(id),
+                None => {
+                    return showfile_resource_error(
+                        StatusCode::NOT_FOUND,
+                        "This save is no longer available",
+                    );
+                }
+            }
+        }
+        (false, None) => CheckTarget::Latest,
+    };
+    let (lines, receiver) = tokio::sync::mpsc::unbounded_channel::<ShowfileCheckLine>();
+    tokio::task::spawn_blocking(move || {
+        let mut reported = 0;
+        let result = check_show(&show_dir, &target, |bytes_done, bytes_total| {
+            let step_reached = bytes_done >= reported + CHECK_PROGRESS_STEP_BYTES;
+            if bytes_done == 0 || bytes_done == bytes_total || step_reached {
+                reported = bytes_done;
+                let _ = lines.send(ShowfileCheckLine::Progress {
+                    bytes_done,
+                    bytes_total,
+                });
+            }
+        });
+        let _ = lines.send(match result {
+            Ok(check) => ShowfileCheckLine::Result { check },
+            Err(message) => ShowfileCheckLine::Failed { message },
+        });
+    });
+    let stream = futures_util::stream::unfold(receiver, |mut receiver| async {
+        let line = receiver.recv().await?;
+        let mut json = serde_json::to_vec(&line).unwrap_or_default();
+        json.push(b'\n');
+        Some((Ok::<_, std::convert::Infallible>(json), receiver))
+    });
+    without_showfile_resource_cache(
+        Response::builder()
+            .header(header::CONTENT_TYPE, "application/x-ndjson")
+            .body(Body::from_stream(stream))
+            .expect("showfile check response should be valid"),
+    )
 }
 
 /// Name proposed by the new-show dialog.
@@ -218,11 +374,22 @@ async fn serve_current_showfile_resource(
         .strip_prefix(BOARD_IMAGE_DIR)
         .and_then(|rest| rest.strip_prefix('/'))
         .is_some_and(is_board_image_id);
-    let resource_path = match resolve_showfile_resource_path_from(&show_data_dir, &resource_path) {
-        Ok(_) if is_snapshot => super::paths::showfile_snapshot_path_in_dir(&show_data_dir),
-        Ok(path) => path,
-        Err(error) => return showfile_resource_error(StatusCode::BAD_REQUEST, error),
-    };
+    let media_type = mime_guess::from_path(&resource_path).first_or_octet_stream();
+    let (show_data_dir, resource_path) =
+        match resolve_showfile_resource_path_from(&show_data_dir, &resource_path) {
+            Ok(_) if is_snapshot => (
+                show_data_dir.clone(),
+                super::paths::showfile_snapshot_path_in_dir(&show_data_dir),
+            ),
+            Ok(_) if resource_path == nightfall::draft_assets::FILE => {
+                return StatusCode::NOT_FOUND.into_response();
+            }
+            Ok(_) => match nightfall::draft_assets::resolve(&show_data_dir, &resource_path) {
+                Ok(result) => result,
+                Err(_) => return StatusCode::NOT_FOUND.into_response(),
+            },
+            Err(error) => return showfile_resource_error(StatusCode::BAD_REQUEST, error),
+        };
 
     let canonical_show_data_dir = match tokio::fs::canonicalize(&show_data_dir).await {
         Ok(path) => path,
@@ -281,7 +448,7 @@ async fn serve_current_showfile_resource(
             }
         };
     }
-    let mut service = ServeFile::new(canonical_resource_path);
+    let mut service = ServeFile::new_with_mime(canonical_resource_path, &media_type);
     match service.try_call(request).await {
         Ok(response) if is_board_image => board_image_response(response.map(Body::new)),
         Ok(response) => without_showfile_resource_cache(response.map(Body::new)),
@@ -301,9 +468,13 @@ async fn serve_current_showfile_resource(
 async fn list_available_showfiles() -> Response {
     match tokio::task::spawn_blocking(|| {
         let root = showfile_library_root_path()?;
+        let data_dir = nightfall::nightfall_data_dir()
+            .ok_or("could not determine Nightfall app data directory")?;
+        super::conversion::settle_old_trash(&data_dir, &root);
         Ok::<_, String>(AvailableShowfilesResponse {
             showfiles: list_available_showfiles_in_root(&root)?,
             trash: list_deleted_showfiles_in_root(&root, now_ms())?,
+            conversion: pending_conversion(&data_dir, &root),
         })
     })
     .await

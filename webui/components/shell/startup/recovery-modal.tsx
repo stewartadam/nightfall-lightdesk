@@ -117,7 +117,14 @@ export function ShowfileDraftRecoveryModal(
                 </Show>
               </dl>
             </DialogBody>
-            <form onSubmit={submitDefaultAction}>
+            <form
+              onSubmit={(event) => {
+                // The choice is handled here, and the prompt can stay up while the show's
+                // files are checked, so the browser must not submit the form and reload.
+                event.preventDefault();
+                submitDefaultAction();
+              }}
+            >
               <DialogFooter style={{ "justify-content": "space-between" }}>
                 <Button
                   size="compact"

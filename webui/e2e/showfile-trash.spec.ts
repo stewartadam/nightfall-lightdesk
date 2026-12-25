@@ -98,3 +98,81 @@ test("deletes, restores, and empties showfile trash", async ({
     dialog.getByRole("region", { name: "Recently deleted" }),
   ).toHaveCount(0);
 });
+
+/**
+ * Verifies restoring a deleted show whose name another show has taken asks first, and brings
+ * the show back under the next free name without touching the show that uses its name now.
+ */
+test("restoring a show with a taken name offers the next free name", async ({
+  backendSlot,
+  page,
+}) => {
+  const deletedName = await prepareFreshBackendShowfile(
+    backendSlot.backendPort,
+  );
+  const openName = await prepareFreshBackendShowfile(backendSlot.backendPort);
+  await page.addInitScript((name) => {
+    window.localStorage.setItem("nightfall.currentShowfileName", name);
+  }, openName);
+  await page.goto("/?startup:draftRecovery=false");
+  await waitForDockviewApp(page);
+
+  let dialog = await openShowfileDialog(page);
+  await dialog
+    .getByRole("button", { name: `Delete showfile ${deletedName}` })
+    .click();
+  await confirmPrompt(page, "Delete Showfile", "Delete");
+  await dialog
+    .getByRole("button", { name: "Close open showfile dialog" })
+    .click();
+  const saved = await page.evaluate(
+    (name) =>
+      (window as any).appStores.sendAndAwait({
+        module: "ShowfileCommand",
+        command: { type: "SaveNamedShowfile", data: name },
+      }),
+    deletedName,
+  );
+  expect(saved.outcome.type).toBe("Succeeded");
+
+  dialog = await openShowfileDialog(page);
+  const trash = dialog.getByRole("region", { name: "Recently deleted" });
+  await trash
+    .getByRole("button", { name: `Restore showfile ${deletedName}` })
+    .click();
+  const prompt = page.getByRole("dialog", {
+    name: `A show named "${deletedName}" already exists`,
+  });
+  await expect(prompt).toContainText(
+    "delete or rename the show that uses the name now",
+  );
+  await page.screenshot({
+    path: test.info().outputPath("restore-name-taken.png"),
+  });
+  await prompt.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(prompt).toBeHidden();
+  await expect(trash.getByText(deletedName)).toBeVisible();
+  await expect(page.locator('[data-component="Toast"]')).toHaveCount(0);
+
+  await trash
+    .getByRole("button", { name: `Restore showfile ${deletedName}` })
+    .click();
+  await prompt.getByRole("button", { name: "Restore with new name" }).click();
+  await expect(prompt).toBeHidden();
+  await expect(trash).toBeHidden();
+  for (const name of [deletedName, `${deletedName} (2)`]) {
+    await expect(
+      dialog.getByRole("button", {
+        name: `Show revisions for ${name}`,
+        exact: true,
+      }),
+    ).toBeVisible();
+  }
+  const toast = page.locator('[data-component="Toast"]');
+  await expect(toast).toHaveCount(1);
+  await expect(toast).toContainText(`Restored "${deletedName} (2)"`);
+  await expect(toast).not.toContainText("Repeated");
+  await page.screenshot({
+    path: test.info().outputPath("restored-under-free-name.png"),
+  });
+});

@@ -184,19 +184,19 @@ async function startHost(slot: BackendSlot, name: string, offset: number) {
 }
 
 /**
- * Lists the show folders directly in `directory` and in its drafts folder, as
- * `drafts/<name>` for drafts, so a test can tell whether a host's own showfiles changed.
+ * Lists the show folders directly in `directory`, and `<name>/draft` for each one that has a
+ * working draft, so a test can tell whether a host's own showfiles changed.
  */
 function showFolders(directory: string): string[] {
-  /** Returns the show folder names in one folder, or none when it does not exist. */
-  const list = (folder: string) =>
-    existsSync(folder)
-      ? readdirSync(folder).filter((name) => name.endsWith(".nightfall-show"))
-      : [];
-  return [
-    ...list(directory),
-    ...list(join(directory, "drafts")).map((name) => `drafts/${name}`),
-  ].sort();
+  if (!existsSync(directory)) return [];
+  return readdirSync(directory)
+    .filter((name) => name.endsWith(".nightfall-show"))
+    .flatMap((name) =>
+      existsSync(join(directory, name, "draft"))
+        ? [name, `${name}/draft`]
+        : [name],
+    )
+    .sort();
 }
 
 /** Starts a second backend for the primary, on its own port and data directory. */
@@ -910,7 +910,7 @@ test("a restarted pair picks its roles from the backup server dialog", async ({
       backendSlot.baseURL,
       second.backend.backendPort,
     );
-    const ownShows = showFolders(second.backend.dataDir);
+    const ownShows = showFolders(join(second.backend.dataDir, "shows"));
     await followFromShowfiles(secondPage, firstAddress);
     await expect(secondPage.getByTestId("backup-banner")).toContainText(
       "synchronized",
@@ -919,7 +919,9 @@ test("a restarted pair picks its roles from the backup server dialog", async ({
     // The copied show and its draft live in the failover folder, apart from this host's shows.
     const failoverShows = showFolders(join(second.backend.dataDir, "failover"));
     expect(failoverShows.length).toBeGreaterThan(0);
-    expect(showFolders(second.backend.dataDir)).toEqual(ownShows);
+    expect(showFolders(join(second.backend.dataDir, "shows"))).toEqual(
+      ownShows,
+    );
     await stop(first);
     await expect(secondPage.getByTestId("backup-banner")).toBeHidden({
       timeout: 30_000,
@@ -987,7 +989,9 @@ test("a restarted pair picks its roles from the backup server dialog", async ({
     await expect(
       restartedSecond.getByRole("dialog", { name: "Open Showfile" }),
     ).toHaveCount(0);
-    expect(showFolders(second.backend.dataDir)).toEqual(ownShows);
+    expect(showFolders(join(second.backend.dataDir, "shows"))).toEqual(
+      ownShows,
+    );
     await waitForDockviewApp(firstPage, { timeoutMs: 90_000 });
     await expect(firstPage.getByTestId("backup-banner")).toContainText(
       `Backup of ${secondAddress}: synchronized`,

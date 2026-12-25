@@ -31,9 +31,14 @@ test("failed draft saves warn until a save works", async ({
 }, testInfo) => {
   test.setTimeout(4 * AUTOSAVE_WAIT_MS);
   await openApp(page);
-  const drafts = join(backendSlot.dataDir, "drafts");
-  await rm(drafts, { force: true, recursive: true });
-  await writeFile(drafts, "not a folder");
+  const draft = join(
+    backendSlot.dataDir,
+    "shows",
+    "default.nightfall-show",
+    "draft",
+  );
+  await rm(draft, { force: true, recursive: true });
+  await writeFile(draft, "not a folder");
 
   const warning = page
     .locator('[data-component="Toast"]')
@@ -54,8 +59,8 @@ test("failed draft saves warn until a save works", async ({
   await leavePrompt.dismiss();
   expect(page.isClosed()).toBe(false);
 
-  await rm(drafts, { force: true });
-  await mkdir(drafts);
+  await rm(draft, { force: true });
+  await mkdir(draft);
   await expect(warning).toHaveCount(0, { timeout: AUTOSAVE_WAIT_MS });
   expect(await leavingIsBlocked(page)).toBe(false);
 });

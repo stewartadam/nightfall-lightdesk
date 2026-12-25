@@ -219,9 +219,12 @@ dependencies = [
  "clonetree",
  "criterion",
  "flate2",
+ "fs4",
+ "futures-util",
  "gdt-cpus",
  "image",
  "jiff 1.1.1",
+ "mime_guess",
  "minicbor-serde",
  "moonshine-kind",
  "nightfall",
@@ -269,6 +272,7 @@ dependencies = [
  "nightfall-selection-runtime",
  "nightfall-service-host",
  "nightfall-showfile",
+ "nightfall-showfile-history",
  "nightfall-tempo",
  "nightfall-timecode",
  "nightfall-timeline",
@@ -2610,6 +2614,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fs4"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77ef21c1191fc66f6f0b6d38ce4b22d589e42980abb4e27bb6c94e4ff4076d5a"
+dependencies = [
+ "rustix",
+ "windows-sys 0.101.0",
+]
+
+[[package]]
 name = "futures"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4556,6 +4570,7 @@ dependencies = [
  "nightfall-workspace-hack",
  "partially",
  "serde",
+ "serde_json",
  "serde_with",
  "smart-default",
  "strum",
@@ -5523,7 +5538,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "typeshare",
- "uuid",
  "zip",
 ]
 
@@ -5767,6 +5781,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "nightfall-showfile-history"
+version = "0.1.0-beta.2"
+dependencies = [
+ "flate2",
+ "jiff 1.1.1",
+ "nightfall-showfile",
+ "nightfall-workspace-hack",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+]
+
+[[package]]
 name = "nightfall-tempo"
 version = "0.1.0-beta.2"
 dependencies = [
@@ -5996,6 +6024,7 @@ dependencies = [
  "proc-macro2",
  "pulley-interpreter",
  "quick-xml 0.42.0",
+ "quote",
  "rand 0.10.5",
  "regex",
  "regex-automata",

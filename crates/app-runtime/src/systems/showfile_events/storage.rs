@@ -20,7 +20,7 @@ use super::{
     ShowfileMetadata, ShowfileSnapshot,
     manifest::write_showfile_manifest_to_dir,
     paths::{
-        SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME, SHOWFILE_SNAPSHOT_FILENAME, showfile_path,
+        SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME, SHOWFILE_SNAPSHOT_FILENAME, showfile_dir_path,
         showfile_snapshot_path_from_path,
     },
 };
@@ -43,23 +43,34 @@ pub(super) fn replace_showfile_dir_with_temp(
     temp_dir: &Path,
     destination_dir: &Path,
 ) -> Result<(), String> {
-    if destination_dir.exists() {
-        std::fs::remove_dir_all(destination_dir).map_err(|error| {
-            format!(
-                "failed to replace existing showfile directory {}: {}",
-                destination_dir.display(),
-                error
-            )
-        })?;
+    let parent = destination_dir
+        .parent()
+        .ok_or("Missing show directory parent")?;
+    let previous = temporary_showfile_dir(parent, "previous");
+    let existing = destination_dir.try_exists().map_err(|e| e.to_string())?;
+    if existing {
+        std::fs::rename(destination_dir, &previous)
+            .map_err(|e| format!("Could not preserve {}: {e}", destination_dir.display()))?;
     }
-    std::fs::rename(temp_dir, destination_dir).map_err(|error| {
-        format!(
-            "failed to move showfile directory {} to {}: {}",
-            temp_dir.display(),
-            destination_dir.display(),
-            error
-        )
-    })
+    if let Err(error) = std::fs::rename(temp_dir, destination_dir) {
+        if existing && let Err(rollback) = std::fs::rename(&previous, destination_dir) {
+            return Err(format!(
+                "Install failed: {error}. Rollback failed: {rollback}. Previous show retained at {}",
+                previous.display()
+            ));
+        }
+        return Err(format!(
+            "Could not install {}: {error}",
+            destination_dir.display()
+        ));
+    }
+    if existing && let Err(error) = std::fs::remove_dir_all(&previous) {
+        tracing::warn!(
+            "Unable to remove old show directory {}: {error}",
+            previous.display()
+        );
+    }
+    Ok(())
 }
 
 /// Build a unique temporary directory path beside a show-data directory.
@@ -99,13 +110,67 @@ pub(super) fn write_showfile_json_with_manifest_to_dir(
     write_snapshot_to_dir(snapshot, directory, state_hash, None, false)
 }
 
-/// Publish a complete encoded snapshot before replacing its alternate encoding and discovery sidecar.
+/// Publish the exact gzip bytes used by the selected revision, with per-destination metadata.
+pub(super) fn write_encoded_snapshot_to_dir(
+    encoded: &nightfall_showfile_history::EncodedSnapshot<'_>,
+    show_data_dir: &Path,
+    state_hash: u64,
+    based_on_state_hash: Option<u64>,
+) -> Result<(), String> {
+    publish_snapshot(
+        show_data_dir,
+        state_hash,
+        based_on_state_hash,
+        true,
+        |file| file.write_all(encoded.bytes()),
+    )
+}
+
+/// Stream single-use drafts and exports directly to the temporary file.
 fn write_snapshot_to_dir(
     showfile_snapshot: &ShowfileSnapshot,
     show_data_dir: &Path,
     state_hash: u64,
     based_on_state_hash: Option<u64>,
     compressed: bool,
+) -> Result<(), String> {
+    let json = serialize_showfile_snapshot_json(showfile_snapshot)?;
+    if json.len() as u64 > MAX_SHOWFILE_JSON_BYTES {
+        let filename = if compressed {
+            SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME
+        } else {
+            SHOWFILE_SNAPSHOT_FILENAME
+        };
+        return Err(showfile_size_limit_error(
+            &show_data_dir.join(filename).display().to_string(),
+            MAX_SHOWFILE_JSON_BYTES,
+        ));
+    }
+    publish_snapshot(
+        show_data_dir,
+        state_hash,
+        based_on_state_hash,
+        compressed,
+        |file| {
+            if compressed {
+                let mut encoder = GzEncoder::new(file, Compression::default());
+                encoder.write_all(json.as_bytes())?;
+                encoder.finish()?;
+                Ok(())
+            } else {
+                file.write_all(json.as_bytes())
+            }
+        },
+    )
+}
+
+/// Close the writer before rename, then retire the alternate encoding and publish the sidecar.
+fn publish_snapshot(
+    show_data_dir: &Path,
+    state_hash: u64,
+    based_on_state_hash: Option<u64>,
+    compressed: bool,
+    write_payload: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
 ) -> Result<(), String> {
     std::fs::create_dir_all(show_data_dir).map_err(|error| {
         format!(
@@ -126,23 +191,15 @@ fn write_snapshot_to_dir(
         )
     };
     let path = show_data_dir.join(filename);
-    let json = serialize_showfile_snapshot_json(showfile_snapshot)?;
-    if json.len() as u64 > MAX_SHOWFILE_JSON_BYTES {
-        return Err(showfile_size_limit_error(
-            &path.display().to_string(),
-            MAX_SHOWFILE_JSON_BYTES,
-        ));
-    }
     let write = || -> Result<(), std::io::Error> {
         let mut temporary = tempfile::NamedTempFile::new_in(show_data_dir)?;
-        if compressed {
-            let mut encoder = GzEncoder::new(temporary.as_file_mut(), Compression::default());
-            encoder.write_all(json.as_bytes())?;
-            encoder.finish()?;
-        } else {
-            temporary.write_all(json.as_bytes())?;
-        }
-        temporary.persist(&path).map_err(|error| error.error)?;
+        write_payload(temporary.as_file_mut())?;
+        // A crash after the rename must not leave an empty or partial snapshot under its name.
+        temporary.as_file().sync_all()?;
+        temporary
+            .into_temp_path()
+            .persist(&path)
+            .map_err(|error| error.error)?;
         match std::fs::remove_file(show_data_dir.join(alternate)) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -153,41 +210,22 @@ fn write_snapshot_to_dir(
     write_showfile_manifest_to_dir(show_data_dir, state_hash, based_on_state_hash)
 }
 
-/// Best-effort repair a sidecar for a selected snapshot already parsed from disk.
-pub(super) fn repair_showfile_manifest_for_existing_snapshot_to_dir(
-    show_data_dir: &Path,
-    state_hash: u64,
-    based_on_state_hash: Option<u64>,
-) {
-    if let Err(error) = write_showfile_manifest_for_existing_snapshot_to_dir(
-        show_data_dir,
-        state_hash,
-        based_on_state_hash,
-    ) {
-        tracing::warn!(
-            show_data_dir = %show_data_dir.display(),
-            "Failed to repair rebuildable showfile manifest: {error}"
-        );
-    }
-}
-
-/// Write a sidecar for a selected snapshot that has already been parsed from disk.
-fn write_showfile_manifest_for_existing_snapshot_to_dir(
-    show_data_dir: &Path,
-    state_hash: u64,
-    based_on_state_hash: Option<u64>,
-) -> Result<(), String> {
-    write_showfile_manifest_to_dir(show_data_dir, state_hash, based_on_state_hash)
-}
-
-/// Read and deserialize a canonical or named showfile JSON from disk.
+/// Read and parse the newest save of the canonical or a named show.
 pub(super) fn read_showfile_snapshot(name: Option<&str>) -> Result<ShowfileSnapshot, String> {
-    let path = showfile_path(name)?;
-    read_showfile_snapshot_from_path(&path)
+    read_showfile_snapshot_from_path(&showfile_dir_path(name)?)
 }
 
 /// Read and deserialize a showfile snapshot from an explicit path.
 pub(crate) fn read_showfile_snapshot_from_path(path: &Path) -> Result<ShowfileSnapshot, String> {
+    // Never combine a stale discovery snapshot with a newer set of media.
+    let root = if path.is_file() && path.ends_with(SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME) {
+        path.parent().unwrap_or(path)
+    } else {
+        path
+    };
+    if let Some((history, id)) = super::history::selected(root)? {
+        return history.decode(&id).map(|(snapshot, _)| snapshot);
+    }
     let path = showfile_snapshot_path_from_path(path);
     let filename = path.display().to_string();
     tracing::debug!("Loading showfile: {}", filename);
@@ -277,10 +315,7 @@ pub(crate) fn live_showfile_revision(mut snapshot: ShowfileSnapshot) -> Result<u
 
 #[cfg(test)]
 mod tests {
-    use super::super::{
-        listing::list_available_showfiles_in_root,
-        manifest::read_current_showfile_manifest_from_dir,
-    };
+    use super::super::manifest::read_current_showfile_manifest_from_dir;
     use super::*;
 
     /// A live tempo move or a variable a timeline lane drives leaves the backup revision alone,
@@ -436,9 +471,9 @@ mod tests {
         );
     }
 
-    /// Gzip storage preserves JSON and semantic hashes while keeping manifests and discovery usable.
+    /// Gzip storage preserves JSON and semantic hashes while keeping manifests usable.
     #[test]
-    fn compressed_snapshots_roundtrip_and_remain_discoverable() {
+    fn compressed_snapshots_roundtrip() {
         let root = tempfile::tempdir().unwrap();
         let directory = root.path().join("Tour.nightfall-show");
         let snapshot = ShowfileSnapshot {
@@ -465,28 +500,6 @@ mod tests {
             read_current_showfile_manifest_from_dir(&directory)
                 .unwrap()
                 .matches_clean_state_hash(&super::super::manifest::snapshot_hash_label(hash))
-        );
-        let shows = list_available_showfiles_in_root(root.path()).unwrap();
-        assert_eq!(shows.len(), 1);
-        assert!(shows[0].has_saved_snapshot);
-        super::super::backup::backup_show_data_directory(&directory, 2).unwrap();
-        let draft = root.path().join("drafts/Tour.nightfall-show");
-        let mut edited = snapshot.clone();
-        edited.settings.insert(
-            "audio".to_string(),
-            serde_json::json!({ "output_device": "draft selection" }),
-        );
-        let edited_hash = hash_showfile_snapshot_with_metadata(&edited, &edited.metadata).unwrap();
-        write_showfile_snapshot_with_manifest_to_dir(&edited, &draft, edited_hash, Some(hash))
-            .unwrap();
-        let shows = list_available_showfiles_in_root(root.path()).unwrap();
-        assert!(shows[0].draft.is_some());
-        assert_eq!(shows[0].revisions.len(), 1);
-        let revision = Path::new(&shows[0].revisions[0].path);
-        assert_eq!(read_showfile_json_from_path(revision).unwrap(), json);
-        assert_eq!(
-            read_showfile_snapshot_from_path(&draft).unwrap().settings["audio"]["output_device"],
-            "draft selection"
         );
         let diagnostic =
             crate::diagnostic_showfile::read_stored_showfile(directory.clone()).unwrap();

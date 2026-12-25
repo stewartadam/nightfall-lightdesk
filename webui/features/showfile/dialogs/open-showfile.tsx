@@ -24,7 +24,12 @@ import {
 import { Dynamic } from "solid-js/web";
 import { Alert } from "../../../components/ui/alert";
 import { Badge } from "../../../components/ui/badge";
-import { Dialog, DialogBody } from "../../../components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogCancelButton,
+  DialogFooter,
+} from "../../../components/ui/dialog";
 import { EmptyState } from "../../../components/ui/empty-state";
 import { SearchPickerOption } from "../../../components/ui/search-picker";
 import Tooltip from "../../../components/ui/tooltip";
@@ -32,6 +37,7 @@ import { Button } from "../../../components/ui/visual-language/button";
 import DeleteConfirmModal from "../../../components/widgets/delete-confirm-dialog";
 import { getBackendUrl } from "../../../lib/api";
 import { writeClipboardText } from "../../../lib/clipboard";
+import { CommandFailedError } from "../../../lib/command-result";
 import { getLogger } from "../../../lib/logger";
 import {
   deleteShowfileAndAwait,
@@ -52,6 +58,7 @@ import {
   type AvailableShowfile,
   type AvailableShowfilesResponse,
   type DeletedShowfile,
+  deletedShowfileLabel,
   deleteShowfileMessage,
   draftShowfileName,
   formatModifiedTime,
@@ -59,11 +66,14 @@ import {
   modifiedTimeMs,
   mostRecentlyUpdatedShowfileNames,
   newestDeletedShowfile,
+  type PendingShowfileConversion,
   savedShowfileRevisionName,
   showfileGroupModifiedTimeMs,
   showfileLoadError,
   showfileRevisionPathLabel,
 } from "../model/showfile-discovery";
+import { ConvertShowfilesDialog } from "./convert-showfiles";
+import { confirmShowfileOpen } from "./open-check";
 
 const log = getLogger(import.meta.url);
 
@@ -130,6 +140,11 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
     new Set(),
   );
   const [trash, setTrash] = createSignal<DeletedShowfile[]>([]);
+  const [conversion, setConversion] =
+    createSignal<PendingShowfileConversion | null>(null);
+  const [isConvertPromptOpen, setConvertPromptOpen] = createSignal(false);
+  const [pendingRestore, setPendingRestore] =
+    createSignal<DeletedShowfile | null>(null);
   const [pendingDelete, setPendingDelete] =
     createSignal<AvailableShowfile | null>(null);
   const [isConfirmingEmptyTrash, setConfirmingEmptyTrash] = createSignal(false);
@@ -157,6 +172,7 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
       const body = (await response.json()) as AvailableShowfilesResponse;
       setShowfiles(body.showfiles ?? []);
       setTrash(body.trash ?? []);
+      setConversion(body.conversion ?? null);
       setExpandedShowfiles(new Set<string>());
     } catch (caught) {
       if (controller.signal.aborted) {
@@ -165,6 +181,7 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
       log.warn("failed to load available showfiles", caught);
       setShowfiles([]);
       setTrash([]);
+      setConversion(null);
       setError("Could not load showfiles.");
     } finally {
       if (abortController === controller) {
@@ -200,10 +217,15 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
     });
   };
 
-  /** Send the selected showfile or revision through the load flow. */
+  /**
+   * Checks the selected show's stored files, then sends what the operator settled on through
+   * the load flow. The picker stays open when the check ends with nothing to open.
+   */
   const openSelection = async (selection: OpenShowfileSelection) => {
     try {
-      await props.onOpen(selection);
+      const checked = await confirmShowfileOpen(selection, props.onClose);
+      if (!checked) return;
+      await props.onOpen(checked);
       props.onClose();
     } catch (caught) {
       log.warn("failed to open showfile selection", caught);
@@ -217,22 +239,48 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
   const isOpenShowfile = (showfile: AvailableShowfile) =>
     normalizedShowfileName(openShowfileName()) === showfile.name;
 
-  /** Reports a failed trash operation as a toast so the list stays usable, even from Undo. */
+  /**
+   * Reports a failed trash operation as a toast so the list stays usable, even from Undo.
+   * A failure the backend reported is already shown by the shared command result handler.
+   */
   const reportTrashError = (caught: unknown, fallback: string) => {
     log.warn(fallback, caught);
+    if (caught instanceof CommandFailedError) return;
     pushToast("error", caught instanceof Error ? caught.message : fallback);
   };
 
-  /** Restores a deleted show and refreshes the list so it reappears. */
-  const restoreDeleted = async (entry: DeletedShowfile) => {
+  /** Restores a deleted show under `name` and refreshes the list so it reappears. */
+  const restoreDeletedAs = async (entry: DeletedShowfile, name: string) => {
     try {
-      await restoreDeletedShowfileAndAwait(entry.id);
-      pushToast("success", `Restored "${entry.name}"`);
+      await restoreDeletedShowfileAndAwait(
+        entry.id,
+        name === entry.name ? undefined : name,
+      );
+      pushToast("success", `Restored "${name}"`);
     } catch (caught) {
       reportTrashError(caught, "Could not restore showfile.");
       return;
     }
     await loadShowfiles();
+  };
+
+  /**
+   * Restores a deleted show under its own name, or asks first when another show uses
+   * that name now.
+   */
+  const restoreDeleted = async (entry: DeletedShowfile) => {
+    if (entry.restoreName !== entry.name) {
+      setPendingRestore(entry);
+      return;
+    }
+    await restoreDeletedAs(entry, entry.name);
+  };
+
+  /** Restores the show the name prompt is about under the free name it offered. */
+  const confirmRestoreAsFreeName = async () => {
+    const entry = pendingRestore();
+    setPendingRestore(null);
+    if (entry) await restoreDeletedAs(entry, entry.restoreName);
   };
 
   /** Moves the confirmed show to the trash and offers an undo toast. */
@@ -320,6 +368,30 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
                   onClick={() => void loadShowfiles()}
                 >
                   Retry
+                </Button>
+              </Alert>
+            )}
+          </Show>
+
+          <Show when={!isLoading() && !error() && conversion()}>
+            {(pending) => (
+              <Alert
+                variant="important"
+                density="compact"
+                class="mb-3"
+                data-testid="showfiles-need-conversion"
+              >
+                <p>
+                  {pending().shows === 1
+                    ? "1 show from an earlier version is not listed until it is converted."
+                    : `${pending().shows} shows from an earlier version are not listed until they are converted.`}
+                </p>
+                <Button
+                  size="compact"
+                  type="button"
+                  onClick={() => setConvertPromptOpen(true)}
+                >
+                  Convert
                 </Button>
               </Alert>
             )}
@@ -596,7 +668,7 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
                   <div class="flex items-center gap-3 border-t border-gray-800 px-4 py-2">
                     <span class="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span class="truncate text-sm text-gray-200">
-                        {entry.name}
+                        {deletedShowfileLabel(entry)}
                       </span>
                       <span class="truncate text-xs text-gray-500">
                         Deleted {formatModifiedTime(entry.deletedAtMs)} ·
@@ -606,7 +678,7 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
                     <Button
                       size="compact"
                       type="button"
-                      aria-label={`Restore showfile ${entry.name}`}
+                      aria-label={`Restore showfile ${deletedShowfileLabel(entry)}`}
                       onClick={() => void restoreDeleted(entry)}
                     >
                       <ArrowCounterClockwiseIcon class="size-3.5" aria-hidden />
@@ -619,6 +691,14 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
           </Show>
         </DialogBody>
       </Dialog>
+      <ConvertShowfilesDialog
+        conversion={isConvertPromptOpen() ? conversion() : null}
+        onCancel={() => setConvertPromptOpen(false)}
+        onDone={() => {
+          setConvertPromptOpen(false);
+          void loadShowfiles();
+        }}
+      />
       <DeleteConfirmModal
         isOpen={pendingDelete() !== null}
         title="Delete Showfile"
@@ -630,6 +710,33 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
         onCancel={() => setPendingDelete(null)}
         onConfirm={() => void confirmDelete()}
       />
+      <Dialog
+        kind="task"
+        isOpen={pendingRestore() !== null}
+        title={`A show named "${pendingRestore()?.name ?? ""}" already exists`}
+        onDismiss={() => setPendingRestore(null)}
+        onSubmit={() => void confirmRestoreAsFreeName()}
+        class="max-w-lg"
+        blockBackgroundKeys
+      >
+        <DialogBody>
+          <p class="text-neutral-200">
+            To restore this show under its own name, delete or rename the show
+            that uses the name now. You can also restore it as "
+            {pendingRestore()?.restoreName}".
+          </p>
+        </DialogBody>
+        <DialogFooter>
+          <DialogCancelButton />
+          <Button
+            variant="primary"
+            type="button"
+            onClick={() => void confirmRestoreAsFreeName()}
+          >
+            Restore with new name
+          </Button>
+        </DialogFooter>
+      </Dialog>
       <DeleteConfirmModal
         isOpen={isConfirmingEmptyTrash()}
         title="Empty Trash"

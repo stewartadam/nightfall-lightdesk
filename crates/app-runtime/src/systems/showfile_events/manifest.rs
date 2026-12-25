@@ -47,17 +47,41 @@ struct ShowfileSnapshotManifest {
 #[serde(rename_all = "camelCase")]
 struct ShowfileDraftManifest {
     based_on_state_hash: String,
+    /// The save the draft was checked out from or last saved as. It identifies the draft's base
+    /// even when that save was written by an older version and hashes differently once loaded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    based_on_revision: Option<String>,
 }
 
 impl ShowfileManifest {
+    /// Return the label of the show state the adjacent snapshot holds.
+    pub(super) fn state_hash(&self) -> &str {
+        &self.snapshot.state_hash
+    }
+
     /// Return when the sidecar was written for operator-facing discovery metadata.
     pub(super) fn updated_at_unix_ms(&self) -> u64 {
         self.snapshot.updated_at_unix_ms
     }
 
-    /// Return the semantic snapshot hash used for saved-to-draft comparisons.
-    pub(super) fn state_hash(&self) -> &str {
-        &self.snapshot.state_hash
+    /// Return whether this draft holds nothing beyond the show's newest save.
+    ///
+    /// A draft that records the save it is based on is clean when that is the newest save and
+    /// the draft has not changed since. Other drafts are compared by state hash.
+    pub(super) fn is_clean_draft_of(
+        &self,
+        newest_revision: Option<&str>,
+        saved_state_hash: Option<&str>,
+    ) -> bool {
+        let Some(draft) = &self.draft else {
+            return false;
+        };
+        match (&draft.based_on_revision, newest_revision) {
+            (Some(base), Some(newest)) => {
+                base == newest && draft.based_on_state_hash == self.snapshot.state_hash
+            }
+            _ => saved_state_hash.is_some_and(|saved| self.matches_clean_state_hash(saved)),
+        }
     }
 
     /// Return whether both sides of a clean draft match an expected semantic state hash.
@@ -92,6 +116,11 @@ pub(super) fn write_showfile_manifest_to_dir(
     let snapshot_path = showfile_snapshot_path_in_dir(show_data_dir);
     let (snapshot_size_bytes, snapshot_modified_at_unix_nanos) =
         snapshot_file_identity(&snapshot_path)?;
+    let path = show_data_dir.join(SHOWFILE_MANIFEST_FILENAME);
+    // A rewrite on the same base keeps the save the draft belongs to.
+    let previous_base = read_manifest_file(&path)
+        .ok()
+        .and_then(|manifest| manifest.draft);
     let manifest = ShowfileManifest {
         schema_version: SHOWFILE_MANIFEST_SCHEMA_VERSION,
         snapshot: ShowfileSnapshotManifest {
@@ -100,19 +129,18 @@ pub(super) fn write_showfile_manifest_to_dir(
             snapshot_modified_at_unix_nanos,
             updated_at_unix_ms: current_unix_millis(),
         },
-        draft: based_on_state_hash.map(|hash| ShowfileDraftManifest {
-            based_on_state_hash: snapshot_hash_label(hash),
+        draft: based_on_state_hash.map(|hash| {
+            let based_on_state_hash = snapshot_hash_label(hash);
+            let based_on_revision = previous_base
+                .filter(|previous| previous.based_on_state_hash == based_on_state_hash)
+                .and_then(|previous| previous.based_on_revision);
+            ShowfileDraftManifest {
+                based_on_state_hash,
+                based_on_revision,
+            }
         }),
     };
-    let json = serde_json::to_string_pretty(&manifest)
-        .map_err(|error| format!("failed to serialize showfile manifest: {error}"))?;
-    let path = show_data_dir.join(SHOWFILE_MANIFEST_FILENAME);
-    std::fs::write(&path, json).map_err(|error| {
-        format!(
-            "failed to write showfile manifest {}: {error}",
-            path.display()
-        )
-    })?;
+    write_manifest_file(&path, &manifest)?;
     let legacy_path = show_data_dir.join(LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME);
     match std::fs::remove_file(&legacy_path) {
         Ok(()) => Ok(()),
@@ -124,12 +152,29 @@ pub(super) fn write_showfile_manifest_to_dir(
     }
 }
 
-/// Read a sidecar and reject metadata that cannot describe the adjacent snapshot file.
-pub(super) fn read_current_showfile_manifest_from_dir(
-    show_data_dir: &Path,
-) -> Result<ShowfileManifest, String> {
-    let manifest_path = show_data_dir.join(SHOWFILE_MANIFEST_FILENAME);
-    let json = std::fs::read_to_string(&manifest_path).map_err(|error| {
+/// Replace a sidecar file so that a reader never sees part of it.
+fn write_manifest_file(path: &Path, manifest: &ShowfileManifest) -> Result<(), String> {
+    let json = serde_json::to_string_pretty(manifest)
+        .map_err(|error| format!("failed to serialize showfile manifest: {error}"))?;
+    let write = || -> std::io::Result<()> {
+        let mut temporary =
+            tempfile::NamedTempFile::new_in(path.parent().unwrap_or(Path::new(".")))?;
+        std::io::Write::write_all(&mut temporary, json.as_bytes())?;
+        temporary.as_file().sync_all()?;
+        temporary.persist(path).map_err(|error| error.error)?;
+        Ok(())
+    };
+    write().map_err(|error| {
+        format!(
+            "failed to write showfile manifest {}: {error}",
+            path.display()
+        )
+    })
+}
+
+/// Read and parse a sidecar file without comparing it to the snapshot beside it.
+fn read_manifest_file(manifest_path: &Path) -> Result<ShowfileManifest, String> {
+    let json = std::fs::read_to_string(manifest_path).map_err(|error| {
         format!(
             "failed to read showfile manifest {}: {error}",
             manifest_path.display()
@@ -148,6 +193,27 @@ pub(super) fn read_current_showfile_manifest_from_dir(
             manifest_path.display()
         ));
     }
+    Ok(manifest)
+}
+
+/// Record the save a draft was checked out from or has just been saved as.
+pub(super) fn set_draft_base_revision(draft_dir: &Path, revision: &str) -> Result<(), String> {
+    let path = draft_dir.join(SHOWFILE_MANIFEST_FILENAME);
+    let mut manifest = read_manifest_file(&path)?;
+    let draft = manifest
+        .draft
+        .as_mut()
+        .ok_or_else(|| format!("{} does not describe a draft", path.display()))?;
+    draft.based_on_revision = Some(revision.to_owned());
+    write_manifest_file(&path, &manifest)
+}
+
+/// Read a sidecar and reject metadata that cannot describe the adjacent snapshot file.
+pub(super) fn read_current_showfile_manifest_from_dir(
+    show_data_dir: &Path,
+) -> Result<ShowfileManifest, String> {
+    let manifest_path = show_data_dir.join(SHOWFILE_MANIFEST_FILENAME);
+    let manifest = read_manifest_file(&manifest_path)?;
 
     let snapshot_path = showfile_snapshot_path_in_dir(show_data_dir);
     let (snapshot_size_bytes, snapshot_modified_at_unix_nanos) =

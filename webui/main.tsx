@@ -16,6 +16,7 @@ import EngineConnection from "./components/shell/runtime/engine-connection";
 import { StartupController, StartupOverlaps } from "./components/shell/startup";
 import { isFixtureEditorWindow } from "./features/fixture-editor/services/editor-window";
 import NewShowfileNameModal from "./features/showfile/dialogs/new-showfile-name";
+import { ShowfileOpenCheckHost } from "./features/showfile/dialogs/open-check";
 import { APP_NAME, APP_TITLE } from "./lib/app-metadata";
 import {
   initFeatureFlags,
@@ -217,6 +218,7 @@ function App() {
         <StartupOverlaps hold={holdStartupSplash()} />
       </div>
       <NewShowfileNameModal />
+      <ShowfileOpenCheckHost />
     </div>
   );
 }

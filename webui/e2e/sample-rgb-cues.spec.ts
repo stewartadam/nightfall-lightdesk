@@ -41,7 +41,7 @@ test("sample RGB cues have the requested values and labels", async ({
     readShowfileJsonSync(
       join(
         backendSlot.dataDir,
-        "drafts/RGB Samples.nightfall-show/showfile.json",
+        "shows/RGB Samples.nightfall-show/draft/showfile.json",
       ),
     ),
   );
