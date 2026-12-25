@@ -114,7 +114,10 @@ impl AudioOutputDiscovery {
             .spawn(capture)
         {
             Ok(worker) => self.pending = Some(worker),
-            Err(error) => tracing::warn!(%error, "Could not start audio device discovery"),
+            Err(error) => tracing::warn!(
+                %error,
+                "Could not start audio device discovery; keeping the previous device list"
+            ),
         }
     }
 

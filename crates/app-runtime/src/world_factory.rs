@@ -75,8 +75,9 @@ impl WorldFactory {
                 runtime_config.transports.network_input_enabled,
                 runtime_config.transports.usb_output_enabled,
             ),
+            client_transport: ClientTransport::default()
+                .with_engine_id(runtime_config.engine_id.clone()),
             runtime_config,
-            client_transport: ClientTransport::default(),
             telemetry: crate::telemetry::TelemetryHost::load(),
         }
     }
@@ -109,6 +110,16 @@ impl WorldFactory {
             client_transport: ClientTransport::default(),
             telemetry: None,
         }
+    }
+
+    /// Serves every world this factory builds on the port its host reserved.
+    #[must_use]
+    pub fn with_port_reservation(
+        mut self,
+        reservation: nightfall_websocket::PortReservation,
+    ) -> Self {
+        self.client_transport = self.client_transport.with_port_reservation(reservation);
+        self
     }
 
     /// Serves the built web UI from the backend port of every world this factory builds.

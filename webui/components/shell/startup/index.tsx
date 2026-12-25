@@ -26,6 +26,7 @@ import {
   transitionAppLifecycle,
 } from "../../../state/app-lifecycle";
 import { continueStartupAsPrimary } from "./controller";
+import { EngineStartDialog } from "./engine-start-dialog";
 import { shouldShowStartupSplash, startupPhaseForLifecycle } from "./model";
 import {
   clearE2eAutoOpenStartupShowfileRequest,
@@ -259,6 +260,7 @@ export function StartupOverlaps(props: StartupOverlapsProps) {
           props.hold === true,
         )}
       />
+      <EngineStartDialog />
       <ShowfileDraftRecoveryModal
         draft={showStartupShowfilePicker() ? null : lifecycle().draftRecovery}
         error={lifecycle().recoveryError}

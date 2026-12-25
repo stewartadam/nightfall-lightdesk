@@ -99,10 +99,13 @@ export async function installDiagnosticNativeMock(
       async invoke(command: string, args: Record<string, unknown>) {
         if (command === "plugin:event|listen") {
           const id = nextId++;
-          listeners.set(id, args.handler as number);
+          // Only menu subscriptions receive the emulated menu events.
+          if (args.event === "nightfall:menu-action")
+            listeners.set(id, args.handler as number);
           return id;
         }
         if (command === "plugin:event|unlisten") return;
+        if (command === "engine_start_status") return { phase: "started" };
         if (command === "export_diagnostics") {
           desktop.saveDialogOpened = true;
           if (desktop.cancelSave) return null;

@@ -11,6 +11,7 @@ import test from "node:test";
 
 import {
   getBackendUrl,
+  getEngineProtocol,
   getWebSocketUrl,
   resolveBackendPort,
   resolveBackendUrl,
@@ -24,11 +25,16 @@ test("desktop runtime port reaches public URL helpers without Vite env", () => {
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
   Object.defineProperty(globalThis, "window", {
     configurable: true,
-    value: { __TAURI_INTERNALS__: {}, __NIGHTFALL_BACKEND_PORT__: 3891 },
+    value: {
+      __TAURI_INTERNALS__: {},
+      __NIGHTFALL_BACKEND_PORT__: 3891,
+      __NIGHTFALL_ENGINE_ID__: "a1b2",
+    },
   });
   try {
     assert.equal(getBackendUrl(), "http://localhost:3891");
     assert.equal(getWebSocketUrl(), "ws://localhost:3891/ws");
+    assert.equal(getEngineProtocol(), "nightfall.engine.a1b2");
   } finally {
     if (originalWindow)
       Object.defineProperty(globalThis, "window", originalWindow);

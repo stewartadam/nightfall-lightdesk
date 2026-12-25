@@ -285,7 +285,7 @@ impl AudioWorker {
                 let mut stream_handle = match open_output_sink(None) {
                     Ok(handle) => handle,
                     Err(error) => {
-                        tracing::warn!("{error}");
+                        tracing::warn!("{error}; audio playback disabled");
                         return;
                     }
                 };
@@ -493,7 +493,7 @@ impl AudioWorker {
                                 );
                             }
                             Err(error) => {
-                                tracing::error!("{error}");
+                                tracing::error!("{error}; keeping the current audio output");
                             }
                         },
                         AudioWorkerCommand::Shutdown => break,

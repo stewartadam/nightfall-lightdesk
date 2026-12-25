@@ -64,6 +64,8 @@ pub(crate) struct ListenerTaskConfig {
     pub requests: watch::Receiver<ListenerRequest>,
     pub status: watch::Sender<ExternalControlState>,
     pub settings_path: Option<PathBuf>,
+    /// Port held since the host checked it; the server reserves it itself when absent.
+    pub reservation: Option<crate::PortReservation>,
 }
 
 /// Channels connecting engine-owned preferences to the asynchronous listener.
@@ -97,6 +99,7 @@ pub(crate) fn initialize_listener_control(
             requests: request_rx,
             status: status_tx,
             settings_path: path,
+            reservation: None,
         },
     )
 }

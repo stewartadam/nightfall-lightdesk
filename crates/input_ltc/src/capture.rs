@@ -60,7 +60,11 @@ impl LtcCapture {
                         if retrying {
                             tracing::debug!(?input, %error, "Could not reopen LTC audio input");
                         } else {
-                            tracing::warn!(?input, %error, "Could not open LTC audio input");
+                            tracing::warn!(
+                                ?input,
+                                %error,
+                                "Could not open LTC audio input; no LTC is read from it, retrying in the background"
+                            );
                         }
                         return;
                     }
@@ -71,7 +75,9 @@ impl LtcCapture {
                 }
                 drop(stream);
             })
-            .map_err(|error| tracing::warn!(%error, "Could not start LTC input thread"))
+            .map_err(|error| {
+                tracing::warn!(%error, "Could not start LTC input thread; retrying in the background");
+            })
             .ok();
         Self { stop, thread }
     }
