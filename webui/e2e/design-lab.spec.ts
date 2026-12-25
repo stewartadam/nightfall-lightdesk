@@ -51,15 +51,15 @@ test("object tiles reflow without resizing and display tags", async ({
   });
 
   await page
-    .getByRole("textbox", { name: "Search groups" })
+    .getByRole("searchbox", { name: "Search groups" })
     .fill("Bstrip 1 left");
   await expect(tiles).toHaveCount(1);
   await expect(first).toHaveCSS("width", `${original.width}px`);
   await expect(first).toHaveCSS("height", `${original.height}px`);
-  await page.getByRole("textbox", { name: "Search groups" }).fill("");
+  await page.getByRole("searchbox", { name: "Search groups" }).fill("");
 
   for (const density of ["Comfort", "Compact"]) {
-    await page.getByRole("button", { name: density, exact: true }).click();
+    await page.getByRole("radio", { name: density, exact: true }).click();
     for (const tab of ["Groups", "Flows"]) {
       await page
         .locator(".dv-tab")
@@ -118,7 +118,7 @@ test("design lab supports styling, tiles, cue edits, and dock resizing", async (
     properties.getByRole("button", { name: "Blue accent" }),
   ).toBeVisible();
   await expect(
-    properties.getByRole("button", { name: "Compact", exact: true }),
+    properties.getByRole("radio", { name: "Compact", exact: true }),
   ).toBeVisible();
   await expect(
     properties.getByRole("button", { name: "Reset layout", exact: true }),
@@ -145,7 +145,7 @@ test("design lab supports styling, tiles, cue edits, and dock resizing", async (
     .getByRole("region", { name: "Group library" })
     .locator(".tile-grid");
   await expect(tileGrid).toHaveCSS("padding-left", "18px");
-  await page.getByRole("button", { name: "Compact", exact: true }).click();
+  await page.getByRole("radio", { name: "Compact", exact: true }).click();
   await expect(page.locator(".design-lab")).toHaveClass(/compact/);
   // Compact tightens panel spacing while tiles keep their fixed geometry.
   await expect(tileGrid).toHaveCSS("padding-left", "12px");
@@ -194,18 +194,17 @@ test("design lab supports styling, tiles, cue edits, and dock resizing", async (
     name: "Design controls",
   });
   await expect(designControls.getByText("Tab position")).toHaveCount(0);
-  await expect(designControls.getByText("Table structure")).toHaveCount(0);
+  await expect(designControls.getByText("Column guides")).toHaveCount(0);
   await expect(
     page
       .getByRole("region", { name: "Data grid example" })
-      .getByRole("group", { name: "Table structure" })
       .getByRole("switch", { name: "Column guides" }),
   ).toBeChecked();
   await page
     .getByRole("navigation", { name: "Component index" })
     .getByRole("button", { name: /Docking/ })
     .click();
-  await page.getByRole("button", { name: "Bottom tabs", exact: true }).click();
+  await page.getByRole("radio", { name: "Bottom", exact: true }).click();
   await page.getByRole("region", { name: "Docking examples" }).screenshot({
     path: testInfo.outputPath("docking-options.png"),
   });
@@ -225,7 +224,7 @@ test("design lab supports styling, tiles, cue edits, and dock resizing", async (
     .getByRole("navigation", { name: "Component index" })
     .getByRole("button", { name: /Docking/ })
     .click();
-  await page.getByRole("button", { name: "Top tabs", exact: true }).click();
+  await page.getByRole("radio", { name: "Top", exact: true }).click();
   await page
     .getByRole("navigation", { name: "Component index" })
     .getByRole("button", { name: /Data grid/ })
@@ -278,9 +277,9 @@ test("design lab supports styling, tiles, cue edits, and dock resizing", async (
       name: /Metronome pulse with alternating accents/,
     }),
   ).toBeVisible();
-  await page.getByRole("textbox", { name: "Search flows" }).fill("modulated");
+  await page.getByRole("searchbox", { name: "Search flows" }).fill("modulated");
   await expect(page.locator(".object-tile:visible")).toHaveCount(1);
-  await page.getByRole("textbox", { name: "Search flows" }).fill("");
+  await page.getByRole("searchbox", { name: "Search flows" }).fill("");
   await page.screenshot({
     path: testInfo.outputPath("graphite-blue-flows.png"),
     fullPage: true,
@@ -312,8 +311,8 @@ test("design lab supports styling, tiles, cue edits, and dock resizing", async (
     properties.getByRole("button", { name: "Blue accent" }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(
-    properties.getByRole("button", { name: "Compact", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+    properties.getByRole("radio", { name: "Compact", exact: true }),
+  ).toBeChecked();
   await expect(
     page.getByRole("region", { name: "Group library" }),
   ).toBeVisible();
@@ -458,14 +457,8 @@ test("adjacent selected cells share a perimeter and optional column guides", asy
   await expect(cell(2, 2)).toHaveCSS("border-right-width", "1px");
   await expect(cell(2, 2)).toHaveCSS("border-left-width", "0px");
   await expect(cell(2, 2)).toHaveCSS("border-top-width", "0px");
-  await expect(cell(2, 2)).toHaveCSS(
-    "border-right-color",
-    "rgba(255, 255, 255, 0.094)",
-  );
-  await expect(cell(2, 2)).toHaveCSS(
-    "border-bottom-color",
-    "rgba(255, 255, 255, 0.094)",
-  );
+  await expect(cell(2, 2)).toHaveCSS("border-right-color", "rgb(52, 56, 59)");
+  await expect(cell(2, 2)).toHaveCSS("border-bottom-color", "rgb(52, 56, 59)");
   await page.screenshot({
     path: testInfo.outputPath("selection-with-guides.png"),
     fullPage: true,
@@ -852,7 +845,7 @@ test("popup catalog launches dialogs and a stateful Dockview popout", async ({
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/design-lab.html");
   const index = page.getByRole("navigation", { name: "Component index" });
-  await index.getByRole("button", { name: /Popups & popouts/ }).click();
+  await index.getByRole("button", { name: /Popups and popouts/ }).click();
   const panel = page.getByRole("region", { name: "Popup examples" });
   await panel.getByRole("button", { name: "Open editor dialog" }).click();
   const editor = page.getByRole("dialog", { name: "Edit sample group" });
@@ -874,7 +867,7 @@ test("popup catalog launches dialogs and a stateful Dockview popout", async ({
   await panel.getByRole("button", { name: "Open floating panel" }).click();
   const note = page.getByRole("textbox", { name: "Preview note" });
   await note.fill("Keep this note");
-  await index.getByRole("button", { name: /Popups & popouts/ }).click();
+  await index.getByRole("button", { name: /Popups and popouts/ }).click();
   const popupPromise = page.waitForEvent("popup");
   await panel.getByRole("button", { name: "Open pop-out window" }).click();
   const popup = await popupPromise;
@@ -992,4 +985,36 @@ test("toast catalog emits and dismisses typed notifications", async ({
   await expect(panel.getByRole("status")).toHaveText(
     "Sample notifications allowed.",
   );
+});
+
+/**
+ * Checks that `?component=` opens the named demo on a first visit and over a restored layout,
+ * that the address follows the demo in view, and that an unknown name leaves the default layout.
+ */
+test("a link opens the demo it names", async ({ page }) => {
+  await page.goto("/design-lab.html?component=badges");
+  const badges = page.getByRole("region", { name: "Badge examples" });
+  await expect(badges).toBeVisible();
+  const index = page.getByRole("navigation", { name: "Component index" });
+  await expect(
+    index.getByRole("button", { name: "Badges", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+
+  await index.getByRole("button", { name: "Switches", exact: true }).click();
+  await expect(page).toHaveURL(/\?component=switches$/);
+
+  await page.goto("/design-lab.html?component=alerts");
+  await expect(
+    page.getByRole("region", { name: "Alert examples" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("tab", { name: "Switches", exact: true }),
+  ).toHaveCount(1);
+
+  await page.evaluate(() => sessionStorage.clear());
+  await page.goto("about:blank");
+  await page.goto("/design-lab.html?component=missing");
+  await expect(
+    page.getByRole("region", { name: "Interactive dock workspace" }),
+  ).toBeVisible();
 });

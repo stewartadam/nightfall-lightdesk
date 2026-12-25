@@ -11,6 +11,7 @@ import { PlusIcon } from "@squidlab/phosphor-solid/plus";
 import { XIcon } from "@squidlab/phosphor-solid/x";
 import { createSignal } from "solid-js";
 import { RangeSlider } from "../components/ui/range-slider";
+import { SegmentedControl } from "../components/ui/segmented-control";
 import { ToggleSwitch } from "../components/ui/toggle-switch";
 import { Button } from "../components/ui/visual-language/button";
 import {
@@ -30,8 +31,7 @@ export function SliderDemo() {
   const [disabled, setDisabled] = createSignal(false);
   return (
     <section class="properties lab-panel" aria-label="Slider examples">
-      <div class="eyebrow">RANGE SLIDER</div>
-      <h2>Precise by hand or by number.</h2>
+      <h2>Sliders</h2>
       <div class="demo-fields">
         <div
           class="property-section"
@@ -95,13 +95,10 @@ export function SliderDemo() {
 /** Displays shared button variants and a stateful toggle without touching show data. */
 export function ButtonDemo() {
   const [enabled, setEnabled] = createSignal(false);
-  const [notice, setNotice] = createSignal(
-    "Choose an action to try its feedback.",
-  );
+  const [notice, setNotice] = createSignal("");
   return (
     <section class="properties lab-panel" aria-label="Button examples">
-      <div class="eyebrow">BUTTON</div>
-      <h2>Actions with a clear hierarchy.</h2>
+      <h2>Buttons</h2>
       <p class="field-help">
         Press and hold a button, or focus it and hold Space, to feel its pressed
         state.
@@ -194,30 +191,22 @@ export function DockingDemo(props: {
 }) {
   return (
     <section class="properties lab-panel" aria-label="Docking examples">
-      <div class="eyebrow">DOCKVIEW HOST</div>
-      <h2>A workspace you can arrange.</h2>
+      <h2>Docking</h2>
       <p class="field-help">
         Drag tabs to reorder or split regions. Tab dragging uses smooth
         animation. Drag the grips to resize.
       </p>
       <div class="property-section">
         <div class="section-label">Tab position</div>
-        <div class="segmented demo-toggle">
-          <Button
-            aria-label="Top tabs"
-            aria-pressed={props.position === "top"}
-            onClick={() => props.onPosition("top")}
-          >
-            Top
-          </Button>
-          <Button
-            aria-label="Bottom tabs"
-            aria-pressed={props.position === "bottom"}
-            onClick={() => props.onPosition("bottom")}
-          >
-            Bottom
-          </Button>
-        </div>
+        <SegmentedControl
+          label="Tab position"
+          options={[
+            { value: "top", label: "Top" },
+            { value: "bottom", label: "Bottom" },
+          ]}
+          value={props.position}
+          onChange={props.onPosition}
+        />
       </div>
       <div class="property-section">
         <label class="block">

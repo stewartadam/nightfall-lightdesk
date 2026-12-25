@@ -89,6 +89,11 @@ jobs:
           NIGHTFALL_BUILD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: pnpm run demo:bundle
 
+      - name: Build the design lab
+        env:
+          NIGHTFALL_BUILD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: pnpm run design-lab:build
+
       - name: Run the Chromium product flow
         if: inputs.product-flows
         run: pnpm run demo:test --browser chromium
@@ -102,5 +107,14 @@ jobs:
         with:
           name: nightfall-browser-demo-${{ github.sha }}
           path: webui/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+      # Published beside the Developer Guide in previews and on the website.
+      - name: Upload the design lab
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: nightfall-design-lab-${{ github.sha }}
+          path: webui/design-lab/dist/
           if-no-files-found: error
           retention-days: 7

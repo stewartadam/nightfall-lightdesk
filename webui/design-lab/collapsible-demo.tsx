@@ -25,8 +25,7 @@ export function CollapsibleDemo() {
   };
   return (
     <section class="properties lab-panel" aria-label="Collapsible examples">
-      <div class="eyebrow">COLLAPSIBLE SECTIONS</div>
-      <h2>Disclosure with header actions.</h2>
+      <h2>Collapsibles</h2>
       <p class="field-help">
         Click a header or press Enter or Space on it to toggle. Counts and
         buttons beside the header never toggle the section.
@@ -65,7 +64,7 @@ export function CollapsibleDemo() {
           Lazy content mounts only while the section is open.
         </Collapsible>
       </div>
-      <div class="eyebrow">CONTROLLED</div>
+      <h3 class="lab-subheading">Controlled</h3>
       <div class="widget-alert-actions">
         <Button size="compact" onClick={() => setAll(true)}>
           Expand all
@@ -92,7 +91,7 @@ export function CollapsibleDemo() {
           6 house-light dimmers patched to universe 2.
         </Collapsible>
       </div>
-      <div class="eyebrow">PLAIN</div>
+      <h3 class="lab-subheading">Plain</h3>
       <div class="widget-collapsible-stack">
         <Collapsible
           variant="plain"

@@ -213,12 +213,17 @@ test("vertical faders synchronize keyboard pointer and reset values", async ({
   await expect(intensity).toHaveAttribute("aria-valuenow", "65.0");
   await expect(panel.getByLabel("Speed readout")).toHaveText("100%");
   await expect(panel.locator(".noUi-state-tap")).toHaveCount(0);
-  const trackBounds = (await track.boundingBox())!;
-  const handleBounds = (await intensity.boundingBox())!;
-  const handlePosition =
-    (handleBounds.y + handleBounds.height / 2 - trackBounds.y) /
-    trackBounds.height;
-  expect(handlePosition).toBeCloseTo(0.35, 1);
+  // The handle glides to its new value after a tap, so wait for it to settle.
+  await expect
+    .poll(async () => {
+      const trackBounds = (await track.boundingBox())!;
+      const handleBounds = (await intensity.boundingBox())!;
+      return (
+        (handleBounds.y + handleBounds.height / 2 - trackBounds.y) /
+        trackBounds.height
+      );
+    })
+    .toBeCloseTo(0.35, 1);
   await page.screenshot({
     path: testInfo.outputPath("faders.png"),
     fullPage: true,
@@ -436,12 +441,17 @@ test("badges show tones, appearances and corner counts", async ({
   page,
 }, testInfo) => {
   const panel = await openDemo(page, "Badges", "Badge examples");
-  for (const appearance of ["outline", "soft", "solid"]) {
+  // One badge per tone, plus the size, icon and identifier samples.
+  for (const [appearance, count] of [
+    ["outline", 7],
+    ["soft", 9],
+    ["solid", 6],
+  ] as const) {
     await expect(
       panel.locator(
-        `[data-component="Badge"][data-appearance="${appearance}"][data-uppercase="true"]`,
+        `[data-component="Badge"][data-appearance="${appearance}"]`,
       ),
-    ).toHaveCount(appearance === "soft" ? 7 : 6);
+    ).toHaveCount(count);
   }
   const counts = panel.locator('[data-component="CountBadge"]');
   await expect(counts).toHaveText(["3", "3", "99+", "3"]);

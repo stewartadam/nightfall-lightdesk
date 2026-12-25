@@ -6,12 +6,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-.widget-sample-card {
-  border: 1px solid var(--line);
-  border-radius: var(--nf-corner-radius, 7px);
-  padding: 16px;
-  margin-block: 16px;
-}
 .widget-switch-stack {
   display: flex;
   flex-direction: column;
@@ -111,7 +105,7 @@
   display: flex;
   min-height: 220px;
   margin-block: 12px;
-  border: 1px dashed var(--line, #34383b);
+  border: 1px dashed var(--line);
   border-radius: var(--nf-corner-radius, 6px);
 }
 .widget-fallback-sample {
