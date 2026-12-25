@@ -91,8 +91,9 @@ test("a damaged latest save offers the earlier save", async ({
   });
   await expect(message).toContainText("The Tour save from today at");
   await expect(message).toContainText(
-    `is damaged and could not be loaded. You can try loading an earlier revision, or return to the current ${OPEN_SHOW_NAME} show. The preceding save is from today at`,
+    `is damaged and could not be loaded. You can try loading an earlier revision, or return to the current ${OPEN_SHOW_NAME} show.`,
   );
+  await expect(message).toContainText("The preceding save is from today at");
   await page.screenshot({ path: test.info().outputPath("damaged-save.png") });
 
   await message.getByRole("button", { name: "Choose another" }).click();
@@ -144,7 +145,7 @@ test("an unreadable latest save is not skipped silently", async ({
     name: "The Arena showfile is damaged",
   });
   await expect(message).toContainText(
-    "The latest Arena save is damaged and could not be loaded.",
+    /The Arena save from today at .+ is damaged and could not be loaded\./,
   );
   await expect(message).toContainText("The preceding save is from today at");
   await page.screenshot({

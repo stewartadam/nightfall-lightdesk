@@ -145,8 +145,8 @@ fn damaged_and_newer_saves_are_told_apart() {
     let _ = newer;
 }
 
-/// A newest save whose manifest cannot be read is not opened silently: the check of the save
-/// before it says that a later save exists.
+/// A newest save whose manifest cannot be read is not skipped: the check reports it as the
+/// damaged latest save, with its time from its folder name and the save before it to open.
 #[test]
 fn unreadable_newest_save_is_reported() {
     let root = tempfile::tempdir().unwrap();
@@ -157,9 +157,21 @@ fn unreadable_newest_save_is_reported() {
 
     let check = check_show(&show, &CheckTarget::Latest, |_, _| {}).unwrap();
 
-    assert_eq!(check.save, SaveState::Ok);
-    assert!(check.unreadable_newer_save);
+    assert_eq!(check.save, SaveState::Damaged);
     assert!(check.latest);
+    let earlier = check.earlier_save.unwrap();
+    assert!(
+        earlier.revision.ends_with("-1.nightfall-show"),
+        "{}",
+        earlier.revision
+    );
+    let saved_at_ms = check.saved_at_ms.unwrap();
+    assert!(saved_at_ms.abs_diff(earlier.saved_at_ms) < 5_000);
+    assert_eq!(
+        save_time_ms("20261224T100947Z-24f06e24"),
+        Some(1_798_106_987_000)
+    );
+    assert_eq!(save_time_ms("not a save"), None);
 }
 
 /// A draft is checked through the media it shares with the show's saves, and a show that was

@@ -63,8 +63,7 @@ export function saveTimePhrase(savedAtMs: number, nowMs: number): string {
 }
 
 /**
- * Returns the title of the message for a save that cannot be opened, or for a show whose
- * latest save cannot be read.
+ * Returns the title of the message for a save that cannot be opened.
  */
 export function unopenableSaveTitle(
   showName: string,
@@ -111,15 +110,15 @@ function precedingSaveSentence(
 }
 
 /**
- * Returns the sentences that explain a save that cannot be opened: which save it is, what the
- * operator can do instead, and when the save before it was made.
+ * Returns the paragraphs that explain a save that cannot be opened: which save it is and what
+ * the operator can do instead, then when the save before it was made.
  */
 export function unopenableSaveMessage(
   showName: string,
   check: ShowfileCheck,
   openShowName: string | null,
   nowMs: number,
-): string {
+): string[] {
   const when =
     typeof check.savedAtMs === "number"
       ? ` from ${saveTimePhrase(check.savedAtMs, nowMs)}`
@@ -132,28 +131,16 @@ export function unopenableSaveMessage(
         ]
       : [`The ${showName} save${when} is damaged and could not be loaded.`];
   return [
-    ...sentences,
-    ...alternativesSentence(showName, Boolean(check.earlierSave), openShowName),
+    [
+      ...sentences,
+      ...alternativesSentence(
+        showName,
+        Boolean(check.earlierSave),
+        openShowName,
+      ),
+    ].join(" "),
     ...precedingSaveSentence(check.earlierSave?.savedAtMs, nowMs),
-  ].join(" ");
-}
-
-/**
- * Returns the sentences for a show whose latest save cannot be read at all, when the save
- * before it was checked instead: what happened, what the operator can do, and when the save
- * that can open was made.
- */
-export function unreadableLatestSaveMessage(
-  showName: string,
-  check: ShowfileCheck,
-  openShowName: string | null,
-  nowMs: number,
-): string {
-  return [
-    `The latest ${showName} save is damaged and could not be loaded.`,
-    ...alternativesSentence(showName, true, openShowName),
-    ...precedingSaveSentence(check.savedAtMs, nowMs),
-  ].join(" ");
+  ];
 }
 
 /** Describes one media problem as a list entry, such as "song.mp3 is missing". */
