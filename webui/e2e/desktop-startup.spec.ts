@@ -162,8 +162,10 @@ test("desktop window refuses an engine its app did not start", async ({
 
 /**
  * When another program holds the port, the window opens to its splash and explains why, without
- * reaching the other program. A failed retry keeps the dialog, Quit reaches the shell, and startup
- * continues in the same window once the engine starts.
+ * reaching the other program. A failed retry keeps the dialog, and another Nightfall quits only
+ * after a confirmation. One that keeps running gets its own step, which offers to force quit it and
+ * leaves no message behind when canceled. Quit reaches the shell, and startup continues in the same
+ * window once the engine starts.
  */
 test("desktop window explains a taken port and continues once it is free", async ({
   page,
@@ -174,6 +176,10 @@ test("desktop window explains a taken port and continues once it is free", async
     port: backendSlot.backendPort,
     inUse: true,
     details: "another program is already using the port",
+    byNightfall: true,
+    showfile: "Friday night",
+    holders: [{ pid: 1234, name: "nightfall-app" }],
+    quitFailure: null,
   };
   await page.addInitScript(
     ({ port, status }) => {
@@ -216,6 +222,8 @@ test("desktop window explains a taken port and continues once it is free", async
             }
             if (command === "engine_start_status") return current;
             if (command === "retry_engine_start") calls.push("retry");
+            if (command === "quit_other_engine") calls.push("quit-other");
+            if (command === "force_quit_other_engine") calls.push("force-quit");
             if (command === "perform_menu_action") calls.push(args.actionId);
           },
         },
@@ -243,30 +251,118 @@ test("desktop window explains a taken port and continues once it is free", async
   });
 
   await page.goto("/?e2e=1");
-  const dialog = page.getByRole("dialog", {
-    name: `Port ${backendSlot.backendPort} is already in use`,
-  });
-  await expect(dialog).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "Port conflict" });
+  const port = backendSlot.backendPort;
+  await expect(dialog).toContainText(
+    "Nightfall failed to start because its port is in use by another instance of Nightfall. Quit it, then try again.",
+  );
+  await expect(dialog.getByRole("listitem")).toHaveText([
+    `Port: ${port}`,
+    "Showfile: Friday night",
+  ]);
   await expect(page.getByTestId("startup-splash")).toBeVisible();
+  await expect(dialog.getByRole("button").first()).toHaveText("Quit");
+  await expect(dialog.getByRole("button").last()).toHaveText("Try Again");
   await page.screenshot({ path: testInfo.outputPath("port-taken.png") });
 
-  await dialog.getByRole("button", { name: "Try Again" }).click();
+  const tryAgain = dialog.getByRole("button", { name: "Try Again" });
+  await tryAgain.click();
   await expect.poll(shellCalls).toEqual(["retry"]);
   await emit({ phase: "checking" });
-  await expect(
-    dialog.getByRole("button", { name: "Trying Again…" }),
-  ).toBeDisabled();
+  await expect(tryAgain).toBeDisabled();
+  await expect(tryAgain).toHaveAttribute("aria-busy", "true");
   await page.screenshot({ path: testInfo.outputPath("port-retrying.png") });
   await emit(taken);
-  await expect(dialog.getByRole("button", { name: "Try Again" })).toBeEnabled();
+  await expect(tryAgain).toBeEnabled();
 
-  await dialog.getByRole("button", { name: "Quit" }).click();
-  await expect.poll(shellCalls).toEqual(["retry", "app.quit"]);
+  const quitOther = dialog.getByRole("button", { name: "Quit Other Instance" });
+  const confirmation = page.getByRole("dialog", {
+    name: "Quit the other instance?",
+  });
+  await quitOther.click();
+  await expect(dialog).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("quit-confirm.png") });
+  await confirmation.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirmation).toHaveCount(0);
+  await expect.poll(shellCalls).toEqual(["retry"]);
+  await quitOther.click();
+  await confirmation
+    .getByRole("button", { name: "Quit Other Instance" })
+    .click();
+  await expect.poll(shellCalls).toEqual(["retry", "quit-other"]);
+  await emit({ phase: "quittingOther", forced: false });
+  await expect(quitOther).toBeDisabled();
+  await expect(quitOther).toHaveAttribute("aria-busy", "true");
+  await page.screenshot({ path: testInfo.outputPath("quit-waiting.png") });
+
+  const forceQuit = dialog.getByRole("button", { name: "Force Quit" });
+  await emit({ ...taken, quitFailure: { reason: "unresponsive" } });
+  await expect(dialog).toContainText(
+    "The other instance did not respond. You may have to force quit it, which could lose any unsaved changes.",
+  );
+  await expect(tryAgain).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("quit-failed.png") });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).not.toContainText("did not respond");
+  await expect(tryAgain).toBeEnabled();
+
+  await emit({
+    ...taken,
+    quitFailure: { reason: "refused", details: "No space left on device" },
+  });
+  await expect(dialog).toContainText("it could not save its changes");
+  await expect(dialog).toContainText("No space left on device");
+  await forceQuit.click();
+  await expect.poll(shellCalls).toEqual(["retry", "quit-other", "force-quit"]);
+  await emit({ phase: "quittingOther", forced: true });
+  await expect(forceQuit).toBeDisabled();
+  await expect(forceQuit).toHaveAttribute("aria-busy", "true");
+  await emit({
+    ...taken,
+    quitFailure: { reason: "forceFailed", details: "Operation not permitted" },
+  });
+  await expect(dialog).toContainText(
+    "Nightfall could not force quit the other instance.",
+  );
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await emit({
+    ...taken,
+    byNightfall: false,
+    showfile: null,
+    holders: [{ pid: 1234, name: "python3" }],
+  });
+  await expect(dialog).toContainText(
+    "Nightfall failed to start because its port is in use by another application. Quit it, then try again.",
+  );
+  await expect(dialog.getByRole("listitem")).toHaveText([
+    `Port: ${port}`,
+    "Process: python3 (PID 1234)",
+  ]);
+  await expect(quitOther).toHaveCount(0);
+
+  const refused = page.getByRole("dialog", {
+    name: "Could not start the Nightfall engine",
+  });
+  await emit({ ...taken, inUse: false, details: "Permission denied" });
+  await expect(refused).toContainText(
+    `Nightfall failed to start because the requested port (${port}) could not be used.`,
+  );
+  await expect(refused).toContainText("Permission denied");
+  await page.screenshot({ path: testInfo.outputPath("port-refused.png") });
+
+  await refused.getByRole("button", { name: "Quit" }).click();
+  await expect
+    .poll(shellCalls)
+    .toEqual(["retry", "quit-other", "force-quit", "app.quit"]);
   expect(backendTraffic).toEqual([]);
 
   await emit({ phase: "started" });
   await expect(dialog).toHaveCount(0);
+  const showfiles = page.getByRole("dialog", { name: "Open Showfile" });
+  await expect(showfiles).toBeVisible();
+  // A show must be chosen at startup, so the picker offers no way to close it.
   await expect(
-    page.getByRole("dialog", { name: "Open Showfile" }),
-  ).toBeVisible();
+    showfiles.getByRole("button", { name: "Close open showfile dialog" }),
+  ).toHaveCount(0);
 });

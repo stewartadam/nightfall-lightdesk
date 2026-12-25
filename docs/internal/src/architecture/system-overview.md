@@ -126,7 +126,7 @@ The headless server doesn't serve the web UI's files. During development, the Vi
 
 The `nightfall-app` binary is a [Tauri](https://tauri.app/) shell. Tauri shows web content in the operating system's own webview, so the window displays the same web UI. The shell starts the same engine session as the headless server on a background thread, and adds the parts a desktop app needs:
 
-- A port check before the engine starts. The window opens to its startup splash first. If another program already uses `NIGHTFALL_PORT`, the shell starts no engine and the window shows a dialog with **Try Again** and **Quit**. A free port stays reserved until the engine listens on it. The headless server exits with an error if the port is taken.
+- A port check before the engine starts. The window opens to its startup splash first. If another program already uses `NIGHTFALL_PORT`, the shell starts no engine and the window shows a dialog with **Try Again** and **Quit**. If that program is another Nightfall, the dialog also offers **Quit Other Instance**, which sends it the normal quit command so that it saves its draft. If it keeps running, the operator can force quit it. [Port conflicts at startup](../requirements/port-conflicts.md) lists every case. A free port stays reserved until the engine listens on it. The headless server exits with an error if the port is taken.
 - An ID that the engine and its windows share for each launch. A window connects only to an engine that accepts its ID, so it never shows the show of another engine on the same port.
 - Native menus, file dialogs, and commands to export a showfile or a diagnostics bundle.
 - More windows. Each window is a separate client of the same engine.

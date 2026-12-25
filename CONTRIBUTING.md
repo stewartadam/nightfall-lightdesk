@@ -500,6 +500,27 @@ To start the desktop application with Tauri:
 pnpm tauri dev
 ```
 
+### Testing a taken port
+
+When another program holds the engine's port, the desktop app shows a dialog
+instead of starting its engine. The `port_holder` example stands in for that
+program. Start it first, then start the desktop application with the same
+`NIGHTFALL_PORT`:
+
+```sh
+cargo run -p nightfall-websocket --example port_holder -- ignores-quit
+```
+
+Run it without a case to list them all. They cover a Nightfall that quits
+slowly, refuses to quit, hangs, or freezes, and programs that aren't Nightfall.
+Add a port and an address after the case to change where it listens.
+
+To test with real instances, start `nightfall-headless` or the desktop
+application twice with a different `NIGHTFALL_DATA_DIR` each. On macOS and
+Linux, `kill -STOP <pid>` freezes an instance and `kill -CONT <pid>` resumes it.
+The Developer Guide's port conflict requirements list what the dialog must do
+in each case.
+
 ### Error reports
 
 Only official release builds send error reports. The error service address is
