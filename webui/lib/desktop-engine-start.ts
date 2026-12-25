@@ -20,18 +20,27 @@ export interface EnginePortProblem {
   port: number;
   /** Whether another program holds the port, rather than this computer refusing it. */
   inUse: boolean;
-  /** Whether that program is a Nightfall that responds, so it can be asked to quit. */
+  /** Whether that program is another Nightfall, which can be asked to quit. */
   byNightfall: boolean;
-  /** Why the other Nightfall didn't quit when it was asked to. */
-  quitError: string | null;
+  /** Why the other Nightfall still runs after the operator's last try to quit it. */
+  quitFailure: QuitFailure | null;
   /** The system's reason. */
   details: string;
 }
 
+/** Why another Nightfall still runs after the operator tried to quit it. */
+export type QuitFailure =
+  /** It didn't answer the quit command, or agreed and then never closed. */
+  | { reason: "unresponsive" }
+  /** It refused the quit command, usually because its draft can't be saved. */
+  | { reason: "refused"; details: string }
+  /** The system didn't let this app end it. */
+  | { reason: "forceFailed"; details: string };
+
 /** How far the desktop shell has come with starting its engine. */
 export type EngineStartStatus =
   | { phase: "checking" }
-  | { phase: "quittingOther" }
+  | { phase: "quittingOther"; forced: boolean }
   | ({ phase: "portUnavailable" } & EnginePortProblem)
   | { phase: "started" };
 
@@ -97,6 +106,15 @@ export async function retryEngineStart(): Promise<void> {
 export async function quitOtherEngine(): Promise<void> {
   const { invoke } = await import("@tauri-apps/api/core");
   await invoke("quit_other_engine");
+}
+
+/**
+ * Ends the Nightfall that holds the port without letting it save, then starts the engine in its
+ * place; the status follows through the store.
+ */
+export async function forceQuitOtherEngine(): Promise<void> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("force_quit_other_engine");
 }
 
 /** Quits the desktop app. */

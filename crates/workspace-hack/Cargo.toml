@@ -175,7 +175,7 @@ hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1.22", features = ["client-legacy", "client-proxy", "http1", "server", "service"] }
 libc = { version = "0.2.191", features = ["extra_traits"] }
 mio = { version = "1.2.6", features = ["net", "os-ext"] }
-nix = { version = "0.32.0", default-features = false, features = ["fs", "signal"] }
+nix = { version = "0.32.0", features = ["fs", "signal"] }
 objc2 = { version = "0.6.5", features = ["disable-encoding-assertions", "exception"] }
 objc2-core-foundation = { version = "0.3.2", features = ["CFBase"] }
 objc2-foundation = { version = "0.3.2" }
@@ -228,6 +228,7 @@ hyper-util = { version = "0.1.22", features = ["client-legacy", "client-proxy", 
 libc = { version = "0.2.191", features = ["extra_traits"] }
 linux-raw-sys = { version = "0.12.1", features = ["auxvec", "elf", "if_ether", "ioctl", "net", "netlink", "no_std", "prctl", "xdp"] }
 mio = { version = "1.2.6", features = ["net", "os-ext"] }
+nix = { version = "0.32.0", features = ["signal"] }
 num-complex = { version = "0.4.6" }
 num-rational = { version = "0.4.2", features = ["num-bigint-std"] }
 object = { version = "0.40.0", default-features = false, features = ["archive", "read_core", "unaligned", "write"] }

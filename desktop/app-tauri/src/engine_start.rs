@@ -19,7 +19,7 @@ use std::sync::{
 use app_runtime::{monitor_bevy_session, run_bevy_session};
 use nightfall_config::RuntimeConfig;
 use nightfall_engine::logging::LogConfig;
-use nightfall_websocket::{PortReservation, SharedWebUiAssets};
+use nightfall_websocket::{PortReservation, QuitRefusal, SharedWebUiAssets};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, async_runtime::block_on};
 
@@ -37,17 +37,20 @@ pub(crate) enum EngineStartStatus {
     /// The port is being checked, including while it is retried.
     #[default]
     Checking,
-    /// Another Nightfall was asked to quit, and its port is awaited.
-    QuittingOther,
+    /// Another Nightfall was asked to quit, or is being force quit, and its port is awaited.
+    QuittingOther {
+        /// Whether it is being ended without a chance to save.
+        forced: bool,
+    },
     /// The port can't be used, so no engine runs until the operator tries again.
     PortUnavailable {
         port: u16,
         /// Whether another program holds the port, rather than this computer refusing it.
         in_use: bool,
-        /// Whether that program is a Nightfall that responds, so it can be asked to quit.
+        /// Whether that program is another Nightfall, which can be asked to quit.
         by_nightfall: bool,
-        /// Why the other Nightfall didn't quit when it was asked to.
-        quit_error: Option<String>,
+        /// Why the other Nightfall still runs after the operator's last try to quit it.
+        quit_failure: Option<QuitFailure>,
         /// The system's reason.
         details: String,
     },
@@ -55,19 +58,45 @@ pub(crate) enum EngineStartStatus {
     Started,
 }
 
+/// Why another Nightfall still runs after the operator tried to quit it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(
+    tag = "reason",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub(crate) enum QuitFailure {
+    /// It didn't answer the quit command, or agreed and then never closed.
+    Unresponsive,
+    /// It refused the quit command, usually because its draft can't be saved.
+    Refused { details: String },
+    /// The system didn't let this app end it.
+    ForceFailed { details: String },
+}
+
+impl From<QuitRefusal> for QuitFailure {
+    /// Carries the other engine's answer to the windows.
+    fn from(refusal: QuitRefusal) -> Self {
+        match refusal {
+            QuitRefusal::Unresponsive => Self::Unresponsive,
+            QuitRefusal::Refused(details) => Self::Refused { details },
+        }
+    }
+}
+
 impl EngineStartStatus {
-    /// Describes a failure to reserve `port`, held by a responding Nightfall if `by_nightfall`.
+    /// Describes a failure to reserve `port`, held by another Nightfall if `by_nightfall`.
     fn port_unavailable(
         port: u16,
         error: &std::io::Error,
         by_nightfall: bool,
-        quit_error: Option<String>,
+        quit_failure: Option<QuitFailure>,
     ) -> Self {
         Self::PortUnavailable {
             port,
             in_use: error.kind() == std::io::ErrorKind::AddrInUse,
             by_nightfall,
-            quit_error,
+            quit_failure,
             details: error.to_string(),
         }
     }
@@ -127,35 +156,58 @@ impl EngineStartController {
 
     /// Asks the Nightfall that holds the port to quit, then starts the engine in its place.
     ///
-    /// The other copy saves its draft first and is never forced to stop, so it can refuse. Does
-    /// nothing while a try is under way or once the engine started.
-    fn quit_other(self: &Arc<Self>, app: &AppHandle) {
-        let Some(launch) = self.lock().waiting.take() else {
+    /// The other copy saves its draft first, so it can refuse. With `forced`, it is ended at once
+    /// instead and loses its unsaved changes. Does nothing while a try is under way, once the
+    /// engine started, or when the port isn't held by another Nightfall.
+    fn quit_other(self: &Arc<Self>, app: &AppHandle, forced: bool) {
+        let launch = {
+            let mut state = self.lock();
+            let by_nightfall = matches!(
+                state.status,
+                EngineStartStatus::PortUnavailable {
+                    by_nightfall: true,
+                    ..
+                }
+            );
+            if !by_nightfall {
+                return;
+            }
+            state.waiting.take()
+        };
+        let Some(launch) = launch else {
             return;
         };
-        self.publish(app, EngineStartStatus::QuittingOther, None);
+        self.publish(app, EngineStartStatus::QuittingOther { forced }, None);
         let controller = self.clone();
         let app = app.clone();
         std::thread::spawn(move || {
             let port = launch.runtime_config.server_port;
-            tracing::info!("Asking the other Nightfall on port {port} to quit");
-            let (reserved, quit_error) = match block_on(nightfall_websocket::request_engine_quit(
-                port,
-            )) {
-                Ok(()) => {
-                    let reserved = nightfall_websocket::reserve_port_after_quit(port);
-                    let still_open = reserved.is_err().then(|| {
-                        "It is taking too long to close. You may have to force it to quit."
-                            .to_string()
-                    });
-                    (reserved, still_open)
-                }
-                Err(error) => {
-                    tracing::warn!(%error, "The other Nightfall didn't quit; checking the port again");
-                    (nightfall_websocket::reserve_port(port), Some(error))
+            let (reserved, failure) = if forced {
+                tracing::warn!("Force quitting the other Nightfall on port {port}");
+                let failure = nightfall_websocket::force_quit_port_holders(port)
+                    .err()
+                    .map(|details| QuitFailure::ForceFailed { details });
+                (nightfall_websocket::reserve_port(port), failure)
+            } else {
+                tracing::info!("Asking the other Nightfall on port {port} to quit");
+                match block_on(nightfall_websocket::request_engine_quit(port)) {
+                    Ok(()) => (
+                        nightfall_websocket::reserve_port_after_quit(port),
+                        Some(QuitFailure::Unresponsive),
+                    ),
+                    Err(refusal) => {
+                        tracing::warn!(
+                            ?refusal,
+                            "The other Nightfall didn't quit; checking the port again"
+                        );
+                        (
+                            nightfall_websocket::reserve_port(port),
+                            Some(refusal.into()),
+                        )
+                    }
                 }
             };
-            controller.finish(&app, launch, reserved, quit_error);
+            controller.finish(&app, launch, reserved, failure);
         });
     }
 
@@ -165,7 +217,7 @@ impl EngineStartController {
         app: &AppHandle,
         launch: EngineLaunch,
         reserved: std::io::Result<PortReservation>,
-        quit_error: Option<String>,
+        quit_failure: Option<QuitFailure>,
     ) {
         match reserved {
             Ok(reservation) => {
@@ -178,7 +230,7 @@ impl EngineStartController {
                 let by_nightfall = error.kind() == std::io::ErrorKind::AddrInUse
                     && block_on(nightfall_websocket::is_engine_running(port));
                 let status =
-                    EngineStartStatus::port_unavailable(port, &error, by_nightfall, quit_error);
+                    EngineStartStatus::port_unavailable(port, &error, by_nightfall, quit_failure);
                 self.publish(app, status, Some(launch));
             }
         }
@@ -218,7 +270,17 @@ pub(crate) fn quit_other_engine(
     app: AppHandle,
     controller: tauri::State<'_, Arc<EngineStartController>>,
 ) {
-    controller.quit_other(&app);
+    controller.quit_other(&app, false);
+}
+
+#[tauri::command]
+/// Ends the Nightfall that holds the port without letting it save, then starts the engine in its
+/// place.
+pub(crate) fn force_quit_other_engine(
+    app: AppHandle,
+    controller: tauri::State<'_, Arc<EngineStartController>>,
+) {
+    controller.quit_other(&app, true);
 }
 
 /// Runs the engine on background threads and exits the app when it stops.
@@ -274,14 +336,17 @@ mod tests {
             3030,
             &ErrorKind::AddrInUse.into(),
             true,
-            Some("disk full".to_string()),
+            Some(QuitFailure::Refused {
+                details: "disk full".to_string(),
+            }),
         );
         let json = serde_json::to_value(taken).unwrap();
         assert_eq!(json["phase"], "portUnavailable");
         assert_eq!(json["port"], 3030);
         assert_eq!(json["inUse"], true);
         assert_eq!(json["byNightfall"], true);
-        assert_eq!(json["quitError"], "disk full");
+        assert_eq!(json["quitFailure"]["reason"], "refused");
+        assert_eq!(json["quitFailure"]["details"], "disk full");
 
         let refused =
             EngineStartStatus::port_unavailable(80, &Error::other("not allowed"), false, None);

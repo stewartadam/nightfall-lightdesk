@@ -6,10 +6,12 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { createSignal, Show } from "solid-js";
+import { createSignal, Match, Show, Switch } from "solid-js";
 import {
   $engineStart,
   type EnginePortProblem,
+  forceQuitOtherEngine,
+  type QuitFailure,
   quitDesktopApp,
   quitOtherEngine,
   retryEngineStart,
@@ -26,56 +28,121 @@ import {
 import { Button } from "../../ui/visual-language/button";
 
 /**
- * Explains over the startup splash why the desktop app could not start its engine, and lets the
- * operator try again, quit, or ask another Nightfall on the port to quit. It stays open while a
- * try runs, so the outcome appears in place.
+ * Which part of the flow is on screen: the problem itself, the confirmation before another
+ * Nightfall is asked to quit, or the choice to force quit one that kept running.
+ */
+type Step = "problem" | "confirm-quit" | "quit-failed";
+
+/** Explains why the other Nightfall still runs, with the system's reason when there is one. */
+function QuitFailureBody(props: { failure: QuitFailure }) {
+  /** Returns the reason the other Nightfall or the system gave, if any. */
+  const details = () =>
+    props.failure.reason === "unresponsive" ? undefined : props.failure.details;
+  return (
+    <DialogBody class="space-y-3 text-sm text-neutral-300">
+      <p>
+        <Switch>
+          <Match when={props.failure.reason === "unresponsive"}>
+            The other instance did not respond. You may have to force quit it,
+            which could lose any unsaved changes.
+          </Match>
+          <Match when={props.failure.reason === "refused"}>
+            The other instance did not quit because it could not save its
+            changes. You may have to force quit it, which loses any unsaved
+            changes.
+          </Match>
+          <Match when={props.failure.reason === "forceFailed"}>
+            Nightfall could not force quit the other instance.
+          </Match>
+        </Switch>
+      </p>
+      <Show when={details()}>
+        {(text) => (
+          <Alert variant="caution" density="compact">
+            {text()}
+          </Alert>
+        )}
+      </Show>
+    </DialogBody>
+  );
+}
+
+/**
+ * Explains over the startup splash why the desktop app could not start its engine. The operator
+ * can try the port again, quit, or ask another Nightfall on the port to quit. When that Nightfall
+ * keeps running, a separate step offers to force quit it. The dialog stays open while a try runs,
+ * so the outcome appears in place.
  */
 export function EngineStartDialog() {
   const status = useStore($engineStart);
   const [problem, setProblem] = createSignal<EnginePortProblem | null>(null);
-  const [confirmingQuit, setConfirmingQuit] = createSignal(false);
+  const [step, setStep] = createSignal<Step>("problem");
 
   /**
    * Keeps the last problem on screen while the shell tries again, and clears it once the engine
-   * starts. The store reuses its object for the next status, so the problem is copied.
+   * starts. A failed try to quit the other Nightfall opens the force quit step, and any other
+   * outcome returns to the problem. The store reuses its objects for the next status, so the
+   * problem and its failure are copied.
    */
   createEffect(
     () => {
       const current = status();
-      return current && { ...current };
+      if (current?.phase !== "portUnavailable")
+        return current && { ...current };
+      return {
+        ...current,
+        quitFailure: current.quitFailure && { ...current.quitFailure },
+      };
     },
     (current) => {
-      setConfirmingQuit(false);
-      if (current?.phase === "portUnavailable") setProblem(current);
-      else if (current?.phase === "started") setProblem(null);
+      if (current?.phase === "portUnavailable") {
+        setProblem(current);
+        setStep(current.quitFailure ? "quit-failed" : "problem");
+      } else if (current?.phase === "started") {
+        setProblem(null);
+        setStep("problem");
+      }
     },
   );
 
   /** Returns whether the shell is checking the port again. */
   const retrying = () => status()?.phase === "checking";
-  /** Returns whether the shell is waiting for the other Nightfall to quit. */
-  const quittingOther = () => status()?.phase === "quittingOther";
+  /** Returns whether the shell is waiting for the other Nightfall to quit when asked. */
+  const quittingOther = () => {
+    const current = status();
+    return current?.phase === "quittingOther" && !current.forced;
+  };
+  /** Returns whether the shell is force quitting the other Nightfall. */
+  const forcing = () => {
+    const current = status();
+    return current?.phase === "quittingOther" && current.forced;
+  };
   /** Returns whether any try is under way. */
-  const busy = () => retrying() || quittingOther();
+  const busy = () => retrying() || quittingOther() || forcing();
 
-  /** Tries again unless a try is already under way. */
+  /** Tries the port again unless a try is already under way. */
   const retry = () => {
     if (!busy()) void retryEngineStart();
+  };
+
+  /** Asks the other Nightfall to quit, and shows the wait on the problem step. */
+  const quitOther = () => {
+    setStep("problem");
+    void quitOtherEngine();
   };
 
   return (
     <Show when={problem()}>
       {(current) => (
-        <Show
-          when={confirmingQuit()}
-          fallback={
+        <Switch>
+          <Match when={step() === "problem"}>
             <Dialog
               kind="required"
               isOpen
               title={
                 current().inUse
-                  ? `Port ${current().port} is already in use`
-                  : `Nightfall can't use port ${current().port}`
+                  ? "Port conflict"
+                  : "Could not start the Nightfall engine"
               }
               onSubmit={retry}
               class="max-w-md"
@@ -84,78 +151,103 @@ export function EngineStartDialog() {
                 <Show
                   when={current().inUse}
                   fallback={
-                    <Alert variant="caution" density="compact">
-                      {current().details}
-                    </Alert>
+                    <>
+                      <p>
+                        Nightfall failed to start because the requested port (
+                        {current().port}) could not be used.
+                      </p>
+                      <Alert variant="caution" density="compact">
+                        {current().details}
+                      </Alert>
+                    </>
                   }
                 >
                   <p>
+                    Nightfall failed to start because its port ({current().port}
+                    ) is in use by{" "}
                     {current().byNightfall
-                      ? "Another copy of Nightfall is running on this computer. Quit it, then try again."
-                      : "Another program is using it, or a copy of Nightfall that isn't responding. Quit it, then try again."}
+                      ? "another instance of Nightfall"
+                      : "another application"}
+                    . Quit it, then try again.
                   </p>
-                </Show>
-                <Show when={current().quitError}>
-                  {(quitError) => (
-                    <Alert variant="caution" density="compact" role="alert">
-                      The other copy didn't quit. {quitError()}
-                    </Alert>
-                  )}
                 </Show>
               </DialogBody>
               <DialogFooter>
-                <Button type="button" onClick={() => void quitDesktopApp()}>
-                  Quit
-                </Button>
-                <Show when={current().byNightfall}>
+                <Show when={current().inUse && current().byNightfall}>
                   <Button
                     type="button"
+                    busy={quittingOther()}
                     disabled={busy()}
-                    onClick={() => setConfirmingQuit(true)}
+                    onClick={() => setStep("confirm-quit")}
                   >
-                    {quittingOther()
-                      ? "Quitting Other Copy…"
-                      : "Quit Other Copy"}
+                    Quit Other Instance
                   </Button>
                 </Show>
                 <Button
                   type="button"
                   variant="primary"
                   autofocus
+                  busy={retrying()}
                   disabled={busy()}
                   onClick={retry}
                 >
-                  {retrying() ? "Trying Again…" : "Try Again"}
+                  Try Again
+                </Button>
+                <Button type="button" onClick={() => void quitDesktopApp()}>
+                  Quit
                 </Button>
               </DialogFooter>
             </Dialog>
-          }
-        >
-          <Dialog
-            kind="task"
-            isOpen
-            title="Quit the other copy?"
-            onDismiss={() => setConfirmingQuit(false)}
-            class="max-w-md"
-          >
-            <DialogBody class="text-sm text-neutral-300">
-              <p>
-                If it is running a show, its lighting output stops. Unsaved
-                changes are kept as a draft.
-              </p>
-            </DialogBody>
-            <DialogFooter>
-              <DialogCancelButton autofocus />
-              <Button
-                type="button"
-                variant="danger"
-                onClick={() => void quitOtherEngine()}
+          </Match>
+          <Match when={step() === "confirm-quit"}>
+            <Dialog
+              kind="task"
+              isOpen
+              title="Quit the other instance?"
+              onDismiss={() => setStep("problem")}
+              class="max-w-md"
+            >
+              <DialogBody class="text-sm text-neutral-300">
+                <p>
+                  If it is running a show, its lighting output stops. Unsaved
+                  changes are kept as a draft.
+                </p>
+              </DialogBody>
+              <DialogFooter>
+                <DialogCancelButton autofocus />
+                <Button type="button" variant="danger" onClick={quitOther}>
+                  Quit Other Instance
+                </Button>
+              </DialogFooter>
+            </Dialog>
+          </Match>
+          <Match when={step() === "quit-failed" && current().quitFailure}>
+            {(failure) => (
+              <Dialog
+                kind="task"
+                isOpen
+                busy={forcing()}
+                title="Port conflict"
+                onDismiss={() => setStep("problem")}
+                class="max-w-md"
               >
-                Quit Other Copy
-              </Button>
-            </DialogFooter>
-          </Dialog>
-        </Show>
+                <QuitFailureBody failure={failure()} />
+                <DialogFooter>
+                  <DialogCancelButton autofocus />
+                  <Button
+                    type="button"
+                    variant="danger"
+                    busy={forcing()}
+                    disabled={forcing()}
+                    onClick={() => void forceQuitOtherEngine()}
+                  >
+                    Force Quit
+                  </Button>
+                </DialogFooter>
+              </Dialog>
+            )}
+          </Match>
+        </Switch>
       )}
     </Show>
   );

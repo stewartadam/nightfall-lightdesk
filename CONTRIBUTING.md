@@ -515,9 +515,11 @@ Run it without a case to list them all. They cover a Nightfall that quits
 slowly, refuses to quit, hangs, or freezes, and programs that aren't Nightfall.
 Add a port and an address after the case to change where it listens.
 
-To test with real copies, start `nightfall-headless` or the desktop application
-twice with a different `NIGHTFALL_DATA_DIR` each. On macOS and Linux,
-`kill -STOP <pid>` freezes a copy and `kill -CONT <pid>` resumes it.
+To test with real instances, start `nightfall-headless` or the desktop
+application twice with a different `NIGHTFALL_DATA_DIR` each. On macOS and
+Linux, `kill -STOP <pid>` freezes an instance and `kill -CONT <pid>` resumes it.
+The Developer Guide's port conflict requirements list what the dialog must do
+in each case.
 
 ### Error reports
 

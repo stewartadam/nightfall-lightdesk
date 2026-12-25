@@ -10,6 +10,7 @@ axum.workspace = true
 bevy_app.workspace = true
 bevy_ecs.workspace = true
 futures-util.workspace = true
+listeners = "0.6.1"
 minicbor.workspace = true
 minicbor-serde.workspace = true
 nightfall = { path = "../common" }
@@ -30,6 +31,9 @@ uuid.workspace = true
 
 [dev-dependencies]
 nightfall-config = { path = "../config" }
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.32", features = ["signal"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 nightfall-workspace-hack = { version = "0.1", path = "../workspace-hack" }

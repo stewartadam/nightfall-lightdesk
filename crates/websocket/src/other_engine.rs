@@ -6,14 +6,17 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-//! Recognizes another Nightfall engine on this computer and asks it to quit.
+//! Recognizes another Nightfall engine on this computer, asks it to quit, and ends it when the
+//! operator decides that it must go.
 //!
-//! Both use the messages that every engine since the first beta sends and accepts, so they also
-//! work with an older copy.
+//! Recognizing and asking use the messages that every engine since the first beta sends and
+//! accepts, so they also work with an older copy. A frozen engine answers neither, so it is
+//! recognized by the name of the process that listens on the port.
 
 use std::{net::Ipv4Addr, time::Duration};
 
 use futures_util::{SinkExt, StreamExt};
+use listeners::{Protocol, SocketState};
 use serde_json::{Value, json};
 use tokio::{net::TcpStream, time::timeout};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async, tungstenite::Message};
@@ -26,19 +29,91 @@ const QUIT_TIMEOUT: Duration = Duration::from_secs(10);
 
 type EngineSocket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
-/// Returns whether the program on `port` of this computer is a Nightfall engine that responds.
+/// Why another Nightfall engine still runs after it was asked to quit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum QuitRefusal {
+    /// It never answered, as a frozen engine does.
+    Unresponsive,
+    /// It answered that it keeps running, with its reason, such as a draft that can't be saved.
+    Refused(String),
+}
+
+/// Returns whether the program on `port` of this computer is a Nightfall engine, including one
+/// that no longer responds.
 pub async fn is_engine_running(port: u16) -> bool {
     connect(port).await.is_some()
+        || port_holders(port)
+            .iter()
+            .any(|(_, name)| name.to_lowercase().starts_with("nightfall"))
+}
+
+/// Ends every other program that listens on `port` of this computer without letting it save.
+///
+/// The error is the system's reason, for the operator.
+pub fn force_quit_port_holders(port: u16) -> Result<(), String> {
+    let holders = port_holders(port);
+    if holders.is_empty() {
+        return Err(format!("No program that uses port {port} was found."));
+    }
+    for (pid, name) in holders {
+        tracing::warn!("Force quitting {name} (process {pid}), which uses port {port}");
+        kill(pid).map_err(|error| format!("{name} (process {pid}): {error}"))?;
+    }
+    Ok(())
+}
+
+/// Lists the process ID and name of every other program that listens on TCP `port`.
+fn port_holders(port: u16) -> Vec<(u32, String)> {
+    let own = std::process::id();
+    let all = listeners::get_all().unwrap_or_else(|error| {
+        tracing::warn!(%error, "Could not list listening programs; treating port {port} as held by an unknown program");
+        Default::default()
+    });
+    let mut holders: Vec<_> = all
+        .into_iter()
+        .filter(|listener| {
+            listener.protocol == Protocol::TCP
+                && listener.state == SocketState::Listen
+                && listener.socket.port() == port
+                && listener.process.pid != own
+        })
+        .map(|listener| (listener.process.pid, listener.process.name))
+        .collect();
+    holders.sort();
+    holders.dedup();
+    holders
+}
+
+/// Ends the process `pid` at once.
+#[cfg(unix)]
+fn kill(pid: u32) -> Result<(), String> {
+    use nix::{
+        sys::signal::{Signal, kill},
+        unistd::Pid,
+    };
+    let pid = i32::try_from(pid).map_err(|error| error.to_string())?;
+    kill(Pid::from_raw(pid), Signal::SIGKILL).map_err(|error| error.desc().to_string())
+}
+
+/// Ends the process `pid` at once.
+#[cfg(windows)]
+fn kill(pid: u32) -> Result<(), String> {
+    let output = std::process::Command::new("taskkill")
+        .args(["/F", "/PID", &pid.to_string()])
+        .output()
+        .map_err(|error| error.to_string())?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+    }
 }
 
 /// Asks the Nightfall engine on `port` of this computer to save its draft and quit.
 ///
-/// Returns once it agrees, which is before it releases the port. The error explains to the
-/// operator why it keeps running, such as a draft that can't be saved.
-pub async fn request_engine_quit(port: u16) -> Result<(), String> {
-    let mut socket = connect(port)
-        .await
-        .ok_or("It isn't responding. You may have to force it to quit.".to_string())?;
+/// Returns once it agrees, which is before it releases the port.
+pub async fn request_engine_quit(port: u16) -> Result<(), QuitRefusal> {
+    let mut socket = connect(port).await.ok_or(QuitRefusal::Unresponsive)?;
     let command_id = Uuid::new_v4();
     let command = json!({
         "command_id": command_id,
@@ -49,12 +124,10 @@ pub async fn request_engine_quit(port: u16) -> Result<(), String> {
     socket
         .send(Message::text(command.to_string()))
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|_| QuitRefusal::Unresponsive)?;
     timeout(QUIT_TIMEOUT, quit_outcome(&mut socket, command_id))
         .await
-        .unwrap_or_else(|_| {
-            Err("It didn't respond in time. You may have to force it to quit.".to_string())
-        })
+        .unwrap_or(Err(QuitRefusal::Unresponsive))
 }
 
 /// Connects to the program on `port` and returns the connection if it greets like an engine, whose
@@ -73,7 +146,7 @@ async fn connect(port: u16) -> Option<EngineSocket> {
 
 /// Waits for the engine's answer to the quit command. An engine that closes the connection first
 /// is already quitting.
-async fn quit_outcome(socket: &mut EngineSocket, command_id: Uuid) -> Result<(), String> {
+async fn quit_outcome(socket: &mut EngineSocket, command_id: Uuid) -> Result<(), QuitRefusal> {
     while let Some(Ok(message)) = socket.next().await {
         let Some(message) = decode(&message) else {
             continue;
@@ -88,10 +161,8 @@ async fn quit_outcome(socket: &mut EngineSocket, command_id: Uuid) -> Result<(),
         }
         let outcome = &result["outcome"];
         if outcome["type"] == "Failed" {
-            return Err(outcome["data"]["message"]
-                .as_str()
-                .unwrap_or("It refused to quit.")
-                .to_string());
+            let reason = outcome["data"]["message"].as_str().unwrap_or_default();
+            return Err(QuitRefusal::Refused(reason.to_string()));
         }
         return Ok(());
     }
@@ -171,7 +242,7 @@ mod tests {
         let port = stand_in(engine_greeting(), Some(outcome)).await;
         assert_eq!(
             request_engine_quit(port).await,
-            Err("disk full".to_string())
+            Err(QuitRefusal::Refused("disk full".to_string()))
         );
     }
 
@@ -180,6 +251,34 @@ mod tests {
     async fn other_programs_are_not_engines() {
         let port = stand_in(json!({ "type": "Hello" }), None).await;
         assert!(!is_engine_running(port).await);
-        assert!(request_engine_quit(port).await.is_err());
+        assert_eq!(
+            request_engine_quit(port).await,
+            Err(QuitRefusal::Unresponsive)
+        );
+    }
+
+    /// Force quitting ends the program on the port, and reports when there is none.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn force_quit_ends_the_program_on_the_port() {
+        let port = {
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+            listener.local_addr().unwrap().port()
+        };
+        assert!(force_quit_port_holders(port).is_err());
+
+        let script = format!(
+            "import socket,time\ns=socket.socket()\ns.bind(('127.0.0.1',{port}))\ns.listen()\nprint('ready',flush=True)\ntime.sleep(60)"
+        );
+        let mut holder = std::process::Command::new("python3")
+            .args(["-c", &script])
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut ready = [0; 5];
+        std::io::Read::read_exact(holder.stdout.as_mut().unwrap(), &mut ready).unwrap();
+
+        assert_eq!(force_quit_port_holders(port), Ok(()));
+        assert!(!holder.wait().unwrap().success());
     }
 }
