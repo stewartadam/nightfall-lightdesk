@@ -696,6 +696,36 @@ Use an isolated browser profile or fresh origin for the transfer test. PR previe
 
 ## Writer recovery and media I/O
 
+### Folder-based revision publication
+
+The [WASI adapter in #786](https://github.com/stewartadam/nightfall-lightdesk/pull/786)
+uses the revision folders from #764. Chromium and Firefox passed the same
+12 Rust history tests on real OPFS through the worker's Preview 1 imports.
+The session tests separately exercised two-tab writer exclusion, worker
+termination, cross-folder moves and overlapping reads with independent offsets.
+
+The recovery test seeded a synthetic snapshot and a 1 MiB track. A second
+worker attempted to publish a new revision. Each row started with a fresh
+storage root.
+
+| Fault at the final manifest move | What the next Rust writer found |
+| --- | --- |
+| Inject a quota error before dispatch | Rust reported storage full. The original revision remained current and the incomplete folder was skipped. |
+| Terminate before dispatch | The original revision remained current and the incomplete folder was skipped. |
+| Terminate after the move resolves, before Rust receives success | Both revisions were listed. The second was current despite the lost acknowledgment. |
+
+In all cases the next writer published another metadata edit with opens
+under `assets/` forbidden. A fresh worker then checked the new snapshot and
+the original track checksum. On an uncertain outcome, reopen the history
+before deciding whether to retry.
+
+These tests exercise the shared history crate. They do not measure end-to-end
+show loading or playback. The interval while a move is in flight, real device
+quota exhaustion, draft installation, power loss and WebKit remain unverified
+for the folder layout.
+
+### Earlier index-based experiment
+
 The [Chromium experiment](../experiments/wasi-storage/README.md#writer-recovery)
 uses the matched P1 release on `7c698d06`, JSPI and OPFS synchronous handles.
 Rust skips its native file lock on Wasm. The experiment acquires an exclusive
