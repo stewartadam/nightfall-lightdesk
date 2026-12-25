@@ -51,11 +51,7 @@ pub(crate) struct FxModulesFeed<'w> {
 impl ClientFeed for FxModulesFeed<'static> {
     /// Publishes every stored fx module definition.
     fn publish(feed: &FxModulesFeed<'_>, sink: &ClientEventSink) {
-        let fx_module_list: Vec<StoredFxModule> = feed
-            .fx_modules
-            .iter()
-            .map(|entry| entry.value().clone())
-            .collect();
+        let fx_module_list: Vec<StoredFxModule> = feed.fx_modules.iter().cloned().collect();
         sink.publish(
             DISCRIMINATOR_NON_DROPPABLE,
             &FxModuleWsMessage::FxModuleDefinitions(&fx_module_list),

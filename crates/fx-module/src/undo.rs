@@ -35,7 +35,7 @@ impl Undoable for FxModuleCommand {
                 .ok()
                 .or_else(|| modules.get(request.identifiers.uid).ok())
                 .map(|definition| {
-                    Box::new(FxModuleCommand::StoreFxModule(restore_request(&definition)))
+                    Box::new(FxModuleCommand::StoreFxModule(restore_request(definition)))
                         as Box<dyn Undoable>
                 })
                 .or_else(|| {

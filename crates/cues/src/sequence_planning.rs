@@ -130,7 +130,7 @@ impl SequenceTimelineSeekPlayback {
     ) -> Option<Self> {
         let sequence = sequence_data_provider.get(sequence_uid).ok()?;
         let step_timings = stored_sequence_step_timings(
-            &sequence,
+            sequence,
             cue_data_provider,
             fixture_data_provider,
             blueprint_data_provider,
@@ -594,7 +594,7 @@ pub fn sequence_release_duration_for_clip(
     };
     let sequence = sequence_data_provider?.get(sequence_uid).ok()?;
     Some(sequence_release_duration(
-        &sequence,
+        sequence,
         fixture_data_provider,
         blueprint_data_provider,
         selection_resolver,
@@ -611,7 +611,7 @@ pub fn sequence_playback_duration_profile(
 ) -> Option<PlaybackDurationProfile> {
     let sequence = sequence_data_provider?.get(sequence_uid).ok()?;
     let release_duration = sequence_release_duration(
-        &sequence,
+        sequence,
         fixture_data_provider,
         blueprint_data_provider,
         selection_resolver,
@@ -760,7 +760,6 @@ fn record_global_release_timings(
     let timing = MaterializedTransition::from_transition(&transition, 0, 1);
 
     for fixture in fixture_data_provider.inner.iter() {
-        let fixture = fixture.value();
         for (element_index, element) in fixture.elements.iter().enumerate() {
             let fixture_ref = FixtureRef {
                 fixture_uid: fixture.identifiers.uid,
@@ -967,7 +966,7 @@ pub fn stored_sequence_step_timings(
     let steps = sequence
         .steps
         .iter()
-        .map(|cue_uid| cue_data_provider.get(cue_uid.0).map(|cue| cue.clone()))
+        .map(|cue_uid| cue_data_provider.get(cue_uid.0).cloned())
         .collect::<Result<Vec<_>, _>>()
         .ok()?;
     Some(sequence_step_timings(

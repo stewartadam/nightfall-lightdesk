@@ -116,7 +116,7 @@ fn fixture_ids(app: &App) -> Vec<u32> {
         .resource::<FixtureDataProviderExt>()
         .inner
         .iter()
-        .map(|entry| entry.value().identifiers.id)
+        .map(|entry| entry.identifiers.id)
         .collect();
     ids.sort_unstable();
     ids

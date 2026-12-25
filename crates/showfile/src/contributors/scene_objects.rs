@@ -36,11 +36,7 @@ impl<'a> SceneObjectsSaveContributor<'a> {
 impl ShowfileSaveContributor for SceneObjectsSaveContributor<'_> {
     /// Copy scene object definitions into their stable showfile field.
     fn save_contribution(&self) -> ShowfileContribution<'static> {
-        let mut scene_objects: Vec<_> = self
-            .scene_object_provider
-            .iter()
-            .map(|entry| (*entry.value()).clone())
-            .collect();
+        let mut scene_objects: Vec<_> = self.scene_object_provider.iter().cloned().collect();
         scene_objects.sort_by_key(|a| a.identifiers.id);
 
         ShowfileContribution::SceneObjects(SceneObjectsSnapshot {

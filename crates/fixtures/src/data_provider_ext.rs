@@ -320,7 +320,11 @@ impl FixtureDataProviderExt {
 
     /// Removes all fixtures and returns parameter entities for despawning.
     pub fn clear_all(&mut self) -> Vec<Instance<Parameter>> {
-        let fixture_uids: Vec<Uuid> = self.inner.iter().map(|entry| *entry.key()).collect();
+        let fixture_uids: Vec<Uuid> = self
+            .inner
+            .iter()
+            .map(|fixture| fixture.identifiers.uid)
+            .collect();
         let mut removed_parameters = Vec::new();
 
         for fixture_uid in fixture_uids {

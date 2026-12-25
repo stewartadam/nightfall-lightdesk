@@ -83,7 +83,7 @@ pub(super) fn materialize_timeline_fx(
             commands,
             clip.identifiers.uid,
             clip.priority,
-            &fx,
+            fx,
             instance_clock_from_reconstruction_timing_with_speed(
                 PlaybackReconstructionTiming::timeline_source_local(
                     Duration::ZERO,

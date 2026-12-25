@@ -66,22 +66,19 @@ impl SelectionDataSource for FixtureSelectionDataSource<'_> {
     }
 
     fn group_by_uid(&self, uid: uuid::Uuid) -> Option<SelectionGroup> {
-        self.groups
-            .get(uid)
-            .ok()
-            .map(|group| selection_group_from_group(&group))
+        self.groups.get(uid).ok().map(selection_group_from_group)
     }
 
     fn group_by_id(&self, group_id: u32) -> Option<SelectionGroup> {
         self.groups
             .from_id(group_id)
             .ok()
-            .map(|group| selection_group_from_group(&group))
+            .map(selection_group_from_group)
     }
 
     fn group_by_label(&self, label: &str) -> Option<SelectionGroup> {
         self.groups.iter().find_map(|group| {
-            (group.identifiers.label == label).then(|| selection_group_from_group(&group))
+            (group.identifiers.label == label).then(|| selection_group_from_group(group))
         })
     }
 }

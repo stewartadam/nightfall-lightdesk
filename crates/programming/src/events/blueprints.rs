@@ -46,15 +46,12 @@ fn resolve_blueprint_address(
     address: &BlueprintAddress,
 ) -> Result<Blueprint, CommandError> {
     match address {
-        BlueprintAddress::Id(id) => provider
-            .from_id(*id)
-            .map(|blueprint| blueprint.clone())
-            .map_err(|_| {
-                CommandError::new(
-                    "blueprint.not_found",
-                    format!("Blueprint {id} was not found"),
-                )
-            }),
+        BlueprintAddress::Id(id) => provider.from_id(*id).cloned().map_err(|_| {
+            CommandError::new(
+                "blueprint.not_found",
+                format!("Blueprint {id} was not found"),
+            )
+        }),
         BlueprintAddress::Label(label) => {
             let normalized = label.trim();
             let mut matches = provider
@@ -66,7 +63,7 @@ fn resolve_blueprint_address(
                         .trim()
                         .eq_ignore_ascii_case(normalized)
                 })
-                .map(|entry| entry.clone())
+                .cloned()
                 .collect::<Vec<_>>();
             matches.sort_by_key(|blueprint| blueprint.identifiers.id);
             match matches.as_slice() {

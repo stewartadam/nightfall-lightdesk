@@ -54,7 +54,7 @@ fn collect_timecode_definitions(
     let mut timecodes: Vec<OutboundTimecodeLocal> = timecode_data_provider
         .iter()
         .map(|entry| {
-            let timecode = entry.value().clone();
+            let timecode = entry.clone();
             let state = generator_states
                 .get(&timecode.identifiers.uid)
                 .cloned()

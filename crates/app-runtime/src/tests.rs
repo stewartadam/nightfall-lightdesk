@@ -501,7 +501,7 @@ fn world_factory_new_shows_start_with_global_masters() {
             .build(bootstrap.clone())
             .expect("new world factory build");
         let masters = app.world().resource::<DataProvider<Master>>();
-        let mut masters: Vec<_> = masters.iter().map(|entry| entry.value().clone()).collect();
+        let mut masters: Vec<_> = masters.iter().cloned().collect();
         masters.sort_by_key(|master| master.identifiers.id);
 
         assert_eq!(masters.len(), 2, "{bootstrap:?} should add two masters");
@@ -2731,7 +2731,7 @@ async fn automation_timeline_toggle_starts_then_pauses_timecode() {
         .resource::<DataProvider<Timeline>>()
         .iter()
         .next()
-        .map(|entry| entry.value().clone())
+        .cloned()
         .expect("sample data should seed a timeline");
     let toggle = || {
         ActionInvocation::trigger(

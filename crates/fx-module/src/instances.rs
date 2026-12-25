@@ -139,7 +139,7 @@ impl FixtureMetadataHost {
             fixtures: fixture_data_provider
                 .inner
                 .iter()
-                .map(|entry| (entry.value().identifiers.uid, entry.value().clone()))
+                .map(|entry| (entry.identifiers.uid, entry.clone()))
                 .collect(),
         }
     }
@@ -168,10 +168,7 @@ pub fn evaluate_fx_module(
 ) {
     let active_ids: Vec<u32> = active_fx_module_ids.0.iter().copied().collect();
     for fx_module_id in active_ids {
-        let Ok(definition) = fx_module_data_provider
-            .from_id(fx_module_id)
-            .map(|definition| definition.clone())
-        else {
+        let Ok(definition) = fx_module_data_provider.from_id(fx_module_id).cloned() else {
             active_fx_module_ids.0.remove(&fx_module_id);
             if let Some(timings) = active_fx_module_timings.as_deref_mut() {
                 timings.0.remove(&fx_module_id);
@@ -985,7 +982,7 @@ fn build_selected_target(
     Some(SelectedTarget {
         fixture_uid: fixture_ref.fixture_uid,
         element_index: fixture_ref.index,
-        available_attributes: available_attributes_for_target(&fixture, fixture_ref.index),
+        available_attributes: available_attributes_for_target(fixture, fixture_ref.index),
     })
 }
 

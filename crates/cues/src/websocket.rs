@@ -175,8 +175,7 @@ pub fn cue_duration_profile_messages(
 ) -> Vec<CueDurationProfileMessage> {
     cue_data_provider
         .iter()
-        .map(|entry| {
-            let cue = entry.value();
+        .map(|cue| {
             cue_duration_profile_message(
                 cue,
                 fixture_data_provider,
@@ -196,11 +195,7 @@ pub(crate) struct CuesFeed<'w> {
 impl ClientFeed for CuesFeed<'static> {
     /// Publishes every cue definition.
     fn publish(feed: &CuesFeed<'_>, sink: &ClientEventSink) {
-        let cues: Vec<Cue> = feed
-            .cues
-            .iter()
-            .map(|entry| entry.value().clone())
-            .collect();
+        let cues: Vec<Cue> = feed.cues.iter().cloned().collect();
         sink.publish(
             DISCRIMINATOR_NON_DROPPABLE,
             &CueWsMessage::CueDefinitions(&cues),
@@ -244,11 +239,7 @@ pub(crate) struct SequencesFeed<'w> {
 impl ClientFeed for SequencesFeed<'static> {
     /// Publishes every sequence definition.
     fn publish(feed: &SequencesFeed<'_>, sink: &ClientEventSink) {
-        let sequences: Vec<Sequence> = feed
-            .sequences
-            .iter()
-            .map(|entry| entry.value().clone())
-            .collect();
+        let sequences: Vec<Sequence> = feed.sequences.iter().cloned().collect();
         sink.publish(
             DISCRIMINATOR_NON_DROPPABLE,
             &CueWsMessage::SequenceDefinitions(&sequences),
@@ -265,11 +256,7 @@ pub(crate) struct ColorPathsFeed<'w> {
 impl ClientFeed for ColorPathsFeed<'static> {
     /// Publishes every color path definition.
     fn publish(feed: &ColorPathsFeed<'_>, sink: &ClientEventSink) {
-        let color_paths: Vec<ColorPath> = feed
-            .color_paths
-            .iter()
-            .map(|entry| entry.value().clone())
-            .collect();
+        let color_paths: Vec<ColorPath> = feed.color_paths.iter().cloned().collect();
         sink.publish(
             DISCRIMINATOR_NON_DROPPABLE,
             &CueWsMessage::ColorPathDefinitions(&color_paths),

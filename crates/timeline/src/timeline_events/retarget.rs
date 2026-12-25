@@ -24,8 +24,7 @@ fn plan_timeline_retarget(world: &World, rewrite: &ActionRewrite) -> Vec<DynEngi
     };
     timelines
         .iter()
-        .filter_map(|entry| {
-            let timeline = entry.value();
+        .filter_map(|timeline| {
             let store = timeline
                 .tracks
                 .iter()

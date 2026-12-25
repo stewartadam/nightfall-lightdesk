@@ -182,7 +182,7 @@ mod tests {
             serde_json::to_value(&timeline).unwrap()
         );
         assert_eq!(
-            serde_json::to_value(&*restored_timelines.from_id(timeline.identifiers.id).unwrap())
+            serde_json::to_value(restored_timelines.from_id(timeline.identifiers.id).unwrap())
                 .unwrap(),
             serde_json::to_value(&timeline).unwrap()
         );

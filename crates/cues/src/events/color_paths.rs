@@ -102,7 +102,7 @@ pub(super) fn rewrite_stored_cue_color_path_references(
     let cues_to_update = cue_data_provider
         .iter()
         .filter_map(|entry| {
-            let mut cue = entry.value().clone();
+            let mut cue = entry.clone();
             (rewrite_cue_color_path_references(&mut cue, id, new_id) > 0).then_some(cue)
         })
         .collect::<Vec<_>>();
@@ -149,7 +149,7 @@ pub(super) fn clear_stored_cue_color_path_references(
     let cues_to_update = cue_data_provider
         .iter()
         .filter_map(|entry| {
-            let mut cue = entry.value().clone();
+            let mut cue = entry.clone();
             (clear_cue_color_path_references(&mut cue, id) > 0).then_some(cue)
         })
         .collect::<Vec<_>>();
@@ -211,10 +211,7 @@ pub(super) fn color_path_exists(
 
 /// Formats known color path definitions for console list output.
 pub(super) fn format_color_path_list(color_path_data_provider: &DataProvider<ColorPath>) -> String {
-    let mut paths = color_path_data_provider
-        .iter()
-        .map(|entry| entry.value().clone())
-        .collect::<Vec<_>>();
+    let mut paths = color_path_data_provider.iter().cloned().collect::<Vec<_>>();
     paths.sort_by_key(|path| path.identifiers.id);
 
     if paths.is_empty() {

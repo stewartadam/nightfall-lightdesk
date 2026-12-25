@@ -197,15 +197,12 @@ impl BoardObjects<'_, '_> {
 
     /// Returns the stored blueprint with `uid`.
     pub fn blueprint(&self, uid: Uuid) -> Option<Blueprint> {
-        self.blueprints
-            .get(uid)
-            .ok()
-            .map(|blueprint| blueprint.clone())
+        self.blueprints.get(uid).ok().cloned()
     }
 
     /// Returns the stored master with `uid`.
     pub fn master(&self, uid: Uuid) -> Option<Master> {
-        self.masters.get(uid).ok().map(|master| master.clone())
+        self.masters.get(uid).ok().cloned()
     }
 
     /// Lists the identifiers of every object of a supported board target type.
@@ -361,7 +358,7 @@ where
 {
     provider
         .iter()
-        .map(|entry| entry.value().identifiers().clone())
+        .map(|entry| entry.identifiers().clone())
         .collect()
 }
 

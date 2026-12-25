@@ -161,7 +161,7 @@ pub(super) fn materialize_timeline_sequences(
                 let materialized = spawn_released_reconstructed_sequence_for_clip(
                     commands,
                     clip,
-                    &sequence,
+                    sequence,
                     &materializer.cue_data_provider,
                     materializer.color_path_data_provider.as_deref(),
                     materializer.blueprint_data_provider.as_deref(),
@@ -219,7 +219,7 @@ pub(super) fn materialize_timeline_sequences(
             spawn_reconstructed_sequence_for_clip(
                 commands,
                 clip,
-                &sequence,
+                sequence,
                 &materializer.cue_data_provider,
                 materializer.color_path_data_provider.as_deref(),
                 materializer.blueprint_data_provider.as_deref(),

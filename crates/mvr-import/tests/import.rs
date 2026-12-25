@@ -759,7 +759,6 @@ fn commit_adds_fixtures_with_patch_and_placement() {
     let spot = provider.inner.get(uuid(SPOT_UUID)).expect("spot imported");
     assert_eq!(spot.make, "Test");
     assert_eq!(spot.mode, "Standard");
-    drop(spot);
     assert_eq!(app.world().resource::<OutputRoutes>().routes.len(), 2);
 
     run_until_finished(&mut app, command_id);

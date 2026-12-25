@@ -543,7 +543,7 @@ fn place_route_fixtures(
                 continue;
             }
         };
-        let shape = match fixture_shape(fixture.value(), selection.element, selection.param) {
+        let shape = match fixture_shape(fixture, selection.element, selection.param) {
             Ok(shape) => shape,
             Err(issue) => {
                 placed.push(Err(issue));
@@ -959,7 +959,7 @@ fn fixture_shape_for_route(
         RouteValidationIssue::for_fixtures(format!("Fixture {} not found", uid), [uid])
     })?;
 
-    fixture_shape(fixture.value(), element, param)
+    fixture_shape(fixture, element, param)
 }
 
 /// Parameters selected by a route, used to validate DMX route spans.

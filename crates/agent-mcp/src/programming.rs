@@ -414,8 +414,7 @@ pub fn groups(world: &mut World) -> Vec<Value> {
     };
     let mut groups: Vec<(u32, Value)> = provider
         .iter()
-        .map(|entry| {
-            let group = entry.value();
+        .map(|group| {
             let identifiers = group.identifiers();
             let fixtures = resolver
                 .resolve(&group.selection)
@@ -447,8 +446,7 @@ pub fn blueprints(world: &World) -> Vec<Value> {
     };
     let mut blueprints: Vec<(u32, Value)> = provider
         .iter()
-        .map(|entry| {
-            let blueprint = entry.value();
+        .map(|blueprint| {
             let identifiers = blueprint.identifiers();
             let mut attributes: Vec<String> =
                 blueprint.values.keys().map(ToString::to_string).collect();

@@ -732,7 +732,7 @@ impl Faders {
                 .get_resource::<DataProvider<Master>>()?
                 .from_id(master_id)
                 .ok()
-                .map(|master| master.clone())
+                .cloned()
         });
         Some(master.map_or((0.0, false), |master| {
             (

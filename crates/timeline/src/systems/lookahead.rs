@@ -637,7 +637,7 @@ fn planned_source_playback_footprint(
             .ok()
             .map(|cue| {
                 let mcue = MaterializedCue::materialize(
-                    &cue,
+                    cue,
                     context.fixture_data_provider,
                     parameter_read_query,
                     context.selection_resolver,
@@ -903,7 +903,7 @@ fn materialize_lookahead_provider_for_source(
         PlannedPlaybackSource::Sequence(sequence_uid) => {
             let sequence = sequence_data_provider?.get(sequence_uid).ok()?;
             let materialized_sequence = MaterializedSequence::materialize(
-                &sequence,
+                sequence,
                 cue_data_provider,
                 fixture_data_provider,
                 parameter_read_query,

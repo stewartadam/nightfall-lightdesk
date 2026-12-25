@@ -166,10 +166,7 @@ pub(crate) fn build_fx_module_layer(
         }
     };
 
-    let Ok(stored_definition) = fx_module_data_provider
-        .from_id(fx_module_id)
-        .map(|definition| definition.clone())
-    else {
+    let Ok(stored_definition) = fx_module_data_provider.from_id(fx_module_id).cloned() else {
         if let Some(state) = runtime_states.remove(&node_def.node_id) {
             let _ = teardown_fx_module_runtime(state);
         }

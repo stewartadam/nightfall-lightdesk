@@ -106,22 +106,22 @@ fn prune_store_commands(
 ) -> Vec<DynEnginePayload> {
     let mut stores: Vec<DynEnginePayload> = Vec::new();
     for entry in sources.groups.iter() {
-        if let Some(group) = pruned(entry.value(), lookup) {
+        if let Some(group) = pruned(entry, lookup) {
             stores.push(Box::new(GroupCommand::StoreGroup(group)));
         }
     }
     for entry in sources.cues.iter() {
-        if let Some(cue) = pruned(entry.value(), lookup) {
+        if let Some(cue) = pruned(entry, lookup) {
             stores.push(Box::new(CueCommand::StoreCue(Box::new(cue))));
         }
     }
     for entry in sources.sequences.iter() {
-        if let Some(sequence) = pruned(entry.value(), lookup) {
+        if let Some(sequence) = pruned(entry, lookup) {
             stores.push(Box::new(CueCommand::StoreSequence(Box::new(sequence))));
         }
     }
     for entry in sources.fx.iter() {
-        if let Some(fx) = pruned(entry.value(), lookup) {
+        if let Some(fx) = pruned(entry, lookup) {
             stores.push(Box::new(FxCommand::StoreFx(fx)));
         }
     }
@@ -132,7 +132,7 @@ fn prune_store_commands(
     }
     #[cfg(feature = "fx-module-host")]
     for entry in sources.fx_modules.iter() {
-        if let Some(fx_module) = pruned(entry.value(), lookup) {
+        if let Some(fx_module) = pruned(entry, lookup) {
             stores.push(Box::new(
                 nightfall_fx_module::FxModuleCommand::StoreFxModule(
                     nightfall_fx_module::StoredFxModuleRequest {
@@ -147,12 +147,12 @@ fn prune_store_commands(
         }
     }
     for entry in sources.flows.iter() {
-        if let Some(flow) = pruned(entry.value(), lookup) {
+        if let Some(flow) = pruned(entry, lookup) {
             stores.push(Box::new(FlowCommand::StoreFlow(flow)));
         }
     }
     for entry in sources.masters.iter() {
-        if let Some(master) = pruned(entry.value(), lookup) {
+        if let Some(master) = pruned(entry, lookup) {
             stores.push(Box::new(MasterCommand::StoreMaster(master)));
         }
     }

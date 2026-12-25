@@ -375,7 +375,7 @@ pub fn send_fixtures<'a, F>(
         let uid = patched.identifiers.uid;
         let index = *geometry_of_type[patched.fixture_type].get_or_insert_with(|| {
             let fixture = fixture_data_provider.inner.get(uid).ok()?;
-            shared.geometries.push(geometry_provider(&fixture)?);
+            shared.geometries.push(geometry_provider(fixture)?);
             Some(shared.geometries.len() - 1)
         });
         if let Some(index) = index {

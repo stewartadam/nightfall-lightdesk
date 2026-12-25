@@ -39,11 +39,7 @@ pub(crate) struct MastersFeed<'w> {
 impl ClientFeed for MastersFeed<'static> {
     /// Publishes every master definition.
     fn publish(feed: &MastersFeed<'_>, sink: &ClientEventSink) {
-        let masters: Vec<Master> = feed
-            .masters
-            .iter()
-            .map(|entry| entry.value().clone())
-            .collect();
+        let masters: Vec<Master> = feed.masters.iter().cloned().collect();
         sink.publish(
             DISCRIMINATOR_NON_DROPPABLE,
             &ControlsWsMessage::MasterDefinitions(&masters),

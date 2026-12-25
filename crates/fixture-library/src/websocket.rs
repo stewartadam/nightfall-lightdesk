@@ -727,7 +727,6 @@ mod tests {
             .from_id(1)
             .expect("existing fixture should remain");
         assert_eq!(stored.library_asset_etag, None);
-        drop(stored);
         assert!(matches!(
             take_result(&mut app).outcome,
             CommandOutcome::Failed(CommandError { ref code, .. })

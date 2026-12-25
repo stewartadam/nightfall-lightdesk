@@ -24,7 +24,7 @@ impl DeskHarness {
             .world()
             .resource::<DataProvider<Group>>()
             .iter()
-            .map(|entry| entry.value().identifiers.id)
+            .map(|entry| entry.identifiers.id)
             .collect::<Vec<_>>();
         ids.sort_unstable();
         ids

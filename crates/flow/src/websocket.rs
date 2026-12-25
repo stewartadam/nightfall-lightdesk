@@ -66,11 +66,7 @@ pub(crate) struct FlowsFeed<'w> {
 impl ClientFeed for FlowsFeed<'static> {
     /// Publishes every flow definition.
     fn publish(feed: &FlowsFeed<'_>, sink: &ClientEventSink) {
-        let flow_list: Vec<FlowDefinition> = feed
-            .flows
-            .iter()
-            .map(|entry| entry.value().clone())
-            .collect();
+        let flow_list: Vec<FlowDefinition> = feed.flows.iter().cloned().collect();
         sink.publish(
             DISCRIMINATOR_NON_DROPPABLE,
             &FlowWsMessage::FlowDefinitions(&flow_list),

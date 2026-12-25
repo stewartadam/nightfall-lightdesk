@@ -91,7 +91,7 @@ where
         }
 
         // Look up the object by ID
-        let maybe_object = provider.from_id(id).map(|obj| obj.clone());
+        let maybe_object = provider.from_id(id).cloned();
         if let Ok(mut object) = maybe_object {
             object.set_id(new_id);
             return Some(provider.add(object).map_err(|error| {

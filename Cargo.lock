@@ -4920,7 +4920,6 @@ dependencies = [
  "bevy_app",
  "bevy_ecs",
  "criterion",
- "dashmap",
  "enum-flags",
  "minicbor-serde",
  "moonshine-kind",

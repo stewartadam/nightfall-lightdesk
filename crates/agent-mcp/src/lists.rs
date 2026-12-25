@@ -160,8 +160,7 @@ pub fn sequences(world: &World, id: Option<u32>) -> Vec<SequenceRow> {
     let mut rows: Vec<SequenceRow> = sequences
         .iter()
         .filter(|entry| id.is_none_or(|id| entry.identifiers.id == id))
-        .map(|entry| {
-            let sequence = entry.value();
+        .map(|sequence| {
             let cues = sequence
                 .steps
                 .iter()

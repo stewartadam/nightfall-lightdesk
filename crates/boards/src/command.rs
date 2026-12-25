@@ -290,7 +290,7 @@ fn update_board(
 ) -> Result<(), CommandError> {
     let mut board = boards
         .from_id(id)
-        .map(|board| board.clone())
+        .cloned()
         .map_err(|_| CommandError::new("board.not_found", format!("Board {id} does not exist")))?;
     update(&mut board)?;
     boards.add(board).map_err(|error| {

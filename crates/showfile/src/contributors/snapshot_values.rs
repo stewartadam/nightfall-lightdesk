@@ -14,10 +14,7 @@ pub(super) fn sorted_provider_values<T>(provider: &DataProvider<T>) -> Vec<T>
 where
     T: Clone + HasIdentifiers,
 {
-    let mut values: Vec<_> = provider
-        .iter()
-        .map(|entry| (*entry.value()).clone())
-        .collect();
+    let mut values: Vec<_> = provider.iter().cloned().collect();
     values.sort_by_key(|a| a.identifiers().id);
     values
 }

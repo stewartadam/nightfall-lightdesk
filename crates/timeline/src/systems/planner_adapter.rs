@@ -644,7 +644,7 @@ pub(super) fn playback_duration_profile_for_source(
             .ok()
             .map(|cue| {
                 fixture_data_provider
-                    .cue_duration_profile(&cue, blueprint_data_provider, selection_resolver)
+                    .cue_duration_profile(cue, blueprint_data_provider, selection_resolver)
                     .to_playback_duration_profile()
             })
             .unwrap_or_else(PlaybackDurationProfile::unknown),

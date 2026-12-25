@@ -222,8 +222,7 @@ pub fn patch(world: &World, universe: Option<u16>, search: Option<&str>) -> Vec<
     let mut rows: Vec<PatchRow> = fixtures
         .inner
         .iter()
-        .map(|entry| {
-            let fixture = entry.value();
+        .map(|fixture| {
             let address = addresses
                 .and_then(|addresses| addresses.addresses.get(&fixture.identifiers.uid).copied());
             PatchRow {

@@ -105,11 +105,7 @@ fn rename_fixture(context: &mut FixtureCrudContext, command_id: CommandId, id: u
         return;
     }
 
-    let maybe_fixture = context
-        .fixture_data_provider
-        .inner
-        .from_id(id)
-        .map(|fixture| fixture.clone());
+    let maybe_fixture = context.fixture_data_provider.inner.from_id(id).cloned();
     let Ok(mut fixture) = maybe_fixture else {
         tracing::warn!("Failed to rename fixture {} -> {}: not found", id, new_id);
         fail_fixture_command(
@@ -237,11 +233,7 @@ fn update_fixture_parameter_offset(
         "Updating parameter offset for fixture"
     );
 
-    let maybe_fixture = context
-        .fixture_data_provider
-        .inner
-        .from_id(id)
-        .map(|fixture| fixture.clone());
+    let maybe_fixture = context.fixture_data_provider.inner.from_id(id).cloned();
     let Ok(mut fixture) = maybe_fixture else {
         tracing::warn!(
             "Failed to update parameter offset for fixture {}: not found",
@@ -362,7 +354,7 @@ pub(super) fn collect_fixture_placement_batch_updates(
                 let base_fixture = fixture_data_provider
                     .inner
                     .from_id(update.id)
-                    .map(|fixture| fixture.clone())
+                    .cloned()
                     .map_err(|_| {
                         format!(
                             "Failed to update placement for fixture {}: not found",

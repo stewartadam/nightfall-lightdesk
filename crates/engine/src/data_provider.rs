@@ -8,13 +8,11 @@
 
 //! Generic ECS data provider for managing items with identifiers.
 
-use std::collections::{HashMap, HashSet};
-use std::sync::RwLock;
+use std::collections::{HashMap, HashSet, hash_map};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use bevy_ecs::prelude::*;
 use bimap::BiMap;
-use dashmap::{DashMap, iter::Iter};
 use nightfall::prelude::*;
 use thiserror::Error;
 use uuid::Uuid;
@@ -73,19 +71,16 @@ impl<T> DataStoreError<T> {
     }
 }
 
-/// Thread-safe storage for items keyed by UUID with an optional numeric ID index.
+/// Storage for items keyed by UUID with an optional numeric ID index.
 #[derive(Default)]
 struct DataStore<T> {
-    data: DashMap<Uuid, T>,
-    id_index: RwLock<BiMap<Uuid, u32>>,
+    data: HashMap<Uuid, T>,
+    id_index: BiMap<Uuid, u32>,
 }
 
 impl<T> DataStore<T> {
     /// Look up an item by UUID and return a reference to it.
-    fn lookup(
-        &self,
-        id: &Uuid,
-    ) -> Result<dashmap::mapref::one::Ref<'_, Uuid, T>, DataStoreError<T>> {
+    fn lookup(&self, id: &Uuid) -> Result<&T, DataStoreError<T>> {
         self.data
             .get(id)
             .ok_or_else(|| DataStoreError::no_such_item(*id))
@@ -99,8 +94,7 @@ impl<T: HasIdentifiers> DataStore<T> {
         let uid = item.identifiers().uid;
 
         if T::requires_unique_id() {
-            let id_index = self.id_index.read().unwrap();
-            if let Some(existing_uid) = id_index.get_by_right(&id)
+            if let Some(existing_uid) = self.id_index.get_by_right(&id)
                 && *existing_uid != uid
             {
                 return Err(DataStoreError::duplicate_id(id));
@@ -119,28 +113,27 @@ impl<T: HasIdentifiers> DataStore<T> {
 
         tracing::trace!("Aliasing {} {} as {}", std::any::type_name::<T>(), uid, id);
 
-        self.id_index.write().unwrap().insert(uid, id);
+        self.id_index.insert(uid, id);
         self.data.insert(uid, item);
         Ok(())
     }
 
+    /// Removes an item and its ID index entry, returning the item.
     fn remove(&mut self, id: &Uuid) -> Result<T, DataStoreError<T>> {
         tracing::trace!("Deleting {} {}", std::any::type_name::<T>(), id);
 
-        let (_, item) = self
+        let item = self
             .data
             .remove(id)
             .ok_or_else(|| DataStoreError::no_such_item(*id))?;
-        self.id_index.write().unwrap().remove_by_left(id);
+        self.id_index.remove_by_left(id);
         Ok(item)
     }
 
-    fn item_by_id(
-        &self,
-        id: &u32,
-    ) -> Result<dashmap::mapref::one::Ref<'_, Uuid, T>, DataStoreError<T>> {
-        let map = self.id_index.read().unwrap();
-        map.get_by_right(id)
+    /// Looks up an item by its user-facing ID.
+    fn item_by_id(&self, id: &u32) -> Result<&T, DataStoreError<T>> {
+        self.id_index
+            .get_by_right(id)
             .map(|uuid| self.lookup(uuid))
             .unwrap_or_else(|| Err(DataStoreError::no_such_id(*id)))
     }
@@ -228,8 +221,9 @@ impl ChangeJournal {
 /// Generic ECS resource for managing items with identifiers.
 ///
 /// Provides storage and lookup by both UUID and numeric ID for any type implementing HasIdentifiers.
-/// Thread-safe via DashMap for concurrent access. Every mutation is journaled, so systems that
-/// derive state from the items can update only what changed (see [`DataProvider::changes_since`]).
+/// Reads borrow the stored items and mutations need exclusive access, so Bevy's resource access
+/// rules are the only synchronization. Every mutation is journaled, so systems that derive state
+/// from the items can update only what changed (see [`DataProvider::changes_since`]).
 #[derive(Resource, Default)]
 pub struct DataProvider<T: HasIdentifiers> {
     store: DataStore<T>,
@@ -242,10 +236,8 @@ impl<T: HasIdentifiers> DataProvider<T> {
         self.store.validate_add(item)
     }
 
-    pub fn get(
-        &self,
-        uuid: Uuid,
-    ) -> Result<dashmap::mapref::one::Ref<'_, Uuid, T>, DataStoreError<T>> {
+    /// Returns the item with the given UUID.
+    pub fn get(&self, uuid: Uuid) -> Result<&T, DataStoreError<T>> {
         self.store.lookup(&uuid)
     }
 
@@ -262,13 +254,14 @@ impl<T: HasIdentifiers> DataProvider<T> {
         Ok(item)
     }
 
-    pub fn iter(&self) -> Iter<'_, Uuid, T> {
-        self.store.data.iter()
+    /// Iterates over the stored items in no particular order.
+    pub fn iter(&self) -> hash_map::Values<'_, Uuid, T> {
+        self.store.data.values()
     }
 
     pub fn clear(&mut self) {
         self.store.data.clear();
-        self.store.id_index.write().unwrap().clear();
+        self.store.id_index.clear();
         self.journal.record_clear();
     }
 
@@ -303,10 +296,8 @@ impl<T: HasIdentifiers> DataProvider<T> {
         )
     }
 
-    pub fn from_id(
-        &self,
-        id: u32,
-    ) -> Result<dashmap::mapref::one::Ref<'_, Uuid, T>, DataStoreError<T>> {
+    /// Returns the item with the given user-facing ID.
+    pub fn from_id(&self, id: u32) -> Result<&T, DataStoreError<T>> {
         self.store.item_by_id(&id)
     }
 
@@ -315,7 +306,7 @@ impl<T: HasIdentifiers> DataProvider<T> {
     /// Costs no more than the smaller of the range width and the number of stored items, so a
     /// range such as `1 thru 4000000000` is as cheap as listing every item.
     pub fn ids_in(&self, range: std::ops::RangeInclusive<u32>) -> Vec<u32> {
-        let id_index = self.store.id_index.read().unwrap();
+        let id_index = &self.store.id_index;
         nightfall_selection::ids_in_range(
             range,
             id_index.len(),

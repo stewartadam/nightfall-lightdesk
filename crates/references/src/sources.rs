@@ -168,11 +168,7 @@ impl ReferenceSources<'_, '_> {
         let masters = masters
             .into_iter()
             .filter(|uid| {
-                let scope = self
-                    .masters
-                    .get(*uid)
-                    .ok()
-                    .map(|master| master_scope(&master));
+                let scope = self.masters.get(*uid).ok().map(master_scope);
                 if cursor.master_scopes.get(uid) == scope.as_ref() {
                     return false;
                 }
@@ -256,7 +252,7 @@ impl ReferenceSources<'_, '_> {
         cursor.master_scopes = self
             .masters
             .iter()
-            .map(|entry| (*entry.key(), master_scope(entry.value())))
+            .map(|entry| (entry.identifiers.uid, master_scope(entry)))
             .collect();
 
         let lookup = &cursor.lookup;
@@ -361,16 +357,14 @@ impl ReferenceSources<'_, '_> {
     /// Builds the live targets references are checked against.
     pub fn lookup(&self) -> ReferenceLookup {
         let mut lookup = ReferenceLookup::default();
-        for entry in self.fixtures.inner.iter() {
-            let fixture = entry.value();
+        for fixture in self.fixtures.inner.iter() {
             lookup.add_fixture(
                 fixture.identifiers.uid,
                 fixture.identifiers.id,
                 fixture.elements.len() as u32,
             );
         }
-        for entry in self.groups.iter() {
-            let group = entry.value();
+        for group in self.groups.iter() {
             lookup.add_group(
                 group.identifiers.uid,
                 group.identifiers.id,
@@ -378,7 +372,7 @@ impl ReferenceSources<'_, '_> {
             );
         }
         for entry in self.blueprints.iter() {
-            lookup.add_blueprint(entry.value().identifiers.uid);
+            lookup.add_blueprint(entry.identifiers.uid);
         }
         lookup.set_output_targets(self.output_targets());
         lookup
@@ -417,8 +411,7 @@ fn audit_store<T: HasIdentifiers + ReferenceSource>(
     domain: ReferenceDomain,
     audit: &mut impl FnMut(ReferenceOwner, &dyn ReferenceSource),
 ) {
-    for entry in store.iter() {
-        let object = entry.value();
+    for object in store.iter() {
         audit(ReferenceOwner::object(domain, object.identifiers()), object);
     }
 }
@@ -432,5 +425,5 @@ fn audit_stored<T: HasIdentifiers + ReferenceSource>(
 ) -> Option<OwnerReferences> {
     let object = store.get(uid).ok()?;
     let owner = ReferenceOwner::object(domain, object.identifiers());
-    Some(audit_owner(lookup, owner, &*object))
+    Some(audit_owner(lookup, owner, object))
 }
