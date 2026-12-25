@@ -197,6 +197,25 @@ The input-only frame changes nothing on the DMX output or 3D visualizer. In the 
 
 Untracked updates, such as a fader drag in the web UI, don't wake the limiter. They wait for the next frame, which keeps a stream of updates from turning into a stream of extra frames.
 
+### How long input takes to reach the output
+
+Each render uses the show state from the moment it starts. Input that arrives during a render waits for the next one. The time from an input to the DMX packet that carries its result therefore has two parts:
+
+1. The wait for the next render to start. Renders start once per frame period, so this is half a period on average.
+1. The render lead, from the start of that render to the tick that sends it.
+
+At 44 Hz a period is about 23 ms. The following table shows the average time for renders that reach their tick, calculated from the lead rule above:
+
+| Render time | Lead | Average time to output |
+|-------------|------|------------------------|
+| 3 ms | 7 ms | 18 ms |
+| 5 ms | 11 ms | 22 ms |
+| 10 ms or more | 20 ms, the longest lead | 32 ms |
+
+An average of up to 1.4 frame periods, about 32 ms, is acceptable for a heavy show. Input that arrives just after a render starts takes up to 1.9 periods, about 43 ms. A render that misses its tick adds one more period, which is why the lead favors reaching the tick over using the newest input.
+
+These times start when the engine receives the input and end when it sends the packet. The control surface, the network, and the fixture add their own delays.
+
 ## The cost of one thread
 
 The engine runs every schedule on Bevy's single-threaded executor. The workspace builds Bevy without its `multi_threaded` feature, so systems run one after another on the engine thread, even when they touch disjoint data. The compute task pool that the app configures doesn't change this. [ADR 2](https://github.com/stewartadam/nightfall-lightdesk/blob/develop/docs/adr/0002-single-threaded-ecs-executor.md) records why: Bevy's multi-threaded executor measured slower, used more CPU, and would run thousands of pairs of conflicting systems in no defined order.
