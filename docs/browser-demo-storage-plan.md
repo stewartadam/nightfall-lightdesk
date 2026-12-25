@@ -391,7 +391,7 @@ Prefer the implementation that exercises more shared production behavior with fe
 | [#715](https://github.com/stewartadam/nightfall-lightdesk/pull/715) | New Showfile, empty or from the demo show |
 | [#716](https://github.com/stewartadam/nightfall-lightdesk/pull/716) | The desktop fixture library: GDTF and OFL upload, meshes and gobo images |
 
-The reset and download follow-up at `6d45278f` adds a storage summary and ZIP export. Use this stack as a behavioral reference. Keep working functionality and tests where they fit. Rebuild the parts that determine when data is safe, how much work a tick can trigger and which session owns a request.
+[#718](https://github.com/stewartadam/nightfall-lightdesk/pull/718) offers a summary and ZIP before erasing the entire store. Preserve that safeguard for bulk deletion. Resetting demo content has a narrower scope and needs a standalone download of the current show, including unsaved edits. Use these PRs as behavioral references and reuse applicable tests.
 
 The following observations come from source review at that revision. Performance impact still needs measurement.
 
@@ -549,7 +549,7 @@ Keep page-side timeline audio playback. Enable uploaded tracks once streaming an
 
 - **First visit.** Open the published demo immediately. Treat its snapshot and assets as one read-only, versioned template. Editing creates a recoverable draft. The first Save asks for a name and creates an independent show.
 - **Return visit.** Offer the last show and draft recovery through the shared startup flow. A new release updates the template. Keep older template assets while drafts depend on them. A saved show must remain usable after the old bundle disappears.
-- **Reset demo.** Return to the latest template. Offer to save or discard unsaved edits first. Keep named shows, unrelated drafts and installed fixtures.
+- **Reset demo.** Before replacing any content, offer Download showfile, Cancel and an explicit Reset demo confirmation, including in a temporary session. Download a portable snapshot of the current in-memory show with its assets even if the user has never saved it. Leave the dialog open after download. Cancellation or export failure leaves the session and drafts intact. Only after confirmation and successful template loading may the demo draft be discarded. Preserve named shows, their drafts and installed libraries.
 - **Delete all local data.** Show counts and logical size, offer `nightfall-demo-files.zip`, and require a separate confirmation. Reconstruct the desktop directory layout, including drafts, fixtures and assets. Never include internal object IDs or database files. Hold the writer lock through deletion, report failures and make interrupted deletion resumable.
 - **Storage unavailable.** Explain whether another tab owns storage, the browser lacks a capability, or opening stored data failed. Offer a temporary session explicitly. Keep export available wherever feasible. Never overwrite an unreadable store with a fresh demo or label temporary changes as saved.
 
@@ -557,10 +557,10 @@ Show “Saved in this browser” with an Export action. Request [persistent stor
 
 ## Proposed P1 + OPFS PR stack
 
-Base the production stack on `develop` after the separate showfile folder
-reorganization merges. Use its layout and APIs as authoritative. Compare
-the merged behavior with the acceptance criteria in PRs 1 and 2, port only
-missing pieces and drop any fully covered PR. Keep the numbers below as
+Stack on `claude/showfile-revision-storage` while the folder reorganization
+is under review. Retarget the first PR to `develop` after it merges.
+Verify PRs 1 and 2 against that layout and port only missing pieces.
+Keep the numbers below as review references.
 review references. The first remaining PR targets the updated `develop`.
 Keep this probe branch as evidence.
 Keep the benchmark overlays, P3 workaround, generated binaries and JSON
@@ -576,14 +576,14 @@ open cannot silently redirect a save to a different store.
 | PR | Base | Review scope | Evidence required to merge |
 | --- | --- | --- | --- |
 | 0 · Browser compatibility probes | Probe branch only | Parameterize the engine tests by browser. Exercise actual worker operations before running the full engine. | Record browser versions and the first failing operation per engine using the matrix below. |
-| 1 · Revision store gaps | develop after reorganization | Check immutable objects, index publication, native locking, retention and standalone recovery against `44607d47`. | Corrupt or missing objects cannot trigger destructive cleanup. Interrupted publication preserves the saved head. Recovery works without decoding the show schema. |
+| 1 · Revision store gaps | Showfile reorganization | Check immutable objects, index publication, native locking, retention and standalone recovery against `44607d47`. | Corrupt or missing objects cannot trigger destructive cleanup. Interrupted publication preserves the saved head. Recovery works without decoding the show schema. |
 | 2 · Shared lifecycle gaps | 1 | Verify save, draft, checkout, discovery, resource and export paths against the merged layout. Check hash and encoding reuse from `78efd5de` and `75d0dccd`. | Native conversion, restore, undo, Save As and export pass. A cue save reuses media. Replacing audio at the same path changes its ID. Test the current demo schema. |
 | 3 · P1 engine worker | 2 | Add the release build and one long-lived worker with a narrow command, tick, output and request interface. Keep storage out of the playback loop. | Compare startup publications, command IDs and errors with the existing demo. Verify warmed playback has zero storage calls and suspensions. |
 | 4 · OPFS adapter and writer ownership | 3 | Mount one root, acquire its Web Lock before opening files, scope directory caches to operations, close temporary writers before moving files and propagate failures. | Run the real Rust save and [recovery tests](#writer-recovery-and-media-io). Add quota failure, interrupted draft installation and immediate writer takeover. Verify no late move overwrites a subsequent save. |
 | 5 · Session and resource routing | 4 | Bind the service worker to the requesting client and show revision. Serve authorized, bounded reads through existing URLs. | Test first load, hard reload, old and new tabs, missing assets, range requests, cancellation and show switches under a deployed preview base path. |
-| 6 · Editable preview and interchange | 5 | Connect New, Open, Save, Save As, draft recovery, import and export to shared commands. Treat the bundled template as read-only. Explain a busy store and report successful saves only after publication. | Complete the first milestone in both transfer directions. Verify an independent copy, failed-save dirty state and an unchanged template after a bundle update. |
-| 7 · Fixture library | 6 | Enable shared GDTF and OFL validation, catalog updates and patching. Remove the built-in-only shortcut for capable sessions. | Upload, patch, reopen and export. Check meshes, gobos, duplicates and invalid archives against native behavior. |
-| 8 · Uploaded media | 7 | Enable board images and timeline audio through shared asset resolution and the range route from PR 5. | Seek, replace, undo, save, reopen and export. Verify bounded reads and no full-track copy on a cue save. |
+| 6 · Editable preview and interchange | 5 | Use shared show management for New (empty or sample), Open, Save, Save As, recovery, import and export. Include the Reset demo safeguard above. | Switch worlds without reconnecting, preserve the outgoing draft, resync the UI and verify both transfer directions. Test failed saves, busy storage, template updates and reset cancellation. |
+| 7 · Fixture library | 6 | Use the desktop GDTF and OFL library. Refresh the catalog after upload without relying on a file watcher. Serve meshes and gobos through PR 5. | Upload, patch immediately, reopen and export. Check duplicate and invalid files against desktop behavior. |
+| 8 · Uploaded media and scene objects | 7 | Connect Object Library GLB uploads, board images and timeline audio to the shared validation and storage paths. Serve model and audio requests through PR 5. | Place and render an uploaded model. Seek, replace and undo audio. Reopen and export both. Verify bounded reads and no full-track copy on a cue save. |
 | 9 · Preview rollout | 8 | Make P1 + OPFS the default for supported preview browsers. Retire superseded demo code after parity. Surface unavailable storage explicitly. | Pass the browser, performance and deployed-preview checks below. Verify rollback by serving the prior build without modifying stored shows. |
 
 **Check the merged format before integration.** Verify backup and recovery
@@ -592,9 +592,10 @@ leave its saved files untouched. Keep folder changes in the separate PR.
 
 PR 0 can proceed alongside the shared Rust changes. Resolve missing browser
 capabilities before committing to the host in PR 3. PRs 7 and 8 can both
-target PR 6 if reviewed independently. Reset, bulk download, storage usage
-and deletion can follow the rollout in a separate PR. Keep individual show
-export in PR 6 so reviewers can retrieve work from the first editable build.
+target PR 6 if reviewed independently. Only bulk download, storage usage
+and deletion can follow rollout. Block PR 9 on desktop parity for show
+management, fixtures, scene objects and timeline audio, and on the reset
+checks below. A working OPFS adapter alone establishes none of these flows.
 
 ### Browser and performance checks
 
@@ -671,11 +672,15 @@ Run common Playwright scenarios through the repository wrapper on native and emb
 
 | Scenario | Expected evidence |
 | --- | --- |
-| Upload a local GDTF, patch it and reload | The imported profile survives, the patch resolves and available meshes and gobos render. An invalid archive triggers shared validation. |
+| Create empty and sample shows, edit, switch, recover and reopen | The active name, patch and cues follow the selected show without a page reload. Failed switches preserve the outgoing session. |
+| Reset after editing the demo without saving | Cancel and simulate export failure. Both preserve edits. Download, open on desktop and verify unsaved cues and assets. Confirm separately and check only demo content resets. Repeat without persistent storage. |
+| Upload local GDTF and OFL profiles, patch and reload | Both appear immediately in the patch wizard and survive reload. Available meshes and gobos render. Invalid uploads leave the catalog intact. |
+| Upload a GLB in Object Library, place it, save and reopen | The model renders at the saved transform after reload and desktop transfer. A different show cannot accidentally resolve its model by filename. |
 | Edit a cue, save, reload and reopen | The saved change survives. A failed save reports failure and leaves the previous revision usable. |
 | Save As, then edit the copy | The original remains unchanged. A cue-only save avoids unnecessary media duplication. |
 | Export from preview and open on desktop, then reverse direction | Compare cue values, patch, fixture references and required assets. No bundled fallback masks missing files. |
-| Upload an image and audio, seek, save and export | Media resolves from the correct show and remains usable outside the preview. |
+| Drop timeline audio, seek, replace, undo, save and export | Playback follows the selected track across reload and desktop transfer. Invalid audio leaves the old track usable. Stop playback at the end. |
+| Upload a board image, save and export | The correct image survives a show switch and opens on desktop. |
 | Open a fresh preview or hard reload | File routes work under the deployed base path without a second reload. A second tab cannot answer for the first. |
 
 Use an isolated browser profile or fresh origin for the transfer test. PR previews may have different origins. Cross-preview persistence is not a requirement.
