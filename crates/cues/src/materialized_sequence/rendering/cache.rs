@@ -21,14 +21,6 @@ pub(super) struct VisiblePrefixSnapshot {
     pub(super) visible_base_layer: ComputedLayer,
 }
 
-/// Stable completed-tracking prefix state collected while rendering a dynamic tail.
-pub(super) struct CompletedPrefixSnapshot {
-    /// Completed tracking base after the stable prefix.
-    pub(super) completed_base_layer: ComputedLayer,
-    /// Release-marker parameters from the stable prefix.
-    pub(super) release_marker_parameters: Vec<ParameterRef>,
-}
-
 impl MaterializedSequence {
     /// Returns map capacity hints for a rendered sequence layer.
     pub(super) fn sequence_layer_capacity_hint(
@@ -104,7 +96,7 @@ impl MaterializedSequence {
     fn layer_from_prefix_cache(&self, cache: &RenderPrefixCache) -> Layer {
         let mut layer = cache.visible_seq_layer.clone();
         layer.priority = self.priority;
-        remove_release_marker_parameters(&mut layer, &cache.release_marker_parameters);
+        clear_release_marker_parameters_from_layer(&mut layer, &cache.release_marker_parameters);
         layer
     }
 
@@ -166,11 +158,6 @@ impl RenderPrefixCache {
             _ => false,
         }
     }
-}
-
-/// Applies cached release-marker removals from completed tracking prefix rendering.
-pub(super) fn remove_release_marker_parameters(seq_layer: &mut Layer, parameters: &[ParameterRef]) {
-    clear_release_marker_parameters_from_layer(seq_layer, parameters);
 }
 
 /// Returns map capacity hints for all values a materialized cue may render.
