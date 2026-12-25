@@ -8,6 +8,7 @@
 
 //! Pure fixture-selection contracts and resolution algorithms.
 
+mod changed_targets;
 mod contracts;
 mod linear;
 mod references;
@@ -19,6 +20,7 @@ mod validation;
 #[cfg(test)]
 mod tests;
 
+pub use changed_targets::ChangedSelectionTargets;
 pub use contracts::{
     SelectionDataSource, SelectionFixture, SelectionGroup, SpatialSelectionResolution, ids_in_range,
 };

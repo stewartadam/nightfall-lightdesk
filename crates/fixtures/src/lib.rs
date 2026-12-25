@@ -225,6 +225,9 @@ impl Plugin for FixturePlugin {
         allow_update_while_read_only(app, universe_stream::DMX_UNIVERSE_WATCH_MODULE);
 
         app.init_resource::<data_provider_ext::FixtureDataProviderExt>();
+        app.publish_object_changes_from::<prelude::FixtureDataProviderExt, prelude::Fixture>(
+            |fixtures| &fixtures.inner,
+        );
         app.init_resource::<geometry::ShowFixtureGeometries>();
         app.init_resource::<routes::InputRoutes>();
         app.init_resource::<routes::OutputRoutes>();

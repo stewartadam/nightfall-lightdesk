@@ -71,30 +71,27 @@ pub(crate) fn register_event_systems(app: &mut App) {
         ApplyCommands,
         (
             handle_events.after(DeskEventSet::ClipForwarding),
-            // Programmer stores write cues and sequences too, so the systems that follow cue
-            // definition changes must see them in the same run.
+            // Programmer stores write cues and sequences too, so the release cue rows must
+            // follow them in the same run.
             cue_store_operations.before(cue_crud_events),
             cue_action_events.before(cue_crud_events),
             cue_crud_events,
-            crate::materialized_sequence::rematerialize_sequences_after_cue_definition_change
-                .after(cue_crud_events),
             sequence_crud_events,
             sync_release_cue_rows
                 .after(cue_crud_events)
                 .after(sequence_crud_events),
-            crate::materialized_sequence::rematerialize_sequences_after_sequence_definition_change
-                .after(sync_release_cue_rows)
-                .after(
-                    crate::materialized_sequence::rematerialize_sequences_after_cue_definition_change,
-                ),
             handle_sequence_playback_actions,
             handle_restore_sequence_position,
         )
             .in_set(EventHandling),
     );
     app.add_systems(
-        Update,
-        crate::materialized_sequence::rematerialize_after_blueprint_definition_change
+        ApplyCommands,
+        (
+            crate::materialized_sequence::rematerialize_cues_after_input_changes,
+            crate::materialized_sequence::rematerialize_sequences_after_sequence_definition_change,
+        )
+            .chain()
             .after(ObjectChangePublication),
     );
     app.add_systems(
