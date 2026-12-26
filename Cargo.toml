@@ -42,7 +42,7 @@ notify = "9.0"
 orx-parallel = "4.1.1"
 percent-encoding = "2.3.2"
 partially = { version = "0.2.1", features = ["derive"] }
-rmcp = { version = "3.12", default-features = false, features = [
+rmcp = { version = "3.17", default-features = false, features = [
   "macros",
   "server",
   "transport-streamable-http-server",
@@ -60,13 +60,13 @@ strum = { version = "0.28", features = ["derive"] }
 tempfile = "3.27"
 thiserror = "2.0"
 tikv-jemallocator = "0.8.0"
-tokio = { version = "1.54.2", features = ["sync", "rt-multi-thread", "macros"] }
+tokio = { version = "1.55.0", features = ["sync", "rt-multi-thread", "macros"] }
 tower-http = { version = "0.7.1", default-features = false }
 tower-service = "0.3.3"
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 typeshare = "1.0.5"
-uuid = { version = "1.29", features = ["serde", "v4", "v5"] }
+uuid = { version = "1.30", features = ["serde", "v4", "v5"] }
 web-time = { version = "1.1", features = ["serde"] }
 wit-component = "0.264"
 

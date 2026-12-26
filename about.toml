@@ -385,6 +385,13 @@ path = "LICENSE-MIT"
 license = "MIT"
 checksum = "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
 
+[uuid-rng-internal.clarify]
+license = "MIT OR Apache-2.0"
+[[uuid-rng-internal.clarify.git]]
+path = "LICENSE-MIT"
+license = "MIT"
+checksum = "436bc5a105d8e57dcd8778730f3754f7bf39c14d2f530e4cde4bd2d17a83ec3d"
+
 [wasmtime-internal-component-macro.clarify]
 license = "Apache-2.0 WITH LLVM-exception"
 [[wasmtime-internal-component-macro.clarify.git]]
