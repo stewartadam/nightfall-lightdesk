@@ -239,7 +239,7 @@ export function defaultNightfallDataDir(env = process.env) {
       home,
       "Library",
       "Application Support",
-      "com.nightfall.nightfall",
+      "live.nightfall.lightdesk",
     );
   }
   if (process.platform === "linux") {
@@ -250,7 +250,7 @@ export function defaultNightfallDataDir(env = process.env) {
   }
   if (process.platform === "win32") {
     const appData = env.APPDATA || join(home, "AppData", "Roaming");
-    return join(appData, "nightfall");
+    return join(appData, "live.nightfall.lightdesk");
   }
 
   throw new Error(`unsupported platform: ${process.platform}`);

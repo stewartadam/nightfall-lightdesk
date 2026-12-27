@@ -20,6 +20,7 @@ mod beat_detection_backend;
 #[cfg(feature = "beat-detection")]
 mod beat_model_http;
 mod composition;
+mod data_dir_move;
 mod diagnostic_bundle;
 mod diagnostic_http;
 mod diagnostic_logs;

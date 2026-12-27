@@ -91,7 +91,7 @@ function appArchive(directory, options = {}) {
 options = json.loads(sys.argv[1])
 pathlib.Path("incoming").mkdir()
 info = {
-    "CFBundleIdentifier": "com.stewartadam.nightfall",
+    "CFBundleIdentifier": "live.nightfall.lightdesk",
     "CFBundleShortVersionString": options.get("version", "0.1.0-alpha.2"),
     "CFBundleExecutable": "nightfall-app",
 }

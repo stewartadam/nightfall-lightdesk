@@ -73,7 +73,7 @@ jobs:
           app = root / "Nightfall.app"
           with (app / "Contents/Info.plist").open("rb") as source:
               info = plistlib.load(source)
-          if (info.get("CFBundleIdentifier") != "com.stewartadam.nightfall"
+          if (info.get("CFBundleIdentifier") != "live.nightfall.lightdesk"
                   or info.get("CFBundleShortVersionString") != tag[1:]
                   or info.get("CFBundleExecutable") != "nightfall-app"
                   or not (app / "Contents/MacOS/nightfall-app").is_file()

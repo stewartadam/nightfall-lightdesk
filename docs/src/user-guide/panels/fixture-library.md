@@ -24,8 +24,8 @@ Use **Upload fixture** in the toolbar to import a `.gdtf` or Open Fixture Librar
 
 | Platform | Directory |
 | --- | --- |
-| macOS | `~/Library/Application Support/com.nightfall.nightfall/fixtures/` |
+| macOS | `~/Library/Application Support/live.nightfall.lightdesk/fixtures/` |
 | Linux | `~/.local/share/nightfall/fixtures/` |
-| Windows | `%APPDATA%\nightfall\nightfall\data\fixtures\` |
+| Windows | `%APPDATA%\live.nightfall.lightdesk\fixtures\` |
 
 Use Nightfall-compatible fixture definitions. For source builds, `NIGHTFALL_DATA_DIR` changes the application data root, so inspect that location if the expected library is missing. Restart the engine after installing definitions if they have not appeared. A saved show's fixture data and an installed library version may differ; review any version-mismatch prompt when adding or morphing fixtures.
