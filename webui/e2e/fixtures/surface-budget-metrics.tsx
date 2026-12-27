@@ -22,13 +22,17 @@ function SurfaceBudgetMetrics() {
     frameToFrameMs: 16.67,
     updateFixturesMs: 1,
     totalRenderMs: 3,
-    postProcessMs: 0,
-    scenePassMs: 3,
-    volumetricPassMs: 0,
-    gaussianBlurMs: 0,
-    bloomMs: 0,
     renderMode: "worker",
     gpuMs: 4,
+    gpuStages: {
+      shadows: 0.25,
+      scene: 1.5,
+      volumetric: 1.25,
+      bloom: 0.5,
+      outlines: 0,
+      output: 0.5,
+      other: 0,
+    },
   };
   return (
     <main class="m-4 max-w-xl space-y-4 p-4">

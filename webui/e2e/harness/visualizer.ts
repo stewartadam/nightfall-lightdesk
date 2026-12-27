@@ -31,5 +31,6 @@ export * as renderProfile from "../../features/visualizer/rendering/render-profi
 export * as renderer from "../../features/visualizer/rendering/renderer";
 export * as toneMapping from "../../features/visualizer/rendering/tone-mapping";
 export * as framePacing from "../../features/visualizer/services/frame-pacing";
+export * as gpuStages from "../../features/visualizer/services/gpu-stages";
 export * as featureFlags from "../../lib/feature-flags";
 export * as types from "../../types";

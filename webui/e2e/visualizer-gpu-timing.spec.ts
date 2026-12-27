@@ -86,3 +86,82 @@ test("developer inspector supplies frame-specific elapsed GPU timing", async ({
     },
   );
 });
+
+/** The labels three gives its own passes can change on an upgrade, so real frames must leave no pass without a stage. */
+test("each pass of a visualizer frame belongs to a GPU stage", async ({
+  page,
+}, testInfo) => {
+  const errors = await openOpticsFixture(page);
+  const result = await page.evaluate(async () => {
+    const { renderer: rendererModule, gpuStages } =
+      await window.__nightfallHarness.load("visualizer");
+    const { initRenderer, startRenderLoop, stopRenderLoop, disposeRenderer } =
+      rendererModule;
+    const { rendererBackend } = await window.__nightfallHarness.load("optics");
+    const { BoxGeometry, Mesh, MeshStandardNodeMaterial } =
+      await window.__nightfallHarness.load("three");
+    const canvas = document.querySelector("canvas")!;
+    const state = await initRenderer(canvas);
+    const backend = rendererBackend(state.renderer);
+    try {
+      if (!state.renderer.hasFeature("timestamp-query"))
+        return { backend, timestampQuery: false as const };
+      state.renderer.setSize(400, 300);
+      // The outline effect only runs its passes while an object is selected.
+      const selected = new Mesh(
+        new BoxGeometry(),
+        new MeshStandardNodeMaterial(),
+      );
+      state.scene.add(selected);
+      state.postProcessing!.outlinePass.selectedObjects = [selected];
+      const samples = new Map<number, Record<string, number>>();
+      await new Promise<void>((resolve) => {
+        startRenderLoop(state, {
+          /** Collects per-pass times until enough frames have been read back. */
+          onFrame(metrics) {
+            if (metrics.gpu?.passes)
+              samples.set(metrics.gpu.id, metrics.gpu.passes);
+            if (samples.size >= 4) {
+              stopRenderLoop(state);
+              resolve();
+            }
+          },
+        });
+      });
+      const passes = [...samples.values()];
+      return {
+        backend,
+        timestampQuery: true as const,
+        passes,
+        unassigned: [...new Set(passes.flatMap(Object.keys))].filter(
+          (label) => gpuStages.gpuStageOf(label) === "other",
+        ),
+        stages: gpuStages.averageGpuStages(passes),
+      };
+    } finally {
+      await disposeRenderer(state);
+    }
+  });
+  annotateBackend(testInfo, result.backend);
+  test.skip(
+    !result.timestampQuery,
+    "The GPU device does not support the timestamp-query feature",
+  );
+  if (!result.timestampQuery) return;
+  await expectWithArtifacts(
+    testInfo,
+    { page, artifacts: { "gpu-stages.json": result } },
+    () => {
+      expect(errors).toEqual([]);
+      expect(result.unassigned).toEqual([]);
+      for (const stage of [
+        "scene",
+        "volumetric",
+        "bloom",
+        "outlines",
+        "output",
+      ] as const)
+        expect(result.stages?.[stage], stage).toBeGreaterThan(0);
+    },
+  );
+});

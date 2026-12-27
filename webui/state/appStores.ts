@@ -716,14 +716,33 @@ export const longAnimationFrameStats = atom<LongAnimationFrameStats | null>(
   null,
 );
 
+/**
+ * GPU time of each stage of a visualizer frame, in milliseconds. The stages do
+ * not overlap, and `other` holds passes that belong to none of them.
+ */
+export interface GpuStageTimes {
+  shadows: number;
+  /** Fixtures, stage and the light lookup they are shaded with. */
+  scene: number;
+  /** Beams and haze. */
+  volumetric: number;
+  /** Glow around bright light, including its blur passes. */
+  bloom: number;
+  outlines: number;
+  /** Tone mapping, outline compositing and antialiasing. */
+  output: number;
+  other: number;
+}
+
 // Visualizer render statistics
 export interface VisualizerStats {
   fps: number;
   updateFixturesMs: number;
-  postProcessMs: number;
   totalRenderMs: number;
   frameToFrameMs: number; // Wall clock time between actual renders
   gpuMs?: number; // GPU timestamp duration; absent when unsupported or unresolved
+  /** GPU time per stage, averaged like `gpuMs`; absent whenever pass timings are. */
+  gpuStages?: GpuStageTimes;
   /** Unsmoothed pass durations from the most recently completed GPU sample (diagnostics only). */
   gpuPasses?: Record<string, number>;
   /** Active fog resolution, for correlating quality changes with stalls (diagnostics only). */
@@ -740,10 +759,6 @@ export interface VisualizerStats {
    * diagnostics flags.
    */
   framePacing?: FramePacingSnapshot;
-  scenePassMs: number;
-  volumetricPassMs: number;
-  gaussianBlurMs: number;
-  bloomMs: number;
   renderMode?: "worker" | "main-thread"; // Which rendering mode is active
 }
 
