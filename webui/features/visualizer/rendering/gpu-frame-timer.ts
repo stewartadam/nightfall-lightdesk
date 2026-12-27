@@ -25,67 +25,204 @@ export interface GpuTimingSample {
   passes?: Record<string, number>;
 }
 
-/** Labels only the frame being sampled, without the full inspector's UI or frame history. */
-class GpuPassLabels extends InspectorBase {
-  recording = false;
-  readonly labels = new Map<string, string>();
-
-  /** Associates render queries with the pass's named output texture. */
-  override beginRender(
-    ...[uid, scene, , target]: Parameters<InspectorBase["beginRender"]>
-  ): void {
-    if (this.recording)
-      this.labels.set(uid, target?.texture.name || scene.name || "output");
-  }
-
-  /** Associates compute queries with their kernel, including clustered-light assignment. */
-  override beginCompute(
-    ...[uid, node]: Parameters<InspectorBase["beginCompute"]>
-  ): void {
-    if (this.recording) this.labels.set(uid, node.name || "compute");
-  }
+/**
+ * What three resolves a GPU timer with, in milliseconds. `start` and `end`
+ * are GPU timestamps that only compare with each other, and are `null` on
+ * WebGL and for a timer that covered no pass. `delta` is the time from the
+ * first pass's start to the last pass's end.
+ */
+export interface GpuTimerResult {
+  start: number | null;
+  end: number | null;
+  delta: number;
 }
 
 /**
- * Minimal renderer interface keeps GPU timing testable without creating a device.
- * `timestampQueryPool`, `trackTimestamp` and the inspector are documented
- * three.js members that @types/three does not declare;
- * scripts/three-timestamp-query.node.test.mjs fails when a three upgrade drops
- * any of them.
+ * The renderer members GPU timing uses. `beginTimer` and `endTimer` are the
+ * backend calls behind three's `GPUTimer`, used directly so tests can time a
+ * fake backend without a GPU device. A timer resolves with `null` when its
+ * queries could not be read back.
  */
 export interface TimestampRenderer {
   backend: {
-    trackTimestamp: boolean;
-    timestampQueryPool?: Partial<
-      Record<
-        "render" | "compute",
-        {
-          timestamps: Map<string, number>;
-          currentQueryIndex?: number;
-        } | null
-      >
-    >;
+    /** Starts a timer over the passes issued until `endTimer`; `null` without timestamp queries. */
+    beginTimer(): object | null;
+    endTimer(timer: object | null): Promise<GpuTimerResult | null>;
+    /** Reads back finished queries. Three also calls this once per animation frame. */
+    resolveTimestamps(): void;
   };
   inspector?: InspectorBase;
-  hasFeature(name: string): boolean;
-  resolveTimestampsAsync(
-    type: "render" | "compute",
-  ): Promise<number | undefined>;
 }
 
-/** The timestamp-bearing subset of Three's inspector frame records. */
+/** One timed render or compute pass of a sampled frame. */
+export interface TimedPass {
+  label: string;
+  /** Index of the pass that was open when this one began, such as the scene render around a shadow map. */
+  parent?: number;
+  /** `null` when the pass's queries could not be read back. */
+  result: GpuTimerResult | null;
+}
+
+/**
+ * Adds up each label's own GPU time. A pass's timer also covers the passes
+ * nested inside it, so nested time is subtracted from the enclosing pass. With
+ * GPU timestamps, each pass counts only from the end of the pass before it,
+ * because a tile-based GPU can start one pass while the previous one is still
+ * shading and would otherwise count that wait twice.
+ */
+export function sumPassTimes(
+  passes: readonly TimedPass[],
+): Record<string, number> | undefined {
+  const children = new Map<number | undefined, number[]>();
+  passes.forEach((pass, index) => {
+    const siblings = children.get(pass.parent) ?? [];
+    siblings.push(index);
+    children.set(pass.parent, siblings);
+  });
+  const totals: Record<string, number> = {};
+  /** Totals the given sibling passes and returns the time they took after `floor`. */
+  const visit = (indices: readonly number[], floor: number): number => {
+    const timed = indices
+      .filter((index) => passes[index].result !== null)
+      .sort(
+        (a, b) =>
+          (passes[a].result?.start ?? 0) - (passes[b].result?.start ?? 0),
+      );
+    let previousEnd = floor;
+    let total = 0;
+    for (const index of timed) {
+      const { start, end, delta } = passes[index].result!;
+      let duration = delta;
+      let nestedFloor = Number.NEGATIVE_INFINITY;
+      if (start !== null && end !== null) {
+        nestedFloor = Math.max(start, previousEnd);
+        previousEnd = Math.max(end, nestedFloor);
+        duration = previousEnd - nestedFloor;
+      }
+      const nested = visit(children.get(index) ?? [], nestedFloor);
+      const own = Math.max(0, duration - nested);
+      if (Number.isFinite(own)) {
+        const label = passes[index].label;
+        totals[label] = (totals[label] ?? 0) + own;
+      }
+      total += duration;
+    }
+    return total;
+  };
+  visit(children.get(undefined) ?? [], Number.NEGATIVE_INFINITY);
+  return Object.keys(totals).length ? totals : undefined;
+}
+
+/**
+ * Times each render and compute pass of the frame being sampled, without the
+ * full inspector's UI or frame history. Outside a sampled frame it starts no
+ * timers, so the backend allocates no queries.
+ */
+class GpuPassTimers extends InspectorBase {
+  private backend: TimestampRenderer["backend"] | undefined;
+  /** Passes begun and not yet finished, innermost last. */
+  private readonly open: { uid: string; index: number; timer: object }[] = [];
+  private passes: {
+    label: string;
+    parent?: number;
+    result: Promise<GpuTimerResult | null>;
+  }[] = [];
+
+  /** Starts timing the passes of one frame on the given backend. */
+  start(backend: TimestampRenderer["backend"]): void {
+    this.backend = backend;
+    this.passes = [];
+  }
+
+  /**
+   * Stops timing and resolves with each label's GPU time once the frame's
+   * queries are read back. Ends any pass a failed render left open, so its
+   * timer does not keep later frames allocating queries.
+   */
+  stop(): Promise<Record<string, number> | undefined> {
+    while (this.open.length > 0) this.endInnermost();
+    const passes = this.passes;
+    this.passes = [];
+    this.backend = undefined;
+    return Promise.all(passes.map((pass) => pass.result)).then((results) =>
+      sumPassTimes(
+        passes.map(({ label, parent }, index) => ({
+          label,
+          parent,
+          result: results[index],
+        })),
+      ),
+    );
+  }
+
+  /** Labels a render pass with its named output texture. */
+  override beginRender(
+    ...[uid, scene, , target]: Parameters<InspectorBase["beginRender"]>
+  ): void {
+    this.beginPass(uid, target?.texture.name || scene.name || "output");
+  }
+
+  /** Ends the render pass's timer, along with any pass still open inside it. */
+  override finishRender(
+    ...[uid]: Parameters<InspectorBase["finishRender"]>
+  ): void {
+    this.finishPass(uid);
+  }
+
+  /** Labels a compute pass with its kernel, including clustered-light assignment. */
+  override beginCompute(
+    ...[uid, node]: Parameters<InspectorBase["beginCompute"]>
+  ): void {
+    this.beginPass(uid, node.name || "compute");
+  }
+
+  /** Ends the compute pass's timer, along with any pass still open inside it. */
+  override finishCompute(
+    ...[uid]: Parameters<InspectorBase["finishCompute"]>
+  ): void {
+    this.finishPass(uid);
+  }
+
+  /** Starts a timer for one pass while a frame is being sampled. */
+  private beginPass(uid: string, label: string): void {
+    const timer = this.backend?.beginTimer();
+    if (!timer) return;
+    this.passes.push({
+      label,
+      parent: this.open[this.open.length - 1]?.index,
+      result: Promise.resolve(null),
+    });
+    this.open.push({ uid, index: this.passes.length - 1, timer });
+  }
+
+  /** Ends the pass with the given id. Ids of passes that were never timed are ignored. */
+  private finishPass(uid: string): void {
+    let depth = this.open.length - 1;
+    while (depth >= 0 && this.open[depth].uid !== uid) depth--;
+    if (depth < 0) return;
+    while (this.open.length > depth) this.endInnermost();
+  }
+
+  /** Ends the innermost open pass and keeps the promise of its timing. */
+  private endInnermost(): void {
+    const pass = this.open.pop();
+    if (pass && this.backend)
+      this.passes[pass.index].result = this.backend.endTimer(pass.timer);
+  }
+}
+
+/** The timing-bearing subset of the frame records three's inspector keeps. */
 export interface InspectorGpuFrame {
   frameId: number;
-  gpu?: number;
-  resolvedRender: boolean;
-  resolvedCompute: boolean;
+  /** GPU time covered by the frame's passes, set once all of its timers are read back. */
+  gpuSpanTime?: number;
   renders: { gpuNotAvailable?: boolean }[];
   computes: { gpuNotAvailable?: boolean }[];
 }
 
 /**
- * Reuses the inspector's own per-frame GPU total, the sum of the frame's
- * render and compute pass durations. Returns `undefined` while no frame has
+ * Reuses the inspector's own per-frame GPU time, the time covered by the
+ * frame's render and compute passes. Returns `undefined` while no frame has
  * resolved yet, and `null` when the newest resolved frame reports that GPU
  * timing is unavailable.
  */
@@ -94,16 +231,16 @@ export function readInspectorGpuSample(
 ): { id: number; milliseconds: number } | null | undefined {
   for (let i = frames.length - 1; i >= Math.max(0, frames.length - 60); i--) {
     const frame = frames[i];
-    if (!frame.resolvedRender || !frame.resolvedCompute) continue;
+    const milliseconds = frame.gpuSpanTime;
+    if (milliseconds === undefined) continue;
+    // A frame that issued no pass resolves at once and measured nothing.
+    if (frame.renders.length + frame.computes.length === 0) continue;
     if (
       frame.renders.some((pass) => pass.gpuNotAvailable) ||
       frame.computes.some((pass) => pass.gpuNotAvailable)
     )
       return null;
-    const milliseconds = frame.gpu;
-    return milliseconds === undefined ||
-      !Number.isFinite(milliseconds) ||
-      milliseconds < 0
+    return !Number.isFinite(milliseconds) || milliseconds < 0
       ? undefined
       : { id: frame.frameId, milliseconds };
   }
@@ -112,13 +249,14 @@ export function readInspectorGpuSample(
 
 /**
  * Measures GPU execution without awaiting readback in the animation loop.
- * Only one frame is recorded per pending readback, so a slow GPU cannot create
- * an unbounded promise queue or mix several frames into one duration.
+ * Only one frame is timed per pending readback, so a slow GPU cannot create
+ * an unbounded promise queue or mix several frames into one duration. A
+ * frame's time runs from the start of its first pass to the end of its last.
  */
 export class GpuFrameTimer {
   private pending = false;
-  private readback: Promise<void> = Promise.resolve();
-  private recording = false;
+  /** The backend timer of the frame being sampled, between `begin` and `end`. */
+  private frameTimer: object | null = null;
   private disposed = false;
   /** Set once consecutive readback failures exceed the retry budget. */
   private exhausted = false;
@@ -128,7 +266,7 @@ export class GpuFrameTimer {
   private supported: boolean | undefined;
   private latest: number | undefined;
   private sampleId = 0;
-  private readonly passLabels = new GpuPassLabels();
+  private readonly passTimers = new GpuPassTimers();
   private passes: Record<string, number> | undefined;
   private nextSampleAt = -Infinity;
 
@@ -171,97 +309,65 @@ export class GpuFrameTimer {
     return this.available ? this.sample : null;
   }
 
-  /** Enables timestamp writes only when the previous sample has finished. */
+  /** Starts timing the frame about to render, but only when the previous sample has finished. */
   begin(renderer: TimestampRenderer, now = performance.now()): void {
     if (renderer.inspector?.constructor === InspectorBase)
-      renderer.inspector = this.passLabels;
+      renderer.inspector = this.passTimers;
+    // Three reads queries back once per animation frame. Asking again keeps a
+    // pending sample moving when frames render outside an animation loop.
+    if (this.pending) renderer.backend.resolveTimestamps();
     if (this.pendingBackoffMs !== undefined && !this.pending) {
       this.nextSampleAt = now + this.pendingBackoffMs;
       this.pendingBackoffMs = undefined;
     }
-    this.supported = renderer.hasFeature("timestamp-query");
-    this.recording =
-      !this.disposed &&
-      !this.exhausted &&
-      !this.pending &&
-      now >= this.nextSampleAt &&
-      this.supported;
-    renderer.backend.trackTimestamp = this.recording;
-    this.passLabels.recording = this.recording;
-    if (this.recording) {
-      this.nextSampleAt = now + this.sampleIntervalMs;
-      this.passLabels.labels.clear();
-    }
+    if (
+      this.disposed ||
+      this.exhausted ||
+      this.pending ||
+      now < this.nextSampleAt
+    )
+      return;
+    this.frameTimer = renderer.backend.beginTimer();
+    this.supported = this.frameTimer !== null;
+    if (this.frameTimer === null) return;
+    this.nextSampleAt = now + this.sampleIntervalMs;
+    this.passTimers.start(renderer.backend);
   }
 
   /** Starts bounded asynchronous readback after all passes of the frame are submitted. */
   end(renderer: TimestampRenderer): void {
-    if (!this.recording) return;
-    this.recording = false;
-    this.passLabels.recording = false;
+    const frameTimer = this.frameTimer;
+    if (frameTimer === null) return;
+    this.frameTimer = null;
     this.pending = true;
-    // Three returns the previous duration when a pool has no queries this frame.
-    const hasRenderQueries =
-      !!renderer.backend.timestampQueryPool?.render &&
-      renderer.backend.timestampQueryPool.render.currentQueryIndex !== 0;
-    const hasComputeQueries =
-      !!renderer.backend.timestampQueryPool?.compute &&
-      renderer.backend.timestampQueryPool.compute.currentQueryIndex !== 0;
-    // Calling before disabling tracking lets the backend enqueue the resolve.
-    const result = Promise.allSettled([
-      renderer.resolveTimestampsAsync("render"),
-      renderer.resolveTimestampsAsync("compute"),
-    ]);
-    renderer.backend.trackTimestamp = false;
-    this.readback = result
-      .then(([renderResult, computeResult]) => {
-        if (renderResult.status === "rejected") throw renderResult.reason;
-        if (computeResult.status === "rejected") throw computeResult.reason;
+    const passes = this.passTimers.stop();
+    const frame = renderer.backend.endTimer(frameTimer);
+    // Starts the readback now instead of at three's next animation frame.
+    renderer.backend.resolveTimestamps();
+    void Promise.all([frame, passes])
+      .then(([frame, passes]) => {
+        if (frame === null)
+          throw new Error("The frame's GPU timestamp queries were lost");
         this.consecutiveFailures = 0;
-        const render = hasRenderQueries ? renderResult.value : undefined;
-        const compute = hasComputeQueries ? computeResult.value : undefined;
-        // Summed pass durations; passes on one queue mostly run back to back.
-        const milliseconds =
-          render === undefined ? undefined : render + (compute ?? 0);
+        const milliseconds = frame.delta;
         if (
           !this.disposed &&
-          milliseconds !== undefined &&
           Number.isFinite(milliseconds) &&
           milliseconds >= 0
         ) {
           this.latest = milliseconds;
-          const passes: Record<string, number> = {};
-          for (const pool of Object.values(
-            renderer.backend.timestampQueryPool ?? {},
-          )) {
-            if (!pool) continue;
-            for (const [uid, duration] of pool.timestamps) {
-              const label = this.passLabels.labels.get(uid);
-              if (
-                label !== undefined &&
-                Number.isFinite(duration) &&
-                duration >= 0
-              )
-                passes[label] = (passes[label] ?? 0) + duration;
-            }
-          }
-          this.passes = Object.keys(passes).length ? passes : undefined;
+          this.passes = passes;
           this.sampleId++;
         }
       })
       .catch((error: unknown) => this.recordReadbackFailure(error))
       .finally(() => {
-        // This timer owns readback; retain no per-frame keys after consuming them.
-        for (const pool of Object.values(
-          renderer.backend.timestampQueryPool ?? {},
-        ))
-          pool?.timestamps.clear();
         this.pending = false;
       });
   }
 
   /**
-   * Clears the stale sample after a rejected readback and schedules a retry
+   * Clears the stale sample after a failed readback and schedules a retry
    * with exponential backoff. Device loss or failed mapping must not break
    * playback, so timing is disabled after {@link MAX_READBACK_RETRIES}
    * consecutive failures. Logs only the first failure of each failing streak
@@ -289,11 +395,14 @@ export class GpuFrameTimer {
     );
   }
 
-  /** Stops recording and lets the owner drain mapping before destroying GPU buffers. */
-  dispose(): Promise<void> {
+  /**
+   * Stops sampling and drops the last sample. A readback still in flight is
+   * left to three, which waits for it before it destroys the query buffers
+   * when the renderer is disposed.
+   */
+  dispose(): void {
     this.disposed = true;
     this.latest = undefined;
     this.passes = undefined;
-    return this.readback;
   }
 }

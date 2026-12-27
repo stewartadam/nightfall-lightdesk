@@ -6,7 +6,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import type { TimestampRenderer } from "../features/visualizer/rendering/gpu-frame-timer";
 import {
   annotateBackend,
   evaluateOnBackend,
@@ -127,7 +126,6 @@ test("300 active optical sources sustain frame pacing", async ({
         });
         const timer = new GpuFrameTimer();
         const pacing = new FramePacing();
-        const timedRenderer = renderer as unknown as TimestampRenderer;
         const samples: {
           interval: number;
           /** Animation-frame timestamp the callback was scheduled for. */
@@ -166,9 +164,9 @@ test("300 active optical sources sustain frame pacing", async ({
                   });
                 }
                 const updateMs = performance.now() - started;
-                timer.begin(timedRenderer);
+                timer.begin(renderer);
                 renderWithPostProcessing(pipeline, timer.sample, updateMs);
-                timer.end(timedRenderer);
+                timer.end(renderer);
                 const completed = performance.now();
                 if (frame >= warmupFrames) {
                   pacing.record(
@@ -213,7 +211,7 @@ test("300 active optical sources sustain frame pacing", async ({
           };
         } finally {
           renderer.setAnimationLoop(null);
-          await timer.dispose();
+          timer.dispose();
           batch.dispose();
           disposePostProcessing(pipeline);
           wall.geometry.dispose();

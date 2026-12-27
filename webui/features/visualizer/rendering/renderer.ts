@@ -25,7 +25,6 @@ import {
   WebGPURenderer,
 } from "three/webgpu";
 import { isVisualizerInspectorEnabled } from "../../../lib/feature-flags";
-import { getLogger } from "../../../lib/logger";
 import {
   cancelControlsInteraction,
   createControls,
@@ -56,7 +55,6 @@ import {
   type GpuTimingSample,
   type InspectorGpuFrame,
   readInspectorGpuSample,
-  type TimestampRenderer,
 } from "./gpu-frame-timer";
 import {
   describeRenderFailure,
@@ -82,15 +80,6 @@ export {
   setControlsRotationMode,
   zoomCameraToGroups,
 };
-
-const log = getLogger(import.meta.url);
-
-/**
- * Upper bound on waiting for in-flight GPU timestamp readback during disposal.
- * Device loss can leave a buffer mapping unresolved forever, so teardown must
- * proceed without it after this deadline.
- */
-export const GPU_READBACK_DISPOSAL_TIMEOUT_MS = 2000;
 
 /**
  * Frame timing state for framerate limiting.
@@ -394,15 +383,14 @@ function renderLoopFrame(
   const updateEnd = performance.now();
 
   // Render scene and track timing. @types/three omits the inspector's
-  // `frames`, guarded by scripts/three-timestamp-query.node.test.mjs.
-  const timedRenderer = state.renderer as unknown as TimestampRenderer;
+  // `frames`, guarded by scripts/three-gpu-timing.node.test.mjs.
   const gpu = state.inspector
     ? readInspectorGpuSample(
         (state.inspector as unknown as { frames: InspectorGpuFrame[] }).frames,
       )
     : state.gpuTimer?.reading;
   const renderStart = performance.now();
-  state.gpuTimer?.begin(timedRenderer);
+  state.gpuTimer?.begin(state.renderer);
   if (state.postProcessing) {
     // Render with post-processing (bloom, etc.)
     renderWithPostProcessing(
@@ -414,7 +402,7 @@ function renderLoopFrame(
     // Direct rendering without post-processing
     state.renderer.render(state.scene, state.camera);
   }
-  state.gpuTimer?.end(timedRenderer);
+  state.gpuTimer?.end(state.renderer);
   const renderEnd = performance.now();
 
   // Report timing metrics
@@ -454,60 +442,26 @@ export function handleResize(
 }
 
 /**
- * Waits for scheduled GPU timestamp readback so mapped query buffers are not
- * destroyed mid-map, but gives up after {@link GPU_READBACK_DISPOSAL_TIMEOUT_MS}
- * so a lost device cannot block the rest of teardown. Rejections propagate.
- */
-async function drainTimestampReadback(state: RendererState): Promise<void> {
-  const readback = (async () => {
-    // `resolveTimestamp` is public on Three's RendererInspector but missing
-    // from the addon's type declarations (see scripts/three-timestamp-query.node.test.mjs).
-    if (state.inspector) {
-      await (
-        state.inspector as unknown as { resolveTimestamp(): Promise<void> }
-      ).resolveTimestamp();
-    }
-    await state.gpuTimer?.dispose();
-  })();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<void>((resolve) => {
-    timer = setTimeout(() => {
-      log.warn(
-        `GPU timestamp readback did not settle within ${GPU_READBACK_DISPOSAL_TIMEOUT_MS}ms; disposing without it`,
-      );
-      resolve();
-    }, GPU_READBACK_DISPOSAL_TIMEOUT_MS);
-  });
-  try {
-    await Promise.race([readback, deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/**
- * Dispose all renderer resources once pending GPU timestamp readback has
- * settled or timed out. The render loop stops immediately.
+ * Dispose all renderer resources. The render loop stops immediately. Three
+ * waits for a GPU timestamp readback still in flight before it destroys the
+ * query buffers, so nothing here has to drain it first.
  */
 export async function disposeRenderer(state: RendererState): Promise<void> {
   stopRenderLoop(state);
-  try {
-    await drainTimestampReadback(state);
-  } finally {
-    state.renderer.inspector = new InspectorBase();
-    disposeControlsBehavior(state.controls);
-    state.controls.dispose();
-    disposePostProcessing(state.postProcessing);
-    state.scene.traverse((object) => {
-      if (object instanceof Mesh) {
-        object.geometry?.dispose();
-        if (Array.isArray(object.material)) {
-          for (const mat of object.material) mat.dispose();
-        } else if (object.material) {
-          object.material.dispose();
-        }
+  state.gpuTimer?.dispose();
+  state.renderer.inspector = new InspectorBase();
+  disposeControlsBehavior(state.controls);
+  state.controls.dispose();
+  disposePostProcessing(state.postProcessing);
+  state.scene.traverse((object) => {
+    if (object instanceof Mesh) {
+      object.geometry?.dispose();
+      if (Array.isArray(object.material)) {
+        for (const mat of object.material) mat.dispose();
+      } else if (object.material) {
+        object.material.dispose();
       }
-    });
-    state.renderer.dispose();
-  }
+    }
+  });
+  await state.renderer.dispose();
 }
