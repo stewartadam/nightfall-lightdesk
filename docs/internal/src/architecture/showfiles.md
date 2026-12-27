@@ -61,15 +61,17 @@ Files that a show refers to live inside its folder, and the snapshot refers to t
 
 ### Data directories
 
-The data directory comes from the `directories` crate's project directories for Nightfall. The following table lists where it is on each platform:
+The data directory is in the folder that the `directories` crate returns for application data. On macOS and Windows, it has the name of the bundle identifier. The following table lists where it is on each platform:
 
 | Platform | Data directory | Fixture library |
 |----------|----------------|-----------------|
 | Linux | `$XDG_DATA_HOME/nightfall`, usually `~/.local/share/nightfall` | `~/.local/share/nightfall/fixtures` |
-| macOS | `~/Library/Application Support/com.nightfall.nightfall` | `~/Library/Application Support/com.nightfall.nightfall/fixtures` |
-| Windows | `%APPDATA%\nightfall\nightfall\data` | `%APPDATA%\nightfall\nightfall\data\fixtures` |
+| macOS | `~/Library/Application Support/live.nightfall.lightdesk` | `~/Library/Application Support/live.nightfall.lightdesk/fixtures` |
+| Windows | `%APPDATA%\live.nightfall.lightdesk` | `%APPDATA%\live.nightfall.lightdesk\fixtures` |
 
 Set `NIGHTFALL_DATA_DIR` to use another directory, for example to keep test shows away from your own. The application log file is in the data directory too.
+
+Versions up to 0.1.0-beta.2 kept the data in `~/Library/Application Support/com.nightfall.nightfall` on macOS and in `%APPDATA%\nightfall\nightfall\data` on Windows. At startup, before it opens any file, Nightfall renames that folder to the current one. It leaves the folder alone and uses it until the next start when the rename fails or another Nightfall engine keeps running, because an earlier version would go on saving to the old path. When both folders hold data, Nightfall uses the current one and logs a warning about the other. A configured `NIGHTFALL_DATA_DIR` is never moved.
 
 ## Versions and migrations
 
@@ -301,6 +303,7 @@ A migration upgrades a showfile by one schema version, working on the raw JSON b
 | Draft save status sent to clients | `crates/app-runtime/src/systems/showfile_events/draft_status.rs` |
 | Snapshot hashing for unsaved-change checks | `crates/app-runtime/src/systems/showfile_events/storage.rs` |
 | Data directory, failover folder, and active show folder | `crates/common/src/lib.rs` |
+| Move from the data directory of earlier versions | `crates/app-runtime/src/data_dir_move.rs` |
 | World factory and bootstrap sources | `crates/app-runtime/src/world_factory.rs` |
 | Staging, pausing, and swapping worlds | `crates/app-runtime/src/swap_orchestrator.rs` |
 | Session loop, the outgoing draft save, and `WorldReplaced` | `crates/app-runtime/src/session.rs` |

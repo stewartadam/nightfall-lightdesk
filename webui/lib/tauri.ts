@@ -63,11 +63,11 @@ export function resolveNightfallDataDirectoryPath(
   const normalizedPlatform = platform.toLowerCase();
 
   if (normalizedPlatform.includes("mac") || normalizedPlatform === "darwin") {
-    return "~/Library/Application Support/com.nightfall.nightfall";
+    return "~/Library/Application Support/live.nightfall.lightdesk";
   }
 
   if (normalizedPlatform.includes("win") || normalizedPlatform === "win32") {
-    return "%APPDATA%\\nightfall";
+    return "%APPDATA%\\live.nightfall.lightdesk";
   }
 
   if (normalizedPlatform.includes("linux")) {

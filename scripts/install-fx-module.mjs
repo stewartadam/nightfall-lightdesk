@@ -12,6 +12,8 @@ import { existsSync } from "node:fs";
 import { copyFile, mkdir, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
+import { defaultNightfallDataDir } from "./worktree-data-dir.mjs";
+
 /**
  * Returns the command-line usage text for the fx module installer.
  */
@@ -96,35 +98,6 @@ async function resolveManifestPath(input) {
   }
 
   return manifestPath;
-}
-
-/**
- * Returns the default nightfall data directory for the current platform.
- */
-function defaultDataDir() {
-  const home = process.env.HOME || process.env.USERPROFILE;
-  if (!home) throw new Error("HOME is not set; pass --data-dir explicitly");
-
-  if (process.platform === "darwin") {
-    return join(
-      home,
-      "Library",
-      "Application Support",
-      "com.nightfall.nightfall",
-    );
-  }
-  if (process.platform === "linux") {
-    return join(
-      process.env.XDG_DATA_HOME || join(home, ".local", "share"),
-      "nightfall",
-    );
-  }
-  if (process.platform === "win32") {
-    const appData = process.env.APPDATA || join(home, "AppData", "Roaming");
-    return join(appData, "nightfall");
-  }
-
-  throw new Error(`unsupported platform: ${process.platform}`);
 }
 
 /**
@@ -214,7 +187,7 @@ async function installComponent(componentPath, dataDir) {
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   const manifestPath = await resolveManifestPath(options.manifestInput);
-  const dataDir = resolve(options.dataDir ?? defaultDataDir());
+  const dataDir = resolve(options.dataDir ?? defaultNightfallDataDir());
 
   buildModule(manifestPath, options.profile);
   const componentPath = packageModule(manifestPath, options.profile);

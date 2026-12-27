@@ -113,8 +113,8 @@ The backend is accessible on NIGHTFALL_PORT and frontend at http://localhost:{NI
 Application data (fixtures, fx modules, showfiles, etc) can be found at:
 
 - Linux: ~/.local/share/nightfall/fixtures/
-- MacOS: ~/Library/Application Support/com.nightfall.nightfall/fixtures/
-- Windows: %APPDATA%\nightfall\fixtures\
+- MacOS: ~/Library/Application Support/live.nightfall.lightdesk/fixtures/
+- Windows: %APPDATA%\live.nightfall.lightdesk\fixtures\
 
 ## Interacting with the Browser/UI
 

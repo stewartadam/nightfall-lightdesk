@@ -112,8 +112,13 @@ pub fn initialize(
         std::process::exit(2);
     });
     set_nightfall_data_dir(runtime_config.data_dir.clone());
+    // Everything after this opens files in the data directory, so a move has to come first.
+    let data_dir_move = crate::data_dir_move::move_former_data_dir(&runtime_config);
     let error_reports = crate::error_reports::init(runtime_config.error_reports_dsn.as_deref());
     let (log_config, log_file) = init_logging(runtime_config.log_filter.as_deref());
+    if let Some(data_dir_move) = data_dir_move {
+        data_dir_move.log();
+    }
     let usage_reports =
         crate::usage_reports::init(runtime_config.usage_reports_url.as_deref(), shell);
     if let Some(telemetry) = crate::telemetry::TelemetryHost::load() {

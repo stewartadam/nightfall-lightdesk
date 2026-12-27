@@ -70,7 +70,7 @@ test("getNightfallDataDirectoryPath detects macOS browser platform", () => {
   try {
     assert.equal(
       getNightfallDataDirectoryPath(),
-      "~/Library/Application Support/com.nightfall.nightfall",
+      "~/Library/Application Support/live.nightfall.lightdesk",
     );
   } finally {
     if (previousNavigator === undefined) {
@@ -89,6 +89,14 @@ test("resolveNightfallDataDirectoryPath prefers env override", () => {
   assert.equal(
     resolveNightfallDataDirectoryPath("MacIntel", "/tmp/nightfall-dev"),
     "/tmp/nightfall-dev",
+  );
+});
+
+/** Verifies the Windows path matches the folder the engine uses there. */
+test("resolveNightfallDataDirectoryPath returns the Windows data folder", () => {
+  assert.equal(
+    resolveNightfallDataDirectoryPath("Win32"),
+    "%APPDATA%\\live.nightfall.lightdesk",
   );
 });
 

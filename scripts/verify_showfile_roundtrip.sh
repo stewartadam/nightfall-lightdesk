@@ -26,7 +26,7 @@ if [[ -z "$showfile_json" ]]; then
   else
     case "$(uname -s)" in
       Darwin)
-        data_dir="${HOME}/Library/Application Support/com.nightfall.nightfall"
+        data_dir="${HOME}/Library/Application Support/live.nightfall.lightdesk"
         ;;
       Linux)
         data_dir="${XDG_DATA_HOME:-${HOME}/.local/share}/nightfall"

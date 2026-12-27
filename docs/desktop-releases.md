@@ -12,6 +12,8 @@ The web frontend is prepared once and shared by the native packaging jobs. It co
 
 Generated macOS installers target Apple Silicon only.
 
+The application identifier is `live.nightfall.lightdesk`. macOS ties permissions to it, and each platform stores the desktop window's data, such as the panel layout, under it. The data folder on macOS and Windows has the same name, so the Windows uninstaller also deletes the user's shows when they select its option to delete application data. `tauri.conf.json` sets the `publisher` that Windows lists for the app, because Tauri would otherwise take it from the second part of the identifier.
+
 ## Build channels
 
 - Pushes to `main` build unsigned/ad-hoc GitHub Actions artifacts, retained for 14 days. They do not create a GitHub Release and must not appear on `nightfall.live/downloads`.

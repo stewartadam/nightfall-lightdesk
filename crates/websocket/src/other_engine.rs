@@ -30,6 +30,9 @@ const SHOWFILE_TIMEOUT: Duration = Duration::from_secs(2);
 /// How long an engine has to save its draft and agree to quit.
 const QUIT_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// Executables that run an engine: the desktop app and the headless one.
+const ENGINE_HOSTS: [&str; 2] = ["nightfall-app", "nightfall-headless"];
+
 type EngineSocket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 /// Why another Nightfall engine still runs after it was asked to quit.
@@ -162,27 +165,54 @@ fn force_quit_targets(port: u16, mut holders: Vec<PortHolder>) -> Result<Vec<Por
 
 /// Lists every other program that listens on TCP `port` of this computer.
 pub fn port_holders(port: u16) -> Vec<PortHolder> {
-    let own = std::process::id();
-    let all = listeners::get_all().unwrap_or_else(|error| {
-        tracing::warn!(%error, "Could not list listening programs; treating port {port} as held by an unknown program");
-        Default::default()
-    });
-    let mut holders: Vec<_> = all
+    let mut holders: Vec<_> = other_listeners()
+        .unwrap_or_else(|error| {
+            tracing::warn!(%error, "Could not list listening programs; treating port {port} as held by an unknown program");
+            Vec::new()
+        })
         .into_iter()
-        .filter(|listener| {
-            listener.protocol == Protocol::TCP
-                && listener.state == SocketState::Listen
-                && listener.socket.port() == port
-                && listener.process.pid != own
-        })
-        .map(|listener| PortHolder {
-            pid: listener.process.pid,
-            name: executable_name(&listener.process.path, listener.process.name),
-        })
+        .filter(|(listening_port, _)| *listening_port == port)
+        .map(|(_, holder)| holder)
         .collect();
     holders.sort();
     holders.dedup();
     holders
+}
+
+/// Returns whether another Nightfall engine runs on this computer, on any port. Every engine
+/// listens on one for as long as it runs. The error says why the listening programs can't be
+/// listed.
+pub fn other_engine_runs() -> Result<bool, String> {
+    let listeners = other_listeners()?;
+    Ok(listeners.iter().any(|(_, holder)| is_engine_host(holder)))
+}
+
+/// Returns whether `holder` is one of the programs that run an engine. Other programs of this
+/// project, such as the worktree dashboard, have Nightfall names too.
+fn is_engine_host(holder: &PortHolder) -> bool {
+    let name = holder.name.to_lowercase();
+    ENGINE_HOSTS
+        .iter()
+        .any(|host| name.strip_suffix(".exe").unwrap_or(&name) == *host)
+}
+
+/// Lists the TCP ports that other programs on this computer listen on, with each program.
+fn other_listeners() -> Result<Vec<(u16, PortHolder)>, String> {
+    let own = std::process::id();
+    let all = listeners::get_all().map_err(|error| error.to_string())?;
+    Ok(all
+        .into_iter()
+        .filter(|listener| {
+            listener.protocol == Protocol::TCP
+                && listener.state == SocketState::Listen
+                && listener.process.pid != own
+        })
+        .map(|listener| {
+            let name = executable_name(&listener.process.path, listener.process.name);
+            let pid = listener.process.pid;
+            (listener.socket.port(), PortHolder { pid, name })
+        })
+        .collect())
 }
 
 /// Returns the file name of the executable at `path`, or `name` when the system gave no path.
@@ -360,6 +390,19 @@ mod tests {
         );
         assert!(force_quit_targets(1, vec![other, holder(3, "node")]).is_err());
         assert!(force_quit_targets(1, vec![]).is_err());
+    }
+
+    /// Only the programs that run an engine count as one, not every program of this project.
+    #[test]
+    fn engine_hosts_are_told_from_other_nightfall_programs() {
+        let holder = |name: &str| PortHolder {
+            pid: 1,
+            name: name.to_string(),
+        };
+        assert!(is_engine_host(&holder("nightfall-app")));
+        assert!(is_engine_host(&holder("nightfall-headless.exe")));
+        assert!(!is_engine_host(&holder("nightfall-cli")));
+        assert!(!is_engine_host(&holder("node")));
     }
 
     /// The showfile that a stand-in engine says it has open.

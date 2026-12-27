@@ -38,8 +38,8 @@ A comprehensive fixture library management system for Nightfall that supports bo
 The fixture library uses platform-specific data directories:
 
 - **Linux**: `~/.local/share/nightfall/fixtures/`
-- **macOS**: `~/Library/Application Support/nightfall/fixtures/`
-- **Windows**: `%APPDATA%\nightfall\fixtures\`
+- **macOS**: `~/Library/Application Support/live.nightfall.lightdesk/fixtures/`
+- **Windows**: `%APPDATA%\live.nightfall.lightdesk\fixtures\`
 
 The directory is created automatically when the plugin initializes.
 

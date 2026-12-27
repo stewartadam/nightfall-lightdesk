@@ -203,7 +203,32 @@ fn resolve_nightfall_data_dir(
     env_override.or(platform_data_dir)
 }
 
+/// The bundle identifier, which also names the data directory on macOS and Windows.
+const APP_IDENTIFIER: &str = "live.nightfall.lightdesk";
+
+/// Returns the data directory this platform gives Nightfall when none is configured: a folder
+/// named after the bundle identifier on macOS and Windows, and `nightfall` on Linux.
 fn platform_nightfall_data_dir() -> Option<PathBuf> {
+    if cfg!(any(target_os = "macos", target_os = "windows")) {
+        directories::BaseDirs::new().map(|base_dirs| base_dirs.data_dir().join(APP_IDENTIFIER))
+    } else {
+        placeholder_data_dir()
+    }
+}
+
+/// Returns the folder that held the data directory up to 0.1.0-beta.2, on the platforms where it
+/// had another name: macOS and Windows.
+pub fn former_nightfall_data_dir() -> Option<PathBuf> {
+    if cfg!(any(target_os = "macos", target_os = "windows")) {
+        placeholder_data_dir()
+    } else {
+        None
+    }
+}
+
+/// Returns the data directory for the placeholder project name `com.nightfall.nightfall`. Linux
+/// uses only the last part of that name.
+fn placeholder_data_dir() -> Option<PathBuf> {
     directories::ProjectDirs::from("com", "nightfall", "nightfall")
         .map(|project_dirs| project_dirs.data_dir().to_path_buf())
 }
@@ -346,6 +371,28 @@ mod tests {
             resolve_nightfall_data_dir(None, platform_dir.clone()),
             platform_dir
         );
+    }
+
+    /// macOS and Windows name the folder after the bundle identifier, directly in the user's
+    /// application data folder, and know the folder it replaced.
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[test]
+    fn data_dir_is_named_after_the_bundle_identifier() {
+        let current = super::platform_nightfall_data_dir().unwrap();
+        let former = super::former_nightfall_data_dir().unwrap();
+        let (current_end, former_end) = if cfg!(target_os = "macos") {
+            (
+                "Application Support/live.nightfall.lightdesk",
+                "Application Support/com.nightfall.nightfall",
+            )
+        } else {
+            (
+                "Roaming/live.nightfall.lightdesk",
+                "Roaming/nightfall/nightfall/data",
+            )
+        };
+        assert!(current.ends_with(current_end));
+        assert!(former.ends_with(former_end));
     }
 
     /// Verifies show-local runtime paths use the mounted draft override when present.
