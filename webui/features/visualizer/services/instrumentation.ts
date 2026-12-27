@@ -14,6 +14,7 @@
 import { getLogger } from "../../../lib/logger";
 import type { VisualizerStats } from "../../../state/appStores";
 import { FramePacing } from "./frame-pacing";
+import { averageGpuStages } from "./gpu-stages";
 
 const log = getLogger(import.meta.url);
 
@@ -66,7 +67,7 @@ export interface InstrumentationOptions {
   renderMode: "worker" | "main-thread";
   /**
    * Publishes developer diagnostics (frame pacing, adaptive resolution scales
-   * and per-pass GPU timings). Off by default so normal sessions skip the
+   * and raw per-pass GPU timings). Off by default so normal sessions skip the
    * per-frame bookkeeping and the extra payload on every stats tick.
    */
   diagnostics?: boolean;
@@ -92,7 +93,8 @@ export class Instrumentation {
   private renderTimesMs: number[] = [];
   private gpuTimesMs: number[] = [];
   private lastGpuSampleId = -1;
-  private gpuPasses: Record<string, number> | undefined;
+  /** Per-pass times of the samples in `gpuTimesMs` that have them. */
+  private gpuPassTimes: Record<string, number>[] = [];
   private onStats: ((stats: VisualizerStats | null) => void) | null = null;
   private readonly renderMode: "worker" | "main-thread";
   private readonly diagnostics: boolean;
@@ -153,8 +155,9 @@ export class Instrumentation {
       this.clearGpuSamples();
     } else if (metrics.gpu && metrics.gpu.id !== this.lastGpuSampleId) {
       this.lastGpuSampleId = metrics.gpu.id;
-      if (this.diagnostics) this.gpuPasses = metrics.gpu.passes;
       this.pushToWindow(this.gpuTimesMs, metrics.gpu.milliseconds);
+      if (metrics.gpu.passes)
+        this.pushToWindow(this.gpuPassTimes, metrics.gpu.passes);
     }
 
     this.framesSincePublish++;
@@ -186,12 +189,7 @@ export class Instrumentation {
       frameToFrameMs: 0,
       updateFixturesMs: 0,
       totalRenderMs: 0,
-      postProcessMs: 0,
       gpuMs: undefined,
-      scenePassMs: 0,
-      volumetricPassMs: 0,
-      gaussianBlurMs: 0,
-      bloomMs: 0,
       renderMode: this.renderMode,
     });
   }
@@ -214,7 +212,7 @@ export class Instrumentation {
   /** Drops windowed GPU durations and pass timings that no longer describe current rendering. */
   private clearGpuSamples(): void {
     this.gpuTimesMs = [];
-    this.gpuPasses = undefined;
+    this.gpuPassTimes = [];
   }
 
   /**
@@ -234,7 +232,7 @@ export class Instrumentation {
   }
 
   /** Appends a sample to a rolling window, evicting the oldest beyond its size. */
-  private pushToWindow(window: number[], value: number): void {
+  private pushToWindow<T>(window: T[], value: T): void {
     window.push(value);
     if (window.length > WINDOW_SIZE) {
       window.shift();
@@ -254,15 +252,13 @@ export class Instrumentation {
     const avgFrameTime = this.average(this.frameTimesMs);
     const fps = avgFrameTime > 0 ? 1000 / avgFrameTime : 0;
 
-    // Build stats object
-    // Note: Some fields are placeholders until post-processing is implemented
     const stats: VisualizerStats = {
       ...(this.pacing
         ? {
             framePacing: this.pacing.snapshot(),
             atmosphereScale: this.atmosphereScale,
             sceneScale: this.sceneScale,
-            gpuPasses: this.gpuPasses,
+            gpuPasses: this.gpuPassTimes[this.gpuPassTimes.length - 1],
           }
         : {}),
       omittedSurfaceLights: this.omittedSurfaceLights,
@@ -272,12 +268,8 @@ export class Instrumentation {
       frameToFrameMs: avgFrameTime,
       updateFixturesMs: this.average(this.updateTimesMs),
       totalRenderMs: this.average(this.renderTimesMs),
-      postProcessMs: 0, // TODO: Add when post-processing implemented
       gpuMs: this.gpuTimesMs.length ? this.average(this.gpuTimesMs) : undefined,
-      scenePassMs: this.average(this.renderTimesMs), // Scene render = total for now
-      volumetricPassMs: 0, // TODO: Add when fog implemented
-      gaussianBlurMs: 0, // TODO: Add when blur implemented
-      bloomMs: 0, // TODO: Add when bloom implemented
+      gpuStages: averageGpuStages(this.gpuPassTimes),
       renderMode: this.renderMode,
     };
 

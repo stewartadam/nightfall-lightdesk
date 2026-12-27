@@ -6,11 +6,21 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { Show } from "solid-js";
+import { For, Show } from "solid-js";
 import { Collapsible } from "../../../components/ui/collapsible";
-import type { VisualizerStats } from "../../../state/appStores";
+import type { GpuStageTimes, VisualizerStats } from "../../../state/appStores";
 import { formatNumber, getFpsTone, UI_TARGET_FPS } from "../model/metrics";
 import { MetricCard, MetricValue, PipelineStep } from "./metric-sections";
+
+/** Stages of a visualizer frame in the order the GPU runs them. */
+const GPU_STAGES: readonly { key: keyof GpuStageTimes; label: string }[] = [
+  { key: "shadows", label: "Shadows" },
+  { key: "scene", label: "Scene" },
+  { key: "volumetric", label: "Volumetric" },
+  { key: "bloom", label: "Bloom" },
+  { key: "outlines", label: "Outlines" },
+  { key: "output", label: "Output" },
+];
 
 interface VisualizerMetricsSectionProps {
   stats: VisualizerStats | null;
@@ -68,7 +78,7 @@ export function VisualizerMetricsSection(props: VisualizerMetricsSectionProps) {
               sources omitted.
             </p>
           </Show>
-          <div class="grid grid-cols-4 gap-3">
+          <div class="grid grid-cols-3 gap-3">
             <MetricCard
               label="FPS"
               value={formatNumber(props.stats?.fps, 0)}
@@ -84,10 +94,6 @@ export function VisualizerMetricsSection(props: VisualizerMetricsSectionProps) {
               label="Update"
               value={formatNumber(props.stats?.updateFixturesMs, 2, " ms")}
             />
-            <MetricCard
-              label="Post"
-              value={formatNumber(props.stats?.postProcessMs, 2, " ms")}
-            />
           </div>
           <div class="grid grid-cols-2 gap-3">
             <MetricCard
@@ -99,20 +105,29 @@ export function VisualizerMetricsSection(props: VisualizerMetricsSectionProps) {
               value={formatNumber(props.stats?.gpuMs, 2, " ms")}
             />
           </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <PipelineStep label="Scene" value={props.stats?.scenePassMs} />
-            <span class="text-gray-400">→</span>
-            <PipelineStep
-              label="Volumetric"
-              value={props.stats?.volumetricPassMs}
-            />
-            <span class="text-gray-400">→</span>
-            <PipelineStep
-              label="Gaussian Blur"
-              value={props.stats?.gaussianBlurMs}
-            />
-            <span class="text-gray-400">→</span>
-            <PipelineStep label="Bloom" value={props.stats?.bloomMs} />
+          <div class="space-y-2">
+            <div class="text-xs text-neutral-400">GPU time per pass</div>
+            <div class="flex flex-wrap items-center gap-2">
+              <For each={GPU_STAGES}>
+                {(stage, index) => (
+                  <div class="flex items-center gap-2">
+                    <PipelineStep
+                      label={stage.label}
+                      value={props.stats?.gpuStages?.[stage.key]}
+                    />
+                    <Show when={index() < GPU_STAGES.length - 1}>
+                      <span class="text-gray-400">→</span>
+                    </Show>
+                  </div>
+                )}
+              </For>
+              <Show when={(props.stats?.gpuStages?.other ?? 0) > 0}>
+                <PipelineStep
+                  label="Other"
+                  value={props.stats?.gpuStages?.other}
+                />
+              </Show>
+            </div>
           </div>
         </div>
       </Collapsible>

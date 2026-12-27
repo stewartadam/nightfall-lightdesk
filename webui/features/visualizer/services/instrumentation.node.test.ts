@@ -40,6 +40,40 @@ test("instrumentation averages distinct GPU samples and exposes unavailable timi
   assert.equal(stats.at(-1)?.gpuMs, undefined);
 });
 
+/** Operators without diagnostics see the measured cost of each stage, and nothing while it is unmeasured. */
+test("instrumentation averages GPU stages over the same samples as the GPU time", () => {
+  const instrumentation = new Instrumentation({ renderMode: "worker" });
+  const stats: VisualizerStats[] = [];
+  instrumentation.setStatsCallback((value) => {
+    if (value) stats.push(value);
+  });
+  recordSteadyFrames(instrumentation, 1000, 10);
+  assert.equal(stats.at(-1)?.gpuStages, undefined);
+  for (let i = 0; i < 10; i++) {
+    instrumentation.recordFrame(1200 + i * FRAME_INTERVAL_MS, {
+      updateMs: 1,
+      renderMs: 2,
+      gpu:
+        i === 0
+          ? {
+              id: 1,
+              milliseconds: 8,
+              passes: { scene: 6, "optical-shadow": 2 },
+            }
+          : { id: 2, milliseconds: 2, passes: { scene: 2 } },
+    });
+  }
+  assert.equal(stats.at(-1)?.gpuMs, 5);
+  assert.equal(stats.at(-1)?.gpuStages?.scene, 4);
+  assert.equal(stats.at(-1)?.gpuStages?.shadows, 1);
+  assert.equal(stats.at(-1)?.gpuPasses, undefined);
+  instrumentation.pause();
+  assert.equal(stats.at(-1)?.gpuStages, undefined);
+  instrumentation.resume();
+  recordSteadyFrames(instrumentation, 5000, 10);
+  assert.equal(stats.at(-1)?.gpuStages, undefined);
+});
+
 /** Drains a GPU timer's readback and cleanup microtasks. */
 async function flushReadback(): Promise<void> {
   await new Promise<void>((resolve) => setImmediate(resolve));

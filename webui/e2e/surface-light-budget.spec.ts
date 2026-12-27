@@ -129,6 +129,13 @@ test("surface budget notice follows live instrumentation", async ({
       });
   };
   await page.getByRole("button", { name: /Visualizer/ }).click();
+  await expect(page.getByText("Shadows").locator("..")).toContainText(
+    "0.25 ms",
+  );
+  await expect(page.getByText("Outlines").locator("..")).toContainText(
+    "0.00 ms",
+  );
+  await screenshot("gpu-stages.png");
   await expect(page.getByRole("status")).toHaveCount(0);
   await page.getByRole("button", { name: "Exceed surface budget" }).click();
   await expect(page.getByRole("status")).toHaveText(
