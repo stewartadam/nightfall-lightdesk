@@ -10,6 +10,7 @@
 use std::time::Duration;
 
 use bevy_ecs::{prelude::*, system::SystemParam};
+use departures::LookBeforeGroupChange;
 use moonshine_kind::prelude::*;
 use nightfall::prelude::*;
 use nightfall_clips::{Clip, ClipReleaseAfterInstance, MaterializedClip};
@@ -25,7 +26,7 @@ use nightfall_instances::{
     InstanceStatus, activation_epoch_ms,
 };
 use nightfall_playback_planner::PlaybackReconstructionTiming;
-use nightfall_selection_runtime::{SelectionInputsRevision, SpatialSelectionResolver};
+use nightfall_selection_runtime::SpatialSelectionResolver;
 use partially::Partial;
 use smart_default::SmartDefault;
 use web_time::Instant;
@@ -77,31 +78,10 @@ pub struct MaterializedSequence {
     playback_start_position: Duration,
     /// Source-local playback position when the current cue became active.
     last_activation_position: Duration,
-    /// What the materialized values were resolved against.
-    sources: MaterializationSources,
-}
-
-/// Revisions of the shared show data cues are resolved against. Materialized cues are out of date
-/// once these differ from the current ones.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct MaterializationSources {
-    /// Patched fixtures and groups, or none before the sequence is materialized.
-    selections: Option<SelectionInputsRevision>,
-    /// Color path definitions, or none when the runtime has none.
-    color_paths: Option<DataRevision>,
-}
-
-impl MaterializationSources {
-    /// Returns the current revisions.
-    fn current(
-        selection_resolver: &SpatialSelectionResolver,
-        color_paths: Option<&DataProvider<ColorPath>>,
-    ) -> Self {
-        Self {
-            selections: Some(selection_resolver.inputs_revision()),
-            color_paths: color_paths.map(DataProvider::revision),
-        }
-    }
+    /// What was on stage before a group change, until the next render finds what left the look.
+    look_before_group_change: Option<LookBeforeGroupChange>,
+    /// Values that left the look because of a group change, while they release.
+    departed_values: Option<Layer>,
 }
 
 /// Lazily available ECS inputs used to extend a materialized sequence prefix.
@@ -271,6 +251,7 @@ impl HasIdentifiers for MaterializedSequence {
     }
 }
 
+mod departures;
 mod materialize;
 mod navigation;
 mod release;
@@ -280,8 +261,7 @@ mod systems;
 mod tracking;
 
 pub use rematerialize::{
-    rematerialize_after_blueprint_definition_change,
-    rematerialize_sequences_after_cue_definition_change,
+    rematerialize_cues_after_input_changes,
     rematerialize_sequences_after_sequence_definition_change,
 };
 pub(crate) use rendering::{CueLookaheadProfile, apply_color_path_samples_to_layer};

@@ -129,7 +129,8 @@ fn layer_settle_position(layer: &Layer) -> Duration {
         .chain(layer.relative.values())
         .filter_map(|(_, transition)| transition.as_ref())
         .map(|transition| {
-            transition.start_position()
+            let released_at = transition.release_position().unwrap_or_default();
+            transition.start_position().max(released_at)
                 + (transition.delay_in() + transition.fade_in())
                     .max(transition.delay_out() + transition.fade_out())
         })
