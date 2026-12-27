@@ -40,6 +40,7 @@ import type {
 import { Instrumentation } from "../../services/instrumentation";
 import { loadFixtureEvaluation } from "../channel-evaluation";
 import {
+  applyVisualizerLook,
   createPostProcessing,
   disposePostProcessing,
   type PostProcessingState,
@@ -54,6 +55,7 @@ import { FixtureDmxSnapshot } from "../fixture-dmx-snapshot";
 import { consumeDueFrame } from "../frame-rate-limiter";
 import { GpuFrameTimer, type TimestampRenderer } from "../gpu-frame-timer";
 import { LatestFrameMailbox } from "../latest-frame-mailbox";
+import type { VisualizerLook } from "../look";
 import {
   cancelControlsInteraction,
   createCamera,
@@ -371,6 +373,11 @@ export class WorkerRendererProxy implements IVisualizerRenderer {
   /** Forwards ambient visibility changes to the rendering worker. */
   setDarkness(darkness: number): void {
     this.liveApi?.setDarkness(darkness);
+  }
+
+  /** Forwards exposure, haze and bloom changes to the rendering worker. */
+  setLook(look: VisualizerLook): void {
+    this.liveApi?.setLook(look);
   }
 
   setOrbitTargetIndicatorEnabled(enabled: boolean): void {
@@ -917,6 +924,11 @@ class WorkerRenderer extends BaseVisualizerRenderer {
       setSceneDarkness(this.scene, this.environment, darkness);
   }
 
+  /** Applies exposure, haze and bloom to the running pipeline. */
+  setLook(look: VisualizerLook): void {
+    if (this.postProcessing) applyVisualizerLook(this.postProcessing, look);
+  }
+
   setOrbitTargetIndicatorEnabled(enabled: boolean): void {
     this.orbitTargetIndicatorEnabled = enabled;
     if (!this.environment) return;
@@ -1105,6 +1117,8 @@ const workerApi = {
     renderer.setSceneObjectsVisible(visible),
   /** Applies the main thread's persisted environment preference. */
   setDarkness: (darkness: number) => renderer.setDarkness(darkness),
+  /** Applies the main thread's persisted exposure, haze and bloom. */
+  setLook: (look: VisualizerLook) => renderer.setLook(look),
   setOrbitTargetIndicatorEnabled: (enabled: boolean) =>
     renderer.setOrbitTargetIndicatorEnabled(enabled),
   setSnapPointsEnabled: (enabled: boolean) =>

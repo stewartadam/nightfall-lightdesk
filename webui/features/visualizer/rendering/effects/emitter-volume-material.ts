@@ -92,6 +92,8 @@ export function createEmitterVolumeMaterial(
     /** Aperture values; defaults to the emitter batch's instance attributes. */
     inputs?: EmitterVolumeInputs;
     viewDepth?: Node<"float">;
+    /** Live multiplier on the scattered light; omitted for a fixed haze. */
+    hazeScattering?: Node<"float">;
     goboTexture?: DataTexture;
     goboStacks?: DataTexture;
     shadows?: OpticalShadowPool;
@@ -230,7 +232,10 @@ export function createEmitterVolumeMaterial(
       pow(max(dot(ray.negate(), forward), 0), 8).mul(1.65),
     );
     return vec4(
-      integral.mul(phase).mul(HAZE_SCATTERING * SCATTERING_DISPLAY_EXPOSURE),
+      integral
+        .mul(phase)
+        .mul(HAZE_SCATTERING * SCATTERING_DISPLAY_EXPOSURE)
+        .mul(options.hazeScattering ?? 1),
       1,
     );
   })();

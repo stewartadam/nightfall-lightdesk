@@ -23,6 +23,7 @@ import {
   pass,
   renderOutput,
   smoothstep,
+  uniform,
   uv,
   vec2,
   vec3,
@@ -38,8 +39,17 @@ import {
   UnsignedByteType,
   type WebGPURenderer,
 } from "three/webgpu";
+import {
+  DEFAULT_VISUALIZER_LOOK,
+  exposureScale,
+  sanitizeVisualizerLook,
+  type VisualizerLook,
+} from "../look";
 import { GpuBudget, type GpuBudgetSample } from "./gpu-budget";
-import { createOpticalRenderContext } from "./optical-render-context";
+import {
+  createOpticalRenderContext,
+  type OpticalRenderContext,
+} from "./optical-render-context";
 import { OpticalSurfaceLighting } from "./optical-surface-lighting";
 import { syncOutlineProxyVisibility } from "./outline-proxies";
 
@@ -140,6 +150,12 @@ export interface PostProcessingState {
   displayMaterial: NodeMaterial;
   /** Spreads bright pixels into a glow. */
   bloomPass: ReturnType<typeof bloom>;
+  /** Resources shared with emitter batches, including the live haze multiplier. */
+  opticalContext: OpticalRenderContext;
+  /** Linear scale applied to scene light before tone mapping; 1 leaves the image unchanged. */
+  exposure: ReturnType<typeof uniform<"float">>;
+  /** The look last applied; bloom strength is the configured strength scaled by its bloom value. */
+  look: VisualizerLook;
   /** Renderer hooks replaced by this pipeline, restored when it is disposed. */
   replacedRendererHooks: {
     lighting: WebGPURenderer["lighting"];
@@ -335,8 +351,9 @@ export function createPostProcessing(
   // Create post-processing whose HDR light is tone mapped before outlines are composited, so
   // configured outline colors reach the display unchanged by exposure or tone curves.
   const postProcessing = new RenderPipeline(renderer);
+  const exposure = uniform(1);
   const display = renderOutput(
-    litColor.add(bloomPass),
+    litColor.add(bloomPass).mul(vec4(vec3(exposure), 1)),
     renderer.toneMapping,
     renderer.outputColorSpace,
   );
@@ -403,6 +420,9 @@ export function createPostProcessing(
     displayPass,
     displayMaterial,
     bloomPass,
+    opticalContext,
+    exposure,
+    look: DEFAULT_VISUALIZER_LOOK,
     replacedRendererHooks,
     outlinePass,
     editSelectionOutlinePass,
@@ -467,7 +487,7 @@ export function updateBloomConfig(
   config: Partial<PostProcessingConfig>,
 ): void {
   if (config.bloomStrength !== undefined) {
-    state.bloomPass.strength.value = config.bloomStrength;
+    state.bloomPass.strength.value = config.bloomStrength * state.look.bloom;
   }
   if (config.bloomRadius !== undefined) {
     state.bloomPass.radius.value = config.bloomRadius;
@@ -476,6 +496,21 @@ export function updateBloomConfig(
   // in the current Three.js bloom implementation
 
   Object.assign(state.config, config);
+}
+
+/**
+ * Applies exposure, haze and bloom to the running pipeline. Each is a uniform the next
+ * frame reads, so no shader or pass is rebuilt.
+ */
+export function applyVisualizerLook(
+  state: PostProcessingState,
+  look: VisualizerLook,
+): void {
+  const next = sanitizeVisualizerLook(look);
+  state.look = next;
+  state.exposure.value = exposureScale(next.exposureEv);
+  state.opticalContext.hazeScattering.value = next.haze;
+  state.bloomPass.strength.value = state.config.bloomStrength * next.bloom;
 }
 
 /** Allocates and compiles GPU work needed before the first frame, such as shadow maps. */

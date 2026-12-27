@@ -25,6 +25,7 @@ import type {
   RenderableFixture,
   RenderableSceneObject,
 } from "../../model/types";
+import type { VisualizerLook } from "../look";
 import type { SceneManager } from "../scene-manager";
 import {
   RenderFailureLatch,
@@ -271,6 +272,8 @@ export abstract class BaseVisualizerRenderer implements IVisualizerRenderer {
   }
   /** Changes ambient rig visibility without changing fixture output. */
   abstract setDarkness(darkness: number): void;
+  /** Applies exposure, haze and bloom to the running image without rebuilding the renderer. */
+  abstract setLook(look: VisualizerLook): void;
   abstract setOrbitTargetIndicatorEnabled(enabled: boolean): void;
 
   setSnapPointsEnabled(enabled: boolean): void {

@@ -26,6 +26,7 @@ import type {
   RenderableFixture,
   RenderableSceneObject,
 } from "../../model/types";
+import type { VisualizerLook } from "../look";
 import type {
   SimulatedRenderFailureKind,
   VisualizerRenderFailureCallback,
@@ -231,6 +232,8 @@ export interface IVisualizerRenderer {
   setSceneObjectsVisible(visible: boolean): void;
   /** Changes ambient rig visibility without changing fixture output. */
   setDarkness(darkness: number): void;
+  /** Applies exposure, haze and bloom to the running image without rebuilding the renderer. */
+  setLook(look: VisualizerLook): void;
 
   /**
    * Enable or disable visualization of the current orbit target.
