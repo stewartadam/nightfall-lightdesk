@@ -16,7 +16,7 @@ use nightfall_engine::prelude::{
     DISCRIMINATOR_NON_DROPPABLE, EngineClientMessage, ToastLevel, UiNotification,
     UiNotificationState, finish_command_in_world, request_graceful_exit,
 };
-use nightfall_websocket::prelude::SharedWebUiAssets;
+use nightfall_websocket::{PortReservation, SharedWebUiAssets};
 
 use crate::{
     process_policy::{apply_backend_thread_priority, pin_backend_thread_to_performance_core},
@@ -32,12 +32,14 @@ use crate::{
 
 /// Run one Bevy session and replace its world atomically when showfiles change.
 ///
-/// When `web_ui` is supplied, the backend port also serves those built UI files so other
+/// The backend server takes over `port`, which the caller reserved with
+/// [`nightfall_websocket::reserve_port`]. When `web_ui` is supplied, the backend port also serves those built UI files so other
 /// devices can load the interface from this machine.
 pub fn run_bevy_session(
     thread_role: &'static str,
     log_config: LogConfig,
     runtime_config: RuntimeConfig,
+    port: PortReservation,
     stdin_commands: Option<String>,
     web_ui: Option<SharedWebUiAssets>,
 ) {
@@ -45,7 +47,8 @@ pub fn run_bevy_session(
 
     let bootstrap = initial_world_bootstrap(runtime_config.startup.sample_data);
     let startup_commands = runtime_config.startup.commands.clone();
-    let mut factory = WorldFactory::for_config(log_config, runtime_config);
+    let mut factory =
+        WorldFactory::for_config(log_config, runtime_config).with_port_reservation(port);
     if let Some(web_ui) = web_ui {
         factory = factory.with_web_ui(web_ui);
     }
@@ -289,7 +292,21 @@ pub(super) fn publish_world_replaced(bevy_app: &App) {
 }
 
 /// Runs the backend without a desktop shell and propagates fatal worker failures.
+///
+/// Exits before building a world when another program uses the backend port.
 pub async fn run_headless(log_config: LogConfig, runtime_config: RuntimeConfig) {
+    let port = runtime_config.server_port;
+    let reservation = match nightfall_websocket::reserve_port(port) {
+        Ok(reservation) => reservation,
+        Err(error) => {
+            tracing::error!(
+                %error,
+                "Port {port} is unavailable; stopping. Quit the program that uses it or set NIGHTFALL_PORT"
+            );
+            std::process::exit(1);
+        }
+    };
+
     let stdin_commands = get_stdin();
 
     spawn_exit_signal_listener();
@@ -298,6 +315,7 @@ pub async fn run_headless(log_config: LogConfig, runtime_config: RuntimeConfig) 
             "bevy-session",
             log_config,
             runtime_config,
+            reservation,
             stdin_commands,
             None,
         )

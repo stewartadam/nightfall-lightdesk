@@ -11,6 +11,8 @@ export type EngineRuntimeConfig =
   | {
       mode: "remote";
       websocketUrl: string;
+      /** Subprotocol the engine must accept; any engine will do when absent. */
+      engineProtocol?: string;
     }
   | {
       mode: "embedded-demo";

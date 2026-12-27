@@ -170,7 +170,7 @@ pub fn handle_timeline_audio_system(
                     );
                 } else {
                     tracing::error!(
-                        "Failed to create audio sink for timeline {}",
+                        "Failed to create audio sink; timeline {} plays without audio",
                         timeline.timeline.identifiers.id
                     );
                     continue;
@@ -190,7 +190,7 @@ pub fn handle_timeline_audio_system(
                     Ok(path) => path,
                     Err(error) => {
                         tracing::error!(
-                            "Failed to resolve audio path for timeline {}: {}",
+                            "Failed to resolve audio path; timeline {} plays without audio: {}",
                             timeline.timeline.identifiers.id,
                             error
                         );
@@ -203,7 +203,7 @@ pub fn handle_timeline_audio_system(
                         tracing::error!(
                             timeline_id = %timeline.timeline.identifiers.id,
                             ?sink_id,
-                            "Failed to load audio file for timeline"
+                            "Failed to load audio file; timeline plays without audio"
                         );
                     }
                     let seeked = audio_controller.seek(sink_id, playback_position);
@@ -234,14 +234,14 @@ pub fn handle_timeline_audio_system(
                         tracing::error!(
                             timeline_id = %timeline.timeline.identifiers.id,
                             ?sink_id,
-                            "Failed to play audio for timeline"
+                            "Failed to play audio; timeline plays without audio"
                         );
                     }
                 } else {
                     tracing::error!(
                         timeline_id = %timeline.timeline.identifiers.id,
                         path = ?audio_path,
-                        "Invalid audio path for timeline"
+                        "Invalid audio path; timeline plays without audio"
                     );
                 }
             }

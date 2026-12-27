@@ -242,7 +242,10 @@ function compile(
     evaluator = sharedEvaluator(wasm, JSON.stringify(elements), linked);
   } catch (error) {
     rejected.add(key);
-    log.warn("Fixture metadata cannot be evaluated:", error);
+    log.warn(
+      "Fixture metadata cannot be evaluated; drawing the fixture without output:",
+      error,
+    );
     return undefined;
   }
   const stride = wasm.fixture_reading_stride();

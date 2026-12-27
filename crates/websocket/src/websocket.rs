@@ -35,6 +35,7 @@ use tokio::{net::TcpListener, sync::broadcast::Receiver as BroadcastReceiver};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use crate::outbox::{ClientOutbox, Enqueued, OUTBOX_BYTE_LIMIT, Publication};
+use crate::port_check::{PORT_RETRIES, PORT_RETRY_INTERVAL};
 
 /// How long a client dropped for lagging has to receive its close frame before its socket is
 /// torn down without one.
@@ -155,6 +156,17 @@ pub struct AxumAppState {
     pub remote_generation: Arc<AtomicU64>,
     /// Session PIN and tokens that devices on the network need to connect.
     pub pairing: Arc<crate::pairing::RemotePairing>,
+    /// WebSocket subprotocol that names this engine; see [`engine_protocol`].
+    pub engine_protocol: Option<Arc<str>>,
+}
+
+/// Returns the WebSocket subprotocol that stands for the engine with `engine_id`.
+///
+/// The desktop app gives its windows and its engine the same ID. Its windows ask for this
+/// subprotocol and only the matching engine accepts it, so a window that reached another engine on
+/// the port can tell before it exchanges any message. `webui/lib/api.ts` builds the same name.
+fn engine_protocol(engine_id: &str) -> Arc<str> {
+    format!("nightfall.engine.{engine_id}").into()
 }
 
 /// Handle an incoming HTTP websocket request
@@ -169,7 +181,8 @@ async fn handle_socket(
     let local = crate::origin::is_local_client(Some(peer), &headers, &uri);
     let token = state.pairing.token_from(&headers);
     let message_types = MessageTypeFilter::from_uri(&uri).map(Arc::new);
-    ws.on_upgrade(move |socket| client_ws(socket, state, local, generation, token, message_types))
+    ws.protocols(state.engine_protocol.as_deref().map(str::to_owned))
+        .on_upgrade(move |socket| client_ws(socket, state, local, generation, token, message_types))
 }
 
 /// Encodes a non-droppable CBOR payload using the websocket binary wire format.
@@ -402,28 +415,58 @@ fn cancel_after_lag_grace(cancellation: tokio::sync::watch::Sender<bool>) {
     });
 }
 
-/// Retries transient address conflicts while a previous listener is being released.
-async fn bind_listener_with_retry(addr: SocketAddr) -> std::io::Result<TcpListener> {
-    let mut last_error = None;
+/// Returns the host's reservation of `port`, or reserves it now without holding up the async runtime.
+async fn reserve_port(
+    port: u16,
+    reservation: Option<crate::PortReservation>,
+) -> std::io::Result<crate::PortReservation> {
+    if let Some(reservation) = reservation {
+        return Ok(reservation);
+    }
+    tokio::task::spawn_blocking(move || crate::reserve_port(port))
+        .await
+        .map_err(std::io::Error::other)?
+}
 
-    for attempt in 1..=20 {
-        match TcpListener::bind(&addr).await {
-            Ok(listener) => return Ok(listener),
-            Err(error) if error.kind() == ErrorKind::AddrInUse && attempt < 20 => {
-                last_error = Some(error);
-                tracing::warn!(attempt, "WebSocket bind address {} in use; retrying", addr);
-                tokio::time::sleep(Duration::from_millis(100)).await;
+/// Listens on `addr`, taking over the reserved loopback listener when `addr` needs that port.
+///
+/// A listener on every interface can't share the port with the reservation, so it releases the
+/// reservation first. If that listener fails, the reservation is taken back at once for the
+/// loopback listener that serves local windows instead.
+async fn open_listener(
+    addr: SocketAddr,
+    reservation: &mut Option<crate::PortReservation>,
+) -> std::io::Result<TcpListener> {
+    if addr.ip() == Ipv4Addr::LOCALHOST
+        && let Some(reservation) = reservation.take()
+    {
+        return reservation.into_listener();
+    }
+    if addr.ip().is_unspecified()
+        && let Some(reserved) = reservation.take()
+    {
+        drop(reserved);
+        let listener = TcpListener::bind(addr).await;
+        if listener.is_err() {
+            *reservation = crate::PortReservation::loopback(addr.port()).ok();
+        }
+        return listener;
+    }
+    bind_listener_with_retry(addr).await
+}
+
+/// Binds `addr`, retrying while another listener on it, such as a previous one, is closing.
+async fn bind_listener_with_retry(addr: SocketAddr) -> std::io::Result<TcpListener> {
+    for retry in 1..=PORT_RETRIES {
+        match TcpListener::bind(addr).await {
+            Err(error) if error.kind() == ErrorKind::AddrInUse => {
+                tracing::warn!(%error, "Waiting for {addr}; retry {retry} of {PORT_RETRIES}");
+                tokio::time::sleep(PORT_RETRY_INTERVAL).await;
             }
-            Err(error) => return Err(error),
+            result => return result,
         }
     }
-
-    Err(last_error.unwrap_or_else(|| {
-        std::io::Error::new(
-            ErrorKind::AddrInUse,
-            format!("failed to bind websocket listener at {addr}"),
-        )
-    }))
+    TcpListener::bind(addr).await
 }
 
 /// Stops accepting connections and closes HTTP keep-alives before replacing listeners.
@@ -480,12 +523,14 @@ pub(crate) fn create_axum_task(
     plugin_routes: Router,
     stateful_plugin_routes: Router<AxumAppState>,
     web_ui: Option<crate::SharedWebUiAssets>,
+    engine_id: Option<&str>,
 ) -> (tokio::task::JoinHandle<()>, SwappableRoutes) {
     let crate::external_control::ListenerTaskConfig {
         port,
         mut requests,
         status,
         settings_path,
+        mut reservation,
     } = config;
     let clients: Arc<Mutex<Vec<ConnectedClient>>> = Default::default();
     let remote_generation = Arc::new(AtomicU64::new(0));
@@ -497,6 +542,7 @@ pub(crate) fn create_axum_task(
         next_client_id: Default::default(),
         remote_generation: remote_generation.clone(),
         pairing: Arc::new(crate::pairing::RemotePairing::new(port)),
+        engine_protocol: engine_id.map(engine_protocol),
     };
     let routes = SwappableRoutes::new(state.clone(), web_ui, plugin_routes, stateful_plugin_routes);
     let axum_app = websocket_router(state, routes.clone());
@@ -523,6 +569,15 @@ pub(crate) fn create_axum_task(
             stop_listeners(&mut servers, &listener_shutdown).await;
             let mut errors: Vec<String> = request.error.clone().into_iter().collect();
             if initial {
+                // Joining a port another engine answers on would split local clients between the
+                // two, so the first bind never shares one.
+                match reserve_port(port, reservation.take()).await {
+                    Ok(reserved) => reservation = Some(reserved),
+                    Err(error) => {
+                        tracing::error!(%error, "Port {port} is unavailable; stopping Nightfall");
+                        std::process::exit(1);
+                    }
+                }
                 errors.extend(status.borrow().error.clone());
                 initial = false;
             }
@@ -539,7 +594,7 @@ pub(crate) fn create_axum_task(
             }
             let mut listeners = Vec::new();
             for address in &request.addresses {
-                match bind_listener_with_retry(*address).await {
+                match open_listener(*address, &mut reservation).await {
                     Ok(listener) => listeners.push(listener),
                     Err(error) => errors.push(format!("Could not listen on {address}: {error}")),
                 }
@@ -550,11 +605,15 @@ pub(crate) fn create_axum_task(
                     address.ip().is_unspecified() || address.ip().is_loopback()
                 })
             }) {
-                match bind_listener_with_retry(SocketAddr::from((Ipv4Addr::LOCALHOST, port))).await
+                match open_listener(
+                    SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
+                    &mut reservation,
+                )
+                .await
                 {
                     Ok(listener) => listeners.push(listener),
                     Err(error) => {
-                        tracing::error!(%error, "Failed to bind local websocket server");
+                        tracing::error!(%error, "Failed to bind local websocket server; stopping Nightfall");
                         std::process::exit(1);
                     }
                 }
@@ -563,7 +622,16 @@ pub(crate) fn create_axum_task(
                 .iter()
                 .filter_map(|listener| listener.local_addr().ok())
                 .map(|address| address.to_string())
-                .collect();
+                .collect::<Vec<_>>();
+            if errors.is_empty() {
+                tracing::info!(?listening_addresses, "Websocket server listening");
+            } else {
+                tracing::warn!(
+                    error = errors.join(" "),
+                    ?listening_addresses,
+                    "Websocket server listening only on the addresses it could open"
+                );
+            }
             status.send_replace(crate::ExternalControlState {
                 available: true,
                 settings: request.settings,
@@ -747,7 +815,40 @@ mod tests {
     use super::*;
     use crate::outbox::TryNextError;
 
-    /// Exercises live wildcard/local rebinding and fallback after a selected address fails.
+    /// Returns whether the server at `address` accepts a client asking for WebSocket `protocol`.
+    async fn accepted_protocol(address: SocketAddr, protocol: &'static str) -> bool {
+        use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+        let mut request = format!("ws://{address}/ws").into_client_request().unwrap();
+        request.headers_mut().insert(
+            "sec-websocket-protocol",
+            axum::http::HeaderValue::from_static(protocol),
+        );
+        // The client fails the handshake itself when the server picks none of its protocols.
+        tokio_tungstenite::connect_async(request).await.is_ok()
+    }
+
+    /// When another program holds the port on one address only, listening on every interface fails,
+    /// and the loopback address stays reserved for local windows. Only Linux accepts any loopback
+    /// address without setup, which stands in for the other program's network address.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn failed_wildcard_listener_keeps_the_loopback_port() {
+        let other = TcpListener::bind((Ipv4Addr::new(127, 0, 0, 2), 0))
+            .await
+            .unwrap();
+        let port = other.local_addr().unwrap().port();
+        let mut reservation = Some(crate::reserve_port(port).unwrap());
+
+        let wildcard = SocketAddr::from((Ipv4Addr::UNSPECIFIED, port));
+        assert!(open_listener(wildcard, &mut reservation).await.is_err());
+
+        assert!(crate::PortReservation::loopback(port).is_err());
+        let local = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+        assert!(open_listener(local, &mut reservation).await.is_ok());
+    }
+
+    /// Exercises the engine identity check, live wildcard and local rebinding, and the fallback
+    /// after a selected address fails.
     #[tokio::test]
     async fn listener_rebinds_and_recovers_local_access() {
         use crate::external_control::ListenerRequest;
@@ -774,6 +875,7 @@ mod tests {
                 requests: request_rx,
                 status: status_tx,
                 settings_path: Some(directory.path().join("control.json")),
+                reservation: None,
             },
             shutdown_rx,
             broadcast_rx,
@@ -787,6 +889,7 @@ mod tests {
             Router::new(),
             Router::new(),
             None,
+            Some("own"),
         );
         tokio::time::timeout(Duration::from_secs(5), status.changed())
             .await
@@ -797,6 +900,8 @@ mod tests {
             .await
             .unwrap();
         let _version = local_client.next().await.unwrap().unwrap();
+        assert!(accepted_protocol(local, "nightfall.engine.own").await);
+        assert!(!accepted_protocol(local, "nightfall.engine.other").await);
         request.settings.enabled = true;
         request.addresses = vec![SocketAddr::from((Ipv4Addr::UNSPECIFIED, port))];
         requests.send_replace(request.clone());
@@ -875,6 +980,7 @@ mod tests {
             next_client_id: Default::default(),
             remote_generation: Default::default(),
             pairing: Arc::new(crate::pairing::RemotePairing::new(0)),
+            engine_protocol: None,
         };
         let clients = state.clients.clone();
         let routes = SwappableRoutes::new(state.clone(), None, Router::new(), Router::new());
@@ -1261,6 +1367,7 @@ mod tests {
             next_client_id: Default::default(),
             remote_generation: Default::default(),
             pairing: Arc::new(crate::pairing::RemotePairing::new(0)),
+            engine_protocol: None,
         };
         let routes = SwappableRoutes::new(state.clone(), None, Router::new(), Router::new());
         let app = websocket_router(state, routes).layer(Extension(0_u64));
@@ -1370,6 +1477,7 @@ mod tests {
             next_client_id: Default::default(),
             remote_generation: Default::default(),
             pairing: Arc::new(crate::pairing::RemotePairing::new(3030)),
+            engine_protocol: None,
         };
         let pin = state.pairing.pin();
         let routes = SwappableRoutes::new(
@@ -1516,6 +1624,7 @@ mod tests {
             next_client_id: Default::default(),
             remote_generation: Default::default(),
             pairing: Arc::new(crate::pairing::RemotePairing::new(3030)),
+            engine_protocol: None,
         };
         let pairing = state.pairing.clone();
         let routes = SwappableRoutes::new(state.clone(), None, Router::new(), Router::new());
@@ -1645,6 +1754,7 @@ mod tests {
             next_client_id: Default::default(),
             remote_generation: Default::default(),
             pairing: Arc::new(crate::pairing::RemotePairing::new(0)),
+            engine_protocol: None,
         };
         let plugin_route = |marker: &'static str| {
             Router::new().route("/api/marker", get(move || async move { marker }))

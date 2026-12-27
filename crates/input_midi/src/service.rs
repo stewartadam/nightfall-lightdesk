@@ -264,7 +264,10 @@ impl MidiInputWorker {
                 }
                 Err(error) => {
                     if self.last_discovery_error.as_deref() != Some(error.as_str()) {
-                        tracing::warn!("Failed to create MIDI input for discovery: {}", error);
+                        tracing::warn!(
+                            "Failed to create MIDI input for discovery; MIDI disabled until a later scan succeeds: {}",
+                            error
+                        );
                         self.last_discovery_error = Some(error);
                     }
 
@@ -470,7 +473,11 @@ fn connect_to_port(
     let mut midi_in = match midir::MidiInput::new("nightfall") {
         Ok(midi_in) => midi_in,
         Err(error) => {
-            tracing::error!("Failed to create MIDI input: {}", error);
+            tracing::error!(
+                "Failed to create MIDI input; ignoring MIDI port '{}' until the next scan: {}",
+                device_name,
+                error
+            );
             return None;
         }
     };
@@ -514,7 +521,7 @@ fn connect_to_port(
         Ok(connection) => Some(connection),
         Err(error) => {
             tracing::error!(
-                "Failed to connect to MIDI port '{}': {}",
+                "Failed to connect to MIDI port '{}'; ignoring it until the next scan: {}",
                 device_name,
                 error
             );

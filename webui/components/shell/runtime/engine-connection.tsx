@@ -7,6 +7,7 @@
  */
 
 import { createSignal, onCleanup, onMount } from "solid-js";
+import { whenEngineStarted } from "../../../lib/desktop-engine-start";
 import {
   connectionStatus,
   EngineRuntimeStatus,
@@ -82,7 +83,7 @@ export default function EngineConnection(props: {
   };
 
   /**
-   * Connects once this device is paired, or opens the PIN prompt. An
+   * Connects once the desktop shell has started its engine and this device is paired, or opens the PIN prompt. An
    * unreachable backend connects anyway so the runtime's reconnect loop and
    * the connection overlay take over; the disconnect check below catches a
    * pairing requirement once the backend answers.
@@ -90,7 +91,8 @@ export default function EngineConnection(props: {
   const pairThenConnect = async () => {
     const linkPin = takePinFromLocation();
     if (!mayNeedPairing()) {
-      connect();
+      await whenEngineStarted();
+      if (!disposed) connect();
       return;
     }
     checking = true;

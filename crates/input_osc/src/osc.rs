@@ -71,7 +71,11 @@ pub fn start_listener(
     let socket = match UdpSocket::bind(bind_addr) {
         Ok(socket) => socket,
         Err(error) => {
-            tracing::warn!(?bind_addr, ?error, "Could not bind OSC input socket");
+            tracing::warn!(
+                ?bind_addr,
+                ?error,
+                "Could not bind OSC input socket; OSC input disabled"
+            );
             return (
                 None,
                 OscListenerStatus {
@@ -84,7 +88,10 @@ pub fn start_listener(
     };
 
     if let Err(error) = socket.set_read_timeout(Some(Duration::from_millis(250))) {
-        tracing::warn!(?error, "Could not set read timeout on OSC input socket");
+        tracing::warn!(
+            ?error,
+            "Could not set read timeout on OSC input socket; OSC input disabled"
+        );
         return (
             None,
             OscListenerStatus {
@@ -121,7 +128,7 @@ pub fn start_listener(
                     continue;
                 }
                 Err(error) => {
-                    tracing::warn!(?error, "OSC receive failed");
+                    tracing::warn!(?error, "OSC receive failed; still listening");
                     continue;
                 }
             };

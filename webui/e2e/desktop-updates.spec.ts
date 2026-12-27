@@ -101,6 +101,7 @@ async function openDesktopApp(
             return nextId++;
           }
           if (command === "plugin:event|unlisten") return;
+          if (command === "engine_start_status") return { phase: "started" };
           if (command === "update_state") return desktop.updateState;
           if (command === "set_update_checks") {
             if (desktop.failUpdateChecks) {

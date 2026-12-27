@@ -10,6 +10,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod desktop_shell;
+mod engine_start;
 mod updates;
 mod web_ui;
 

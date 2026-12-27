@@ -84,6 +84,27 @@ pub(super) struct ClientTransport {
 }
 
 impl ClientTransport {
+    /// Gives the shared backend server the identity its host started it with, if any.
+    #[must_use]
+    pub(super) fn with_engine_id(self, engine_id: Option<String>) -> Self {
+        Self {
+            websocket: self.websocket.with_engine_id(engine_id),
+            ..self
+        }
+    }
+
+    /// Lets the shared backend server take over the port its host reserved.
+    #[must_use]
+    pub(super) fn with_port_reservation(
+        self,
+        reservation: nightfall_websocket::PortReservation,
+    ) -> Self {
+        Self {
+            websocket: self.websocket.with_port_reservation(reservation),
+            ..self
+        }
+    }
+
     /// Serves the built web UI from the shared backend server once it starts.
     #[must_use]
     pub(super) fn with_web_ui(

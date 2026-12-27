@@ -28,6 +28,7 @@ pub mod host_preferences;
 mod origin;
 mod outbox;
 mod pairing;
+mod port_check;
 pub mod routes;
 mod web_ui;
 pub mod websocket;
@@ -39,6 +40,7 @@ pub use pairing::{
     PUBLIC_API_PREFIX, RemotePairingAttempt, RemotePairingPin, RemotePairingStatus,
     backup_pair_key, set_backup_pair_key,
 };
+pub use port_check::{PortReservation, reserve_port};
 pub use web_ui::{SharedWebUiAssets, WebUiAssets};
 
 /// Prelude for ergonomic imports
@@ -78,6 +80,8 @@ pub struct WebsocketHost {
     shutdown_tx: BroadcastSender<()>,
     running: Arc<Mutex<Option<RunningServer>>>,
     web_ui: Option<SharedWebUiAssets>,
+    engine_id: Option<String>,
+    reservation: Arc<Mutex<Option<PortReservation>>>,
 }
 
 impl Default for WebsocketHost {
@@ -87,6 +91,8 @@ impl Default for WebsocketHost {
             shutdown_tx,
             running: Arc::default(),
             web_ui: None,
+            engine_id: None,
+            reservation: Arc::default(),
         }
     }
 }
@@ -98,6 +104,25 @@ impl WebsocketHost {
     #[must_use]
     pub fn with_web_ui(mut self, assets: SharedWebUiAssets) -> Self {
         self.web_ui = Some(assets);
+        self
+    }
+
+    /// Lets clients that know `engine_id` confirm they reached this engine and not another one on
+    /// the same port.
+    ///
+    /// Takes effect when the first world starts the server, so set it before building worlds.
+    #[must_use]
+    pub fn with_engine_id(mut self, engine_id: Option<String>) -> Self {
+        self.engine_id = engine_id;
+        self
+    }
+
+    /// Serves on the port its host reserved, so no other program can take it in between.
+    ///
+    /// Takes effect when the first world starts the server, so set it before building worlds.
+    #[must_use]
+    pub fn with_port_reservation(mut self, reservation: PortReservation) -> Self {
+        self.reservation = Arc::new(Mutex::new(Some(reservation)));
         self
     }
 }
@@ -208,8 +233,13 @@ fn start_or_attach_axum_task(
     let Some(client_event_rx) = client_bridge.take_output_receiver() else {
         return;
     };
-    let (listener_control, listener_config) =
+    let (listener_control, mut listener_config) =
         external_control::initialize_listener_control(&mut state, &interfaces, config.bind_port);
+    listener_config.reservation = host
+        .reservation
+        .lock()
+        .expect("port reservation lock should not be poisoned")
+        .take();
     commands.insert_resource(listener_control.clone());
 
     let shutdown_rx = config.shutdown_tx.subscribe();
@@ -223,6 +253,7 @@ fn start_or_attach_axum_task(
         plugin_routes,
         stateful_plugin_routes,
         host.web_ui.clone(),
+        host.engine_id.as_deref(),
     );
     *running = Some(RunningServer {
         routes,

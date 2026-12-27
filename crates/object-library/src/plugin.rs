@@ -61,7 +61,10 @@ impl Plugin for ObjectLibraryPlugin {
                     );
                 }
                 Err(e) => {
-                    tracing::warn!("Failed to initialize object library watcher: {}", e);
+                    tracing::warn!(
+                        "Failed to initialize object library watcher; changed files appear after a restart: {}",
+                        e
+                    );
                 }
             }
         }

@@ -76,7 +76,10 @@ impl Plugin for FixtureLibraryPlugin {
                 );
             }
             Err(e) => {
-                tracing::warn!("Failed to initialize fixture library watcher: {}", e);
+                tracing::warn!(
+                    "Failed to initialize fixture library watcher; changed files appear after a restart: {}",
+                    e
+                );
             }
         }
 

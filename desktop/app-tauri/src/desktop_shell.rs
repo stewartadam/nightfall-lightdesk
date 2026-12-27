@@ -14,7 +14,6 @@ use std::sync::{
 };
 use std::time::Duration;
 
-use app_runtime::{monitor_bevy_session, run_bevy_session};
 use nightfall::constants::APP_LOG_FILE_NAME;
 use nightfall_config::RuntimeConfig;
 use nightfall_engine::logging::LogConfig;
@@ -26,6 +25,8 @@ use tauri::{
         SubmenuBuilder, WINDOW_SUBMENU_ID,
     },
 };
+
+use crate::engine_start::{EngineLaunch, EngineStartController};
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1049,9 +1050,13 @@ fn defer_exit_until_backend_stops(
 
 /// Launch the Tauri shell and run the Bevy backend on a dedicated worker thread.
 pub fn run_tauri(log_config: LogConfig, mut runtime_config: RuntimeConfig) {
-    let backend_stopped = Arc::new(AtomicBool::new(false));
+    // Quitting before the engine starts, as when its port is taken, has no engine to wait for.
+    let backend_stopped = Arc::new(AtomicBool::new(true));
     let backend_stopped_for_setup = backend_stopped.clone();
     let update_controller = Arc::new(crate::updates::UpdateController::load());
+    let engine_start = Arc::new(EngineStartController::default());
+    let engine_id = uuid::Uuid::new_v4().to_string();
+    runtime_config.engine_id = Some(engine_id.clone());
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_log::Builder::new().skip_logger().build())
         .plugin(tauri_plugin_dialog::init())
@@ -1059,7 +1064,7 @@ pub fn run_tauri(log_config: LogConfig, mut runtime_config: RuntimeConfig) {
         .plugin(
             tauri::plugin::Builder::<tauri::Wry>::new("backend-config")
                 .js_init_script(format!(
-                    "window.__NIGHTFALL_BACKEND_PORT__ = {};",
+                    "window.__NIGHTFALL_BACKEND_PORT__ = {}; window.__NIGHTFALL_ENGINE_ID__ = \"{engine_id}\";",
                     runtime_config.server_port
                 ))
                 .build(),
@@ -1080,6 +1085,8 @@ pub fn run_tauri(log_config: LogConfig, mut runtime_config: RuntimeConfig) {
             export_showfile,
             open_bug_report,
             collect_diagnostic_logs,
+            crate::engine_start::engine_start_status,
+            crate::engine_start::retry_engine_start,
             crate::updates::update_state,
             crate::updates::set_update_checks,
             crate::updates::set_update_mode,
@@ -1097,6 +1104,7 @@ pub fn run_tauri(log_config: LogConfig, mut runtime_config: RuntimeConfig) {
             crate::updates::debug::debug_reset_update_state
         ])
         .manage(update_controller.clone())
+        .manage(engine_start.clone())
         .setup(move |app| {
             crate::updates::start(app.handle(), update_controller);
             runtime_config.resource_dir = if tauri::is_dev() {
@@ -1108,42 +1116,19 @@ pub fn run_tauri(log_config: LogConfig, mut runtime_config: RuntimeConfig) {
                     ))
                 })?)
             };
-            create_main_window(app.handle()).map_err(std::io::Error::other)?;
             let web_ui = (!tauri::is_dev())
                 .then(|| crate::web_ui::embedded_web_ui(app))
                 .flatten();
-            let app_handle = app.handle().clone();
-            // Start the rest of the system (Bevy, Axum, terminal) in background tasks
-            std::thread::spawn(move || {
-                // Start a Tokio runtime for the backend threads
-                let rt = tokio::runtime::Builder::new_multi_thread()
-                    .enable_all()
-                    .build()
-                    .expect("Failed to create tokio runtime");
-
-                let exit_code = rt.block_on(async {
-                    let cycle_log_config = log_config.clone();
-                    let cycle_runtime_config = runtime_config.clone();
-                    let bevy_task = tokio::task::spawn_blocking(move || {
-                        run_bevy_session(
-                            "tauri-bevy-session",
-                            cycle_log_config,
-                            cycle_runtime_config,
-                            None,
-                            web_ui,
-                        )
-                    });
-                    monitor_bevy_session(bevy_task).await
-                });
-
-                backend_stopped_for_setup.store(true, Ordering::Release);
-                // After a clean exit, a downloaded update installs if the operator chose to restart
-                // into it, or on any quit when automatic installs are on. Only a restart returns true.
-                if exit_code == 0 && crate::updates::install_pending_update(&app_handle) {
-                    return;
-                }
-                app_handle.exit(exit_code);
-            });
+            create_main_window(app.handle()).map_err(std::io::Error::other)?;
+            engine_start.begin(
+                app.handle(),
+                EngineLaunch {
+                    log_config,
+                    runtime_config,
+                    web_ui,
+                    backend_stopped: backend_stopped_for_setup,
+                },
+            );
             Ok(())
         })
         .build(tauri::generate_context!())

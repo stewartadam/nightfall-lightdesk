@@ -56,6 +56,8 @@ const RUST_LOG_ENV: &str = "RUST_LOG";
 pub struct RuntimeConfig {
     /// Bundled resource directory supplied by the desktop host, never by a showfile.
     pub resource_dir: Option<PathBuf>,
+    /// Identity the desktop host shares with its windows so they only use the engine it started.
+    pub engine_id: Option<String>,
     /// Optional application data-directory override.
     pub data_dir: Option<PathBuf>,
     /// Port used by the backend HTTP and WebSocket server.
@@ -138,6 +140,7 @@ impl RuntimeConfig {
 
         Self {
             resource_dir: None,
+            engine_id: None,
             data_dir: layer.data_dir,
             server_port,
             websocket_url,

@@ -57,6 +57,7 @@ test("native distribution connects without the embedded demo engine", async ({
       async invoke(command: string) {
         if (command === "plugin:event|listen") return 1;
         if (command === "plugin:event|unlisten") return;
+        if (command === "engine_start_status") return { phase: "started" };
         throw new Error(`Unexpected native command: ${command}`);
       },
     };

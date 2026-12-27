@@ -85,7 +85,10 @@ pub(crate) fn discover_devices() -> Option<Vec<DiscoveredDevice>> {
     let devices = match nusb::list_devices().wait() {
         Ok(devices) => devices,
         Err(error) => {
-            tracing::warn!(?error, "Could not enumerate USB DMX devices");
+            tracing::warn!(
+                ?error,
+                "Could not enumerate USB DMX devices; treating none as connected"
+            );
             return None;
         }
     };

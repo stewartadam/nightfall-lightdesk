@@ -231,6 +231,8 @@ export function startEngineRuntimeWorker(
     submitsAwaitingOpen = [];
   }
   let url = "";
+  /** Subprotocol that only the engine this window belongs to accepts, if it must check. */
+  let engineProtocol: string | undefined;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   // When the backend last dropped this client for lagging, for reconnect backoff.
   let lastLaggingDisconnectMs: number | null = null;
@@ -609,11 +611,17 @@ export function startEngineRuntimeWorker(
     // A new connection may reach a different backend world, whose layouts and frames restart.
     invalidateParameterStream();
 
-    const opened = new WebSocket(url);
+    const opened = new WebSocket(url, engineProtocol ? [engineProtocol] : []);
     socket = opened;
     socket.binaryType = "arraybuffer";
 
     socket.onopen = () => {
+      // Some browsers drop a connection whose server ignores the subprotocol. Others open it.
+      if (engineProtocol && opened.protocol !== engineProtocol) {
+        postError(`${url} belongs to another Nightfall engine; retrying`);
+        opened.close();
+        return;
+      }
       for (const submit of submitsAwaitingOpen) opened.send(submit);
       submitsAwaitingOpen = [];
       postStatus(Status.Connected);
@@ -693,6 +701,7 @@ export function startEngineRuntimeWorker(
         resetStagedPayloads();
         if (msg.config.mode === "remote") {
           url = msg.config.websocketUrl;
+          engineProtocol = msg.config.engineProtocol;
           connect();
         } else {
           if (embeddedRuntime) {

@@ -183,7 +183,10 @@ impl ArtNetWorker {
             Ok(worker) => Some(Self { worker }),
             Err(error) => {
                 client.set_running(false);
-                tracing::warn!(?error, "Could not start Art-Net output worker");
+                tracing::warn!(
+                    ?error,
+                    "Could not start Art-Net output worker; Art-Net output disabled"
+                );
                 None
             }
         }

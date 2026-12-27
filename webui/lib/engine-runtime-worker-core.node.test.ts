@@ -295,6 +295,7 @@ class FakeSocket {
   static instances: FakeSocket[] = [];
   readyState = FakeSocket.CONNECTING;
   binaryType = "";
+  protocol = "";
   sent: string[] = [];
   onopen: (() => void) | null = null;
   onclose: ((event: { code: number }) => void) | null = null;
@@ -302,7 +303,10 @@ class FakeSocket {
   onmessage: ((event: MessageEvent) => void) | null = null;
 
   /** Registers the socket so the test can open or close it. */
-  constructor(readonly url: string) {
+  constructor(
+    readonly url: string,
+    readonly requestedProtocols: string[] = [],
+  ) {
     FakeSocket.instances.push(this);
   }
 
@@ -311,8 +315,9 @@ class FakeSocket {
     if (!data.includes('"WebSocketHeartbeat"')) this.sent.push(data);
   }
 
-  /** Finishes the handshake the way a browser socket does. */
-  open(): void {
+  /** Finishes the handshake the way a browser socket does, with the subprotocol the server chose. */
+  open(protocol = ""): void {
+    this.protocol = protocol;
     this.readyState = FakeSocket.OPEN;
     this.onopen?.();
   }
@@ -367,6 +372,41 @@ test("submits sent while connecting are delivered when the socket opens", (t) =>
     JSON.stringify({ command_id: "first" }),
     JSON.stringify({ command_id: "second" }),
   ]);
+  worker.send({ type: "stop" });
+});
+
+/**
+ * A window that must reach its own engine sends nothing to an engine that does not accept its
+ * subprotocol and never reports itself connected, then works normally once its engine answers.
+ */
+test("a foreign engine on the port is refused before any message", (t) => {
+  const worker = workerHarness(t);
+  installFakeSocket(t);
+  startEngineRuntimeWorker();
+  const start = () =>
+    worker.send({
+      type: "start",
+      config: {
+        mode: "remote",
+        websocketUrl: "ws://backend/ws",
+        engineProtocol: "nightfall.engine.own",
+      },
+    });
+  const connected = () =>
+    worker.publications.some((message) => message.type === "connected");
+
+  start();
+  const foreign = FakeSocket.instances[0];
+  assert.deepEqual(foreign.requestedProtocols, ["nightfall.engine.own"]);
+  worker.send({ type: "submit", data: { command_id: "first" } });
+  foreign.open();
+  assert.deepEqual(foreign.sent, []);
+  assert.equal(foreign.readyState, 3);
+  assert.equal(connected(), false);
+
+  start();
+  FakeSocket.instances[1].open("nightfall.engine.own");
+  assert.equal(connected(), true);
   worker.send({ type: "stop" });
 });
 

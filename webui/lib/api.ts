@@ -19,6 +19,8 @@ declare global {
   interface Window {
     /** Backend port injected by the desktop shell before application scripts run. */
     __NIGHTFALL_BACKEND_PORT__?: number;
+    /** Identity of the engine the desktop shell starts, injected with its port. */
+    __NIGHTFALL_ENGINE_ID__?: string;
   }
 }
 
@@ -186,6 +188,19 @@ export function getWebSocketUrl(): string {
     // e2e builds always proxy the WebSocket so Playwright's cookie routes it.
     viteProxyEnabled: env.NIGHTFALL_VITE_PROXY === "1" || isE2eBuild,
   });
+}
+
+/**
+ * Returns the WebSocket subprotocol that only the engine this desktop window belongs to accepts,
+ * so the window never uses another engine that answers on the same port. Browsers have none and
+ * use whichever engine they were pointed at. `engine_protocol` in crates/websocket builds the
+ * same name.
+ */
+export function getEngineProtocol(): string | undefined {
+  const engineId = isTauriRuntime()
+    ? window.__NIGHTFALL_ENGINE_ID__
+    : undefined;
+  return engineId === undefined ? undefined : `nightfall.engine.${engineId}`;
 }
 
 /**
