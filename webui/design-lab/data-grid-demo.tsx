@@ -17,9 +17,10 @@ import {
 } from "@stewartadam/nightfall-data-grid/types";
 import { createMemo, createSignal, createUniqueId } from "solid-js";
 import { openContextMenu } from "../components/providers/context-menu";
+import PanelToolbar from "../components/ui/panel-toolbar";
 import { SegmentedTabs } from "../components/ui/segmented-tabs";
 import { ToggleSwitch } from "../components/ui/toggle-switch";
-import { Button } from "../components/ui/visual-language/button";
+import { ToolbarButton } from "../components/ui/toolbar-button";
 import DataGrid, {
   createKeyedDataGridCellProvider,
   type DataGridCellEdit,
@@ -48,15 +49,16 @@ export function DataGridDemo(props: DataGridDemoProps) {
 
   return (
     <section class="data-grid-demo lab-panel" aria-label="Data grid example">
-      <div class="panel-toolbar" role="group" aria-label="Table structure">
-        <span class="toolbar-title">Table structure</span>
-        <ToggleSwitch
-          label="Column guides"
-          ariaLabel="Column guides"
-          checked={props.columnGuides}
-          onChange={props.onColumnGuides}
-        />
-      </div>
+      <PanelToolbar
+        left={
+          <ToggleSwitch
+            label="Column guides"
+            ariaLabel="Column guides"
+            checked={props.columnGuides}
+            onChange={props.onColumnGuides}
+          />
+        }
+      />
       <SegmentedTabs
         id={`${id}-tab`}
         label="Table variants"
@@ -323,50 +325,44 @@ function EditableCueGrid(props: DataGridDemoProps) {
 
   return (
     <div class="data-grid-demo lab-panel">
-      <div class="panel-toolbar">
-        <span class="toolbar-title">
-          Sample cues <span class="count">{rows().length} rows</span>
-        </span>
-        <Button
-          variant="subtle"
-          onClick={() => {
-            const id = nextId++;
-            setRows((current) => [
-              {
-                id,
-                name: `Cue ${id}`,
-                trigger: "Manual",
-                fade: 1,
-                delay: 0,
-                tracking: "Track",
-              },
-              ...current,
-            ]);
-            setSelection({
-              rows: CompactSelection.empty(),
-              columns: CompactSelection.empty(),
-            });
-          }}
-        >
-          {" "}
-          <PlusIcon size={15} />
-          Add cue
-        </Button>
-      </div>
-      <div
-        class="lab-data-grid"
-        style={{
-          "--data-grid-column-border": props.columnGuides
-            ? "#ffffff18"
-            : "transparent",
-        }}
-      >
+      <PanelToolbar
+        left={
+          <ToolbarButton
+            label="Add cue"
+            size="labeled"
+            onClick={() => {
+              const id = nextId++;
+              setRows((current) => [
+                {
+                  id,
+                  name: `Cue ${id}`,
+                  trigger: "Manual",
+                  fade: 1,
+                  delay: 0,
+                  tracking: "Track",
+                },
+                ...current,
+              ]);
+              setSelection({
+                rows: CompactSelection.empty(),
+                columns: CompactSelection.empty(),
+              });
+            }}
+          >
+            <PlusIcon size={16} />
+            Add cue
+          </ToolbarButton>
+        }
+        right={<span class="toolbar-readout">{rows().length} cues</span>}
+      />
+      <div class="lab-data-grid">
         <DataGrid
           columns={columns}
           rows={rows().length}
           cellProvider={provider}
           rowMarkers="checkbox"
           freezeColumns={2}
+          columnGuides={props.columnGuides}
           rowHeight={props.compact ? 32 : 42}
           gridSelection={selection()}
           onGridSelectionChange={setSelection}
@@ -377,7 +373,7 @@ function EditableCueGrid(props: DataGridDemoProps) {
       </div>
       <div class="panel-footnote">
         <span>{selection().rows.toArray().length} rows selected</span>
-        <span>Double-click to edit · Right-click for actions</span>
+        <span>Double-click a cell to edit it. Right-click for actions.</span>
       </div>
     </div>
   );

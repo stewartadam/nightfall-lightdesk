@@ -38,7 +38,7 @@
   line-height: 1.5;
 }
 .input-form-field > span.input-form-error {
-  color: #f18b8e;
+  color: var(--color-invalid);
 }
 .input-form-choice {
   display: flex;

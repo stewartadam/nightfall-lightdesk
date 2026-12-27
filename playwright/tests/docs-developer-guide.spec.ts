@@ -20,7 +20,7 @@ const DIAGRAM_PAGES = [
   { path: "architecture/web-ui.html", diagrams: 5 },
   { path: "architecture/crate-map.html", diagrams: 1 },
   { path: "architecture/showfiles.html", diagrams: 3 },
-  { path: "engine/frame-loop.html", diagrams: 4 },
+  { path: "engine/frame-loop.html", diagrams: 6 },
   { path: "engine/command-path.html", diagrams: 2 },
   { path: "domains/fixtures-and-output.html", diagrams: 6 },
   { path: "domains/programmer.html", diagrams: 4 },
@@ -123,19 +123,21 @@ test("developer guide sidebar highlights the current page on extensionless URLs"
 }) => {
   await page.route("http://guide.test/**", async (route) => {
     const { pathname } = new URL(route.request().url());
-    let file = pathname.replace(/^\/internal\//, "");
+    let file = pathname.replace(/^\/developer-guide\//, "");
     if (file === "" || file.endsWith("/")) file += "index.html";
     else if (!/\.\w+$/.test(file)) file += ".html";
     await route.fulfill({ path: resolve("docs/internal/book", file) });
   });
 
-  await page.goto("http://guide.test/internal/concepts/priorities-and-merging");
+  await page.goto(
+    "http://guide.test/developer-guide/concepts/priorities-and-merging",
+  );
   const active = page.locator("#mdbook-sidebar a.active");
   await expect(active).toHaveCount(1);
   await expect(active).toContainText("Priorities and merging");
   await expect(active).toHaveCSS("font-weight", "600");
 
-  await page.goto("http://guide.test/internal/");
+  await page.goto("http://guide.test/developer-guide/");
   await expect(active).toHaveCount(1);
   await expect(active).toContainText("Nightfall Developer Guide");
 });

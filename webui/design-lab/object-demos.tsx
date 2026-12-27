@@ -24,8 +24,7 @@ export function ObjectSelectorDemo() {
   const [selected, setSelected] = createSignal(sampleObjects[0]);
   return (
     <section class="properties lab-panel" aria-label="Object selector examples">
-      <div class="eyebrow">OBJECT SELECTOR</div>
-      <h2>Find the right object.</h2>
+      <h2>Object selector</h2>
       <p class="field-help">
         Search names or details. Use Up and Down in the search field, then Enter
         to select.
@@ -76,9 +75,8 @@ export function InlineRenameDemo() {
 
   return (
     <section class="properties lab-panel" aria-label="Inline rename examples">
-      <div class="eyebrow">INLINE RENAME</div>
-      <h2>Edit in place.</h2>
-      <div class="widget-sample-card">
+      <h2>Inline rename</h2>
+      <div class="property-section">
         <div class="section-label">Group 1 · 12 fixtures</div>
         <div class="widget-rename-row">
           <Show
@@ -104,7 +102,7 @@ export function InlineRenameDemo() {
       <p class="field-help" role="status">
         Saved name: {name()}
       </p>
-      <div class="widget-sample-card">
+      <div class="property-section">
         <div class="section-label">Group 3 · saved by the backend</div>
         <div class="widget-rename-row">
           <Show

@@ -29,9 +29,7 @@ export function DialogsDemo() {
   const [name, setName] = createSignal("Front wash");
   const [draft, setDraft] = createSignal("");
   const [color, setColor] = createSignal<string>(GROUP_COLORS[0]);
-  const [notice, setNotice] = createSignal(
-    "Sample dialogs only change this panel.",
-  );
+  const [notice, setNotice] = createSignal("");
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(saveTimer));
 
@@ -59,8 +57,7 @@ export function DialogsDemo() {
 
   return (
     <section class="properties lab-panel" aria-label="Dialog examples">
-      <div class="eyebrow">DIALOGS</div>
-      <h2>One way out.</h2>
+      <h2>Dialogs</h2>
       <div class="property-section">
         <div class="section-label">Close pattern</div>
         <div class="button-samples">

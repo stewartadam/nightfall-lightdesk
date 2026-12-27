@@ -75,13 +75,10 @@ export function ToolbarDemo() {
   const [playing, setPlaying] = createSignal(false);
   const [loop, setLoop] = createSignal(false);
   const [selected, setSelected] = createSignal(2);
-  const [notice, setNotice] = createSignal(
-    "Toolbar actions affect only this demo.",
-  );
+  const [notice, setNotice] = createSignal("");
   return (
     <section class="properties lab-panel" aria-label="Toolbar examples">
-      <div class="eyebrow">PANEL TOOLBAR</div>
-      <h2>Grouped actions. Clear states.</h2>
+      <h2>Toolbars</h2>
       <div class="property-section" role="group" aria-label="Library toolbar">
         <div class="section-label">Library actions</div>
         <PanelToolbar

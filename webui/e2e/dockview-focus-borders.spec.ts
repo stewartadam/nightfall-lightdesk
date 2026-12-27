@@ -73,9 +73,7 @@ for (const surface of ["app", "designer"] as const) {
         .getByRole("navigation", { name: "Component index" })
         .getByRole("button", { name: /Docking/ })
         .click();
-      await page
-        .getByRole("button", { name: "Bottom tabs", exact: true })
-        .click();
+      await page.getByRole("radio", { name: "Bottom", exact: true }).click();
       await tab.click();
       await expect(group).toHaveClass(/dv-groupview-header-bottom/);
       await expect(group).toHaveCSS("border-top-color", "rgb(160, 167, 170)");

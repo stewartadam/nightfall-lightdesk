@@ -18,7 +18,7 @@ test("manual toolbar links to the homepage and GitHub", async ({
     await page.setViewportSize({ width, height: 900 });
     await page.goto(pathToFileURL(resolve("docs/book/index.html")).href);
     const home = page.getByRole("link", {
-      name: "Nightfall homepage",
+      name: "Nightfall website",
       exact: true,
     });
     const github = page.getByRole("link", {
@@ -32,6 +32,9 @@ test("manual toolbar links to the homepage and GitHub", async ({
       "href",
       "https://github.com/stewartadam/nightfall-lightdesk",
     );
+    await expect(
+      page.getByRole("link", { name: "Developer Guide", exact: true }).first(),
+    ).toHaveAttribute("href", "developer-guide/");
     await home.focus();
     await expect(home).toBeFocused();
     await page.screenshot({ path: testInfo.outputPath(`manual-${width}.png`) });

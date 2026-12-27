@@ -292,6 +292,11 @@ jobs:
         with:
           name: nightfall-browser-demo-${{ github.sha }}
           path: site/demo/app
+      - name: Download the design lab
+        uses: actions/download-artifact@v8.0.1
+        with:
+          name: nightfall-design-lab-${{ github.sha }}
+          path: site/developer-guide/design-lab
       - name: Download the documentation artifact
         if: needs.docs.result == 'success'
         uses: actions/download-artifact@v8.0.1
@@ -338,10 +343,12 @@ jobs:
             docs_line+="
           **User guide preview:** ${url%/}/${page}"
           fi
-          if [[ -e site/internal/index.html ]]; then
+          if [[ -e site/developer-guide/index.html ]]; then
             docs_line+="
-          **Developer guide preview:** ${url%/}/internal/"
+          **Developer guide preview:** ${url%/}/developer-guide/"
           fi
+          docs_line+="
+          **Design lab preview:** ${url%/}/developer-guide/design-lab/"
           body="<!-- nightfall-browser-preview -->
           **Browser preview:** ${url%/}/demo/app/${docs_line}
 
@@ -490,7 +497,10 @@ jobs:
               status=1
             else
               # Each book keeps its path under docs/, so the manual's root book is the site root.
-              mount="$RUNNER_TEMP/docs-site/${book#docs}"
+              # The Developer Guide, whose sources stay in docs/internal, is the exception.
+              path="${book#docs}"
+              if [[ "$path" == /internal ]]; then path=/developer-guide; fi
+              mount="$RUNNER_TEMP/docs-site$path"
               mkdir -p "$mount"
               cp -R "$out/." "$mount/"
             fi

@@ -13,7 +13,7 @@
   width: 300px;
   max-width: calc(100vw - 32px);
   padding: 18px;
-  color: #ebeeed;
+  color: var(--color-neutral-100);
 }
 .button-popover-field {
   display: flex;

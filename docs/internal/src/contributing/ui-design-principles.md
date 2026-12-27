@@ -14,21 +14,21 @@ A plain screen is a good starting point. Add emphasis only where the operator's 
 
 Behavior and appearance live in shared components, never in one panel or dialog. When a screen needs something a shared component doesn't offer, add a variant to the component so every caller gets it. Don't restyle one call site.
 
-The following table lists the components to reach for first:
+The following table lists the components to reach for first, with a link to each one's demo in the design lab:
 
-| Need | Use |
-|------|-----|
-| An action | `Button`, `ToolbarButton`, or `ToggleToolbarButton` |
-| A row of panel actions | `PanelToolbar` with `ToolbarSeparator` |
-| A status or metadata label | `Badge` |
-| A message that belongs to the content | `Alert` |
-| Transient feedback after an action | A toast |
-| Nothing to show yet | `EmptyState` |
-| A section the operator can hide | `Collapsible` |
-| A modal step or flow | `Dialog` |
-| Tabular data | `Table` or the data grid |
+| Need | Use | Demo |
+|------|-----|------|
+| An action | `Button`, `ToolbarButton`, or `ToggleToolbarButton` | [Buttons](../design-lab/index.html?component=buttons) |
+| A row of panel actions | `PanelToolbar` with `ToolbarSeparator` | [Toolbars](../design-lab/index.html?component=toolbars) |
+| A status or metadata label | `Badge` | [Badges](../design-lab/index.html?component=badges) |
+| A message that belongs to the content | `Alert` | [Alerts](../design-lab/index.html?component=alerts) |
+| Transient feedback after an action | A toast | [Toasts](../design-lab/index.html?component=toasts) |
+| Nothing to show yet | `EmptyState` | [Empty states](../design-lab/index.html?component=empty-states) |
+| A section the operator can hide | `Collapsible` | [Collapsibles](../design-lab/index.html?component=collapsibles) |
+| A modal step or flow | `Dialog` | [Dialogs](../design-lab/index.html?component=dialogs) |
+| Tabular data | `Table` or the data grid | [Data grid](../design-lab/index.html?component=data-grid) |
 
-The [shared UI components README](https://github.com/stewartadam/nightfall-lightdesk/blob/develop/webui/components/ui/README.md) and the [buttons guide](https://github.com/stewartadam/nightfall-lightdesk/blob/develop/webui/components/ui/buttons.md) explain each component's options. The design lab shows them all, so check it before you build something new.
+The [shared UI components README](https://github.com/stewartadam/nightfall-lightdesk/blob/develop/webui/components/ui/README.md) and the [buttons guide](https://github.com/stewartadam/nightfall-lightdesk/blob/develop/webui/components/ui/buttons.md) explain each component's options. The [design lab](../design-lab/index.html) shows them all, so check it before you build something new.
 
 ## Show state only when it matters
 

@@ -15,6 +15,7 @@
     "check:crate-boundaries": "node scripts/check-crate-boundaries.mjs",
     "dashboard": "cargo run --locked --manifest-path worktree-dashboard/Cargo.toml --target-dir worktree-dashboard/target",
     "dashboard:ui": "vite dev --open /worktree-dashboard.html",
+    "design-lab:build": "vite build --mode design-lab --base=./ && node scripts/package-design-lab.mjs",
     "demo:build": "pnpm run wasm && pnpm run demo:bundle",
     "demo:bundle": "node scripts/copy-browser-demo-audio.mjs && vite build --mode browser-demo --base=/demo/app/ && node scripts/check-distribution-wasm.mjs browser-demo && node scripts/package-browser-demo-artifact.mjs && node scripts/report-browser-demo-size.mjs",
     "demo:soak": "NIGHTFALL_TIMELINE_AUDIO_ENABLED=0 NIGHTFALL_PLAYWRIGHT_VITE_MODE=preview NIGHTFALL_BROWSER_DEMO_SOAK=1 node scripts/run-playwright.mjs test --target embedded-demo webui/e2e/browser-demo-soak.spec.ts",

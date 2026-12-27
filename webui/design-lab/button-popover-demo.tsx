@@ -89,7 +89,6 @@ export function ButtonPopoverDemo() {
               required
             />
           </label>
-          <p class="field-help">Changes apply to this preview.</p>
         </div>
       </DropdownMenu>
     </div>

@@ -226,7 +226,7 @@ test("data table variants preserve edits and expose read-only status", async ({
   await expect(readonly).toBeFocused();
   await expect(table).toBeVisible();
   const rowHeight = (await source.boundingBox())!.height;
-  await page.getByRole("button", { name: "Compact", exact: true }).click();
+  await page.getByRole("radio", { name: "Compact", exact: true }).click();
   expect((await source.boundingBox())!.height).toBeLessThan(rowHeight);
   await page.getByRole("switch", { name: "Column guides" }).check();
   await expect(table).toHaveAttribute("data-column-guides", "true");

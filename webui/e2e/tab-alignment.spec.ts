@@ -120,9 +120,7 @@ test("design lab previews every tab alignment and preserves overflow", async ({
   const demo = page.getByRole("region", { name: "Docking examples" });
   await expect(demo.getByLabel("Tab alignment")).toHaveValue("justify");
   for (const position of ["Top", "Bottom"]) {
-    await demo
-      .getByRole("button", { name: `${position} tabs`, exact: true })
-      .click();
+    await demo.getByRole("radio", { name: position, exact: true }).click();
     for (const alignment of ["start", "center", "justify", "end"]) {
       await demo.getByLabel("Tab alignment").selectOption(alignment);
       for (const header of await page

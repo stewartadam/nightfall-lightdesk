@@ -35,9 +35,9 @@
     return link;
   };
 
-  // The docs site publishes the Developer Guide under internal/ beside this manual.
+  // The docs site publishes the Developer Guide under developer-guide/ beside this manual.
   const developerGuide = toolbarLink(
-    `${path_to_root}internal/`,
+    `${path_to_root}developer-guide/`,
     "Developer Guide",
     "0 0 640 512",
     // "code"

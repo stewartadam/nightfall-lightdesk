@@ -6,14 +6,18 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+import { ArrowCounterClockwiseIcon } from "@squidlab/phosphor-solid/arrow-counter-clockwise";
+import { PauseIcon } from "@squidlab/phosphor-solid/pause";
+import { PlayIcon } from "@squidlab/phosphor-solid/play";
 import {
   type GridCell,
   GridCellKind,
   type GridColumn,
 } from "@stewartadam/nightfall-data-grid/types";
-import { createMemo, createSignal } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
+import PanelToolbar from "../components/ui/panel-toolbar";
 import { RangeSlider } from "../components/ui/range-slider";
-import { Button } from "../components/ui/visual-language/button";
+import { ToolbarButton } from "../components/ui/toolbar-button";
 import DataGrid, {
   createKeyedDataGridCellProvider,
 } from "../components/widgets/nightfall-data-grid";
@@ -124,45 +128,45 @@ export function ProgressTableDemo(props: {
 
   return (
     <div class="data-grid-demo lab-panel">
-      <div class="panel-toolbar progress-table-toolbar">
-        <span class="toolbar-title">Cue timing preview</span>
-        <div class="button-samples">
-          <Button
-            onClick={() => {
-              if (elapsed() >= previewDuration) setElapsed(0);
-              setRunning((current) => !current);
-            }}
-          >
-            {running() ? "Pause preview" : "Play preview"}
-          </Button>
-          <Button onClick={() => scrub(0)}>Reset preview</Button>
-        </div>
-        <div class="progress-table-scrubber">
-          <RangeSlider
-            value={elapsed()}
-            onChange={scrub}
-            min={0}
-            max={previewDuration}
-            step={0.1}
-            suffix="s"
-            ariaLabel="Preview time"
-          />
-        </div>
+      <PanelToolbar
+        left={
+          <>
+            <ToolbarButton
+              label={running() ? "Pause preview" : "Play preview"}
+              onClick={() => {
+                if (elapsed() >= previewDuration) setElapsed(0);
+                setRunning((current) => !current);
+              }}
+            >
+              <Show when={running()} fallback={<PlayIcon size={16} />}>
+                <PauseIcon size={16} />
+              </Show>
+            </ToolbarButton>
+            <ToolbarButton label="Reset preview" onClick={() => scrub(0)}>
+              <ArrowCounterClockwiseIcon size={16} />
+            </ToolbarButton>
+          </>
+        }
+      />
+      <div class="progress-table-scrubber">
+        <RangeSlider
+          value={elapsed()}
+          onChange={scrub}
+          min={0}
+          max={previewDuration}
+          step={0.1}
+          suffix="s"
+          ariaLabel="Preview time"
+        />
       </div>
-      <div
-        class="lab-data-grid"
-        style={{
-          "--data-grid-column-border": props.columnGuides
-            ? "#ffffff18"
-            : "transparent",
-        }}
-      >
+      <div class="lab-data-grid">
         <DataGrid
           columns={columns}
           rows={samples.length}
           cellProvider={provider}
           customRenderers={[richTimeCellRenderer]}
           rowMarkers="none"
+          columnGuides={props.columnGuides}
           rowHeight={props.compact ? 32 : 42}
         />
       </div>
@@ -175,7 +179,6 @@ export function ProgressTableDemo(props: {
               : "Paused"}{" "}
           · {elapsed().toFixed(1)} / 8.0 s
         </span>
-        <span>Sample playback · No live output</span>
       </div>
     </div>
   );

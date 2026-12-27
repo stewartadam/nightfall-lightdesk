@@ -20,9 +20,7 @@ export function PopupDemo(props: {
   const [editorOpen, setEditorOpen] = createSignal(false);
   const [confirmOpen, setConfirmOpen] = createSignal(false);
   const [name, setName] = createSignal("Front wash");
-  const [notice, setNotice] = createSignal(
-    "Sample dialogs only change this panel.",
-  );
+  const [notice, setNotice] = createSignal("");
   let trigger: HTMLButtonElement | undefined;
   /** Closes dialogs and returns keyboard focus to their launching control. */
   const closeDialogs = () => {
@@ -32,8 +30,7 @@ export function PopupDemo(props: {
   };
   return (
     <section class="properties lab-panel" aria-label="Popup examples">
-      <div class="eyebrow">POPUPS & POPOUTS</div>
-      <h2>Bring the right controls forward.</h2>
+      <h2>Popups and popouts</h2>
       <div class="property-section">
         <div class="section-label">Modal dialogs</div>
         <div class="button-samples">
@@ -107,8 +104,7 @@ export function PopoutPreview(props: { onClose: () => void }) {
   const [note, setNote] = createSignal("Ready for the next cue");
   return (
     <section class="properties lab-panel" aria-label="Detached preview">
-      <div class="eyebrow">LIVE PANEL PREVIEW</div>
-      <h2>A little room to work.</h2>
+      <h2>Detached preview</h2>
       <label class="demo-input-label">
         Preview note
         <Input
@@ -118,8 +114,7 @@ export function PopoutPreview(props: { onClose: () => void }) {
         />
       </label>
       <p class="field-help">
-        This is local sample state. Closing a separate window returns the panel
-        to the workspace.
+        Closing a separate window returns the panel to the workspace.
       </p>
       <Button onClick={props.onClose}>Close preview panel</Button>
     </section>

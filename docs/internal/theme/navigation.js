@@ -35,7 +35,7 @@
     return link;
   };
 
-  // The docs site publishes this guide under internal/ beside the manual, so the manual's index is one level up.
+  // The docs site publishes this guide under developer-guide/ beside the manual, so the manual's index is one level up.
   const manual = toolbarLink(
     `${path_to_root}../index.html`,
     "User manual",

@@ -20,8 +20,7 @@ export function CommandPaletteDemo() {
   const { showPalette } = useCommandPalette();
   return (
     <section class="properties lab-panel" aria-label="Command palette examples">
-      <div class="eyebrow">COMMAND PALETTE</div>
-      <h2>Find an action. Keep moving.</h2>
+      <h2>Command palette</h2>
       <p class="field-help">
         Search for a component to open its panel, or change the lab's density
         and accent. All commands act on this workspace.
@@ -53,8 +52,7 @@ export function ShortcutsDemo(props: { compact: boolean; accentName: string }) {
   );
   return (
     <section class="properties lab-panel" aria-label="Shortcut examples">
-      <div class="eyebrow">KEYBOARD SHORTCUTS</div>
-      <h2>Keep your hands on the keys.</h2>
+      <h2>Shortcuts</h2>
       <p class="field-help">
         These shortcuts are active throughout the lab. Density and accent
         actions pause while typing; the command palette shortcut works from an

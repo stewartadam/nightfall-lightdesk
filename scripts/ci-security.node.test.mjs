@@ -376,6 +376,7 @@ test("browser previews deploy same-run artifacts without source or build tools",
   assert.deepEqual(stepActions(preview), [
     "actions/download-artifact",
     "actions/download-artifact",
+    "actions/download-artifact",
     "cloudflare/wrangler-action",
   ]);
   const secrets = JSON.stringify(preview).match(/secrets\.[A-Z_]+/g);

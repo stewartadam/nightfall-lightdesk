@@ -8,7 +8,6 @@
 
 import { ArrowCounterClockwiseIcon } from "@squidlab/phosphor-solid/arrow-counter-clockwise";
 import { ArrowRightIcon } from "@squidlab/phosphor-solid/arrow-right";
-import { MagnifyingGlassIcon } from "@squidlab/phosphor-solid/magnifying-glass";
 import type { DockviewApi } from "dockview";
 import {
   createMemo,
@@ -24,7 +23,8 @@ import {
   delegateEvents,
   render,
 } from "solid-js/web";
-import { Input, InputGroup } from "../components/ui/form-controls";
+import { Badge } from "../components/ui/badge";
+import { EmptyState } from "../components/ui/empty-state";
 import { ToggleSwitch } from "../components/ui/toggle-switch";
 import "dockview/dist/styles/dockview.css";
 import "../index.css";
@@ -52,7 +52,10 @@ import {
   MenuSeparator,
   MenuSurface,
 } from "../components/ui/menu";
+import PanelToolbar from "../components/ui/panel-toolbar";
 import { Popover } from "../components/ui/popover";
+import { SearchField } from "../components/ui/search-field";
+import { SegmentedControl } from "../components/ui/segmented-control";
 import { AccentPicker } from "../components/ui/visual-language/accent-picker";
 import {
   visualLanguageAccents as accents,
@@ -143,9 +146,27 @@ const componentDemos = [
   { id: "docking", title: "Docking", component: "docking" },
   { id: "tab-menu", title: "Tab menu", component: "tabMenu" },
   { id: "dialogs", title: "Dialogs", component: "dialogs" },
-  { id: "popups", title: "Popups & popouts", component: "popups" },
+  { id: "popups", title: "Popups and popouts", component: "popups" },
   { id: "toasts", title: "Toasts", component: "toasts" },
 ];
+
+/** Query parameter that names the demo a link opens, such as `?component=badges`. */
+const COMPONENT_PARAM = "component";
+
+/** Returns the demo that the page address names, or undefined without a known one. */
+function linkedDemo() {
+  const id = new URLSearchParams(window.location.search).get(COMPONENT_PARAM);
+  return componentDemos.find((demo) => demo.id === id);
+}
+
+/** Points the page address at the demo in view, so copying it links to that demo. */
+function linkToDemo(id: string | undefined) {
+  if (!componentDemos.some((demo) => demo.id === id)) return;
+  const url = new URL(window.location.href);
+  if (!id || url.searchParams.get(COMPONENT_PARAM) === id) return;
+  url.searchParams.set(COMPONENT_PARAM, id);
+  window.history.replaceState(window.history.state, "", url);
+}
 
 type Sample = {
   id: number;
@@ -286,7 +307,7 @@ function DesignLab() {
           return;
         }
         const opened = await dock.addPopoutGroup(panel, {
-          popoutUrl: "/design-lab-popout.html",
+          popoutUrl: `${import.meta.env.BASE_URL}design-lab-popout.html`,
           position: {
             left: window.screenX + 100,
             top: window.screenY + 100,
@@ -329,7 +350,7 @@ function DesignLab() {
         dock.addFloatingGroup(panel, {
           width: 440,
           height: 280,
-          position: { left: 80, top: 60 },
+          position: { right: 24, bottom: 24 },
         });
         panel.api.setActive();
       }
@@ -355,8 +376,11 @@ function DesignLab() {
     dock.focus();
   }
 
-  /** Restores the component and Properties panes while keeping global appearance choices. */
-  function resetLayout() {
+  /**
+   * Restores the component and Properties panes while keeping global appearance choices, then
+   * brings `demo` to the front when one is given.
+   */
+  function resetLayout(demo?: (typeof componentDemos)[number]) {
     if (!dock) return;
     dock.clear();
     // Dockview must finish queued overlay updates before these panel IDs are reused.
@@ -389,6 +413,7 @@ function DesignLab() {
       if (dockHost.clientWidth >= 640)
         propertiesPanel.api.setSize({ width: 285 });
       groupPanel.api.setActive();
+      if (demo) openDemo(demo);
     });
   }
 
@@ -535,8 +560,7 @@ function DesignLab() {
     ];
     return (
       <section class="properties lab-panel" aria-label="Select examples">
-        <div class="eyebrow">SHARED WIDGETS</div>
-        <h2>Choose one. Or several.</h2>
+        <h2>Selects</h2>
         <div class="property-section demo-select">
           <div class="section-label">Trigger mode</div>
           <PrelineAdvancedSelect
@@ -572,7 +596,7 @@ function DesignLab() {
                 zones().includes(option.value),
               )}
             >
-              {(option) => <span>{option.label}</span>}
+              {(option) => <Badge appearance="soft">{option.label}</Badge>}
             </For>
           </div>
         </div>
@@ -654,8 +678,7 @@ function DesignLab() {
     const [lastAction, setLastAction] = createSignal("No action selected");
     return (
       <section class="properties lab-panel" aria-label="Context menu examples">
-        <div class="eyebrow">MENUS</div>
-        <h2>Actions in context.</h2>
+        <h2>Context menus</h2>
         <div class="property-section">
           <div class="section-label">Context menu</div>
           <Button
@@ -743,22 +766,18 @@ function DesignLab() {
         class="library lab-panel"
         aria-label={props.kind === "group" ? "Group library" : "Flow library"}
       >
-        <div class="panel-toolbar">
-          <span class="toolbar-title">
-            {props.kind === "group" ? "Fixture groups" : "Flow library"}{" "}
-            <span class="count">{samples.length}</span>
-          </span>
-          <InputGroup class="search h-8">
-            <MagnifyingGlassIcon size={16} />
-            <Input
+        <PanelToolbar
+          left={
+            <SearchField
+              class="w-44"
               density="compact"
-              aria-label={`Search ${props.kind}s`}
+              label={`Search ${props.kind}s`}
               placeholder="Search"
               value={query()}
-              onInput={(event) => setQuery(event.currentTarget.value)}
+              onInput={setQuery}
             />
-          </InputGroup>
-        </div>
+          }
+        />
         <div class="tile-grid">
           <For each={visibleSamples()}>
             {(sample) => (
@@ -787,14 +806,15 @@ function DesignLab() {
             )}
           </For>
           <Show when={visibleSamples().length === 0}>
-            <p class="empty">
-              No visible matches. Try another search or restore hidden tiles.
-            </p>
+            <EmptyState
+              variant="inline"
+              title={`No matching ${props.kind}s`}
+              description="Try another search or restore hidden tiles."
+            />
           </Show>
         </div>
         <div class="panel-footnote">
-          Select a tile · Right-click for actions{" "}
-          <span>Hover for full names and details</span>
+          Right-click a tile for actions. Hover for its full name.
         </div>
       </section>
     );
@@ -820,14 +840,16 @@ function DesignLab() {
         </div>
         <div class="control-group">
           <h2>Density</h2>
-          <div class="segmented">
-            <Button aria-pressed={!compact()} onClick={() => setCompact(false)}>
-              Comfort
-            </Button>
-            <Button aria-pressed={compact()} onClick={() => setCompact(true)}>
-              Compact
-            </Button>
-          </div>
+          <SegmentedControl
+            label="Density"
+            fill
+            options={[
+              { value: false, label: "Comfort" },
+              { value: true, label: "Compact" },
+            ]}
+            value={compact()}
+            onChange={setCompact}
+          />
         </div>
         <div class="control-group corner-control">
           <ToggleSwitch
@@ -837,7 +859,7 @@ function DesignLab() {
             onChange={setRoundedCorners}
           />
         </div>
-        <Button class="text-button reset-layout" onClick={resetLayout}>
+        <Button size="compact" onClick={() => resetLayout()}>
           <ArrowCounterClockwiseIcon size={14} />
           Reset layout
         </Button>
@@ -853,17 +875,12 @@ function DesignLab() {
     >
       <GlobalContextMenuHost />
       <header class="masthead">
-        <a class="brand" href="/design-lab.html">
-          <span class="brand-mark" aria-hidden="true">
-            n<span>.</span>
-          </span>
-          nightfall
-          <span class="brand-divider" />{" "}
-          <span class="brand-context">Design lab</span>
-        </a>
-        <span class="edition">
-          VISUAL LANGUAGE <b>01</b>
-        </span>
+        <img
+          src={`${import.meta.env.BASE_URL}logo.svg`}
+          alt=""
+          class="size-8 shrink-0 rounded"
+        />
+        <h1>Nightfall design lab</h1>
       </header>
       <div class="lab-layout">
         <aside class="design-controls" aria-label="Design controls">
@@ -930,7 +947,7 @@ function DesignLab() {
                   onPosition={setTabPosition}
                   alignment={tabAlignment()}
                   onAlignment={setTabAlignment}
-                  onReset={resetLayout}
+                  onReset={() => resetLayout()}
                 />
               ),
               dataGrid: () => (
@@ -945,9 +962,11 @@ function DesignLab() {
             onReady={(api, element) => {
               dock = api;
               dockHost = element;
-              const activeSubscription = api.onDidActivePanelChange((panel) =>
-                setActiveDemo(panel.panel?.id),
-              );
+              const linked = linkedDemo();
+              const activeSubscription = api.onDidActivePanelChange((panel) => {
+                setActiveDemo(panel.panel?.id);
+                linkToDemo(panel.panel?.id);
+              });
               /** Captures panel positions, sizes, and active tabs for this browser session. */
               const saveSessionLayout = () => {
                 try {
@@ -977,7 +996,8 @@ function DesignLab() {
                 layoutSubscription.dispose();
                 activeSubscription.dispose();
               });
-              if (!restored) resetLayout();
+              if (!restored) resetLayout(linked);
+              else if (linked) openDemo(linked);
             }}
           />
         </main>

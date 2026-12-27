@@ -50,7 +50,7 @@ The following table lists the top-level folders under `webui/`:
 | `state` | Not classified | Global Nanostores (`appStores.ts`) and app-level state such as settings, notifications, and showfile transitions. |
 | `types` | Not classified | TypeScript types generated from the Rust crates by typeshare. Don't edit by hand. Run `pnpm run typeshare` instead. |
 | `styles`, `assets` | Not classified | Theme CSS, form defaults, and generated assets such as the WASM packages. |
-| `design-lab` | Not classified | A development-only page that demonstrates the shared components with sample data. |
+| `design-lab` | Not classified | The [design lab](../design-lab/index.html), a page that demonstrates the shared components with sample data. |
 | `e2e` | Not classified | Playwright specs. |
 
 The data grid itself lives outside `webui/`, in `packages/data-grid`, as the pnpm workspace package `@stewartadam/nightfall-data-grid`. Panels render it through the `nightfall-data-grid` widget, which re-exports the package and applies the app's defaults: performance metrics, empty and loading states, and the app's dropdown editor. The package can be published on its own, so it imports nothing from the app and keeps its own copy of the Solid 2.0 shims in `src/solid-compat.ts`.

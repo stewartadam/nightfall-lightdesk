@@ -46,8 +46,7 @@ const trends = [
 export function SparklineDemo() {
   return (
     <section class="properties lab-panel" aria-label="Sparkline examples">
-      <div class="eyebrow">SPARKLINES</div>
-      <h2>Small trends, useful context.</h2>
+      <h2>Sparklines</h2>
       <For each={trends}>
         {(trend) => (
           <div class="widget-metric-row" role="group" aria-label={trend.label}>
@@ -77,8 +76,7 @@ export function TooltipDemo() {
   const [count, setCount] = createSignal(0);
   return (
     <section class="properties lab-panel" aria-label="Tooltip examples">
-      <div class="eyebrow">TOOLTIPS</div>
-      <h2>Details on demand.</h2>
+      <h2>Tooltips</h2>
       <p class="field-help">
         Hover for a moment or focus a button to reveal its hint.
       </p>
@@ -145,8 +143,7 @@ export function ErrorFallbackDemo() {
   const [reports, setReports] = createSignal(0);
   return (
     <section class="properties lab-panel" aria-label="Error fallback examples">
-      <div class="eyebrow">ERROR FALLBACK</div>
-      <h2>Contain a failure to its panel.</h2>
+      <h2>Error fallback</h2>
       <div class="widget-alert-actions">
         <Button variant="danger" onClick={() => setFailing(true)}>
           Throw render error
@@ -193,22 +190,24 @@ const badgeTones: BadgeTone[] = [
 ];
 const badgeAppearances: BadgeAppearance[] = ["outline", "soft", "solid"];
 
+/** Turns a badge option such as `soft` into sentence case for its label. */
+const capitalize = (value: string) => value[0].toUpperCase() + value.slice(1);
+
 /** Shows every badge tone in each appearance and size, with icons, plus corner count bubbles on a toolbar button and a plain anchor. */
 export function BadgeDemo() {
   const [count, setCount] = createSignal(3);
   return (
     <section class="properties lab-panel" aria-label="Badge examples">
-      <div class="eyebrow">BADGES</div>
-      <h2>Small labels, consistent states.</h2>
+      <h2>Badges</h2>
       <For each={badgeAppearances}>
         {(appearance) => (
           <>
-            <div class="eyebrow">{appearance.toUpperCase()}</div>
+            <h3 class="lab-subheading">{capitalize(appearance)}</h3>
             <div class="widget-badge-row">
               <For each={badgeTones}>
                 {(tone) => (
-                  <Badge tone={tone} appearance={appearance} uppercase>
-                    {tone}
+                  <Badge tone={tone} appearance={appearance}>
+                    {capitalize(tone)}
                   </Badge>
                 )}
               </For>
@@ -216,9 +215,9 @@ export function BadgeDemo() {
           </>
         )}
       </For>
-      <div class="eyebrow">SIZES, ICONS AND IDENTIFIERS</div>
+      <h3 class="lab-subheading">Sizes, icons and identifiers</h3>
       <div class="widget-badge-row">
-        <Badge size="xs" tone="info" appearance="soft" uppercase>
+        <Badge size="xs" tone="info" appearance="soft">
           Tile
         </Badge>
         <Badge tone="success" icon={CheckIcon}>
@@ -231,7 +230,7 @@ export function BadgeDemo() {
           3f9c2a1b
         </Badge>
       </div>
-      <div class="eyebrow">COUNT BUBBLES</div>
+      <h3 class="lab-subheading">Count bubbles</h3>
       <div class="widget-badge-row">
         <ToolbarButton label="Delete selected" variant="danger" count={count()}>
           <TrashIcon class="size-4" aria-hidden />
@@ -268,8 +267,7 @@ export function AlertDemo() {
   const [saves, setSaves] = createSignal(0);
   return (
     <section class="properties lab-panel" aria-label="Alert examples">
-      <div class="eyebrow">ALERTS</div>
-      <h2>Inline callouts, in context.</h2>
+      <h2>Alerts</h2>
       <div class="widget-alert-stack">
         <Alert variant="note" title="Note">
           Fixtures patched to the same universe share one output stream.
@@ -290,7 +288,7 @@ export function AlertDemo() {
           </Button>
         </Alert>
       </div>
-      <div class="eyebrow">COMPACT, NO TITLE</div>
+      <h3 class="lab-subheading">Compact, no title</h3>
       <div class="widget-alert-stack">
         <Alert variant="note" density="compact">
           Untitled alerts align the icon with the first line of text.
@@ -302,7 +300,7 @@ export function AlertDemo() {
           Icons can be hidden when space is tight.
         </Alert>
       </div>
-      <div class="eyebrow">BORDERS</div>
+      <h3 class="lab-subheading">Borders</h3>
       <div class="widget-alert-stack">
         <Alert variant="tip" border="left">
           Left border, the blockquote default.
@@ -314,7 +312,7 @@ export function AlertDemo() {
           No border, tint only.
         </Alert>
       </div>
-      <div class="eyebrow">TRANSITIONS AND FLASH</div>
+      <h3 class="lab-subheading">Transitions and flash</h3>
       <div class="widget-alert-actions">
         <Button onClick={() => setShown(!shown())}>
           {shown() ? "Hide" : "Show"} warning
@@ -338,13 +336,12 @@ export function EmptyStateDemo() {
   const [loading, setLoading] = createSignal(true);
   return (
     <section class="properties lab-panel" aria-label="Empty state examples">
-      <div class="eyebrow">EMPTY STATES</div>
-      <h2>Nothing here, yet.</h2>
+      <h2>Empty states</h2>
       <p class="field-help">
         Panel empty states fill and center in their panel. Inline ones sit in
         lists and inspectors; dashed ones mark placeholder areas.
       </p>
-      <div class="eyebrow">PANEL</div>
+      <h3 class="lab-subheading">Panel</h3>
       <div class="widget-empty-state-frame">
         <EmptyState
           icon={SparkleIcon}
@@ -357,7 +354,7 @@ export function EmptyStateDemo() {
           }
         />
       </div>
-      <div class="eyebrow">INLINE</div>
+      <h3 class="lab-subheading">Inline</h3>
       <div class="widget-alert-stack">
         <EmptyState
           variant="inline"
@@ -369,7 +366,7 @@ export function EmptyStateDemo() {
           title="No matching fixtures"
         />
       </div>
-      <div class="eyebrow">DASHED</div>
+      <h3 class="lab-subheading">Dashed</h3>
       <div class="widget-alert-stack">
         <EmptyState
           variant="dashed"
@@ -382,7 +379,7 @@ export function EmptyStateDemo() {
           title="No column filters"
         />
       </div>
-      <div class="eyebrow">LOADING</div>
+      <h3 class="lab-subheading">Loading</h3>
       <div class="widget-alert-actions">
         <Button onClick={() => setLoading(!loading())}>
           {loading() ? "Finish loading" : "Reload"}

@@ -73,9 +73,9 @@ test("design lab controls survive repeated hot updates", async ({
         Math.abs((await buttons.boundingBox())!.width - panelWidth),
       )
       .toBeLessThan(16);
-    await page.getByRole("button", { name: "Compact", exact: true }).click();
+    await page.getByRole("radio", { name: "Compact", exact: true }).click();
     await expect(page.locator(".design-lab")).toHaveClass(/compact/);
-    await page.getByRole("button", { name: "Comfort", exact: true }).click();
+    await page.getByRole("radio", { name: "Comfort", exact: true }).click();
     await expect(page.locator(".design-lab")).not.toHaveClass(/compact/);
     await page.keyboard.press("ControlOrMeta+Shift+P");
     const palette = page.locator('[data-dialog-kind="command-palette"]');

@@ -45,21 +45,16 @@
   background: var(--muted);
 }
 .monitor-state[data-state="Running"] i {
-  background: #58c58a;
+  background: var(--color-accent-green);
 }
 .monitor-state[data-state="Paused"] i {
-  background: #f6bf54;
+  background: var(--color-accent-amber);
 }
 .monitor-state[data-state="Waiting"] i {
-  background: #398bfa;
-}
-.progress-table-toolbar {
-  flex-wrap: wrap;
-  gap: 12px 18px;
+  background: var(--color-accent-blue);
 }
 .progress-table-scrubber {
-  flex: 1 1 200px;
-  max-width: 320px;
-  min-width: 0;
-  padding: 12px 0 16px;
+  flex-shrink: 0;
+  max-width: 356px;
+  padding: 12px var(--panel-padding) 16px;
 }

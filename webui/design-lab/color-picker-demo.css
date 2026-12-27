@@ -32,11 +32,11 @@
   padding: 6px 0;
 }
 .lab-color-picker [role="tab"][aria-selected="true"] {
-  color: #ebeeed;
+  color: var(--color-neutral-100);
   border-bottom-color: var(--accent);
 }
 .lab-color-picker [role="tabpanel"] {
-  color: #ebeeed;
+  color: var(--color-neutral-100);
   padding-top: 6px;
 }
 .color-picker-demo-preview {
@@ -53,5 +53,6 @@
   font-size: 14px;
 }
 .color-picker-demo-preview .nf-button {
+  display: flex;
   margin-top: 14px;
 }

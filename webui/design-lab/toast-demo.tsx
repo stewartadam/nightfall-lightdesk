@@ -21,7 +21,7 @@ const examples: { level: ToastLevel; label: string; message: string }[] = [
   {
     level: "success",
     label: "Success",
-    message: "Sample workspace saved successfully.",
+    message: "Sample workspace saved.",
   },
   {
     level: "warning",
@@ -39,13 +39,10 @@ const examples: { level: ToastLevel; label: string; message: string }[] = [
 export function ToastDemo() {
   const [message, setMessage] = createSignal("");
   const [persistent, setPersistent] = createSignal(false);
-  const [actionNotice, setActionNotice] = createSignal(
-    "Action examples use local sample state.",
-  );
+  const [actionNotice, setActionNotice] = createSignal("");
   return (
     <section class="properties lab-panel" aria-label="Toast examples">
-      <div class="eyebrow">TOAST NOTIFICATIONS</div>
-      <h2>Feedback without losing your place.</h2>
+      <h2>Toasts</h2>
       <label class="demo-input-label">
         Custom message
         <Input
@@ -73,7 +70,6 @@ export function ToastDemo() {
                 )
               }
             >
-              <span class="toast-demo-dot" data-level={example.level} />
               {example.label}
             </Button>
           )}

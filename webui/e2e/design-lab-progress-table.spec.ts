@@ -110,7 +110,7 @@ test("progress table stays usable at compact and narrow sizes", async ({
     .click();
   const panel = page.getByRole("region", { name: "Data grid example" });
   await panel.getByRole("tab", { name: "Progress bars", exact: true }).click();
-  await page.getByRole("button", { name: "Compact", exact: true }).click();
+  await page.getByRole("radio", { name: "Compact", exact: true }).click();
   await panel
     .getByRole("button", { name: "Reset preview", exact: true })
     .click();

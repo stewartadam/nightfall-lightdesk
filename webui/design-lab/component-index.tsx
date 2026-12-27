@@ -6,7 +6,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { ArrowRightIcon } from "@squidlab/phosphor-solid/arrow-right";
 import { createMemo, For } from "solid-js";
 import { Button } from "../components/ui/visual-language/button";
 import "./component-index.css";
@@ -58,18 +57,16 @@ export function ComponentIndex<T extends { id: string; title: string }>(props: {
 
   return (
     <nav class="component-index control-group" aria-label="Component index">
-      <h2>
-        Components <span>{props.demos.length}</span>
-      </h2>
+      <h2>Components</h2>
       <For each={sections()}>
         {(section) => (
           <section class="component-index-section" aria-label={section.title}>
-            <h3>
-              {section.title} <span>{section.demos.length}</span>
-            </h3>
+            <h3>{section.title}</h3>
             <For each={section.demos}>
-              {(demo, index) => (
+              {(demo) => (
                 <Button
+                  variant="subtle"
+                  size="compact"
                   aria-current={
                     props.activeDemo === demo.id ||
                     (demo.id === "groups" && props.activeDemo === "flows")
@@ -78,9 +75,7 @@ export function ComponentIndex<T extends { id: string; title: string }>(props: {
                   }
                   onClick={() => props.onOpen(demo)}
                 >
-                  <span>{String(index() + 1).padStart(2, "0")}</span>
                   {demo.title}
-                  <ArrowRightIcon size={13} />
                 </Button>
               )}
             </For>
