@@ -12,7 +12,7 @@ nightfall-engine = { path = "../engine" }
 nightfall-fixtures = { path = "../fixtures" }
 nightfall-gdtf-import = { path = "../gdtf-import" }
 uuid.workspace = true
-zip = { version = "9.9", default-features = false, features = ["deflate"] }
+zip = { version = "9.10", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 nightfall-dmx = { path = "../dmx" }

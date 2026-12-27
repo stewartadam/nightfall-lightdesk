@@ -3,7 +3,7 @@
   "type": "module",
   "version": "0.0.1",
   "license": "MPL-2.0",
-  "packageManager": "pnpm@12.29.0",
+  "packageManager": "pnpm@12.30.1",
   "//": "When adding, renaming or removing a script, update the script table in CONTRIBUTING.md.",
   "scripts": {
     "autofix": "pnpm run autofix:ts && pnpm run autofix:rs",
@@ -51,7 +51,7 @@
   "dependencies": {
     "@dagrejs/dagre": "^3.1.5",
     "@dschz/solid-flow": "^0.2.6",
-    "@floating-ui/dom": "^1.8.0",
+    "@floating-ui/dom": "^1.8.1",
     "@loglayer/shared": "^4.4.0",
     "@nanostores/deepmap": "^1.0.0",
     "@nanostores/logger": "^1.1.0",
@@ -84,22 +84,22 @@
     "toastify-js": "^1.12.0",
     "uqr": "^0.1.3",
     "uuid": "^14.0.3",
-    "wavesurfer.js": "^8.1.2"
+    "wavesurfer.js": "^8.1.6"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11",
-    "@j178/prek": "^0.6.1",
-    "@playwright/cli": "^0.1.26",
-    "@playwright/test": "^1.66.0",
+    "@biomejs/biome": "^2.6.12",
+    "@j178/prek": "^0.6.2",
+    "@playwright/cli": "^0.1.27",
+    "@playwright/test": "^1.66.1",
     "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^26.6.12",
     "@types/three": "^0.187.0",
     "@types/toastify-js": "^1.12.4",
-    "knip": "^6.56.2",
-    "magic-string": "^1.5.0",
+    "knip": "^6.57.0",
+    "magic-string": "^1.5.3",
     "tw-animate-css": "^1.5.0",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.4",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
     "vite-plugin-solid": "^2.11.17",
     "yaml": "^2.9.1"
   }

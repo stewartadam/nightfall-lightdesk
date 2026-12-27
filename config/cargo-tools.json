@@ -5,5 +5,5 @@
   "cargo-shear": "1.14.1",
   "mdbook": "0.5.4",
   "typeshare-cli": "1.13.4",
-  "wasm-pack": "0.15.1"
+  "wasm-pack": "0.15.2"
 }

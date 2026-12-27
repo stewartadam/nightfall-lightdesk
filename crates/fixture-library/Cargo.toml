@@ -13,7 +13,7 @@ gdtf.workspace = true
 jiff.workspace = true
 notify.workspace = true
 open-fixture-library = { path = "../open-fixture-library" }
-quick-xml = { version = "0.42", features = ["serialize", "overlapped-lists"] }
+quick-xml = { version = "0.43", features = ["serialize", "overlapped-lists"] }
 nightfall = { path = "../common" }
 nightfall-builtin-fixtures = { path = "../builtin-fixtures" }
 nightfall-dmx = { path = "../dmx" }
@@ -29,7 +29,7 @@ tokio.workspace = true
 tracing.workspace = true
 typeshare.workspace = true
 uuid.workspace = true
-zip = { version = "9.9", default-features = false, features = ["deflate"] }
+zip = { version = "9.10", default-features = false, features = ["deflate"] }
 nightfall-fixture-model = { path = "../fixture-model" }
 
 [dev-dependencies]

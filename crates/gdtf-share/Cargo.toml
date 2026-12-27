@@ -10,7 +10,7 @@ futures-util.workspace = true
 keyring-core = "1.1.0"
 nightfall-fixture-model = { path = "../fixture-model" }
 nightfall-websocket = { path = "../websocket" }
-quick-xml = "0.42"
+quick-xml = "0.43"
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 serde.workspace = true
 serde_json.workspace = true
@@ -19,7 +19,7 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 typeshare.workspace = true
-zip = { version = "9.9", default-features = false, features = ["deflate"] }
+zip = { version = "9.10", default-features = false, features = ["deflate"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
@@ -28,7 +28,7 @@ apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
 windows-native-keyring-store = "1.1.0"
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
-zbus-secret-service-keyring-store = { version = "1.0.1", features = ["crypto-rust"] }
+zbus-secret-service-keyring-store = { version = "2.0.0", features = ["crypto-rust"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

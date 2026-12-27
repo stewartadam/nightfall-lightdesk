@@ -14,10 +14,10 @@ description = "Runs every worktree's dev services and serves the dashboard API a
 axum = "0.8.9"
 base64 = "0.23"
 futures-util = "0.3.34"
-jiff = "1.1.0"
+jiff = "1.1.1"
 listeners = "0.6.1"
 notify = "9.0"
-rmcp = { version = "3.12", default-features = false, features = [
+rmcp = { version = "3.17", default-features = false, features = [
   "base64",
   "macros",
   "server",
@@ -26,7 +26,7 @@ rmcp = { version = "3.12", default-features = false, features = [
 schemars = "1.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-tokio = { version = "1.54.1", features = [
+tokio = { version = "1.55.0", features = [
   "fs",
   "io-util",
   "macros",
@@ -39,11 +39,11 @@ tokio = { version = "1.54.1", features = [
 ] }
 tokio-stream = { version = "0.1.19", features = ["sync"] }
 tokio-util = "0.7"
-tracing = "0.1.44"
-tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 
 [dev-dependencies]
-tokio = { version = "1.54.1", features = ["test-util"] }
+tokio = { version = "1.55.0", features = ["test-util"] }
 
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.32", features = ["signal", "process"] }

@@ -249,7 +249,7 @@ If you wish to also use beads, ensure hooks are chained. Keep `bd` at the
 version pinned in `.claude/hooks/cloud-session-start.sh`:
 
 ```sh
-npm install -g @beads/bd@1.3.4
+npm install -g @beads/bd@1.4.2
 bd hooks install --chain
 ```
 

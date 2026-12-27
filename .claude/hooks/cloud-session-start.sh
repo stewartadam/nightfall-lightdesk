@@ -101,7 +101,7 @@ fi
 # Keep bd in step with maintainers' machines: a newer bd can migrate the shared
 # database's schema past what older clients read.
 if [ -n "${BEADS_SYNC_REMOTE:-}" ]; then
-  bd_version=1.3.4
+  bd_version=1.4.2
   dolt_version=2.7.2
   if ! bd version 2>/dev/null | grep -qF "bd version $bd_version "; then
     npm install -g "@beads/bd@$bd_version"
