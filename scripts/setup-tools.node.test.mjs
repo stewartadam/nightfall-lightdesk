@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readCargoTools } from "./cargo-tools.mjs";
+import { readOptionalTools } from "./optional-tools.mjs";
 import { installPlan, probeVersion } from "./setup-tools.mjs";
 
 /** Checks that the checked-in manifest pins every tool CI and the docs refer to. */
@@ -83,4 +84,39 @@ test("the install plan covers only tools off their pin", () => {
     () => installPlan(tools, installed, { only: ["cargo-udeps"] }),
     /Not pinned/,
   );
+});
+
+/**
+ * Checks that an optional tool is installed from npm at its pin only when it is named, so a plain
+ * setup run never installs it, and that a pin without a known package is rejected.
+ */
+test("optional tools install only when named", () => {
+  const tools = { mdbook: "0.5.4" };
+  const optional = { bd: "1.4.2" };
+  const installed = new Map([["mdbook", "0.5.4"]]);
+  assert.deepEqual(installPlan(tools, installed, { optional }), []);
+  assert.deepEqual(installPlan(tools, installed, { optional, only: ["bd"] }), [
+    {
+      name: "bd",
+      command: "npm",
+      args: ["install", "--global", "@beads/bd@1.4.2"],
+    },
+  ]);
+  assert.deepEqual(
+    installPlan(tools, new Map([["bd", "1.4.2"]]), { optional, only: ["bd"] }),
+    [],
+  );
+  assert.deepEqual(Object.keys(readOptionalTools()), ["bd"]);
+  assert.throws(() => readOptionalTools('{"dolt": "2.7.2"}'), /No npm package/);
+  assert.throws(() => readOptionalTools('{"bd": "1.4"}'), /exact version/);
+});
+
+/** Checks that bd reports its version through its `version` subcommand. */
+test("the bd version comes from its version subcommand", () => {
+  /** Answer the bd version probe as fixed command output. */
+  const run = (command, args) =>
+    `${command} ${args.join(" ")}` === "bd version"
+      ? { status: 0, stdout: "bd version 1.4.2 (581c4b783)\n" }
+      : { status: 1, stdout: "" };
+  assert.equal(probeVersion("bd", run), "1.4.2");
 });

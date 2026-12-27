@@ -17,21 +17,24 @@ export const cargoToolsManifest = resolve(
 );
 
 /**
- * Read the pinned Cargo tools as a map from crate name to exact version. Throws when the
- * manifest holds anything but string versions, so a typo fails setup and CI alike.
+ * Parse a manifest of tool pins as a map from tool name to exact version. Throws when it holds
+ * anything but string versions, so a typo fails setup and CI alike.
  */
-export function readCargoTools(
-  contents = readFileSync(cargoToolsManifest, "utf8"),
-) {
+export function parseToolPins(contents, manifest) {
   const tools = JSON.parse(contents);
   for (const [name, version] of Object.entries(tools)) {
     if (typeof version !== "string" || !/^\d+\.\d+\.\d+$/.test(version)) {
-      throw new Error(
-        `Pin ${name} to an exact version in ${cargoToolsManifest}`,
-      );
+      throw new Error(`Pin ${name} to an exact version in ${manifest}`);
     }
   }
   return tools;
+}
+
+/** Read the pinned Cargo tools as a map from crate name to exact version. */
+export function readCargoTools(
+  contents = readFileSync(cargoToolsManifest, "utf8"),
+) {
+  return parseToolPins(contents, cargoToolsManifest);
 }
 
 /** Return the pinned version of one Cargo tool, failing when the manifest doesn't list it. */
