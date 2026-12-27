@@ -336,12 +336,10 @@ jobs:
             echo "::error::Cloudflare returned an unexpected preview URL"
             exit 1
           fi
-          # Link the user guide's first page from the manual's table of contents, then the developer guide's own book.
           docs_line=""
-          page="$(grep -so 'href="user-guide/[A-Za-z0-9._/-]*\.html"' site/toc.html | head -n 1 | cut -d '"' -f 2)" || true
-          if [[ -n "$page" ]]; then
+          if [[ -e site/user-guide/index.html ]]; then
             docs_line+="
-          **User guide preview:** ${url%/}/${page}"
+          **User guide preview:** ${url%/}/user-guide/"
           fi
           if [[ -e site/developer-guide/index.html ]]; then
             docs_line+="

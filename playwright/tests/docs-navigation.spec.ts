@@ -40,3 +40,21 @@ test("manual toolbar links to the homepage and GitHub", async ({
     await page.screenshot({ path: testInfo.outputPath(`manual-${width}.png`) });
   }
 });
+
+/** Checks that the user guide's folder and former first page open the welcome page, whose links work. */
+test("the user guide's folder address opens the welcome page", async ({
+  page,
+}) => {
+  for (const address of ["index.html", "introduction.html"]) {
+    await page.goto(
+      pathToFileURL(resolve("docs/book/user-guide", address)).href,
+    );
+    await expect(page).toHaveURL(/\/docs\/book\/index\.html$/);
+  }
+  await page
+    .locator("main")
+    .getByRole("link", { name: "Your first show" })
+    .click();
+  await expect(page).toHaveURL(/\/user-guide\/getting-started\.html$/);
+  await expect(page).toHaveTitle(/^Your first show/);
+});

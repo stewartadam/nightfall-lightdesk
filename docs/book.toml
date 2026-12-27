@@ -7,3 +7,8 @@ title = "Nightfall User Manual"
 [output.html]
 git-repository-url = "https://github.com/stewartadam/nightfall-lightdesk"
 additional-js = ["theme/navigation.js"]
+
+# The welcome page is the book's front page, so the folder address and its former page lead there.
+[output.html.redirect]
+"/user-guide/index.html" = "../index.html"
+"/user-guide/introduction.html" = "../index.html"

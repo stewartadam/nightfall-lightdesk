@@ -1,6 +1,6 @@
 # User Guide
 
-- [Welcome to Nightfall](user-guide/introduction.md)
+- [Welcome to Nightfall](README.md)
 - [Your first show](user-guide/getting-started.md)
 - [Patching fixtures with DMX](user-guide/dmx-patching.md)
 - [Storing and recalling looks](user-guide/stores.md)
