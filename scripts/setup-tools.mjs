@@ -10,6 +10,11 @@
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { cargoToolsManifest, readCargoTools } from "./cargo-tools.mjs";
+import {
+  optionalToolPackages,
+  optionalToolsManifest,
+  readOptionalTools,
+} from "./optional-tools.mjs";
 
 // The command that prints each pinned tool's version, as found on PATH.
 const versionCommands = {
@@ -17,6 +22,7 @@ const versionCommands = {
   "cargo-hakari": ["cargo", ["hakari", "--version"]],
   "cargo-nextest": ["cargo", ["nextest", "--version"]],
   "cargo-shear": ["cargo", ["shear", "--version"]],
+  bd: ["bd", ["version"]],
   mdbook: ["mdbook", ["--version"]],
   "typeshare-cli": ["typeshare", ["--version"]],
 };
@@ -44,19 +50,24 @@ export function probeVersion(name, run = spawnSync) {
  * tools that already match. cargo-binstall downloads release binaries when it is available;
  * otherwise `cargo install --locked` builds each tool from source, enabling the features its binary
  * needs. Both replace a binary of the same name that cargo didn't install.
+ *
+ * Optional tools are installed globally from npm, and only when `only` names them, so a plain
+ * setup run and CI stay limited to the Cargo tools.
  */
 export function installPlan(
   tools,
   installed,
-  { binstall = false, only = [] } = {},
+  { binstall = false, only = [], optional = {} } = {},
 ) {
-  const unknown = only.filter((name) => !(name in tools));
+  const unknown = only.filter(
+    (name) => !(name in tools) && !(name in optional),
+  );
   if (unknown.length > 0) {
     throw new Error(
-      `Not pinned in ${cargoToolsManifest}: ${unknown.join(", ")}`,
+      `Not pinned in ${cargoToolsManifest} or ${optionalToolsManifest}: ${unknown.join(", ")}`,
     );
   }
-  return Object.entries(tools)
+  const cargoPlan = Object.entries(tools)
     .filter(([name]) => only.length === 0 || only.includes(name))
     .filter(([name, version]) => installed.get(name) !== version)
     .map(([name, version]) => ({
@@ -83,6 +94,15 @@ export function installPlan(
             ]),
           ],
     }));
+  const optionalPlan = Object.entries(optional)
+    .filter(([name]) => only.includes(name))
+    .filter(([name, version]) => installed.get(name) !== version)
+    .map(([name, version]) => ({
+      name,
+      command: "npm",
+      args: ["install", "--global", `${optionalToolPackages[name]}@${version}`],
+    }));
+  return [...cargoPlan, ...optionalPlan];
 }
 
 /** Whether cargo-binstall is installed, so tools can be downloaded instead of compiled. */
@@ -98,24 +118,28 @@ if (
 ) {
   const tools = readCargoTools();
   const only = process.argv.slice(2);
+  const optional = readOptionalTools();
+  const pins = { ...tools, ...optional };
   const installed = new Map(
-    Object.keys(tools).map((name) => [name, probeVersion(name)]),
+    Object.keys(pins).map((name) => [name, probeVersion(name)]),
   );
-  const plan = installPlan(tools, installed, { binstall: hasBinstall(), only });
+  const plan = installPlan(tools, installed, {
+    binstall: hasBinstall(),
+    only,
+    optional,
+  });
   if (plan.length === 0)
-    console.log("The Cargo tools already match their pins.");
+    console.log("The requested tools already match their pins.");
   for (const { command, args } of plan) {
     console.log(`$ ${command} ${args.join(" ")}`);
     const { status } = spawnSync(command, args, { stdio: "inherit" });
     if (status !== 0) process.exit(status ?? 1);
   }
   // Another copy earlier on PATH, such as a Homebrew mdbook, keeps running instead.
-  const shadowed = plan.filter(
-    ({ name }) => probeVersion(name) !== tools[name],
-  );
+  const shadowed = plan.filter(({ name }) => probeVersion(name) !== pins[name]);
   for (const { name } of shadowed) {
     console.warn(
-      `${name} ${tools[name]} is installed, but another ${name} earlier on PATH runs instead.`,
+      `${name} ${pins[name]} is installed, but another ${name} earlier on PATH runs instead.`,
     );
   }
   if (shadowed.length > 0) process.exit(1);

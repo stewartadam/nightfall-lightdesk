@@ -98,14 +98,11 @@ fi
 # cannot pick a git ref itself, so the dolt CLI clones the database into the
 # layout bd's embedded mode expects; its pull/push then reuse the clone's ref.
 # A failed clone only costs issue tracking, so it must not fail the session.
-# Keep bd in step with maintainers' machines: a newer bd can migrate the shared
-# database's schema past what older clients read.
+# bd comes from the pin maintainers' machines install too: a newer bd can
+# migrate the shared database's schema past what older clients read.
 if [ -n "${BEADS_SYNC_REMOTE:-}" ]; then
-  bd_version=1.4.2
   dolt_version=2.7.2
-  if ! bd version 2>/dev/null | grep -qF "bd version $bd_version "; then
-    npm install -g "@beads/bd@$bd_version"
-  fi
+  pnpm run setup:tools bd
   if ! dolt version 2>/dev/null | grep -qF "dolt version $dolt_version"; then
     curl -fsSL "https://github.com/dolthub/dolt/releases/download/v$dolt_version/dolt-linux-amd64.tar.gz" |
       tar xzf - -C /usr/local --strip-components=1 dolt-linux-amd64/bin/dolt

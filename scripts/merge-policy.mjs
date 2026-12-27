@@ -55,7 +55,7 @@ export const riskyAreas = [
       /(^|\/)package\.json$/,
       /^pnpm-(lock|workspace)\.yaml$/,
       /^rust-toolchain\.toml$/,
-      /^config\/cargo-tools\.json$/,
+      /^config\/(cargo|optional)-tools\.json$/,
       /^patches\//,
       /^\.cargo\//,
       /^crates\/workspace-hack\//,

@@ -62,6 +62,7 @@ test("risky paths always need a human", () => {
     ["pnpm-lock.yaml", "dependencies"],
     ["rust-toolchain.toml", "toolchain"],
     ["config/cargo-tools.json", "toolchain"],
+    ["config/optional-tools.json", "toolchain"],
     ["patches/three.patch", "dependencies"],
     ["crates/workspace-hack/src/lib.rs", "dependencies"],
     ["about.toml", "licensing"],
