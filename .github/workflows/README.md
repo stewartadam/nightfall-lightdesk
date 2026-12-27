@@ -140,9 +140,8 @@ When the PR touches the mdBook inputs, the preview also waits for the
 books beside the demo: the manual from `docs/` at the preview's root (for example
 `/user-guide/`), the Developer Guide from `docs/internal/` at `/developer-guide/`, and
 any other book at its path under `docs/`. Each preview also serves the design lab at
-`/developer-guide/design-lab/`. The PR comment links the lab and the first page of the
-user guide and of the developer guide, taken from the manual's table of contents. A
-book that fails to build holds back the whole preview. A `/republish` run reads the PR's file list
+`/developer-guide/design-lab/`. The PR comment links the lab, the user guide and
+the Developer Guide. A book that fails to build holds back the whole preview. A `/republish` run reads the PR's file list
 from the GitHub API to decide whether to include the books, since its checkout has
 no base to diff against.
 Fork and Dependabot PRs never build or deploy a preview, since they cannot read

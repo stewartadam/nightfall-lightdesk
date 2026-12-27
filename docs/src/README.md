@@ -1,14 +1,14 @@
 # Welcome to Nightfall
 
-{{#include ../includes/human-review-disclaimer.md}}
+{{#include includes/human-review-disclaimer.md}}
 
 Nightfall is a lighting controller for building looks, playing cue sequences and effects, and synchronizing lighting with a timeline. Use the 3D Visualizer to work before connecting a lighting rig.
 
 Visit [nightfall.live](https://nightfall.live) for the project and [Downloads](https://nightfall.live/downloads) for available builds. This guide describes the desktop application and its connected web UI. The browser demo runs locally in your browser with a curated show; it does not connect to lighting hardware and is not a substitute for saving a desktop showfile.
 
-Start with [Your first show](getting-started.md), then keep the [panel guide](panels/index.md) nearby. Flows are experimental and are outside the first-release workflow covered here.
+Start with [Your first show](user-guide/getting-started.md), then keep the [panel guide](user-guide/panels/index.md) nearby. Flows are experimental and are outside the first-release workflow covered here.
 
-To learn how Nightfall works inside, or to change it, read the [Developer Guide](../developer-guide/index.html).
+To learn how Nightfall works inside, or to change it, read the [Developer Guide](developer-guide/index.html).
 
 ## The working model
 
@@ -39,4 +39,4 @@ If startup offers to resume unsaved work, **Load Draft** restores the draft and 
 
 To delete a show, hover its row in **Showfiles** and click the trash icon. The show, its draft, and its backup revisions move to **Recently deleted** at the bottom of the picker, where **Restore** brings them back for 7 days. **Empty trash** removes them permanently right away. The show that is currently open cannot be deleted; open another show first.
 
-For a display that stops updating, first check the connection indicator. Allow a few seconds for a newly opened UI to connect. See [Status Display](panels/status-display.md), [Console](panels/console.md), and [Instrumentation](panels/instrumentation.md) when diagnosing a problem.
+For a display that stops updating, first check the connection indicator. Allow a few seconds for a newly opened UI to connect. See [Status Display](user-guide/panels/status-display.md), [Console](user-guide/panels/console.md), and [Instrumentation](user-guide/panels/instrumentation.md) when diagnosing a problem.
