@@ -6,6 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+import { SpinnerGapIcon } from "@squidlab/phosphor-solid/spinner-gap";
 import { For, type JSX, Show, splitProps } from "solid-js";
 import Tooltip from "../tooltip";
 import "./button.css";
@@ -34,6 +35,11 @@ export interface ButtonProps
    * as `percent` goes from 0 to 100.
    */
   progress?: ButtonProgress;
+  /**
+   * Shows a spinner before the label while the work the button started is under way and its
+   * length is unknown. The label stays as it is. Disable the button separately.
+   */
+  busy?: boolean;
   /**
    * Every label the button may show, such as "Install" and "Installing…". The button keeps
    * the widest one's size, so swapping labels never moves what sits beside it.
@@ -115,6 +121,7 @@ export function Button(props: ButtonProps) {
     "tooltip",
     "tooltipClass",
     "progress",
+    "busy",
     "reserveLabels",
     "children",
   ]);
@@ -147,12 +154,18 @@ export function Button(props: ButtonProps) {
       class={buttonClass(local.variant, local.class)}
       data-size={local.size}
       data-progress={local.progress ? "" : undefined}
-      aria-busy={local.progress ? true : rest["aria-busy"]}
+      aria-busy={local.progress || local.busy ? true : rest["aria-busy"]}
       aria-description={description()}
       {...rest}
     >
       <Show when={local.progress}>
         {(progress) => <ButtonProgressFill progress={progress()} />}
+      </Show>
+      <Show when={local.busy}>
+        <SpinnerGapIcon
+          class="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+          aria-hidden="true"
+        />
       </Show>
       {content()}
     </button>

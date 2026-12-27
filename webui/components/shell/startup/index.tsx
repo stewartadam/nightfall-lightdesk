@@ -275,6 +275,7 @@ export function StartupOverlaps(props: StartupOverlapsProps) {
       <OpenShowfileModal
         open={showStartupShowfilePicker()}
         onClose={closeStartupShowfilePicker}
+        required={isStartupShowfilePrompt()}
         onOpen={openStartupShowfileSelection}
         onFollowed={followFromStartup}
       />

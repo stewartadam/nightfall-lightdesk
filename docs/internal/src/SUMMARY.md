@@ -35,6 +35,7 @@
 - [Launch quantize](requirements/launch-quantize.md)
 - [Macros](requirements/macros.md)
 - [MVR rig import](requirements/mvr-import.md)
+- [Port conflicts at startup](requirements/port-conflicts.md)
 
 # Working on Nightfall
 

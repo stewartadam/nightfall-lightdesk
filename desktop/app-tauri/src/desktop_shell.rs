@@ -1087,6 +1087,8 @@ pub fn run_tauri(log_config: LogConfig, mut runtime_config: RuntimeConfig) {
             collect_diagnostic_logs,
             crate::engine_start::engine_start_status,
             crate::engine_start::retry_engine_start,
+            crate::engine_start::quit_other_engine,
+            crate::engine_start::force_quit_other_engine,
             crate::updates::update_state,
             crate::updates::set_update_checks,
             crate::updates::set_update_mode,

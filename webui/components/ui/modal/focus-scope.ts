@@ -11,13 +11,15 @@
  * the first focusable control, which in our dialogs is usually the header
  * close button, so Enter would close the dialog instead of running its default
  * action. Focus goes instead to a field that focused itself while the dialog
- * rendered (`keep`), else an `autofocus` element, else the dialog itself.
+ * rendered (`keep`), else an enabled `autofocus` element, else the dialog itself.
  */
 export function focusDialogOnOpen(
   dialog: HTMLDialogElement,
   keep: HTMLElement | undefined,
 ): void {
   const target =
-    keep ?? dialog.querySelector<HTMLElement>("[autofocus]") ?? dialog;
+    keep ??
+    dialog.querySelector<HTMLElement>("[autofocus]:not(:disabled)") ??
+    dialog;
   target.focus({ preventScroll: true });
 }
