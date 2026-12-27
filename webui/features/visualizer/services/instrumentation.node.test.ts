@@ -11,6 +11,7 @@ import test from "node:test";
 import type { VisualizerStats } from "../../../state/appStores";
 import {
   GpuFrameTimer,
+  type GpuTimerResult,
   MAX_READBACK_RETRIES,
   type TimestampRenderer,
 } from "../rendering/gpu-frame-timer";
@@ -47,21 +48,19 @@ async function flushReadback(): Promise<void> {
 /** Stats keep no stale GPU average once readback failures exhaust the timer's retries. */
 test("instrumentation drops GPU timing when the timer stops producing samples", async () => {
   let failing = false;
+  /** Timers the fake backend has ended and not yet read back. */
+  const ended: ((result: GpuTimerResult | null) => void)[] = [];
   const renderer: TimestampRenderer = {
     backend: {
-      trackTimestamp: false,
-      timestampQueryPool: {
-        render: {
-          timestamps: new Map(),
-          currentQueryIndex: 1,
-        },
+      beginTimer: () => ({}),
+      endTimer: () =>
+        new Promise((resolve) => {
+          ended.push(resolve);
+        }),
+      resolveTimestamps: () => {
+        for (const resolve of ended.splice(0))
+          resolve(failing ? null : { start: null, end: null, delta: 3 });
       },
-    },
-    hasFeature: () => true,
-    resolveTimestampsAsync: async (type) => {
-      if (type === "compute") return undefined;
-      if (failing) throw new Error("mapping failed");
-      return 3;
     },
   };
   const timer = new GpuFrameTimer(0);
@@ -92,7 +91,7 @@ test("instrumentation drops GPU timing when the timer stops producing samples", 
   assert.equal(timer.available, false);
   for (let i = 0; i < 10; i++) await frame();
   assert.equal((latest as VisualizerStats | null)?.gpuMs, undefined);
-  await timer.dispose();
+  timer.dispose();
 });
 
 /** A resumed renderer reports absent GPU timing until a fresh sample arrives, not the pre-pause average. */

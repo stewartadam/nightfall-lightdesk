@@ -52,7 +52,7 @@ import {
 } from "../effects/post-processing";
 import { FixtureDmxSnapshot } from "../fixture-dmx-snapshot";
 import { consumeDueFrame } from "../frame-rate-limiter";
-import { GpuFrameTimer, type TimestampRenderer } from "../gpu-frame-timer";
+import { GpuFrameTimer } from "../gpu-frame-timer";
 import { LatestFrameMailbox } from "../latest-frame-mailbox";
 import {
   cancelControlsInteraction,
@@ -62,7 +62,6 @@ import {
   createScene,
   DEFAULT_CAMERA_ROTATION_MODE,
   DEFAULT_CAMERA_TARGET,
-  GPU_READBACK_DISPOSAL_TIMEOUT_MS,
   loadCameraState,
   saveCameraState,
   setControlsRotationMode,
@@ -101,6 +100,12 @@ import { ElementProxy, ProxyManager } from "./worker-utils/element-proxy";
 import type { Vis2EventData } from "./worker-utils/worker-types";
 
 const log = createLogger("visualizer:worker-renderer");
+
+/**
+ * Upper bound on waiting for the worker to release its renderer before it is
+ * terminated. A lost GPU device can leave that release unresolved forever.
+ */
+const WORKER_DISPOSAL_TIMEOUT_MS = 2000;
 
 /**
  * Wrapper for worker renderer that handles Comlink communication.
@@ -432,8 +437,8 @@ export class WorkerRendererProxy implements IVisualizerRenderer {
 
   /**
    * Stops the colour loop and releases the worker. Every later call becomes a
-   * no-op; the worker terminates once its renderer has drained GPU readback,
-   * or after {@link GPU_READBACK_DISPOSAL_TIMEOUT_MS}.
+   * no-op. The worker terminates once it has released its renderer, or after
+   * {@link WORKER_DISPOSAL_TIMEOUT_MS}.
    */
   dispose(): void {
     if (this.disposed) return;
@@ -446,10 +451,10 @@ export class WorkerRendererProxy implements IVisualizerRenderer {
     this.stopObservingSize?.();
     this.unsubscribeLogConfig?.();
     this.proxy?.dispose();
-    // Allow pending GPU timestamp mappings to finish before terminating the worker.
+    // Let the worker release its GPU resources before it is terminated.
     const timeout = setTimeout(
       () => this.worker.terminate(),
-      GPU_READBACK_DISPOSAL_TIMEOUT_MS,
+      WORKER_DISPOSAL_TIMEOUT_MS,
     );
     void this.workerApi
       .dispose()
@@ -757,8 +762,8 @@ class WorkerRenderer extends BaseVisualizerRenderer {
   }
 
   /**
-   * Stops rendering and releases GPU resources once any in-flight timestamp
-   * readback has settled, so query buffers are not destroyed while mapped.
+   * Stops rendering and releases GPU resources. Three waits for a GPU
+   * timestamp readback still in flight before it destroys the query buffers.
    */
   async dispose(): Promise<void> {
     this.disposed = true;
@@ -766,12 +771,12 @@ class WorkerRenderer extends BaseVisualizerRenderer {
     this.setStatsCallback(null);
     this.instrumentation?.clear();
     this.cameraChangeCallback = null;
-    await this.gpuTimer.dispose();
+    this.gpuTimer.dispose();
     this.debugOverlays?.dispose();
     this.sceneManager?.dispose();
     disposePostProcessing(this.postProcessing);
     this.postProcessing = null;
-    this.renderer?.dispose();
+    await this.renderer?.dispose();
   }
 
   /**
@@ -1005,8 +1010,7 @@ class WorkerRenderer extends BaseVisualizerRenderer {
     // Render and track timing
     const renderStart = performance.now();
     const updateMs = renderStart - updateStarted;
-    const timedRenderer = this.renderer! as unknown as TimestampRenderer;
-    this.gpuTimer.begin(timedRenderer);
+    this.gpuTimer.begin(this.renderer!);
     if (this.postProcessing) {
       renderWithPostProcessing(
         this.postProcessing,
@@ -1016,7 +1020,7 @@ class WorkerRenderer extends BaseVisualizerRenderer {
     } else {
       this.renderer!.render(this.scene, this.camera);
     }
-    this.gpuTimer.end(timedRenderer);
+    this.gpuTimer.end(this.renderer!);
     const renderEnd = performance.now();
     this.instrumentation?.recordFrame(time, {
       startedAt,

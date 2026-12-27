@@ -71,10 +71,10 @@ test("supplyWebGpuCanvasContext tolerates a refused context", () => {
 });
 
 /**
- * Pins the three.js behaviour the fix relies on: after a resize drops the
- * backend's canvas data, the real `WebGPUBackend` reuses the supplied context
- * instead of asking the canvas again. A three.js upgrade that changes this
- * breaks Firefox 159 again, so it must fail here.
+ * Pins the three.js behaviour the fix relies on: the real `WebGPUBackend`
+ * uses the supplied context and never asks the canvas for another one, across
+ * a resize included. A three.js upgrade that changes this breaks Firefox 159
+ * again, so it must fail here.
  */
 test("three.js reuses a supplied canvas context after a resize", () => {
   const globals = globalThis as { GPUTextureUsage?: unknown };
@@ -112,7 +112,8 @@ test("three.js reuses a supplied canvas context after a resize", () => {
     assert.equal(internals.context, context);
 
     assert.deepEqual(getContextCalls, ["webgpu"]);
-    assert.equal(configured.length, 2);
+    // Three keeps the configured context across a resize and only resets the pass descriptor.
+    assert.equal(configured.length, 1);
   } finally {
     globals.GPUTextureUsage = previousUsage;
   }

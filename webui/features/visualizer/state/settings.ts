@@ -24,7 +24,7 @@ type VisualizerSettings = {
 const DEFAULT_SETTINGS: VisualizerSettings = {
   highlightSelection: true,
   snapPointsEnabled: false,
-  darkness: 10,
+  darkness: 30,
   cameraRotationMode: "camera-locked",
   showOrbitTargetIndicator: false,
 };
