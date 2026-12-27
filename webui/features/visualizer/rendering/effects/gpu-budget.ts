@@ -20,8 +20,11 @@ export interface GpuBudgetSample {
   milliseconds: number;
 }
 
-/** A frame's GPU evidence: a new usable duration, a new unusable readback, or nothing new. */
-type GpuReading = number | "invalid" | "stale";
+/**
+ * A frame's GPU evidence: a new usable duration, a new unusable readback, a new readback
+ * longer than the frames themselves, or nothing new.
+ */
+type GpuReading = number | "invalid" | "implausible" | "stale";
 
 /** Linear resolution tiers for the soft effects, ordered from highest quality to the performance floor. */
 const RESOLUTION_SCALES = [0.5, 0.375, 0.25] as const;
@@ -41,6 +44,28 @@ const RESOLUTION_CHANGE_INTERVAL_MS = 1000;
  * on a heavily loaded GPU so overload itself never triggers a reset.
  */
 export const TIMING_LOSS_RECOVERY_MS = 5000;
+/**
+ * Frames of GPU time a readback may span before it is implausible. A GPU-bound loop can spend
+ * at most about one frame interval per frame, but Apple GPUs report pass timestamps that
+ * include idle time between passes, several times the interval the frames actually arrive at.
+ */
+const IMPLAUSIBLE_GPU_FRAMES = 2;
+/** Shortest frame interval used to judge plausibility, the visualizer's 60 FPS cap. */
+const MIN_FRAME_INTERVAL_MS = 1000 / 60;
+/**
+ * How much slower than the display's own cadence a frame must arrive to count as overload when
+ * GPU timing is implausible. The cadence is the fastest recent interval, so a 50 Hz projector or
+ * a browser capping frames at 30 FPS is the baseline, not overload. Frames held at that cadence
+ * cannot show headroom, so this mode only steps down.
+ * shortcut: a tier lowered from frame cadence stays lowered for the session; probe upward
+ * with a timed trial if people leave heavy looks and expect the full-resolution haze back.
+ */
+const CADENCE_OVERLOAD_RATIO = 1.5;
+/**
+ * Per-frame growth of the remembered fastest interval, so a display that changes rate is
+ * relearned within about half a minute while a GPU-bound stretch still reads as slow.
+ */
+const CADENCE_BASELINE_DECAY = 1.001;
 
 /** GPU frame time below which a measurement counts as spare capacity for a shadow refresh. */
 const SHADOW_GPU_SPARE_MS = 6;
@@ -63,10 +88,25 @@ class GpuSampleTracker {
   /** Arrival of the latest new readback with a usable duration. */
   lastValidAt = -Infinity;
 
-  /** Classifies this frame's sample, recording its arrival only the first time its ID is seen. */
-  read(sample: GpuBudgetSample | undefined, now: number): GpuReading {
+  /**
+   * Classifies this frame's sample, recording its arrival only the first time its ID is seen.
+   * A duration over `plausibleMs` keeps the resolution tiers out of their timing-loss reset,
+   * since frame cadence stands in for it, but is no GPU evidence for shadow refreshes.
+   */
+  read(
+    sample: GpuBudgetSample | undefined,
+    now: number,
+    plausibleMs: number,
+  ): GpuReading {
     if (sample === undefined || sample.id === this.lastId) return "stale";
     this.lastId = sample.id;
+    if (
+      Number.isFinite(sample.milliseconds) &&
+      sample.milliseconds > plausibleMs
+    ) {
+      this.lastValidAt = now;
+      return "implausible";
+    }
     this.lastFreshAt = now;
     if (!Number.isFinite(sample.milliseconds) || sample.milliseconds < 0)
       return "invalid";
@@ -90,8 +130,25 @@ class ResolutionTiers {
   /**
    * Counts only new valid timings; missing timing never implies spare GPU capacity.
    * A sustained absence of valid timing restores the default tier instead of freezing a degraded one.
+   * Implausible timings judge overload by `intervalMs`, the time since the previous frame,
+   * against `cadenceMs`, the display's own frame interval.
    */
-  update(reading: GpuReading, lastValidAt: number, now: number): void {
+  update(
+    reading: GpuReading,
+    lastValidAt: number,
+    now: number,
+    intervalMs: number,
+    cadenceMs: number,
+  ): void {
+    if (reading === "implausible") {
+      this.underloaded = 0;
+      this.overloaded =
+        intervalMs > cadenceMs * CADENCE_OVERLOAD_RATIO
+          ? this.overloaded + 1
+          : 0;
+      this.stepDownIfOverloaded(now);
+      return;
+    }
     if (typeof reading !== "number") {
       if (now - lastValidAt > TIMING_LOSS_RECOVERY_MS) this.reset(now);
       return;
@@ -117,6 +174,19 @@ class ResolutionTiers {
     this.lastChange = now;
     this.overloaded = 0;
     this.underloaded = 0;
+  }
+
+  /** Lowers the tier after sustained overload, at most once per change interval. */
+  private stepDownIfOverloaded(now: number): void {
+    if (
+      now - this.lastChange < RESOLUTION_CHANGE_INTERVAL_MS ||
+      this.overloaded < RESOLUTION_OVERLOAD_SAMPLES ||
+      this.tier === RESOLUTION_SCALES.length - 1
+    )
+      return;
+    this.tier++;
+    this.lastChange = now;
+    this.overloaded = 0;
   }
 
   /** Returns to the highest-quality tier with fresh hysteresis once timing evidence has been lost. */
@@ -153,7 +223,7 @@ class ShadowRefreshCadence {
 
   /** Counts consecutive new GPU samples with spare capacity; invalid readbacks fail closed. */
   observe(reading: GpuReading): void {
-    if (reading === "stale") return;
+    if (reading === "stale" || reading === "implausible") return;
     this.spareSamples =
       reading !== "invalid" && reading < SHADOW_GPU_SPARE_MS
         ? Math.min(SHADOW_SUSTAINED_SPARE, this.spareSamples + 1)
@@ -198,6 +268,9 @@ export class GpuBudget {
   private readonly samples = new GpuSampleTracker();
   private readonly resolution = new ResolutionTiers();
   private readonly shadows = new ShadowRefreshCadence();
+  private lastObservedAt: number | undefined;
+  /** Fastest recent frame interval: the display's cadence when nothing holds frames back; unknown until a second frame. */
+  private cadenceMs = Number.POSITIVE_INFINITY;
 
   /** Linear resolution scale for the atmosphere and bloom passes. */
   get resolutionScale(): number {
@@ -209,10 +282,33 @@ export class GpuBudget {
     return this.shadows.intervalMs;
   }
 
-  /** Consumes this frame's GPU sample once for both policies and returns the resolution scale. */
+  /**
+   * Consumes this frame's GPU sample once for both policies and returns the resolution scale.
+   * The time since the previous call is the frame interval a plausible sample must fit within.
+   */
   observe(sample: GpuBudgetSample | undefined, now: number): number {
-    const reading = this.samples.read(sample, now);
-    this.resolution.update(reading, this.samples.lastValidAt, now);
+    const intervalMs = Math.max(
+      MIN_FRAME_INTERVAL_MS,
+      now - (this.lastObservedAt ?? now),
+    );
+    if (this.lastObservedAt !== undefined)
+      this.cadenceMs = Math.min(
+        intervalMs,
+        this.cadenceMs * CADENCE_BASELINE_DECAY,
+      );
+    this.lastObservedAt = now;
+    const reading = this.samples.read(
+      sample,
+      now,
+      intervalMs * IMPLAUSIBLE_GPU_FRAMES,
+    );
+    this.resolution.update(
+      reading,
+      this.samples.lastValidAt,
+      now,
+      intervalMs,
+      this.cadenceMs,
+    );
     this.shadows.observe(reading);
     return this.resolution.scale;
   }

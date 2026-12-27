@@ -56,6 +56,7 @@ test("visualizer settings hydrate valid persisted values and default invalid fie
   assert.deepEqual(settings.visualizerLook.get(), {
     exposureEv: 1.5,
     haze: 2,
+    hazeVariation: 0.7,
     bloom: 1,
   });
   assert.equal(settings.visualizerShowOrbitTargetIndicator.get(), true);
@@ -66,13 +67,23 @@ test("visualizer setting atoms persist updates into the legacy storage key", asy
   const settings = await importVisualizerSettings();
 
   settings.visualizerDarkness.set(25);
-  settings.visualizerLook.set({ exposureEv: -1, haze: 0.5, bloom: 1.5 });
+  settings.visualizerLook.set({
+    exposureEv: -1,
+    haze: 0.5,
+    hazeVariation: 0.2,
+    bloom: 1.5,
+  });
   settings.visualizerSnapPointsEnabled.set(true);
 
   const stored = JSON.parse(getTestStorage()[STORAGE_KEY]);
 
   assert.equal(stored.darkness, 25);
-  assert.deepEqual(stored.look, { exposureEv: -1, haze: 0.5, bloom: 1.5 });
+  assert.deepEqual(stored.look, {
+    exposureEv: -1,
+    haze: 0.5,
+    hazeVariation: 0.2,
+    bloom: 1.5,
+  });
   assert.equal(stored.snapPointsEnabled, true);
   assert.equal(stored.highlightSelection, true);
 });

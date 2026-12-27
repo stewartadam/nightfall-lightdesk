@@ -194,3 +194,50 @@ test("invalid timing never enables a shadow refresh", () => {
     );
   }
 });
+
+/**
+ * Apple GPUs report pass timestamps several frames long while frames still arrive at 60 FPS;
+ * such readings must neither degrade the atmosphere nor block shadows, but a GPU that really
+ * spends a whole frame per frame still degrades.
+ */
+test("timing longer than the frames themselves counts as no timing", () => {
+  const budget = new GpuBudget();
+  const grants = simulate(budget, 0, 8000, (now) => ({
+    gpu: gpuSample(now, 60 + (now % 7) * 20),
+  }));
+  assert.equal(budget.resolutionScale, 0.5);
+  assertSteadyCadence(
+    grants.filter((time) => time > GPU_SAMPLE_TIMEOUT_MS),
+    budget.shadowRefreshIntervalMs,
+  );
+
+  const gpuBound = new GpuBudget();
+  simulate(gpuBound, 0, 8000, (now) => ({ gpu: gpuSample(now, FRAME_MS) }));
+  assert.equal(gpuBound.resolutionScale, 0.25);
+});
+
+/**
+ * With implausible timing, frames slowing well below the display's own cadence still lower the
+ * tier, and it stays low; a display that simply runs slower is not overload.
+ */
+test("implausible timing degrades on slow frame cadence", () => {
+  const budget = new GpuBudget();
+  simulate(budget, 0, 2000, (now) => ({ gpu: gpuSample(now, 150) }));
+  assert.equal(budget.resolutionScale, 0.5);
+  for (let now = 2000; now < 6000; now += 33)
+    budget.observe(gpuSample(now, 150), now);
+  assert.equal(budget.resolutionScale, 0.25);
+  simulate(budget, 6000, 20_000, (now) => ({ gpu: gpuSample(now, 150) }));
+  assert.equal(
+    budget.resolutionScale,
+    0.25,
+    "frames at the cap show no headroom, so the tier does not oscillate",
+  );
+
+  for (const displayMs of [20, 33]) {
+    const slowDisplay = new GpuBudget();
+    for (let now = 0; now < 20_000; now += displayMs + (now % 3) * 0.4)
+      slowDisplay.observe(gpuSample(now, 150), now);
+    assert.equal(slowDisplay.resolutionScale, 0.5, `${displayMs} ms display`);
+  }
+});

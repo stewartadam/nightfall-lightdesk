@@ -13,12 +13,15 @@
 
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { fxaa } from "three/addons/tsl/display/FXAANode.js";
+import { gaussianBlur } from "three/addons/tsl/display/GaussianBlurNode.js";
 import { outline } from "three/addons/tsl/display/OutlineNode.js";
 import {
   Fn,
   float,
   fwidth,
+  int,
   luminance,
+  min,
   mix,
   pass,
   renderOutput,
@@ -46,12 +49,29 @@ import {
   type VisualizerLook,
 } from "../look";
 import { GpuBudget, type GpuBudgetSample } from "./gpu-budget";
+import { advanceHaze, disposeHazeMedium } from "./haze-medium";
 import {
   createOpticalRenderContext,
   type OpticalRenderContext,
 } from "./optical-render-context";
 import { OpticalSurfaceLighting } from "./optical-surface-lighting";
 import { syncOutlineProxyVisibility } from "./outline-proxies";
+
+/** Share of the blurred atmosphere added back as multiply scattered light, at Haze 1. */
+const HAZE_HALO_WEIGHT = 0.35;
+/** Haze setting above which the halo stops strengthening, so thick haze does not wash out. */
+const HAZE_HALO_MAX_HAZE = 1.5;
+/** Gaussian sigma of the halo blur, in taps. */
+const HAZE_HALO_SIGMA = 5;
+/**
+ * Atmosphere texels between halo blur taps at the full atmosphere resolution; with the sigma
+ * this sets the halo's reach, kept constant on screen as the GPU budget rescales the atmosphere.
+ */
+const HAZE_HALO_TAP_SPACING = 2;
+/** Atmosphere resolution scale at which the halo taps sit HAZE_HALO_TAP_SPACING texels apart. */
+const HAZE_HALO_REFERENCE_SCALE = 0.5;
+/** Resolution of the halo blur relative to the atmosphere; the halo has no fine detail. */
+const HAZE_HALO_RESOLUTION = 0.5;
 
 /** Post-processing configuration */
 export interface PostProcessingConfig {
@@ -150,6 +170,10 @@ export interface PostProcessingState {
   displayMaterial: NodeMaterial;
   /** Spreads bright pixels into a glow. */
   bloomPass: ReturnType<typeof bloom>;
+  /** Wide blur of the atmosphere standing in for multiple scattering around beams. */
+  hazeHalo: ReturnType<typeof gaussianBlur>;
+  /** Halo tap spacing in atmosphere texels, rescaled with the atmosphere's resolution. */
+  hazeHaloTapSpacing: ReturnType<typeof uniform<"float">>;
   /** Resources shared with emitter batches, including the live haze multiplier. */
   opticalContext: OpticalRenderContext;
   /** Linear scale applied to scene light before tone mapping; 1 leaves the image unchanged. */
@@ -166,6 +190,57 @@ export interface PostProcessingState {
   programmerValueOutlinePass: ReturnType<typeof outline>;
   activeSpanOutlinePass: ReturnType<typeof outline>;
   config: PostProcessingConfig;
+}
+
+/**
+ * Reads the atmosphere through a 3×3 tent filter over its own texels, which holds at every
+ * resolution scale the GPU budget picks. Four bilinear taps half a texel off centre weigh the
+ * neighbourhood 1-2-1 on each axis, enough to average away the per-pixel ray-march jitter
+ * while keeping beam edges within about one atmosphere texel.
+ */
+function smoothedAtmosphere(volumePass: ReturnType<typeof pass>): Node<"vec4"> {
+  const atmosphere = volumePass.getTextureNode("output");
+  const halfTexel = vec2(0.5).div(
+    vec2(atmosphere.size(int(0)) as Node<"ivec2">),
+  );
+  const coordinates = uv();
+  return atmosphere
+    .sample(coordinates.add(halfTexel.mul(vec2(-1, -1))))
+    .add(atmosphere.sample(coordinates.add(halfTexel.mul(vec2(1, -1)))))
+    .add(atmosphere.sample(coordinates.add(halfTexel.mul(vec2(-1, 1)))))
+    .add(atmosphere.sample(coordinates.add(halfTexel)))
+    .mul(0.25);
+}
+
+/**
+ * Light scattered more than once around a beam, as a wide blur of the atmosphere added back.
+ * Single scattering alone leaves beams with the hard edge of their aperture; in real haze the
+ * twice-scattered light softens that edge into a glow whose strength grows with the haze, so
+ * the blur is weighted by the Haze setting on top of the haze already in the atmosphere.
+ * Surfaces stay out of it, so gobos projected on them keep their edges.
+ */
+function createHazeHalo(
+  volumePass: ReturnType<typeof pass>,
+  hazeScattering: Node<"float">,
+): {
+  halo: Node<"vec4">;
+  blur: ReturnType<typeof gaussianBlur>;
+  tapSpacing: ReturnType<typeof uniform<"float">>;
+} {
+  const tapSpacing = uniform(HAZE_HALO_TAP_SPACING);
+  const blur = gaussianBlur(
+    volumePass.getTextureNode("output"),
+    vec2(tapSpacing),
+    HAZE_HALO_SIGMA,
+    { resolutionScale: HAZE_HALO_RESOLUTION },
+  );
+  return {
+    halo: blur.mul(
+      min(hazeScattering, HAZE_HALO_MAX_HAZE).mul(HAZE_HALO_WEIGHT),
+    ),
+    blur,
+    tapSpacing,
+  };
 }
 
 /**
@@ -319,7 +394,10 @@ export function createPostProcessing(
     samples: 0,
   });
   volumePass.getTexture("output").name = "atmosphere";
-  const litColor = scenePassColor.add(volumePass.getTextureNode("output"));
+  const hazeHalo = createHazeHalo(volumePass, opticalContext.haze.scattering);
+  const litColor = scenePassColor
+    .add(smoothedAtmosphere(volumePass))
+    .add(hazeHalo.halo);
   const bloomPass = createBloomPass(
     litColor,
     scenePassColor,
@@ -420,6 +498,8 @@ export function createPostProcessing(
     displayPass,
     displayMaterial,
     bloomPass,
+    hazeHalo: hazeHalo.blur,
+    hazeHaloTapSpacing: hazeHalo.tapSpacing,
     opticalContext,
     exposure,
     look: DEFAULT_VISUALIZER_LOOK,
@@ -499,7 +579,7 @@ export function updateBloomConfig(
 }
 
 /**
- * Applies exposure, haze and bloom to the running pipeline. Each is a uniform the next
+ * Applies exposure, haze, haze variation and bloom to the running pipeline. Each is a uniform the next
  * frame reads, so no shader or pass is rebuilt.
  */
 export function applyVisualizerLook(
@@ -509,7 +589,8 @@ export function applyVisualizerLook(
   const next = sanitizeVisualizerLook(look);
   state.look = next;
   state.exposure.value = exposureScale(next.exposureEv);
-  state.opticalContext.hazeScattering.value = next.haze;
+  state.opticalContext.haze.scattering.value = next.haze;
+  state.opticalContext.haze.variation.value = next.hazeVariation;
   state.bloomPass.strength.value = state.config.bloomStrength * next.bloom;
 }
 
@@ -530,9 +611,13 @@ export function renderWithPostProcessing(
 ): void {
   const started = performance.now();
   const scale = state.gpuBudget.observe(gpu, started);
+  advanceHaze(state.opticalContext.haze, started / 1000);
   // Preserve native-resolution geometry; only the soft effects trade pixels for GPU headroom.
-  if (state.volumePass.getResolutionScale() !== scale)
+  if (state.volumePass.getResolutionScale() !== scale) {
     state.volumePass.setResolutionScale(scale);
+    state.hazeHaloTapSpacing.value =
+      (HAZE_HALO_TAP_SPACING * scale) / HAZE_HALO_REFERENCE_SCALE;
+  }
   if (state.bloomPass.getResolutionScale() !== scale)
     state.bloomPass.setResolutionScale(scale);
   state.surfaceLighting.shadows.update(
@@ -565,11 +650,13 @@ export function disposePostProcessing(
     renderer.lighting = replacedRendererHooks.lighting;
   renderer.setRenderObjectFunction(replacedRendererHooks.renderObjectFunction);
   state.surfaceLighting.dispose();
+  disposeHazeMedium(state.opticalContext.haze);
   state.outlinePass.dispose();
   state.editSelectionOutlinePass.dispose();
   state.programmerValueOutlinePass.dispose();
   state.activeSpanOutlinePass.dispose();
   state.bloomPass.dispose();
+  state.hazeHalo.dispose();
   state.volumePass.dispose();
   state.scenePass.dispose();
   state.displayPass.dispose();

@@ -22,11 +22,13 @@ test("sanitizing a look clamps values and defaults missing or invalid ones", () 
     sanitizeVisualizerLook({
       exposureEv: 99,
       haze: -4,
+      hazeVariation: 7,
       bloom: Number.NaN,
     }),
     {
       exposureEv: VISUALIZER_LOOK_LIMITS.exposureEv.max,
       haze: VISUALIZER_LOOK_LIMITS.haze.min,
+      hazeVariation: VISUALIZER_LOOK_LIMITS.hazeVariation.max,
       bloom: DEFAULT_VISUALIZER_LOOK.bloom,
     },
   );

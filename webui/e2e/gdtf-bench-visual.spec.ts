@@ -99,6 +99,13 @@ const STATIC_BENCH: BenchFixture[] = [
  */
 test.beforeEach(async ({ backendSlot, page }) => {
   await prepareFreshBackendShowfile(backendSlot.backendPort);
+  // Drifting haze clouds differ from frame to frame; even haze keeps captures comparable.
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "nightfall-visualizer-settings",
+      JSON.stringify({ look: { hazeVariation: 0 } }),
+    );
+  });
   await page.goto(
     "/?startup:draftRecovery=false&visualizer:offscreenCanvas=false",
   );
