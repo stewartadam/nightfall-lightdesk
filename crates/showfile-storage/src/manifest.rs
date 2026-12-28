@@ -35,6 +35,10 @@ pub struct Asset {
     pub file: String,
     /// SHA-256 digest of the file's contents.
     pub sha256: String,
+    /// Whether Nightfall copied the file from a shared library, so it can go once the show stops
+    /// using it. Any other file in the show may be the only one there is.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub library_copy: bool,
 }
 
 /// Portable show-relative filenames mapped to the stored assets they refer to.
@@ -208,12 +212,18 @@ pub fn update_folder_manifest(
             _ => Ok(()),
         };
     }
-    let temporary = root.join(format!(".tmp-manifest-{}.json", std::process::id()));
+    replace_json(root, MANIFEST, &fields)
+}
+
+/// Write the JSON file `name` of the plain show folder `root` beside its final place, then rename
+/// it, so a reader never sees part of it.
+pub(crate) fn replace_json(root: &Path, name: &str, contents: &impl Serialize) -> io::Result<()> {
+    let temporary = root.join(format!(".tmp-{name}-{}", std::process::id()));
     let written = fs::File::create(&temporary).and_then(|file| {
-        serde_json::to_writer_pretty(&file, &fields)?;
+        serde_json::to_writer_pretty(&file, contents)?;
         file.sync_all()
     });
-    let result = written.and_then(|()| fs::rename(&temporary, path));
+    let result = written.and_then(|()| fs::rename(&temporary, root.join(name)));
     if result.is_err() {
         let _ = fs::remove_file(&temporary);
     }

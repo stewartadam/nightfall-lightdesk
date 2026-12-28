@@ -34,12 +34,18 @@ use nightfall_scene_objects::prelude::*;
 use nightfall_showfile::{ShowfileImportOptions, ShowfileImportPolicy};
 use nightfall_showfile_storage::{
     Asset, Assets, ShowStorageWriter,
-    draft::{resolve, shared_assets, write_shared_assets},
+    draft::{LIBRARY_COPIES_FILE, resolve, shared_assets, write_shared_assets},
+    file_digest,
 };
 use nightfall_timeline::prelude::*;
 use uuid::Uuid;
 
-use super::{ShowfileSnapshot, import::validate_showfile_import_options, paths::*};
+use super::{
+    ShowfileSnapshot,
+    import::validate_showfile_import_options,
+    library_files::{CopyUse, UnusedProfiles},
+    paths::*,
+};
 
 /// Copy imported showfile-scoped assets that will be referenced by the merged snapshot.
 pub(super) fn prepare_imported_showfile_assets(
@@ -340,6 +346,7 @@ pub(super) fn files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<()
                 | SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME
                 | SHOWFILE_SNAPSHOT_FILENAME
                 | LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME
+                | LIBRARY_COPIES_FILE
         );
         if private || entry.file_name().to_string_lossy().starts_with(".tmp") {
             continue;
@@ -375,8 +382,8 @@ pub(super) fn model_bundles(snapshot: &ShowfileSnapshot) -> Vec<String> {
 
 /// Return whether a saved show needs a file.
 ///
-/// Only audio, board images and 3D objects the engine stored can be unused. Anything else in the
-/// folder belongs to the user.
+/// Only audio, board images and 3D objects the engine stored can be unused here. [`CopyUse`]
+/// decides about copies of library files. Anything else in the folder belongs to the user.
 pub(super) fn referenced(snapshot: &ShowfileSnapshot, models: &[String], name: &str) -> bool {
     let within = |directory: &str| {
         name.strip_prefix(directory)
@@ -525,25 +532,34 @@ pub(super) fn share_saved_assets(
     Ok(removed)
 }
 
-/// Return which of the asset `names` the show in `snapshot` does not reference.
-pub(super) fn unreferenced_asset_names<'a>(
+/// Return the names of the `shared` assets of `draft` that the show in `snapshot` does not use.
+///
+/// Only the fixture library knows which profiles are in use, so profiles count as used here.
+pub(super) fn unused_shared_assets<'a>(
     snapshot: &ShowfileSnapshot,
-    names: impl IntoIterator<Item = &'a String>,
+    draft: &Path,
+    shared: &'a Assets,
 ) -> HashSet<&'a String> {
     let models = model_bundles(snapshot);
-    names
-        .into_iter()
-        .filter(|name| !referenced(snapshot, &models, name))
+    let unused_profiles = UnusedProfiles::new();
+    let copies = CopyUse::new(draft, snapshot, &unused_profiles);
+    shared
+        .iter()
+        .filter(|(name, asset)| {
+            !referenced(snapshot, &models, name) || copies.is_unused_copy(name, &asset.sha256)
+        })
+        .map(|(name, _)| name)
         .collect()
 }
 
 /// Which kinds of asset [`remove_unreferenced_assets`] removes.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Unreferenced {
-    /// Timeline audio, board images and 3D objects. Used when a draft is opened again.
+    /// Timeline audio, board images, 3D objects and library copies of FX modules. Used when a
+    /// draft is opened again.
     All,
     /// Timeline audio and 3D objects. Used when a draft is written into a new folder, which
-    /// leaves board images for the next time the draft is opened.
+    /// leaves the rest for the next time the draft is opened.
     AudioAndObjects,
 }
 
@@ -551,23 +567,37 @@ pub(super) enum Unreferenced {
 ///
 /// Both the files in the folder and the entries for assets shared with the show's saves are
 /// removed. A folder of one timeline's audio is removed once it is empty. Only audio, board
-/// images and 3D objects that the engine stored are candidates, so anything else in the folder
-/// stays.
+/// images and 3D objects that the engine stored and library copies of FX modules are candidates,
+/// so anything else in the folder stays.
+///
+/// This runs before the fixture library reads the show, so unused copies of fixture profiles
+/// stay too. Saves still leave them out.
 pub(super) fn remove_unreferenced_assets(
     snapshot: &ShowfileSnapshot,
     folder: &Path,
     kinds: Unreferenced,
 ) -> Result<(), String> {
     let models = model_bundles(snapshot);
+    let unused_profiles = UnusedProfiles::new();
+    let copies = CopyUse::new(folder, snapshot, &unused_profiles);
     let board_images = format!("{BOARD_IMAGE_DIR}/");
     let unreferenced = |name: &str| {
         (kinds == Unreferenced::All || !name.starts_with(&board_images))
             && !referenced(snapshot, &models, name)
     };
+    let unused_copy = |name: &str, sha256: &str| {
+        kinds == Unreferenced::All && copies.is_unused_copy(name, sha256)
+    };
     let mut names = vec![];
     files(folder, folder, &mut names)?;
-    for name in names.iter().filter(|name| unreferenced(name)) {
+    for name in &names {
         let path = folder.join(name);
+        let unused = unreferenced(name)
+            || copies.records(name)
+                && file_digest(&path).is_ok_and(|sha256| unused_copy(name, &sha256));
+        if !unused {
+            continue;
+        }
         fs::remove_file(&path).map_err(|error| format!("Cannot remove {name}: {error}"))?;
         // Only a folder below a kind folder is removed, and only when nothing is left in it.
         if name.matches('/').count() > 1
@@ -578,11 +608,22 @@ pub(super) fn remove_unreferenced_assets(
     }
     let mut shared = shared_assets(folder).map_err(|error| error.to_string())?;
     let before = shared.len();
-    shared.retain(|name, _| !unreferenced(name));
+    shared.retain(|name, asset| !unreferenced(name) && !unused_copy(name, &asset.sha256));
     if shared.len() != before {
         write_shared_assets(folder, &shared).map_err(|error| error.to_string())?;
     }
     Ok(())
+}
+
+/// Drop the list of library copies from an exported show, which holds only the show's own files.
+/// Whoever opens the export gets every file in it as the show's own.
+pub(super) fn forget_library_copies(exported: &Path) -> Result<(), String> {
+    match fs::remove_file(exported.join(LIBRARY_COPIES_FILE)) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {
+            Err(format!("Cannot export the show's files: {error}"))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Turn a copy of a draft into a folder that needs nothing from the saved show.

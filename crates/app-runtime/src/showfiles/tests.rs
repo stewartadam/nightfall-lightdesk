@@ -845,11 +845,221 @@ fn save_managed_show(name: &str, snapshot: &ShowfileSnapshot) -> std::path::Path
     let encoded = super::snapshot::EncodedSnapshot::new(snapshot).unwrap();
     let based_on = manifest::draft_base_revision(&draft);
     replace_working_draft_with_saved_snapshot(&encoded, &draft, hash).unwrap();
-    let stored_assets = revisions::save(&saved, &draft, &encoded, hash, based_on, 5)
-        .unwrap()
-        .stored_assets;
+    let stored_assets = revisions::save(
+        &saved,
+        &draft,
+        &encoded,
+        hash,
+        based_on,
+        5,
+        &Default::default(),
+    )
+    .unwrap()
+    .stored_assets;
     assets::share_saved_assets(&draft, stored_assets).unwrap();
     saved
+}
+
+/// Build a world with one FX module called `sparkle` and one `Library Test` `Spot` fixture.
+#[cfg(feature = "fixture-library")]
+fn world_using_library_files() -> World {
+    let mut world = setup_world();
+    world
+        .resource_mut::<DataProvider<StoredFxModule>>()
+        .extend([StoredFxModule {
+            identifiers: identifiers(1, "Sparkle"),
+            module_name: "sparkle".to_string(),
+            selection: Default::default(),
+            config: Default::default(),
+        }]);
+    world
+        .resource_mut::<FixtureDataProviderExt>()
+        .inner
+        .add(Fixture {
+            identifiers: identifiers(1, "Spot 1"),
+            make: "Library Test".to_string(),
+            model: "Spot".to_string(),
+            mode: "Default".to_string(),
+            elements: vec![FixtureElement::default()],
+            ..Default::default()
+        })
+        .unwrap();
+    world
+}
+
+/// Install the FX module and the fixture profile that [`world_using_library_files`] uses.
+#[cfg(feature = "fixture-library")]
+fn install_library_files(data_dir: &std::path::Path) {
+    std::fs::create_dir_all(data_dir.join("fx-modules")).unwrap();
+    std::fs::write(data_dir.join("fx-modules/sparkle.wasm"), "sparkle").unwrap();
+    write_profile(&data_dir.join("fixtures/spot.gdtf"), "Spot");
+}
+
+/// Write a minimal fixture profile for one `Library Test` model.
+#[cfg(feature = "fixture-library")]
+fn write_profile(path: &std::path::Path, model: &str) {
+    use nightfall_gdtf_import::testing::{GdtfBuilder, GeometrySpec, ModeSpec};
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    GdtfBuilder::new("Library Test", model)
+        .geometry(GeometrySpec::generic("Base"))
+        .mode(ModeSpec::new("Default", "Base"))
+        .write_to(path);
+}
+
+/// Save a world under `name` like the save command does, with the fixture library reading the
+/// draft of `open_show`.
+#[cfg(feature = "fixture-library")]
+fn save_with_library(
+    world: &mut World,
+    data_dir: &std::path::Path,
+    name: &'static str,
+    open_show: &str,
+) {
+    let package = showfile_draft_dir_path(Some(open_show)).unwrap();
+    std::fs::create_dir_all(&package).unwrap();
+    let library = nightfall_fixture_library::manager::FixtureLibraryManager::read_from_directories(
+        data_dir.join("fixtures"),
+        Some(package),
+    )
+    .unwrap();
+    let saved = world
+        .run_system_once(move |state: ShowfileSaveState| {
+            save::ShowSaveJob::new(&state, Some(name))
+                .with_fixture_profiles(&library)
+                .run()
+        })
+        .unwrap()
+        .unwrap();
+    assets::share_saved_assets(&saved.draft_dir, saved.stored_assets).unwrap();
+}
+
+/// List the files of a show's newest save, each with whether it is a library copy.
+#[cfg(feature = "fixture-library")]
+fn newest_save_files(name: &str) -> Vec<(String, bool)> {
+    let saved = showfile_dir_path(Some(name)).unwrap();
+    let (storage, id) = revisions::selected(&saved).unwrap().unwrap();
+    let assets = &storage.manifest(&id).unwrap().assets;
+    assets
+        .iter()
+        .map(|(name, asset)| (name.clone(), asset.library_copy))
+        .collect()
+}
+
+/// A save leaves out library copies that the show stopped using and keeps the files the user
+/// added. Undo can still bring the copies back until the show is opened again.
+#[cfg(feature = "fixture-library")]
+#[test]
+fn save_leaves_out_unused_library_copies() {
+    let (_guard, root) = managed_show_fixture();
+    install_library_files(root.path());
+    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    write_profile(&draft.join("fixtures/mine.gdtf"), "Mine");
+    std::fs::create_dir_all(draft.join("fx-modules")).unwrap();
+    std::fs::write(draft.join("fx-modules/mine.wasm"), "mine").unwrap();
+    nightfall::set_active_show_data_dir(draft.clone());
+    let mine = vec![
+        ("fixtures/mine.gdtf".to_string(), false),
+        ("fx-modules/mine.wasm".to_string(), false),
+    ];
+    let listed = || {
+        ["fixtures", "fx-modules"].map(|directory| {
+            nightfall_showfile_storage::draft::list(&draft, directory)
+                .unwrap()
+                .len()
+        })
+    };
+    let save = |world: &mut World| save_with_library(world, root.path(), "Tour", "Tour");
+
+    save(&mut world_using_library_files());
+    let all = newest_save_files("Tour");
+    assert_eq!(all.len(), 4, "{all:?}");
+    assert_eq!(all.iter().filter(|(_, copy)| *copy).count(), 2, "{all:?}");
+
+    save(&mut setup_world());
+    assert_eq!(newest_save_files("Tour"), mine);
+    assert_eq!(listed(), [2, 2], "undo can bring the copies back");
+
+    // The library no longer has the files, so only the show's copies can serve the undo.
+    std::fs::remove_dir_all(root.path().join("fixtures")).unwrap();
+    std::fs::remove_dir_all(root.path().join("fx-modules")).unwrap();
+    std::fs::create_dir(root.path().join("fixtures")).unwrap();
+    save(&mut world_using_library_files());
+    assert_eq!(newest_save_files("Tour"), all);
+
+    save(&mut setup_world());
+    let saved = showfile_dir_path(Some("Tour")).unwrap();
+    prepare_showfile_session(&saved, Some("Tour")).unwrap();
+    assert_eq!(listed(), [1, 1], "opening the show again drops the copies");
+    assert_eq!(newest_save_files("Tour"), mine);
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// Library copies are still recognized after the show is opened again and saved under a new
+/// name, and a file the user puts in place of a copy is the user's.
+#[cfg(feature = "fixture-library")]
+#[test]
+fn library_copies_stay_recognized_across_opening_and_save_as() {
+    let (_guard, root) = managed_show_fixture();
+    install_library_files(root.path());
+    save_with_library(
+        &mut world_using_library_files(),
+        root.path(),
+        "Tour",
+        "Tour",
+    );
+    let saved = showfile_dir_path(Some("Tour")).unwrap();
+    prepare_showfile_session(&saved, Some("Tour")).unwrap();
+
+    save_with_library(
+        &mut world_using_library_files(),
+        root.path(),
+        "Second",
+        "Tour",
+    );
+    let copied = newest_save_files("Second");
+    assert_eq!(copied.len(), 2, "{copied:?}");
+    assert!(copied.iter().all(|(_, copy)| *copy), "{copied:?}");
+
+    let draft = showfile_draft_dir_path(Some("Second")).unwrap();
+    std::fs::create_dir_all(draft.join("fx-modules")).unwrap();
+    std::fs::write(draft.join("fx-modules/sparkle.wasm"), "my own").unwrap();
+    save_with_library(&mut setup_world(), root.path(), "Second", "Second");
+    assert_eq!(
+        newest_save_files("Second"),
+        [("fx-modules/sparkle.wasm".to_string(), false)]
+    );
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// Resuming a draft drops the copy of an FX module nothing uses, keeps a module the user added,
+/// and keeps profiles, because only the fixture library can tell whether those are used.
+#[test]
+fn resumed_draft_forgets_unused_module_copies() {
+    let draft = tempfile::tempdir().unwrap();
+    let copies = ["fx-modules/copy.wasm", "fixtures/copy.gdtf"];
+    for name in copies.into_iter().chain(["fx-modules/mine.wasm"]) {
+        let path = draft.path().join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, name).unwrap();
+    }
+    let recorded = copies
+        .into_iter()
+        .map(|name| {
+            let path = draft.path().join(name);
+            let sha256 = nightfall_showfile_storage::file_digest(&path).unwrap();
+            (name.to_string(), sha256)
+        })
+        .collect();
+    nightfall_showfile_storage::draft::write_library_copies(draft.path(), &recorded).unwrap();
+    let snapshot = collect_snapshot(&mut setup_world());
+    remove_unreferenced_assets(&snapshot, draft.path(), Unreferenced::All).unwrap();
+    assert!(!draft.path().join("fx-modules/copy.wasm").exists());
+    assert!(draft.path().join("fx-modules/mine.wasm").is_file());
+    assert!(draft.path().join("fixtures/copy.gdtf").is_file());
 }
 
 /// A save copies the FX module and the fixture profile the show uses from the library into the
@@ -873,27 +1083,7 @@ fn save_copies_used_library_files_into_the_show() {
         .write_to(&profile);
     let profile_bytes = std::fs::read(&profile).unwrap();
 
-    let mut world = setup_world();
-    world
-        .resource_mut::<DataProvider<StoredFxModule>>()
-        .extend([StoredFxModule {
-            identifiers: identifiers(1, "Sparkle"),
-            module_name: "sparkle".to_string(),
-            selection: Default::default(),
-            config: Default::default(),
-        }]);
-    world
-        .resource_mut::<FixtureDataProviderExt>()
-        .inner
-        .add(Fixture {
-            identifiers: identifiers(1, "Spot 1"),
-            make: "Library Test".to_string(),
-            model: "Spot".to_string(),
-            mode: "Default".to_string(),
-            elements: vec![FixtureElement::default()],
-            ..Default::default()
-        })
-        .unwrap();
+    let mut world = world_using_library_files();
     let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
     let save = |world: &mut World| {
         let library =
@@ -999,7 +1189,8 @@ fn file_with_an_unstorable_name_is_left_out_and_reported() {
     let hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata).unwrap();
     let encoded = super::snapshot::EncodedSnapshot::new(&snapshot).unwrap();
 
-    let result = revisions::save(&saved, &draft, &encoded, hash, None, 5).unwrap();
+    let result =
+        revisions::save(&saved, &draft, &encoded, hash, None, 5, &Default::default()).unwrap();
     assert_eq!(result.left_out, ["fixtures/spot: v2.gdtf"]);
     let storage = revisions::open(&saved).unwrap();
     let (_, manifest) = storage.newest().unwrap();
@@ -1428,9 +1619,10 @@ fn history_reuses_audio_and_restores_the_selected_asset() {
         let hash = hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata).unwrap();
         let encoded = super::snapshot::EncodedSnapshot::new(snapshot).unwrap();
         replace_working_draft_with_saved_snapshot(&encoded, &draft, hash).unwrap();
-        let stored_assets = revisions::save(&saved, &draft, &encoded, hash, None, 2)
-            .unwrap()
-            .stored_assets;
+        let stored_assets =
+            revisions::save(&saved, &draft, &encoded, hash, None, 2, &Default::default())
+                .unwrap()
+                .stored_assets;
         assets::share_saved_assets(&draft, stored_assets).unwrap();
         assert!(!draft.join(audio).exists());
     };

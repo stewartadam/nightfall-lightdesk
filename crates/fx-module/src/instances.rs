@@ -2656,6 +2656,7 @@ mod showfile_path_tests {
         let shared = Asset {
             file: "sparkle-0a1b2c3d.wasm".into(),
             sha256: "0".repeat(64),
+            library_copy: false,
         };
         write_shared_assets(&draft, &[("fx-modules/sparkle.wasm".into(), shared)].into()).unwrap();
 

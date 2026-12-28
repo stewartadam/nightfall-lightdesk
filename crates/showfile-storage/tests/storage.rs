@@ -126,6 +126,7 @@ fn old_audio_survives_retention_and_pins() -> io::Result<()> {
         let nested = Asset {
             file: file.into(),
             sha256: image.sha256.clone(),
+            library_copy: false,
         };
         assert!(h.asset_path(&nested).is_err(), "{file}");
     }
@@ -160,6 +161,7 @@ fn corrupt_manifest_blocks_all_cleanup() -> io::Result<()> {
     let escape = Asset {
         file: "../escape".into(),
         sha256: unused.sha256.clone(),
+        library_copy: false,
     };
     assert!(save(&mut h, b"x", audio(&escape), 1).is_err());
     assert_eq!(h.saved().len(), 1);
@@ -316,6 +318,7 @@ fn linked_asset_folder_is_refused() -> io::Result<()> {
     let asset = Asset {
         file: asset_file_name("timeline-audio/track.mp3", &sha256),
         sha256,
+        library_copy: false,
     };
     fs::write(
         outside.join(asset.file.trim_start_matches("audio/")),
@@ -336,6 +339,7 @@ fn stored_files_are_found_through_the_manifest() -> io::Result<()> {
     let elsewhere = Asset {
         file: "some-later-folder/music.wav".into(),
         sha256: track.sha256.clone(),
+        library_copy: false,
     };
     let assets = root.join("assets");
     fs::create_dir(assets.join("some-later-folder"))?;

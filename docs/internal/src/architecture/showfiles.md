@@ -42,6 +42,7 @@ Every show is a folder whose name ends in `.nightfall-show`. The show called `de
       draft/                                working draft
         showfile.json.gz                    gzip-compressed snapshot
         manifest.json                       the draft's hash, the save it is based on, and the files it reads from assets/
+        .nightfall-library-copies.json      which files are copies from the libraries
         timeline-audio/<timeline-uid>/...   files added since the last save
       revisions/<UTC time>-<hash>/          one save, such as 20261224T100947Z-24f06e24
         showfile.json.gz                    gzip-compressed snapshot
@@ -86,7 +87,13 @@ A folder with a snapshot and no `revisions/` folder is a plain show folder: the 
 
 Fixture profiles and FX modules come from libraries that all shows share. A save copies each one that the show uses into the show, unless the show already holds it. A fixture profile is copied as `fixtures/<file name>-<revision>.gdtf`, and an FX module keeps its file name under `fx-modules/`. The engine reads a show's own copy before the library, so installing, changing or deleting a library file doesn't change a saved show. Deleting a profile in the Fixture Library removes the installed file and leaves the open show's copy, which stays listed as the show's. [ADR 9](https://github.com/stewartadam/nightfall-lightdesk/blob/develop/docs/adr/0009-shows-keep-their-own-copies-of-library-files.md) records the reasons.
 
-The engine thread lists the library files when it captures the snapshot and copies them into the draft before the write starts, because the `showfile-write` thread only reads the draft's assets. A file that is missing from the library is skipped, and the show reports it when it loads. Copies of profiles and modules that the show stops using stay in the show.
+The engine thread lists the library files when it captures the snapshot and copies them into the draft before the write starts, because the `showfile-write` thread only reads the draft's assets. A file that is missing from the library is skipped, and the show reports it when it loads.
+
+When the show stops using a copy, the next save leaves it out. The draft keeps it so that undo can bring it back, and opening the show again drops it. Earlier saves keep their copies, and the stored file is deleted with the last save that lists it.
+
+A show can also hold profiles and modules that Nightfall didn't copy from a library, such as profiles from an MVR import and files you placed in the show folder. The show can have the only copy of such a file, so a save never leaves it out. To tell the two apart, the manifest of a save sets `library_copy` on each copy, and the draft lists them with their hashes in `.nightfall-library-copies.json`. A file with other contents under a listed name counts as yours. Exports don't carry the list, so every file in an exported show counts as the show's own.
+
+Only the fixture library can tell which profile a fixture uses, and the engine reads a resumed draft before the library does. A resumed draft therefore drops unused modules right away and keeps unused profiles until the show is opened from a save.
 
 ### Shows from earlier versions
 
