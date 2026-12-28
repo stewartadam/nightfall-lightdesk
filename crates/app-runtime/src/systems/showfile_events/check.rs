@@ -267,9 +267,17 @@ pub(super) fn check_show(
             "The save {unreadable} of {} cannot be read",
             show_dir.display()
         );
+        let newer = history.newer(unreadable);
         return Ok(ShowCheck {
-            save: SaveState::Damaged,
-            saved_at_ms: save_time_ms(unreadable),
+            save: if newer.is_some() {
+                SaveState::Newer
+            } else {
+                SaveState::Damaged
+            },
+            saved_at_ms: newer
+                .and_then(|save| save.timestamp_ms)
+                .or_else(|| save_time_ms(unreadable)),
+            nightfall_version: newer.and_then(|save| save.nightfall_version.clone()),
             earlier_save: earlier(None),
             ..ShowCheck::nothing_to_check(has_draft)
         });

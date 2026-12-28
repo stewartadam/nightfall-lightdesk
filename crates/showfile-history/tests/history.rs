@@ -13,7 +13,7 @@ use std::{
 };
 
 use nightfall_showfile_history::{
-    Asset, Assets, History, HistoryWriter, NewRevision, asset_file_name,
+    Asset, Assets, History, HistoryWriter, NewRevision, asset_file_name, reader_digest,
 };
 
 /// Name one stored file as the show's only track.
@@ -196,7 +196,25 @@ fn a_save_that_fails_its_check_is_not_published() -> io::Result<()> {
     Ok(())
 }
 
-/// A revision written by a newer container format is reported as damaged and left as it is.
+/// Rewrite the manifest of the save `id` with `edit` and rename its folder to match, the way a
+/// build that wrote the changed manifest itself would have named it. Returns the new ID.
+fn rewrite_manifest(
+    root: &std::path::Path,
+    id: &str,
+    edit: impl FnOnce(String) -> String,
+) -> io::Result<String> {
+    let folder = root.join("revisions").join(id);
+    let manifest = edit(fs::read_to_string(folder.join("manifest.json"))?);
+    fs::write(folder.join("manifest.json"), &manifest)?;
+    let digest = reader_digest(manifest.as_bytes())?;
+    let time = id.split('-').next().unwrap();
+    let renamed = format!("{time}-{}", &digest[..8]);
+    fs::rename(&folder, root.join("revisions").join(&renamed))?;
+    Ok(renamed)
+}
+
+/// A revision written by a newer container format is told apart from a damaged one, says which
+/// Nightfall saved it, and is left as it is.
 #[test]
 fn incompatible_revision_is_never_deleted() -> io::Result<()> {
     let dir = tempfile::tempdir()?;
@@ -204,16 +222,79 @@ fn incompatible_revision_is_never_deleted() -> io::Result<()> {
     let mut h = HistoryWriter::open(&root)?;
     let id = save(&mut h, b"one", Assets::new(), 1)?;
     drop(h);
+    let id = rewrite_manifest(&root, &id, |manifest| {
+        let newer = manifest.replace("\"container_version\": 2", "\"container_version\": 99");
+        assert_ne!(newer, manifest);
+        newer
+    })?;
     let folder = root.join("revisions").join(&id);
-    let manifest = fs::read_to_string(folder.join("manifest.json"))?
-        .replace("\"container_version\": 2", "\"container_version\": 99");
-    fs::write(folder.join("manifest.json"), manifest)?;
     let mut h = HistoryWriter::open(&root)?;
-    assert_eq!(h.damaged(), [id]);
+    assert_eq!(h.damaged(), [id.clone()]);
+    assert_eq!(
+        h.newer(&id).unwrap().nightfall_version.as_deref(),
+        Some("current")
+    );
     for n in [b"two", b"six", b"ten"] {
         save(&mut h, n, Assets::new(), 1)?;
     }
     assert!(folder.join("showfile.json.gz").is_file());
+    assert!(h.collect(Default::default()).is_err());
+
+    fs::write(folder.join("manifest.json"), b"{}")?;
+    let h = History::open(&root)?;
+    assert_eq!(h.damaged(), [id.clone()]);
+    assert_eq!(h.newer(&id), None);
+    Ok(())
+}
+
+/// A manifest with fields this build doesn't know still opens, so a later build can add an
+/// optional field without locking this one out.
+#[test]
+fn unknown_manifest_fields_are_ignored() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join("show");
+    let mut h = HistoryWriter::open(&root)?;
+    let track = h.import("timeline-audio/t1/music.wav", &b"track"[..])?;
+    let id = save(&mut h, b"one", audio(&track), 1)?;
+    drop(h);
+    let id = rewrite_manifest(&root, &id, |manifest| {
+        let extended = manifest
+            .replacen('{', "{\n  \"added_later\": [1, 2],", 1)
+            .replace("\"sha256\":", "\"origin\": \"library\", \"sha256\":");
+        assert_eq!(extended.matches("added_later").count(), 1);
+        assert_eq!(extended.matches("origin").count(), 1);
+        extended
+    })?;
+    let h = History::open(&root)?;
+    assert!(h.damaged().is_empty());
+    assert_eq!(h.manifest(&id)?.assets, audio(&track));
+    Ok(())
+}
+
+/// A reader takes a stored file's path from the manifest alone: a save opens when its file is
+/// in a folder that this build never writes to.
+#[test]
+fn stored_files_are_found_through_the_manifest() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join("show");
+    let mut h = HistoryWriter::open(&root)?;
+    let track = h.import("timeline-audio/t1/music.wav", &b"track"[..])?;
+    let elsewhere = Asset {
+        file: "some-later-folder/music.wav".into(),
+        sha256: track.sha256.clone(),
+    };
+    let assets = root.join("assets");
+    fs::create_dir(assets.join("some-later-folder"))?;
+    fs::rename(assets.join(&track.file), assets.join(&elsewhere.file))?;
+    let id = save(&mut h, b"one", audio(&elsewhere), 1)?;
+    drop(h);
+
+    let h = History::open(&root)?;
+    let manifest = h.manifest(&id)?;
+    h.verify_asset(&manifest.assets["timeline-audio/t1/music.wav"])?;
+    let out = dir.path().join("out");
+    h.extract(manifest, &out)?;
+    assert_eq!(fs::read(out.join("timeline-audio/t1/music.wav"))?, b"track");
     Ok(())
 }
 

@@ -174,6 +174,36 @@ fn unreadable_newest_save_is_reported() {
     assert_eq!(save_time_ms("not a save"), None);
 }
 
+/// A newest save from a newer container format is reported as saved by a newer Nightfall, with
+/// that version and the save before it, and never as damaged.
+#[test]
+fn newest_save_from_a_newer_format_is_reported_as_newer() {
+    let root = tempfile::tempdir().unwrap();
+    let show = show_folder(&root);
+    store_save(&show, &[], 1);
+    let newest = store_save(&show, &[], 1);
+    let folder = show.join(REVISIONS).join(&newest);
+    let manifest = std::fs::read_to_string(folder.join(MANIFEST)).unwrap();
+    let newer = manifest.replace("\"container_version\": 2", "\"container_version\": 99");
+    assert_ne!(newer, manifest);
+    std::fs::write(folder.join(MANIFEST), &newer).unwrap();
+    let digest = nightfall_showfile_history::reader_digest(newer.as_bytes()).unwrap();
+    let time = newest.split('-').next().unwrap();
+    std::fs::rename(
+        &folder,
+        show.join(REVISIONS)
+            .join(format!("{time}-{}", &digest[..8])),
+    )
+    .unwrap();
+
+    let check = check_show(&show, &CheckTarget::Latest, |_, _| {}).unwrap();
+
+    assert_eq!(check.save, SaveState::Newer);
+    assert_eq!(check.nightfall_version.as_deref(), Some("9.9.9"));
+    assert!(check.saved_at_ms.is_some());
+    assert!(check.earlier_save.is_some());
+}
+
 /// A draft is checked through the media it shares with the show's saves, and a show that was
 /// never saved has nothing to check.
 #[test]

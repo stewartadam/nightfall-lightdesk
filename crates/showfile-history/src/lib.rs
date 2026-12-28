@@ -60,8 +60,10 @@ const OPAQUE_NAMES: &str = "board-images/";
 const LOCK: &str = ".writer";
 
 /// One stored media file of a revision.
+///
+/// Fields that this build doesn't know are ignored, so a later build can add an optional one
+/// without raising the container version.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Asset {
     /// Name of the file inside the show's assets folder.
     pub file: String,
@@ -73,10 +75,13 @@ pub struct Asset {
 pub type Assets = BTreeMap<String, Asset>;
 
 /// One saved state of the show. Its ID combines the save time and a digest of its serialized bytes.
+///
+/// Fields that this build doesn't know are ignored. Manifests are never rewritten, so an older
+/// build can't drop them from a save. A change that an older build would misread raises
+/// [`Manifest::container_version`] instead.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Manifest {
-    /// Version of this container format.
+    /// Version of this container format. A build can't read a save with another version.
     pub container_version: u32,
     /// Showfile schema version of the snapshot.
     pub showfile_version: u32,
@@ -113,6 +118,27 @@ pub struct NewRevision<'a> {
     pub saved_at_ms: Option<u64>,
 }
 
+/// What the manifest of a save from a newer container format says about the save.
+///
+/// Only the fields every container version has are read, and each may be missing.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct NewerSave {
+    /// Nightfall version that saved the revision.
+    #[serde(default)]
+    pub nightfall_version: Option<String>,
+    /// Save time in milliseconds since the Unix epoch.
+    #[serde(default)]
+    pub timestamp_ms: Option<u64>,
+}
+
+/// The part of a manifest that tells which container version wrote it.
+#[derive(Deserialize)]
+struct ManifestVersion {
+    container_version: u32,
+    #[serde(flatten)]
+    save: NewerSave,
+}
+
 /// Read access to a show's revisions as they were when it was opened.
 pub struct History {
     root: PathBuf,
@@ -120,6 +146,8 @@ pub struct History {
     revisions: Vec<(String, Manifest)>,
     skipped: Vec<String>,
     damaged: Vec<String>,
+    /// The revisions in `damaged` that a newer container format wrote.
+    newer: BTreeMap<String, NewerSave>,
 }
 
 /// Exclusive write access to a show's revisions.
@@ -357,6 +385,18 @@ fn write_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
     publish_file(temp, path)
 }
 
+/// Return what an unreadable manifest says about its save when a newer container format wrote
+/// it. The manifest must still match the checksum in the folder name, so a damaged file is not
+/// mistaken for a newer one.
+fn newer_save(folder: &Path, id: &str) -> Option<NewerSave> {
+    let bytes = fs::read(folder.join(MANIFEST)).ok()?;
+    if !id.ends_with(&digest(&bytes)[..DIGEST_PREFIX_LEN]) {
+        return None;
+    }
+    let manifest: ManifestVersion = serde_json::from_slice(&bytes).ok()?;
+    (manifest.container_version > VERSION).then_some(manifest.save)
+}
+
 /// Read and check the manifest of one revision folder.
 fn read_manifest(folder: &Path, id: &str) -> io::Result<Manifest> {
     let path = folder.join(MANIFEST);
@@ -389,6 +429,7 @@ impl History {
         let mut revisions = vec![];
         let mut skipped = vec![];
         let mut damaged = vec![];
+        let mut newer = BTreeMap::new();
         for entry in fs::read_dir(&parent)? {
             let entry = entry?;
             let Some(id) = entry.file_name().to_str().map(str::to_owned) else {
@@ -405,7 +446,12 @@ impl History {
             }
             match read_manifest(&entry.path(), &id) {
                 Ok(manifest) => revisions.push((id, manifest)),
-                Err(_) => damaged.push(id),
+                Err(_) => {
+                    if let Some(save) = newer_save(&entry.path(), &id) {
+                        newer.insert(id.clone(), save);
+                    }
+                    damaged.push(id);
+                }
             }
         }
         revisions.sort_by(|(left_id, left), (right_id, right)| {
@@ -418,6 +464,7 @@ impl History {
             revisions,
             skipped,
             damaged,
+            newer,
         })
     }
 
@@ -426,10 +473,17 @@ impl History {
         &self.skipped
     }
 
-    /// Revision folders that were left out because their manifest cannot be read. Nothing is
-    /// deleted from the show while one exists.
+    /// Revision folders that were left out because their manifest cannot be read, which
+    /// includes saves from a newer container format. Nothing is deleted from the show while
+    /// one exists.
     pub fn damaged(&self) -> &[String] {
         &self.damaged
+    }
+
+    /// What is known about one of the [`Self::damaged`] revisions when a newer container
+    /// format wrote it, and `None` for a revision that is damaged or readable.
+    pub fn newer(&self, id: &str) -> Option<&NewerSave> {
+        self.newer.get(id)
     }
 
     /// Saved revision IDs, oldest first. The last one is the current saved show.

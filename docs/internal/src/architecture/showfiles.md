@@ -61,6 +61,18 @@ A show folder holds everything that belongs to the show: its saves, the files th
 
 Each save is one folder under `revisions/`. Its manifest lists every file the save uses by the name the show refers to it, such as `timeline-audio/<timeline-uid>/track.wav`, together with the stored file under `assets/` and its SHA-256 hash. A stored file keeps a readable name: the original file name followed by the first eight characters of its hash, such as `track-24f06e24.wav`. Board images already have opaque names and are stored under their full hash. Stored files are grouped in one folder per kind of file: `audio/`, `images/`, `objects/`, `fixtures/`, and `fx-modules/`. The folder says what a file is, and the name in the manifest says what the show uses it for, so a stored image can later serve more than board buttons. Every save that uses the same audio track or 3D object shares one stored copy, so saving a small edit writes only a new snapshot. Timeline audio, board images, 3D object bundles, packaged fixture profiles, and packaged FX modules are all stored this way.
 
+### What the format guarantees
+
+The show folder is a data format that later builds keep reading, so these rules hold for every build:
+
+1. A reader takes the path of a stored file from the manifest. Only the code that stores a new file chooses its folder, and nothing works out a path from a file's name or kind.
+2. A stored path is a file name, or one folder and a file name. Cleanup of unused files walks exactly that depth.
+3. A folder under `assets/` says what kind of file it holds. The name in the manifest says what the show uses the file for.
+4. A new kind of file gets a new folder. An existing folder is never renamed or reused for another kind. Earlier saves keep pointing at the folders they were written with.
+5. Stored files and manifests never change after they are written.
+
+A manifest records its `container_version`. A reader ignores manifest fields that it doesn't know, so a later build can add an optional field without a new version. Because manifests never change, an older build can't drop such a field from a save. A change that an older build would misread raises the version instead. A build that meets a higher version reports that a newer Nightfall saved the show and names that version. It doesn't call the save damaged, and it deletes nothing from the show while such a save exists.
+
 There is no index of saves. The engine lists the folders under `revisions/` and orders them by the `sequence` number in their manifests. Folder names sort in the order of their save times, which helps when you look at a show by hand. A save is written into a temporary folder, synced to disk, read back and checked, and only then renamed into `revisions/`. An interrupted save therefore leaves either no new folder or a complete one. Files under `revisions/` and `assets/` never change once they are written.
 
 The engine skips a folder under `revisions/` that has no manifest, so you can delete a save's folder by hand. If the newest save is gone, the show opens at the one before it.
@@ -209,7 +221,7 @@ Listing shows never reads their data, so the list is fast and damage is found wh
 The check compares the chosen save's snapshot and every file the save uses with the hashes in its manifest. For a draft, it checks the files the draft maps to `assets/`. It reports four kinds of findings, and the UI asks the operator what to do about each:
 
 - **Damaged save.** The snapshot is missing or has changed. The message says which show and save are damaged and when the save before it was made, and offers a return to the show that is open, the save before it, the draft if there is one, or another choice. The earlier save is checked when the operator picks it.
-- **Save from a newer version.** The manifest's schema version is newer than this build's. The message names the version that wrote it and offers the same choices.
+- **Save from a newer version.** The manifest's schema version or its container version is newer than this build's. The message names the version that wrote it and offers the same choices.
 - **Latest save that can't be read.** A save whose manifest is unreadable is left out of the show's saves, so the save before it would open as if it were the latest. The check reports it as a damaged latest save instead, with its save time taken from its folder name, and the newest save that can be read is offered and listed as an earlier save.
 - **Missing or changed files.** The message lists the files. The operator can open the show anyway and replace them.
 
