@@ -897,6 +897,88 @@ fn snapshot_with_audio(audio: &str) -> ShowfileSnapshot {
     snapshot
 }
 
+/// A file whose name a save cannot store is left out of the save and does not stop it.
+#[cfg(unix)]
+#[test]
+fn file_with_an_unstorable_name_does_not_block_saving() {
+    let (_guard, _root) = managed_show_fixture();
+    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    std::fs::create_dir_all(draft.join("fixtures")).unwrap();
+    std::fs::write(draft.join("fixtures/spot: v2.gdtf"), b"profile").unwrap();
+    std::fs::write(draft.join("fixtures/spot.gdtf"), b"profile").unwrap();
+
+    let saved = save_managed_show("Tour", &collect_snapshot(&mut setup_world()));
+    let history = history::open(&saved).unwrap();
+    let (_, manifest) = history.newest().unwrap();
+    assert_eq!(
+        manifest.assets.keys().collect::<Vec<_>>(),
+        ["fixtures/spot.gdtf"]
+    );
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// A show received from a primary is clean right after it opens, so the backup does not rewrite
+/// its draft until something changes.
+#[test]
+fn received_failover_show_opens_clean() {
+    let (_guard, _root) = managed_show_fixture();
+    let mirrored = nightfall::failover_data_dir()
+        .unwrap()
+        .join("Tour.nightfall-show")
+        .join("mirror");
+    std::fs::create_dir_all(&mirrored).unwrap();
+    let mut world = setup_world();
+    let snapshot = collect_snapshot(&mut world);
+    let json = serialize_showfile_snapshot_json(&snapshot).expect("serialize snapshot");
+    std::fs::write(mirrored.join(SHOWFILE_SNAPSHOT_FILENAME), &json).unwrap();
+    prepare_showfile_session(&mirrored, Some("Tour")).expect("open the failover show");
+
+    refresh_clean_snapshot_hash_after_showfile_bootstrap(&mut world, Some("Tour"), &mirrored)
+        .unwrap();
+    assert!(world.resource::<ShowfileCleanSnapshotHash>().hash.is_some());
+
+    nightfall::set_show_storage_failover(false);
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// An export with all references keeps a saved show's own FX module when the library holds
+/// another file under the same name.
+#[test]
+fn export_keeps_a_saved_shows_own_fx_module() {
+    let (_guard, root) = managed_show_fixture();
+    let module = "fx-modules/sparkle.wasm";
+    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let library = root.path().join("library");
+    for (folder, contents) in [(&draft, "show"), (&library, "library")] {
+        std::fs::create_dir_all(folder.join("fx-modules")).unwrap();
+        std::fs::write(folder.join(module), contents).unwrap();
+    }
+    let mut snapshot = collect_snapshot(&mut setup_world());
+    snapshot.fx_module.push(StoredFxModule {
+        module_name: "sparkle".into(),
+        ..Default::default()
+    });
+    let saved = save_managed_show("Tour", &snapshot);
+
+    let prepared = export::prepare_showfile_export(
+        snapshot,
+        &saved,
+        &library,
+        export::ShowfileExportPolicy::AllReferences,
+    )
+    .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(prepared.path().join(module)).unwrap(),
+        "show"
+    );
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
 /// A show whose audio file is gone still saves and opens, so an operator never loses edits to it.
 #[test]
 fn missing_audio_does_not_block_saving_or_opening() {

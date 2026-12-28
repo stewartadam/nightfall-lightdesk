@@ -128,6 +128,23 @@ fn old_audio_survives_retention_and_pins() -> io::Result<()> {
     Ok(())
 }
 
+/// A save succeeds when an expired save cannot be removed, here because its folder is already
+/// gone, and the expired save stops counting toward the saves that are kept.
+#[test]
+fn save_succeeds_when_an_expired_save_cannot_be_removed() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join("show");
+    let mut h = HistoryWriter::open(&root)?;
+    save(&mut h, b"one", Assets::new(), 1)?;
+    save(&mut h, b"two", Assets::new(), 1)?;
+    let oldest = h.saved().next().unwrap().to_owned();
+    fs::remove_dir_all(root.join("revisions").join(&oldest))?;
+    save(&mut h, b"three", Assets::new(), 1)?;
+    assert_eq!(h.saved().len(), 2);
+    assert!(h.saved().all(|id| id != oldest));
+    Ok(())
+}
+
 /// A damaged manifest stops every deletion, and an unsafe media name never becomes a save.
 #[test]
 fn corrupt_manifest_blocks_all_cleanup() -> io::Result<()> {

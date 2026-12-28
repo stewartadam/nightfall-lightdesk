@@ -706,10 +706,15 @@ impl HistoryWriter {
         self.history.revisions.push((id.clone(), manifest));
 
         if retention != 0 && self.damaged.is_empty() {
+            // The new save is in place, so a save that cannot be removed must not fail it. It
+            // stays listed and the next save tries again.
             let excess = self.revisions.len().saturating_sub(retention as usize + 1);
-            let expired: Vec<_> = self.history.revisions.drain(..excess).collect();
-            for (expired_id, _) in expired {
-                self.remove_revision(&expired_id)?;
+            let expired: Vec<_> = self.saved().take(excess).map(str::to_owned).collect();
+            for expired in expired {
+                let folder = self.root.join(REVISIONS).join(&expired);
+                if self.remove_revision(&expired).is_ok() || !folder.exists() {
+                    self.history.revisions.retain(|(id, _)| *id != expired);
+                }
             }
         }
         Ok(id)

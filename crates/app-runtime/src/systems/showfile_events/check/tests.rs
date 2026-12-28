@@ -237,3 +237,22 @@ fn draft_media_is_checked_through_its_bindings() {
     assert_eq!(check.media.len(), 1);
     assert_eq!(check.media[0].problem, MediaProblemKind::Missing);
 }
+
+/// A show whose only save cannot be read is still listed, so its taken name has a visible
+/// owner, and opening it reports the damage.
+#[test]
+fn show_with_only_an_unreadable_save_is_listed() {
+    let root = tempfile::tempdir().unwrap();
+    let show = show_folder(&root);
+    let id = store_save(&show, &[], 1);
+    std::fs::write(show.join(REVISIONS).join(&id).join(MANIFEST), b"{").unwrap();
+
+    let listed = super::super::listing::list_available_showfiles_in_root(root.path()).unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].name, "Tour");
+    assert!(listed[0].has_saved_snapshot);
+
+    let check = check_show(&show, &CheckTarget::Latest, |_, _| {}).unwrap();
+    assert_eq!(check.save, SaveState::Damaged);
+    assert!(check.earlier_save.is_none());
+}

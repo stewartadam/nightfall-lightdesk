@@ -164,6 +164,16 @@ pub(super) fn prepare_showfile_session(
     }
     let selected = super::history::selected(source_dir)?;
     let (snapshot, checkout) = if let Some((history, id)) = selected {
+        // The open check reports this to an operator. A load without that check, such as one
+        // from the command line, must not fall back without a trace.
+        if super::history::managed(source_dir)
+            && let Some(unreadable) = super::history::unreadable_latest(&history)
+        {
+            tracing::warn!(
+                "The newest save {unreadable} of {} cannot be read. Opening the save {id} from before it",
+                source_dir.display()
+            );
+        }
         let (snapshot, manifest) = history.decode(&id)?;
         (snapshot, Some((history, manifest, id)))
     } else {

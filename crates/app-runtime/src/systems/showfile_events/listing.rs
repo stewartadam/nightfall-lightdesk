@@ -109,10 +109,17 @@ fn saved_show(show_dir: &Path) -> Option<SavedShow> {
     })
 }
 
+/// Return whether a show folder holds a save that cannot be read.
+fn has_unreadable_save(show_dir: &Path) -> bool {
+    super::history::managed(show_dir)
+        && super::history::open(show_dir).is_ok_and(|history| !history.damaged().is_empty())
+}
+
 /// Discover the shows in a root directory.
 ///
 /// A show is listed when it has a save or a draft. Only manifests are read, so a damaged save
-/// still appears and is reported when it is opened.
+/// still appears and is reported when it is opened. That holds for a show whose saves are all
+/// unreadable too: its folder keeps its name taken, so the list has to show what holds it.
 pub(super) fn list_available_showfiles_in_root(
     root: &Path,
 ) -> Result<Vec<AvailableShowfile>, String> {
@@ -150,13 +157,14 @@ pub(super) fn list_available_showfiles_in_root(
         let name = showfile_name_from_dir(&path)?;
         let saved = saved_show(&path);
         let draft = available_showfile_draft_from_dir(&name, &path, saved.as_ref())?;
-        if saved.is_none() && draft.is_none() {
+        let unreadable = saved.is_none() && has_unreadable_save(&path);
+        if saved.is_none() && draft.is_none() && !unreadable {
             continue;
         }
         showfiles.push(AvailableShowfile {
             name,
             path: path.display().to_string(),
-            has_saved_snapshot: saved.is_some(),
+            has_saved_snapshot: saved.is_some() || unreadable,
             modified_ms: saved.as_ref().map(|saved| saved.saved_ms),
             validation_status: AvailableShowfileValidationStatus::Unchecked,
             draft,

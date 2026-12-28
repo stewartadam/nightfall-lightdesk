@@ -20,7 +20,7 @@ use axum::{
 
 use crate::manager::{
     ObjectLibraryManager, ObjectModelPathScope, decode_object_path, extract_model_from_bundle,
-    showfile_object_snapshot_dir,
+    showfile_object_bundle_path,
 };
 
 fn model_response(data: Vec<u8>) -> Response {
@@ -74,7 +74,8 @@ pub async fn serve_object_model(Path(object_path_encoded): Path<String>) -> Resp
             (library_path.join(&object_model_path.bundle_filename), None)
         }
         ObjectModelPathScope::ShowfileData => {
-            let showfile_snapshot_dir = match showfile_object_snapshot_dir() {
+            let bundle_path = match showfile_object_bundle_path(&object_model_path.bundle_filename)
+            {
                 Ok(path) => path,
                 Err(e) => {
                     tracing::warn!("Failed to resolve showfile object snapshot dir: {}", e);
@@ -103,16 +104,7 @@ pub async fn serve_object_model(Path(object_path_encoded): Path<String>) -> Resp
 
             (
                 // A model the show lost is looked up in the library instead.
-                showfile_snapshot_dir
-                    .parent()
-                    .and_then(|draft| {
-                        let name = format!("scene-objects/{}", object_model_path.bundle_filename);
-                        nightfall::draft_assets::resolve(draft, &name).ok()
-                    })
-                    .map_or_else(
-                        || showfile_snapshot_dir.join(&object_model_path.bundle_filename),
-                        |(_, path)| path,
-                    ),
+                bundle_path,
                 fallback_bundle_path,
             )
         }

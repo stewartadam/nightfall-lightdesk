@@ -75,8 +75,8 @@ pub(super) fn open(root: &Path) -> Result<History, String> {
 
 /// Collect the show-relative names of the files in a draft that belong in a revision.
 ///
-/// Snapshots, sidecars and unfinished temporary files are left out. Symbolic links are skipped
-/// with a warning, as they are in exports.
+/// Snapshots, sidecars and unfinished temporary files are left out. Symbolic links, and files
+/// whose names hold a colon or a backslash, are skipped with a warning.
 pub(super) fn files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), String> {
     let read_error = |error: io::Error| format!("Cannot read {}: {error}", dir.display());
     for entry in fs::read_dir(dir).map_err(read_error)? {
@@ -105,9 +105,18 @@ pub(super) fn files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<()
                 | SHOWFILE_SNAPSHOT_FILENAME
                 | LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME
         );
-        if !private && !entry.file_name().to_string_lossy().starts_with(".tmp") {
-            out.push(name);
+        if private || entry.file_name().to_string_lossy().starts_with(".tmp") {
+            continue;
         }
+        // A save can't name such a file, and one stray file must not stop every save.
+        if name.contains([':', '\\', '\0']) {
+            tracing::warn!(
+                "Left {} out of the saved show: its name has a character that saves can't store",
+                path.display()
+            );
+            continue;
+        }
+        out.push(name);
     }
     Ok(())
 }

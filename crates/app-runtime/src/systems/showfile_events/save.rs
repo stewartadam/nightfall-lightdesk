@@ -133,7 +133,16 @@ pub(crate) fn refresh_clean_snapshot_hash_after_showfile_bootstrap(
     showfile_name: Option<&str>,
     source: &std::path::Path,
 ) -> Result<(), String> {
-    if assets::paths_refer_to_same_file(source, &showfile_dir_path(showfile_name)?) {
+    let saved_dir = showfile_dir_path(showfile_name)?;
+    // A copy received from a primary sits inside the show's folder in the failover folder. It is
+    // the saved state of that show until this computer saves the show itself.
+    let received_copy = nightfall::show_storage_is_failover()
+        && !history::managed(&saved_dir)
+        && source != showfile_draft_dir_path(showfile_name)?
+        && source
+            .parent()
+            .is_some_and(|parent| assets::paths_refer_to_same_file(parent, &saved_dir));
+    if received_copy || assets::paths_refer_to_same_file(source, &saved_dir) {
         refresh_clean_snapshot_hash_from_world(world)
     } else {
         if !world.contains_resource::<ShowfileCleanSnapshotHash>() {
