@@ -200,14 +200,31 @@ pub fn valid_asset_file(file: &str) -> bool {
     valid && parts.next().is_none()
 }
 
+/// Folders of the assets folder by kind of file, for the folders the show uses for one purpose.
+///
+/// A stored file is content that more than one feature can use, so its folder says what the file
+/// is. The manifest keeps the name the show uses, which says what the file is for.
+const ASSET_FOLDERS: [(&str, &str); 3] = [
+    ("timeline-audio", "audio"),
+    ("board-images", "images"),
+    ("scene-objects", "objects"),
+];
+
 /// Name a media file after the name the show uses for it and the start of its digest, inside a
-/// folder named after the first folder of that name, for example
-/// `timeline-audio/Opening Track-24f06e24.mp3`. Files in folders that already use opaque IDs are
-/// named by their whole digest. A name without a folder is stored directly in the assets folder.
+/// folder for its kind, for example `audio/Opening Track-24f06e24.mp3` for a file the show calls
+/// `timeline-audio/<timeline>/Opening Track.mp3`. A first folder that [`ASSET_FOLDERS`] doesn't
+/// list, such as `fixtures`, is kept. Files in folders that already use opaque IDs are named by
+/// their whole digest. A name without a folder is stored directly in the assets folder.
 pub fn asset_file_name(name: &str, sha256: &str) -> String {
     let file = asset_base_name(name, sha256);
     match name.split_once('/') {
-        Some((category, _)) if valid_asset_component(category) => format!("{category}/{file}"),
+        Some((used_for, _)) if valid_asset_component(used_for) => {
+            let folder = ASSET_FOLDERS
+                .iter()
+                .find(|(folder, _)| *folder == used_for)
+                .map_or(used_for, |(_, kind)| kind);
+            format!("{folder}/{file}")
+        }
         _ => file,
     }
 }

@@ -77,11 +77,11 @@ fn media_files_are_named_after_their_original_name() -> io::Result<()> {
     let track = h.import("timeline-audio/t1/Opening Track.MP3", &b"audio"[..])?;
     assert_eq!(
         track.file,
-        format!("timeline-audio/Opening Track-{}.mp3", &track.sha256[..8])
+        format!("audio/Opening Track-{}.mp3", &track.sha256[..8])
     );
     assert!(root.join("assets").join(&track.file).is_file());
     let image = h.import("board-images/0123abcd", &b"image"[..])?;
-    assert_eq!(image.file, format!("board-images/{}", image.sha256));
+    assert_eq!(image.file, format!("images/{}", image.sha256));
     assert_eq!(
         asset_file_name("fixtures/a/b:c?.gdtf", &track.sha256),
         format!("fixtures/b_c_-{}.gdtf", &track.sha256[..8])
@@ -115,7 +115,7 @@ fn old_audio_survives_retention_and_pins() -> io::Result<()> {
 
     let image = h.import("board-images/0123abcd", &b"image"[..])?;
     let images = h.asset_path(&image)?.parent().unwrap().to_owned();
-    assert!(images.ends_with("assets/board-images"));
+    assert!(images.ends_with("assets/images"));
     h.collect(Default::default())?;
     assert!(!images.exists());
     for file in ["a/b/c.wav", "a/../c.wav", "/c.wav", "a/", ".writer"] {

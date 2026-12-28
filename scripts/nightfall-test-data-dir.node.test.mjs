@@ -112,7 +112,7 @@ test("sanitized seed shows keep one save with transports off", () => {
   try {
     const assets = {
       "timeline-audio/a/track.mp3": {
-        file: "timeline-audio/track-0a1b2c3d.mp3",
+        file: "audio/track-0a1b2c3d.mp3",
         sha256: "0",
       },
     };
