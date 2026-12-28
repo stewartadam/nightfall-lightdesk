@@ -50,6 +50,7 @@ mod feedback;
 mod folders;
 mod http_routes;
 mod import;
+mod library_files;
 mod listing;
 mod load;
 mod manifest;
