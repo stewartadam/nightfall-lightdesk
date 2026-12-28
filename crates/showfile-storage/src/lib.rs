@@ -22,19 +22,26 @@
 //! [`ShowStorage`] reads a show without locking it, because published objects never change.
 //! [`ShowStorageWriter`] holds the show's writer lock for as long as it lives.
 //!
-//! The [`draft`] module covers the working draft inside a show folder and the assets it shares
-//! with the saves. The crate knows the layout of the folder and not the contents of a snapshot,
-//! so it depends on no engine crate.
+//! [`AssetStore`] is the `assets` folder. The working draft and the saves share it, so everything
+//! that changes it holds the writer lock too.
+//!
+//! The crate knows the layout of the folder and not the contents of a snapshot, so it depends on no
+//! engine crate. Code that uses a show's files by the names the show gives them goes through the
+//! `nightfall-show-assets` crate instead.
 
 mod assets;
 mod disk;
-pub mod draft;
 mod manifest;
 mod revisions;
+mod store;
 
-pub use assets::{ASSETS, asset_file_name, file_digest, reader_digest, valid_asset_file};
+pub use assets::{ASSETS, asset_file_name, file_digest, reader_digest, storable_name};
 pub use manifest::{
     ASSETS_KEY, Asset, Assets, BasedOn, MANIFEST, Manifest, ManifestFields, NewRevision, NewerSave,
-    VERSION, read_folder_manifest, update_folder_manifest,
+    VERSION, check_names, read_folder_manifest, update_folder_manifest,
 };
 pub use revisions::{REVISIONS, SNAPSHOT, ShowStorage, ShowStorageWriter, valid_revision_id};
+pub use store::{AssetStore, LockedStore, Staged};
+
+/// Name of the folder inside a show folder that holds its working draft.
+pub const DRAFT_DIR: &str = "draft";

@@ -125,11 +125,8 @@ pub(crate) struct ManifestVersion {
 
 /// Reject asset names that could lead outside the folder they are extracted into, and stored
 /// names that could lead outside the assets folder.
-pub(crate) fn check_names(assets: &Assets) -> io::Result<()> {
-    if assets.keys().any(|name| {
-        name.contains(['\\', ':', '\0'])
-            || name.split('/').any(|part| matches!(part, "" | "." | ".."))
-    }) {
+pub fn check_names(assets: &Assets) -> io::Result<()> {
+    if !assets.keys().all(|name| storable_name(name)) {
         return Err(invalid("unsafe asset name"));
     }
     if assets
@@ -169,8 +166,7 @@ pub(crate) fn read_manifest(folder: &Path, id: &str) -> io::Result<Manifest> {
     Ok(manifest)
 }
 
-/// Entry of a plain show folder's manifest that lists the assets a draft shares with the show's
-/// saves, by the names the show uses for them.
+/// Entry of a draft's manifest that lists the assets it uses, by the names the show uses for them.
 pub const ASSETS_KEY: &str = "assets";
 
 /// A manifest as the JSON object it is stored as.
@@ -212,18 +208,12 @@ pub fn update_folder_manifest(
             _ => Ok(()),
         };
     }
-    replace_json(root, MANIFEST, &fields)
-}
-
-/// Write the JSON file `name` of the plain show folder `root` beside its final place, then rename
-/// it, so a reader never sees part of it.
-pub(crate) fn replace_json(root: &Path, name: &str, contents: &impl Serialize) -> io::Result<()> {
-    let temporary = root.join(format!(".tmp-{name}-{}", std::process::id()));
+    let temporary = root.join(format!(".tmp-manifest-{}.json", std::process::id()));
     let written = fs::File::create(&temporary).and_then(|file| {
-        serde_json::to_writer_pretty(&file, contents)?;
+        serde_json::to_writer_pretty(&file, &fields)?;
         file.sync_all()
     });
-    let result = written.and_then(|()| fs::rename(&temporary, root.join(name)));
+    let result = written.and_then(|()| fs::rename(&temporary, path));
     if result.is_err() {
         let _ = fs::remove_file(&temporary);
     }

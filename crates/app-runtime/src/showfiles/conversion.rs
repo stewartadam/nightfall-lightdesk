@@ -28,8 +28,11 @@ use std::{
     time::UNIX_EPOCH,
 };
 
+use nightfall_show_assets::prelude::*;
 use nightfall_showfile::ShowfileMetadata;
-use nightfall_showfile_storage::{Assets, NewRevision, ShowStorage, ShowStorageWriter};
+use nightfall_showfile_storage::{
+    Assets, NewRevision, ShowStorage, ShowStorageWriter, storable_name,
+};
 use serde::{Deserialize, Serialize};
 
 use super::{
@@ -417,16 +420,17 @@ fn peek_metadata(compressed: &[u8]) -> ShowfileMetadata {
 fn store_old_save(writer: &mut ShowStorageWriter, folder: &Path) -> Result<(), String> {
     let snapshot = compressed_snapshot(folder)?;
     let metadata = peek_metadata(&snapshot);
-    let mut names = vec![];
-    super::assets::files(folder, folder, &mut names)?;
     let mut assets = Assets::new();
-    for name in names {
-        if name.contains([':', '\\', '\0']) {
+    for name in
+        loose_files(folder).map_err(|error| format!("Cannot read {}: {error}", folder.display()))?
+    {
+        if !storable_name(&name) {
             tracing::warn!("Left {name} out of the converted show: its name cannot be stored");
             continue;
         }
         let stored = writer
-            .intern_file(&name, &folder.join(&name))
+            .assets()
+            .put_file(&name, &folder.join(&name))
             .map_err(|error| format!("Cannot store {name}: {error}"))?;
         assets.insert(name, stored);
     }
@@ -488,7 +492,11 @@ fn stage_show(old_root: &Path, show: &OldShow, shows_root: &Path) -> Result<Path
         }
     }
     if let Some(draft) = &show.draft {
-        copy_directory_recursive(&old_root.join(draft), &draft_dir_in_show(&staging))?;
+        let new_draft = draft_dir_in_show(&staging);
+        copy_directory_recursive(&old_root.join(draft), &new_draft)?;
+        ShowAssets::at(&new_draft)
+            .change(|writer| writer.store_loose_files())
+            .map_err(io_error)?;
     }
     std::fs::File::create(staging.join(STAGED_MARKER))
         .and_then(|marker| marker.sync_all())

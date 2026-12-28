@@ -90,12 +90,12 @@ test("new show optionally includes standalone sample data", async ({
         audioPath.split("/").at(-1)!,
       ),
     );
+    const show = join(backendSlot.dataDir, "shows/Sample Tour.nightfall-show");
+    const { assets: draftFiles } = JSON.parse(
+      readFileSync(join(show, "draft/manifest.json"), "utf8"),
+    );
     const installedAudio = readFileSync(
-      join(
-        backendSlot.dataDir,
-        "shows/Sample Tour.nightfall-show/draft",
-        audioPath,
-      ),
+      join(show, "assets", draftFiles[audioPath].file),
     );
     expect(installedAudio.equals(bundledAudio)).toBe(true);
     const response = await page.request.get(

@@ -17,11 +17,12 @@ use axum::{
     http::{StatusCode, header},
     response::Response,
 };
+use nightfall_show_assets::prelude::*;
 
 use crate::manager::{
     ObjectLibraryManager, ObjectModelPathScope, decode_object_path, extract_model_from_bundle,
-    showfile_object_bundle_path,
 };
+use crate::showfile::SHOWFILE_OBJECT_SNAPSHOTS_DIR;
 
 fn model_response(data: Vec<u8>) -> Response {
     Response::builder()
@@ -77,18 +78,6 @@ pub async fn serve_object_model(Path(object_path_encoded): Path<String>) -> Resp
             (library_path.join(&object_model_path.bundle_filename), None)
         }
         ObjectModelPathScope::ShowfileData => {
-            let bundle_path = match showfile_object_bundle_path(&object_model_path.bundle_filename)
-            {
-                Ok(path) => path,
-                Err(e) => {
-                    tracing::warn!("Failed to resolve showfile object snapshot dir: {}", e);
-                    return Response::builder()
-                        .status(StatusCode::INTERNAL_SERVER_ERROR)
-                        .body(Body::from("Failed to resolve showfile snapshot directory"))
-                        .unwrap();
-                }
-            };
-
             let fallback_bundle_path = source_bundle_filename_from_snapshot_bundle_filename(
                 &object_model_path.bundle_filename,
             )
@@ -105,11 +94,32 @@ pub async fn serve_object_model(Path(object_path_encoded): Path<String>) -> Resp
                 }
             });
 
-            (
-                // A model the show lost is looked up in the library instead.
-                bundle_path,
+            // A model the show lost is looked up in the library instead.
+            let name = format!(
+                "{SHOWFILE_OBJECT_SNAPSHOTS_DIR}/{}",
+                object_model_path.bundle_filename
+            );
+            match (
+                ShowAssets::open_show().and_then(|assets| assets.path(&name)),
                 fallback_bundle_path,
-            )
+            ) {
+                (Ok(path), fallback) => (path, fallback),
+                (Err(error), Some(fallback)) => {
+                    tracing::warn!(
+                        "Cannot read {name} of the show: {error}. Serving the library bundle {} \
+                         instead",
+                        fallback.display()
+                    );
+                    (fallback, None)
+                }
+                (Err(error), None) => {
+                    tracing::warn!("Cannot serve {name} of the show: {error}");
+                    return Response::builder()
+                        .status(StatusCode::NOT_FOUND)
+                        .body(Body::from("Object bundle not found"))
+                        .unwrap();
+                }
+            }
         }
     };
 

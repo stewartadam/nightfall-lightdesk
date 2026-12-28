@@ -34,6 +34,7 @@ use nightfall_object_library::manager::{decode_object_path, encode_showfile_obje
 use nightfall_object_library::showfile::{SHOWFILE_OBJECT_SNAPSHOTS_DIR, scene_object_model_path};
 use nightfall_programming::prelude::{ProgrammingSettings, SelectionFlattenPolicy};
 use nightfall_scene_objects::prelude::*;
+use nightfall_show_assets::prelude::*;
 use nightfall_showfile::ShowfileRevisionSelection;
 use nightfall_showfile::{
     CURRENT_SHOWFILE_VERSION, ShowfileSettings, parse_showfile_snapshot_json,
@@ -694,11 +695,10 @@ fn prepare_showfile_session_loads_arbitrary_directory_and_resumes_working_storag
         json
     );
 
-    let marker = draft.join("session-marker");
-    std::fs::write(&marker, "keep working assets").unwrap();
+    std::fs::write(draft.join("session-marker"), "keep working assets").unwrap();
     prepare_showfile_session(&draft, Some("destination")).expect("resume working storage");
     assert_eq!(
-        std::fs::read_to_string(marker).unwrap(),
+        std::fs::read_to_string(ShowAssets::at(&draft).path("session-marker").unwrap()).unwrap(),
         "keep working assets"
     );
     assert!(
@@ -796,12 +796,11 @@ fn saved_baseline_matches_draft_revision_and_discovery() {
         }]);
         let baseline = world
             .run_system_once(move |state: ShowfileSaveState| {
-                save::ShowSaveJob::new(&state, name)
-                    .run()
-                    .map(|saved| saved.baseline)
+                save::ShowSaveJob::new(&state, name).run()
             })
             .unwrap()
-            .unwrap();
+            .unwrap()
+            .baseline;
         let (storage, head) = revisions::selected(&saved).unwrap().unwrap();
         let (snapshot, _) = super::revisions::decode(&storage, &head).unwrap();
         assert_eq!(snapshot.cues.len(), id as usize);
@@ -845,7 +844,7 @@ fn save_managed_show(name: &str, snapshot: &ShowfileSnapshot) -> std::path::Path
     let encoded = super::snapshot::EncodedSnapshot::new(snapshot).unwrap();
     let based_on = manifest::draft_base_revision(&draft);
     replace_working_draft_with_saved_snapshot(&encoded, &draft, hash).unwrap();
-    let stored_assets = revisions::save(
+    revisions::save(
         &saved,
         &draft,
         &encoded,
@@ -854,10 +853,20 @@ fn save_managed_show(name: &str, snapshot: &ShowfileSnapshot) -> std::path::Path
         5,
         &Default::default(),
     )
-    .unwrap()
-    .stored_assets;
-    assets::share_saved_assets(&draft, stored_assets).unwrap();
+    .unwrap();
     saved
+}
+
+/// List the files directly inside one folder of a show, each with its text.
+fn file_texts(show: &ShowAssets, folder: &str) -> Vec<(String, String)> {
+    show.list(folder)
+        .unwrap()
+        .into_iter()
+        .map(|file| {
+            let path = show.path(&format!("{folder}/{file}")).unwrap();
+            (file, std::fs::read_to_string(path).unwrap())
+        })
+        .collect()
 }
 
 /// Build a world with one FX module called `sparkle` and one `Library Test` `Spot` fixture.
@@ -922,7 +931,7 @@ fn save_with_library(
         Some(package),
     )
     .unwrap();
-    let saved = world
+    world
         .run_system_once(move |state: ShowfileSaveState| {
             save::ShowSaveJob::new(&state, Some(name))
                 .with_fixture_profiles(&library)
@@ -930,7 +939,6 @@ fn save_with_library(
         })
         .unwrap()
         .unwrap();
-    assets::share_saved_assets(&saved.draft_dir, saved.stored_assets).unwrap();
 }
 
 /// List the files of a show's newest save, each with whether it is a library copy.
@@ -962,11 +970,7 @@ fn save_leaves_out_unused_library_copies() {
         ("fx-modules/mine.wasm".to_string(), false),
     ];
     let listed = || {
-        ["fixtures", "fx-modules"].map(|directory| {
-            nightfall_showfile_storage::draft::list(&draft, directory)
-                .unwrap()
-                .len()
-        })
+        ["fixtures", "fx-modules"].map(|folder| ShowAssets::at(&draft).list(folder).unwrap().len())
     };
     let save = |world: &mut World| save_with_library(world, root.path(), "Tour", "Tour");
 
@@ -1035,31 +1039,67 @@ fn library_copies_stay_recognized_across_opening_and_save_as() {
     nightfall::set_nightfall_data_dir(None);
 }
 
+/// A library copy made by a save that then fails is still known as one, so a later save drops it
+/// once the show stops using it.
+#[test]
+fn library_copies_stay_recognized_after_a_failed_save() {
+    let (_guard, root) = managed_show_fixture();
+    std::fs::create_dir_all(root.path().join("fx-modules")).unwrap();
+    std::fs::write(root.path().join("fx-modules/sparkle.wasm"), "sparkle").unwrap();
+    let mut world = setup_world();
+    world
+        .resource_mut::<DataProvider<StoredFxModule>>()
+        .extend([StoredFxModule {
+            identifiers: identifiers(1, "Sparkle"),
+            module_name: "sparkle".to_string(),
+            selection: Default::default(),
+            config: Default::default(),
+        }]);
+    let save = |world: &mut World| {
+        world
+            .run_system_once(|state: ShowfileSaveState| {
+                save::ShowSaveJob::new(&state, Some("Tour")).run()
+            })
+            .unwrap()
+    };
+    let saved = showfile_dir_path(Some("Tour")).unwrap();
+    std::fs::create_dir_all(&saved).unwrap();
+    // A file in place of the folder for saves makes the save fail after it copied the module.
+    std::fs::write(saved.join("revisions"), "").unwrap();
+    assert!(save(&mut world).is_err());
+    let draft = ShowAssets::at(&showfile_draft_dir_path(Some("Tour")).unwrap());
+    assert!(draft.stored().unwrap()["fx-modules/sparkle.wasm"].library_copy);
+
+    std::fs::remove_file(saved.join("revisions")).unwrap();
+    save(&mut setup_world()).unwrap();
+    let (storage, newest) = revisions::selected(&saved).unwrap().unwrap();
+    assert!(storage.manifest(&newest).unwrap().assets.is_empty());
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
 /// Resuming a draft drops the copy of an FX module nothing uses, keeps a module the user added,
 /// and keeps profiles, because only the fixture library can tell whether those are used.
 #[test]
 fn resumed_draft_forgets_unused_module_copies() {
-    let draft = tempfile::tempdir().unwrap();
-    let copies = ["fx-modules/copy.wasm", "fixtures/copy.gdtf"];
-    for name in copies.into_iter().chain(["fx-modules/mine.wasm"]) {
-        let path = draft.path().join(name);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, name).unwrap();
-    }
-    let recorded = copies
-        .into_iter()
-        .map(|name| {
-            let path = draft.path().join(name);
-            let sha256 = nightfall_showfile_storage::file_digest(&path).unwrap();
-            (name.to_string(), sha256)
+    let show = tempfile::tempdir().unwrap();
+    let library_file = show.path().join("library-file");
+    std::fs::write(&library_file, "contents").unwrap();
+    let draft = ShowAssets::at(&show.path().join("draft"));
+    draft
+        .change(|writer| {
+            writer.add_library_copy("fx-modules/copy.wasm", &library_file)?;
+            writer.add_library_copy("fixtures/copy.gdtf", &library_file)?;
+            writer.add_file("fx-modules/mine.wasm", &library_file)
         })
-        .collect();
-    nightfall_showfile_storage::draft::write_library_copies(draft.path(), &recorded).unwrap();
+        .unwrap();
     let snapshot = collect_snapshot(&mut setup_world());
-    remove_unreferenced_assets(&snapshot, draft.path(), Unreferenced::All).unwrap();
-    assert!(!draft.path().join("fx-modules/copy.wasm").exists());
-    assert!(draft.path().join("fx-modules/mine.wasm").is_file());
-    assert!(draft.path().join("fixtures/copy.gdtf").is_file());
+    assets::remove_unreferenced_assets(&snapshot, &draft).unwrap();
+    assert_eq!(
+        draft.names().unwrap(),
+        ["fixtures/copy.gdtf", "fx-modules/mine.wasm"]
+    );
 }
 
 /// A save copies the FX module and the fixture profile the show uses from the library into the
@@ -1089,7 +1129,7 @@ fn save_copies_used_library_files_into_the_show() {
         let library =
             FixtureLibraryManager::read_from_directories(root.path().join("fixtures"), None)
                 .unwrap();
-        let saved = world
+        world
             .run_system_once(move |state: ShowfileSaveState| {
                 save::ShowSaveJob::new(&state, Some("Tour"))
                     .with_fixture_profiles(&library)
@@ -1097,14 +1137,6 @@ fn save_copies_used_library_files_into_the_show() {
             })
             .unwrap()
             .unwrap();
-        assets::share_saved_assets(&saved.draft_dir, saved.stored_assets).unwrap();
-    };
-    let held = |directory: &str| {
-        nightfall_showfile_storage::draft::list(&draft, directory)
-            .unwrap()
-            .into_iter()
-            .map(|(name, path)| (name, std::fs::read(path).unwrap()))
-            .collect::<Vec<_>>()
     };
 
     save(&mut world);
@@ -1112,14 +1144,16 @@ fn save_copies_used_library_files_into_the_show() {
     std::fs::remove_file(&profile).unwrap();
     save(&mut world);
 
+    let held = ShowAssets::at(&draft);
     assert_eq!(
-        held("fx-modules"),
-        [("sparkle.wasm".to_string(), b"first version".to_vec())]
+        file_texts(&held, "fx-modules"),
+        [("sparkle.wasm".to_string(), "first version".to_string())]
     );
-    let profiles = held("fixtures");
+    let profiles = held.list("fixtures").unwrap();
     assert_eq!(profiles.len(), 1, "{profiles:?}");
-    assert!(profiles[0].0.starts_with("spot-") && profiles[0].0.ends_with(".gdtf"));
-    assert_eq!(profiles[0].1, profile_bytes);
+    assert!(profiles[0].starts_with("spot-") && profiles[0].ends_with(".gdtf"));
+    let copy = held.path(&format!("fixtures/{}", profiles[0])).unwrap();
+    assert_eq!(std::fs::read(copy).unwrap(), profile_bytes);
 }
 
 /// A save moves fixture files and FX modules out of the draft into the show's stored assets,
@@ -1137,19 +1171,12 @@ fn fixture_files_and_fx_modules_stay_in_stored_assets() {
     }
     let saved = save_managed_show("Tour", &snapshot);
 
-    let listed = |directory: &str| {
-        nightfall_showfile_storage::draft::list(&draft, directory)
-            .unwrap()
-            .into_iter()
-            .map(|(name, path)| (name, std::fs::read_to_string(path).unwrap()))
-            .collect::<Vec<_>>()
-    };
     for pass in ["after the save", "after opening the show again"] {
         for name in names {
             assert!(!draft.join(name).exists(), "{name} {pass}");
             let (directory, file) = name.split_once('/').unwrap();
             assert_eq!(
-                listed(directory),
+                file_texts(&ShowAssets::at(&draft), directory),
                 [(file.to_owned(), name.to_owned())],
                 "{pass}"
             );
@@ -1213,16 +1240,14 @@ fn draft_manifest_keeps_both_writers_fields() {
     std::fs::write(draft.join("timeline-audio/track.wav"), b"audio").unwrap();
     let snapshot = snapshot_with_audio("timeline-audio/track.wav");
     save_managed_show("Tour", &snapshot);
-    let stored = nightfall_showfile_storage::draft::shared_assets(&draft).unwrap();
+    let files = ShowAssets::at(&draft);
+    let stored = files.stored().unwrap();
     assert_eq!(stored.len(), 1);
 
     write_test_showfile_manifest(&draft, Some(1), 2);
-    assert_eq!(
-        nightfall_showfile_storage::draft::shared_assets(&draft).unwrap(),
-        stored
-    );
+    assert_eq!(files.stored().unwrap(), stored);
 
-    nightfall_showfile_storage::draft::write_shared_assets(&draft, &Default::default()).unwrap();
+    files.remove("timeline-audio/track.wav").unwrap();
     let fields = nightfall_showfile_storage::read_folder_manifest(&draft).unwrap();
     assert!(!fields.contains_key("assets"));
     assert_eq!(
@@ -1470,7 +1495,7 @@ fn import_reads_only_the_assets_it_takes() {
     std::fs::remove_dir_all(saved.join("assets")).unwrap();
     std::fs::create_dir(saved.join("assets")).unwrap();
     let current = collect_snapshot(&mut setup_world());
-    let destination = root.path().join("destination");
+    let destination = ShowAssets::at(&root.path().join("destination"));
     let without_assets = ShowfileImportOptions {
         timelines: ShowfileImportPolicy::Skip,
         boards: ShowfileImportPolicy::Skip,
@@ -1483,13 +1508,7 @@ fn import_reads_only_the_assets_it_takes() {
     };
 
     let prepare = |options: &ShowfileImportOptions| {
-        prepare_imported_showfile_assets(
-            &mut source.clone(),
-            &current,
-            options,
-            &saved,
-            &destination,
-        )
+        prepare_imported_showfile_assets(&source, &current, options, &saved, &destination)
     };
     assert_eq!(prepare(&without_assets), Ok(()));
     assert!(prepare(&with_timelines).is_err());
@@ -1525,11 +1544,7 @@ fn draft_validation_skips_assets_the_draft_no_longer_uses() {
     let hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata).unwrap();
     let encoded = super::snapshot::EncodedSnapshot::new(&snapshot).unwrap();
     snapshot::write_encoded_snapshot_to_dir(&encoded, &draft, hash, None).unwrap();
-    assert!(
-        nightfall_showfile_storage::draft::shared_assets(&draft)
-            .unwrap()
-            .contains_key(audio)
-    );
+    assert!(ShowAssets::at(&draft).stored().unwrap().contains_key(audio));
     assert_eq!(missing(), 0);
 
     nightfall::clear_active_show_data_dir();
@@ -1550,45 +1565,41 @@ fn assets_from_another_show_is_copied() {
 
     for source in [&saved, &draft] {
         let staging = tempfile::tempdir().unwrap();
-        let plain = assets::plain_asset_dir(source, staging.path(), |_| true).unwrap();
-        assert_eq!(std::fs::read(plain.join(audio)).unwrap(), b"audio");
+        let copied = assets::source_assets(source, staging.path(), |_| true).unwrap();
+        assert_eq!(
+            std::fs::read(copied.path(audio).unwrap()).unwrap(),
+            b"audio"
+        );
     }
 
     let elsewhere = root.path().join("elsewhere.nightfall-show");
     copy_directory_recursive(&saved, &elsewhere).unwrap();
     prepare_showfile_session(&elsewhere, Some("Tour")).unwrap();
-    assert_eq!(std::fs::read(draft.join(audio)).unwrap(), b"audio");
+    let copy = ShowAssets::at(&draft).path(audio).unwrap();
+    assert!(copy.starts_with(&saved), "{}", copy.display());
+    assert_eq!(std::fs::read(copy).unwrap(), b"audio");
 
     nightfall::clear_active_show_data_dir();
     nightfall::set_nightfall_data_dir(None);
 }
 
-/// Writing a draft into a new folder removes unreferenced audio and keeps board images. Opening the draft again
-/// removes unreferenced board images too. Files the engine did not store stay.
+/// Resuming a draft drops audio, board images and 3D objects nothing uses, and leaves other files
+/// alone.
 #[test]
-fn unreferenced_assets_are_removed_by_kind() {
-    let draft = tempfile::tempdir().unwrap();
+fn resumed_draft_forgets_unused_assets() {
+    let show = tempfile::tempdir().unwrap();
+    let draft = ShowAssets::at(&show.path().join("draft"));
     let audio = "timeline-audio/used.wav";
     let unused_image = format!("board-images/{}.png", "a".repeat(64));
-    for name in [
-        audio,
-        "timeline-audio/unused.wav",
-        unused_image.as_str(),
-        "board-images/notes.txt",
-    ] {
-        let path = draft.path().join(name);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, name).unwrap();
+    let mut unused = vec!["timeline-audio/unused.wav", unused_image.as_str()];
+    if cfg!(feature = "object-library") {
+        unused.push("scene-objects/unused.robj");
     }
-    let snapshot = snapshot_with_audio(audio);
-    remove_unreferenced_assets(&snapshot, draft.path(), Unreferenced::AudioAndObjects).unwrap();
-    assert!(!draft.path().join("timeline-audio/unused.wav").exists());
-    assert!(draft.path().join(&unused_image).is_file());
-
-    remove_unreferenced_assets(&snapshot, draft.path(), Unreferenced::All).unwrap();
-    assert!(draft.path().join(audio).is_file());
-    assert!(draft.path().join("board-images/notes.txt").is_file());
-    assert!(!draft.path().join(unused_image).exists());
+    for name in unused.into_iter().chain([audio, "board-images/notes.txt"]) {
+        draft.add(name, name.as_bytes()).unwrap();
+    }
+    assets::remove_unreferenced_assets(&snapshot_with_audio(audio), &draft).unwrap();
+    assert_eq!(draft.names().unwrap(), ["board-images/notes.txt", audio]);
 }
 
 /// Editing a cue must leave assets untouched. Restoring selects the historical
@@ -1619,11 +1630,7 @@ fn history_reuses_audio_and_restores_the_selected_asset() {
         let hash = hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata).unwrap();
         let encoded = super::snapshot::EncodedSnapshot::new(snapshot).unwrap();
         replace_working_draft_with_saved_snapshot(&encoded, &draft, hash).unwrap();
-        let stored_assets =
-            revisions::save(&saved, &draft, &encoded, hash, None, 2, &Default::default())
-                .unwrap()
-                .stored_assets;
-        assets::share_saved_assets(&draft, stored_assets).unwrap();
+        revisions::save(&saved, &draft, &encoded, hash, None, 2, &Default::default()).unwrap();
         assert!(!draft.join(audio).exists());
     };
     save(&snapshot);
@@ -1658,7 +1665,7 @@ fn history_reuses_audio_and_restores_the_selected_asset() {
     }
     assert_eq!(std::fs::read_dir(saved.join("assets")).unwrap().count(), 1);
     assert_eq!(asset.metadata().unwrap().modified().unwrap(), modified);
-    std::fs::write(draft.join(audio), b"new").unwrap();
+    ShowAssets::at(&draft).add(audio, &b"new"[..]).unwrap();
     save(&snapshot);
     let shows = list_available_showfiles_in_root(&root.path().join("shows")).unwrap();
     assert_eq!(shows[0].revisions.len(), 2);
@@ -1668,13 +1675,9 @@ fn history_reuses_audio_and_restores_the_selected_asset() {
     let restored = prepare_showfile_session(&source, None).unwrap();
     assert_eq!(restored.cues[0].identifiers.label, "Original cue");
     assert_eq!(
-        std::fs::metadata(
-            nightfall_showfile_storage::draft::resolve(&draft, audio)
-                .unwrap()
-                .1
-        )
-        .unwrap()
-        .len(),
+        std::fs::metadata(ShowAssets::at(&draft).path(audio).unwrap())
+            .unwrap()
+            .len(),
         16 * 1024 * 1024
     );
     assert_eq!(
@@ -1685,21 +1688,8 @@ fn history_reuses_audio_and_restores_the_selected_asset() {
     );
     assert!(!draft.join(audio).exists());
     assert_eq!(
-        std::fs::read(
-            nightfall_showfile_storage::draft::resolve(&draft, audio)
-                .unwrap()
-                .1
-        )
-        .unwrap(),
+        std::fs::read(ShowAssets::at(&draft).path(audio).unwrap()).unwrap(),
         b"new"
-    );
-    let exported = root.path().join("export");
-    assets::materialize(&draft, &exported).unwrap();
-    assert_eq!(std::fs::read(exported.join(audio)).unwrap(), b"new");
-    assert!(
-        nightfall_showfile_storage::draft::shared_assets(&exported)
-            .unwrap()
-            .is_empty()
     );
     nightfall::clear_active_show_data_dir();
     nightfall::set_nightfall_data_dir(None);
@@ -2557,11 +2547,11 @@ fn prepare_imported_showfile_assets_copies_selected_timeline_audio() {
         ..Default::default()
     };
     prepare_imported_showfile_assets(
-        &mut incoming,
+        &incoming,
         &current,
         &options,
         &source_show_data_dir.join("showfile.json"),
-        &current_show_data_dir,
+        &ShowAssets::at(&current_show_data_dir),
     )
     .expect("audio assets should copy");
 
@@ -2605,11 +2595,11 @@ fn prepare_imported_showfile_assets_accepts_show_folder_import_path() {
         ..Default::default()
     };
     prepare_imported_showfile_assets(
-        &mut incoming,
+        &incoming,
         &current,
         &options,
         &source_show_data_dir,
-        &current_show_data_dir,
+        &ShowAssets::at(&current_show_data_dir),
     )
     .expect("audio assets should copy from folder import");
 
@@ -3033,115 +3023,214 @@ fn background_save_captures_the_show_and_answers_after_writing() {
     nightfall::set_nightfall_data_dir(None);
 }
 
-/// A background save that leaves a file out tells the operator, after the message that the show was
-/// saved.
+/// A save that leaves a file out tells the operator, after the message that the show was saved. That
+/// holds for a save in the background and for one under a new name.
 #[cfg(unix)]
 #[test]
-fn background_save_reports_files_it_left_out() {
+fn saves_report_files_they_left_out() {
     let (_guard, _root) = managed_show_fixture();
     let mut world = setup_open_tour();
     let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
     std::fs::create_dir_all(draft.join("fixtures")).unwrap();
     std::fs::write(draft.join("fixtures/spot: v2.gdtf"), b"profile").unwrap();
 
-    let save = submit_showfile_command(&mut world, ShowfileCommand::SaveShowfile);
-    world.run_system_once(handle_events).unwrap();
-    assert!(showfile_write_is_active(&world));
-    finish_showfile_write(&mut world);
+    for (command, background) in [
+        (ShowfileCommand::SaveShowfile, true),
+        (ShowfileCommand::SaveNamedShowfile("Festival".into()), false),
+    ] {
+        let save = submit_showfile_command(&mut world, command);
+        world.run_system_once(handle_events).unwrap();
+        assert_eq!(showfile_write_is_active(&world), background);
+        finish_showfile_write(&mut world);
 
-    assert_eq!(drain_succeeded_commands(&mut world), [save]);
-    let toasts: Vec<_> = world
-        .resource_mut::<Messages<UiNotification>>()
-        .drain()
-        .filter_map(|notification| match notification {
-            UiNotification::ShowToast { message, .. } => Some(message),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(toasts.len(), 2, "{toasts:?}");
-    assert_eq!(toasts[0], "Showfile saved");
-    assert!(toasts[1].contains("fixtures/spot: v2.gdtf"));
+        assert_eq!(drain_succeeded_commands(&mut world), [save]);
+        let toasts: Vec<_> = world
+            .resource_mut::<Messages<UiNotification>>()
+            .drain()
+            .filter_map(|notification| match notification {
+                UiNotification::ShowToast { message, .. } => Some(message),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(toasts.len(), 2, "{toasts:?}");
+        assert_eq!(toasts[0], "Showfile saved");
+        assert!(toasts[1].contains("fixtures/spot: v2.gdtf"));
+        // Each run of the system here reads every command that is still queued.
+        world
+            .resource_mut::<Messages<CommandEnvelope<ShowfileCommand>>>()
+            .clear();
+    }
 
     nightfall::clear_active_show_data_dir();
     nightfall::set_nightfall_data_dir(None);
 }
 
-/// A draft file that is deleted after a save listed it is left out of that save, while a file that
-/// exists but can't be stored still fails the save.
+/// Files added, replaced or removed while a save runs wait for their turn. None of the changes is
+/// lost, and the next save stores them.
 #[test]
-fn a_file_deleted_before_a_save_reads_it_is_left_out() {
-    let folder = tempfile::tempdir().unwrap();
-    let draft = folder.path().join("draft");
-    std::fs::create_dir_all(draft.join("fixtures/folder.gdtf")).unwrap();
-    std::fs::write(draft.join("fixtures/spot.gdtf"), "spot").unwrap();
-    let mut writer = nightfall_showfile_storage::ShowStorageWriter::open(folder.path()).unwrap();
-    let mut store = |name: &str| assets::store_file(&mut writer, &draft, name);
-
-    assert!(store("fixtures/spot.gdtf").unwrap().is_some());
-    std::fs::remove_file(draft.join("fixtures/spot.gdtf")).unwrap();
-    assert!(store("fixtures/spot.gdtf").unwrap().is_none());
-    assert!(store("fixtures/folder.gdtf").is_err());
-}
-
-/// Files added, replaced, or deleted in the draft between a save reading them and the engine
-/// recording the result keep that change, and the next save stores it.
-#[test]
-fn assets_changed_during_a_save_stay_in_the_draft() {
+fn files_changed_during_a_save_are_kept() {
     let (_guard, _root) = managed_show_fixture();
     let mut world = setup_open_tour();
     let saved = showfile_dir_path(Some("Tour")).unwrap();
-    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
-    let modules = draft.join("fx-modules");
-    std::fs::create_dir_all(&modules).unwrap();
-    for name in ["kept", "replaced", "deleted"] {
-        std::fs::write(modules.join(format!("{name}.wasm")), name).unwrap();
+    let files = ShowAssets::open_show().unwrap();
+    for name in ["kept", "replaced", "removed"] {
+        files
+            .add(&format!("fx-modules/{name}.wasm"), name.as_bytes())
+            .unwrap();
     }
-    let read = |name: &str| {
-        let (_, path) =
-            nightfall_showfile_storage::draft::resolve(&draft, &format!("fx-modules/{name}.wasm"))
-                .unwrap();
-        std::fs::read_to_string(path).ok()
-    };
-    let saved_names = || {
-        let (storage, head) = revisions::selected(&saved).unwrap().unwrap();
-        let names: Vec<_> = storage
-            .manifest(&head)
-            .unwrap()
-            .assets
-            .keys()
-            .cloned()
-            .collect();
-        names
-    };
 
     submit_showfile_command(&mut world, ShowfileCommand::SaveShowfile);
     world.run_system_once(handle_events).unwrap();
-    while !world.resource::<BackgroundShowfileWrite>().has_ended() {
-        std::thread::yield_now();
-    }
-    std::fs::write(modules.join("added.wasm"), "added").unwrap();
-    std::fs::write(modules.join("replaced.wasm"), "newer contents").unwrap();
-    std::fs::remove_file(modules.join("deleted.wasm")).unwrap();
+    files.add("fx-modules/added.wasm", &b"added"[..]).unwrap();
+    files
+        .add("fx-modules/replaced.wasm", &b"newer contents"[..])
+        .unwrap();
+    assert!(files.remove("fx-modules/removed.wasm").unwrap());
     finish_showfile_write(&mut world);
 
-    assert!(!modules.join("kept.wasm").exists());
-    assert_eq!(read("kept").as_deref(), Some("kept"));
-    assert_eq!(read("added").as_deref(), Some("added"));
-    assert_eq!(read("replaced").as_deref(), Some("newer contents"));
-    assert_eq!(read("deleted"), None);
-    assert!(!saved_names().contains(&"fx-modules/added.wasm".to_string()));
+    let expected = [
+        ("added.wasm", "added"),
+        ("kept.wasm", "kept"),
+        ("replaced.wasm", "newer contents"),
+    ]
+    .map(|(name, text)| (name.to_string(), text.to_string()));
+    assert_eq!(file_texts(&files, "fx-modules"), expected);
 
     submit_showfile_command(&mut world, ShowfileCommand::SaveShowfile);
     world.run_system_once(handle_events).unwrap();
+    finish_showfile_write(&mut world);
+    assert_eq!(file_texts(&files, "fx-modules"), expected);
+    let (storage, newest) = revisions::selected(&saved).unwrap().unwrap();
+    let names: Vec<_> = storage.manifest(&newest).unwrap().assets.keys().collect();
+    assert_eq!(
+        names,
+        [
+            "fx-modules/added.wasm",
+            "fx-modules/kept.wasm",
+            "fx-modules/replaced.wasm"
+        ]
+    );
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// A library file that changes right after a save starts doesn't change the copy the save makes.
+#[test]
+fn background_saves_copy_library_files_as_they_were() {
+    let (_guard, root) = managed_show_fixture();
+    let mut world = setup_open_tour();
+    let module = root.path().join("fx-modules/sparkle.wasm");
+    std::fs::create_dir_all(module.parent().unwrap()).unwrap();
+    std::fs::write(&module, "in use").unwrap();
+    world
+        .resource_mut::<DataProvider<StoredFxModule>>()
+        .extend([StoredFxModule {
+            identifiers: identifiers(1, "Sparkle"),
+            module_name: "sparkle".to_string(),
+            selection: Default::default(),
+            config: Default::default(),
+        }]);
+    let files = ShowAssets::open_show().unwrap();
+    submit_showfile_command(&mut world, ShowfileCommand::SaveShowfile);
+    world.run_system_once(handle_events).unwrap();
+    assert_eq!(
+        file_texts(&files, "fx-modules"),
+        [("sparkle.wasm".to_string(), "in use".to_string())],
+        "the copy is made before the write starts"
+    );
+    std::fs::write(&module, "replaced").unwrap();
     finish_showfile_write(&mut world);
     assert_eq!(
-        std::fs::read_dir(&modules).unwrap().count(),
-        0,
-        "the second save should store the files that changed"
+        file_texts(&files, "fx-modules"),
+        [("sparkle.wasm".to_string(), "in use".to_string())]
     );
-    assert_eq!(read("added").as_deref(), Some("added"));
-    assert_eq!(read("replaced").as_deref(), Some("newer contents"));
-    assert!(!saved_names().contains(&"fx-modules/deleted.wasm".to_string()));
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// Saving under a new name gives the new show its own files, and the fixture library reads the
+/// show's profiles from there, so the first show can be deleted.
+#[cfg(feature = "fixture-library")]
+#[test]
+fn save_as_copies_files_and_the_library_follows() {
+    use nightfall_fixture_library::manager::FixtureLibraryManager;
+    let (_guard, root) = managed_show_fixture();
+    let mut world = setup_open_tour();
+    let profile = root.path().join("spot.gdtf");
+    write_profile(&profile, "Spot");
+    let tour = ShowAssets::open_show().unwrap();
+    tour.change(|writer| writer.add_file("fixtures/spot.gdtf", &profile))
+        .unwrap();
+    std::fs::create_dir(root.path().join("fixtures")).unwrap();
+    world.insert_resource(
+        FixtureLibraryManager::read_from_directories(
+            root.path().join("fixtures"),
+            nightfall::active_show_data_dir(),
+        )
+        .unwrap(),
+    );
+    let profile_path = |world: &World| {
+        world
+            .resource::<FixtureLibraryManager>()
+            .find_fixture("Library Test", "Spot")
+            .and_then(|profile| profile.file.path().ok())
+    };
+    assert_eq!(
+        profile_path(&world),
+        Some(tour.path("fixtures/spot.gdtf").unwrap())
+    );
+
+    submit_showfile_command(
+        &mut world,
+        ShowfileCommand::SaveNamedShowfile("Festival".into()),
+    );
+    world.run_system_once(handle_events).unwrap();
+
+    std::fs::remove_dir_all(showfile_dir_path(Some("Tour")).unwrap()).unwrap();
+    let festival = showfile_dir_path(Some("Festival")).unwrap();
+    let path = profile_path(&world).expect("the profile of the new show");
+    assert!(path.starts_with(&festival), "{}", path.display());
+    assert_eq!(
+        std::fs::read(path).unwrap(),
+        std::fs::read(profile).unwrap()
+    );
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// A save leaves out the copy of a profile that an earlier save made, although the fixture library
+/// was not read again in between and still reads the profile from the installed file.
+#[cfg(feature = "fixture-library")]
+#[test]
+fn copies_from_this_session_are_dropped_without_a_rescan() {
+    use nightfall_fixture_library::manager::FixtureLibraryManager;
+    let (_guard, root) = managed_show_fixture();
+    install_library_files(root.path());
+    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    std::fs::create_dir_all(&draft).unwrap();
+    let library =
+        FixtureLibraryManager::read_from_directories(root.path().join("fixtures"), Some(draft))
+            .unwrap();
+    let library = std::sync::Arc::new(library);
+    let save = |world: &mut World| {
+        let library = library.clone();
+        world
+            .run_system_once(move |state: ShowfileSaveState| {
+                save::ShowSaveJob::new(&state, Some("Tour"))
+                    .with_fixture_profiles(&library)
+                    .run()
+            })
+            .unwrap()
+            .unwrap();
+    };
+
+    save(&mut world_using_library_files());
+    assert_eq!(newest_save_files("Tour").len(), 2);
+    save(&mut setup_world());
+    assert_eq!(newest_save_files("Tour"), []);
 
     nightfall::clear_active_show_data_dir();
     nightfall::set_nightfall_data_dir(None);
@@ -4553,7 +4642,7 @@ fn copy_imported_scene_object_assets_copies_showfile_bundle() {
     std::fs::write(&source_bundle_path, b"bundle").expect("write source bundle");
 
     let current = vec![];
-    let mut incoming = vec![SceneObject::new_custom(
+    let incoming = vec![SceneObject::new_custom(
         1,
         "Road Case",
         CustomProperties {
@@ -4568,10 +4657,10 @@ fn copy_imported_scene_object_assets_copies_showfile_bundle() {
 
     copy_imported_scene_object_assets(
         &current,
-        &mut incoming,
+        &incoming,
         ShowfileImportPolicy::Overwrite,
-        &source_show_data_dir,
-        &current_show_data_dir,
+        &ShowAssets::at(&source_show_data_dir),
+        &ShowAssets::at(&current_show_data_dir),
     )
     .expect("scene object bundle should copy");
 
@@ -4584,130 +4673,6 @@ fn copy_imported_scene_object_assets_copies_showfile_bundle() {
     assert_eq!(
         std::fs::read(copied_bundle_path).expect("read copied object bundle"),
         b"bundle"
-    );
-
-    std::fs::remove_dir_all(temp_root).expect("remove temp test directory");
-}
-
-#[cfg(feature = "object-library")]
-#[test]
-fn unreferenced_object_bundles_are_removed() {
-    let temp_root = std::env::temp_dir().join(format!(
-        "nightfall-showfile-events-cleanup-{}",
-        Uuid::new_v4().simple()
-    ));
-    let show_data_dir = temp_root.join("default.nightfall-show");
-    let snapshots_dir = show_data_dir.join(SHOWFILE_OBJECT_SNAPSHOTS_DIR);
-    std::fs::create_dir_all(&snapshots_dir).expect("create snapshot directory");
-
-    let retained_snapshot_path = snapshots_dir.join("keep.robj");
-    let orphaned_snapshot_path = snapshots_dir.join("orphan.robj");
-    let unrelated_file_path = snapshots_dir.join("notes.txt");
-    std::fs::write(&retained_snapshot_path, b"keep").expect("write retained snapshot");
-    std::fs::write(&orphaned_snapshot_path, b"orphan").expect("write orphaned snapshot");
-    std::fs::write(&unrelated_file_path, b"note").expect("write unrelated file");
-
-    let scene_objects = vec![SceneObject::new_custom(
-        1,
-        "Road Case",
-        CustomProperties {
-            model_path: encode_showfile_object_path(&retained_snapshot_path),
-            scale: 1.0,
-            color_override: None,
-            library_object_name: None,
-            library_object_version: None,
-            keep_model_origin: false,
-        },
-    )];
-
-    let mut snapshot = collect_snapshot(&mut setup_world());
-    snapshot.scene_objects = scene_objects;
-    remove_unreferenced_assets(&snapshot, &show_data_dir, Unreferenced::AudioAndObjects)
-        .expect("cleanup should succeed");
-
-    assert!(
-        retained_snapshot_path.exists(),
-        "referenced snapshot should be kept"
-    );
-    assert!(
-        !orphaned_snapshot_path.exists(),
-        "unreferenced snapshot should be removed"
-    );
-    assert!(
-        unrelated_file_path.exists(),
-        "non-asset files should not be removed"
-    );
-
-    std::fs::remove_dir_all(temp_root).expect("remove temp test directory");
-}
-
-/// Verifies timeline audio cleanup keeps referenced files and removes stale upload assets.
-#[test]
-fn unreferenced_timeline_audio_is_removed() {
-    let temp_root = std::env::temp_dir().join(format!(
-        "nightfall-showfile-events-timeline-audio-cleanup-{}",
-        Uuid::new_v4().simple()
-    ));
-    let show_data_dir = temp_root.join("default.nightfall-show");
-    let audio_root = show_data_dir.join(SHOWFILE_TIMELINE_AUDIO_DIR);
-    std::fs::create_dir_all(&audio_root).expect("create timeline audio directory");
-
-    let retained_timeline_uid = Uuid::new_v4();
-    let deleted_timeline_uid = Uuid::new_v4();
-    let retained_relative_path = format!(
-        "{}/{}/keep.wav",
-        SHOWFILE_TIMELINE_AUDIO_DIR,
-        retained_timeline_uid.simple()
-    );
-    let retained_audio_path = show_data_dir.join(&retained_relative_path);
-    let replaced_audio_path = show_data_dir.join(format!(
-        "{}/{}/old.mp3",
-        SHOWFILE_TIMELINE_AUDIO_DIR,
-        retained_timeline_uid.simple()
-    ));
-    let deleted_timeline_audio_dir = audio_root.join(deleted_timeline_uid.simple().to_string());
-    let deleted_timeline_audio_path = deleted_timeline_audio_dir.join("deleted.m4a");
-    let unrelated_file_path = audio_root.join("notes.txt");
-
-    std::fs::create_dir_all(retained_audio_path.parent().expect("retained parent"))
-        .expect("create retained timeline audio directory");
-    std::fs::create_dir_all(&deleted_timeline_audio_dir)
-        .expect("create deleted timeline audio directory");
-    std::fs::write(&retained_audio_path, b"keep").expect("write retained audio");
-    std::fs::write(&replaced_audio_path, b"old").expect("write replaced audio");
-    std::fs::write(&deleted_timeline_audio_path, b"deleted").expect("write deleted audio");
-    std::fs::write(&unrelated_file_path, b"note").expect("write unrelated file");
-
-    let mut timeline = Timeline {
-        identifiers: identifiers(1, "Timeline"),
-        ..Timeline::default()
-    };
-    timeline.audio_path = retained_relative_path;
-
-    let mut snapshot = collect_snapshot(&mut setup_world());
-    snapshot.timelines = vec![timeline];
-    remove_unreferenced_assets(&snapshot, &show_data_dir, Unreferenced::AudioAndObjects)
-        .expect("cleanup should succeed");
-
-    assert!(
-        retained_audio_path.exists(),
-        "referenced timeline audio should be kept"
-    );
-    assert!(
-        !replaced_audio_path.exists(),
-        "unreferenced audio in a retained timeline directory should be removed"
-    );
-    assert!(
-        !deleted_timeline_audio_path.exists(),
-        "audio for deleted timelines should be removed"
-    );
-    assert!(
-        !deleted_timeline_audio_dir.exists(),
-        "empty timeline audio directories should be removed"
-    );
-    assert!(
-        unrelated_file_path.exists(),
-        "non-audio files should not be removed"
     );
 
     std::fs::remove_dir_all(temp_root).expect("remove temp test directory");

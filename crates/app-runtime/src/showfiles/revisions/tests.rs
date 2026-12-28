@@ -55,7 +55,7 @@ fn migrate_the_real_schema_19_demo_and_preserve_original_bytes() {
             .join("assets/sample-audio")
             .join(name);
         let logical = format!("timeline-audio/{timeline}/{name}");
-        let asset = storage.intern_file(&logical, &path).unwrap();
+        let asset = storage.assets().put_file(&logical, &path).unwrap();
         assets.insert(logical, asset);
     }
     let id = save_raw(&mut storage, demo, 19, assets.clone());

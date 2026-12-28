@@ -11,7 +11,6 @@ bevy_ecs.workspace = true
 base64.workspace = true
 gdtf.workspace = true
 jiff.workspace = true
-nightfall-showfile-storage = { path = "../showfile-storage" }
 notify.workspace = true
 open-fixture-library = { path = "../open-fixture-library" }
 quick-xml = { version = "0.43", features = ["serialize", "overlapped-lists"] }
@@ -21,6 +20,7 @@ nightfall-dmx = { path = "../dmx" }
 nightfall-engine = { path = "../engine" }
 nightfall-fixtures = { path = "../fixtures" }
 nightfall-gdtf-import = { path = "../gdtf-import" }
+nightfall-show-assets = { path = "../show-assets" }
 nightfall-websocket = { path = "../websocket" }
 serde.workspace = true
 serde_ignored = "0.1.14"

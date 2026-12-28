@@ -18,19 +18,15 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use nightfall_show_assets::prelude::*;
 use nightfall_showfile::ShowfileRevisionSelection;
 use nightfall_showfile_storage::{
     Assets, BasedOn, Manifest, NewRevision, REVISIONS, ShowStorage, ShowStorageWriter,
-    draft::{
-        LibraryCopies, is_asset_name, shared_assets, write_library_copies, write_shared_assets,
-    },
 };
 
 use super::{
     ShowfileSnapshot,
-    assets::{
-        StoredAsset, assets_without_a_stored_file, files, model_bundles, referenced, store_file,
-    },
+    assets::{assets_without_a_stored_file, model_bundles, referenced},
     library_files::{CopyUse, UnusedProfiles},
     manifest::snapshot_hash_label,
     paths::*,
@@ -113,8 +109,6 @@ pub(super) fn publish_snapshot(
 pub(super) struct Saved {
     /// ID of the new revision.
     pub(super) revision: String,
-    /// Files of the draft that the show now stores.
-    pub(super) stored_assets: Vec<StoredAsset>,
     /// Show-relative names of files the save left out, because a show cannot store their names.
     pub(super) left_out: Vec<String>,
 }
@@ -122,9 +116,9 @@ pub(super) struct Saved {
 /// Save the draft as the show's newest revision. `based_on` is the save the draft was made from,
 /// read before the draft was rewritten for this save.
 ///
-/// Assets that the show refers to but no longer has are reported and left out of the save, so a
-/// missing file never keeps an operator from saving. Earlier saves beyond `retention` and assets
-/// that no save uses any more are removed only after the new save has been read back from disk.
+/// Assets the show refers to but no longer has are reported and left out, so they never keep an
+/// operator from saving. Earlier saves beyond `retention` and assets nothing uses any more are
+/// removed only after the new save has been read back from disk.
 ///
 /// Library copies that the show no longer uses are left out of the save. The draft keeps them, so
 /// that undo can bring back what used them.
@@ -138,56 +132,31 @@ pub(super) fn save(
     unused_profiles: &UnusedProfiles,
 ) -> Result<Saved, String> {
     let snapshot = encoded.snapshot();
+    let assets = ShowAssets::at(draft);
+    // This takes the show's writer lock itself, so it runs before the storage is opened.
+    let mut left_out = assets
+        .change(|writer| writer.store_loose_files())
+        .map_err(|error| format!("Cannot store the show's files: {error}"))?;
     let mut storage = ShowStorageWriter::open(root)
         .map_err(|error| format!("Cannot open the show for saving: {error}"))?;
 
+    // No file can be added while the storage is open for writing, so nothing that this list
+    // lacks can be mistaken for unused below.
+    let stored = assets
+        .stored()
+        .map_err(|error| format!("Cannot read the show's files: {error}"))?;
     let models = model_bundles(snapshot);
-    let copies = CopyUse::new(draft, snapshot, unused_profiles);
-    let shared = shared_assets(draft).map_err(|error| error.to_string())?;
-    let mut assets: Assets = shared
+    left_out.retain(|name| referenced(snapshot, &models, name));
+    let copies = CopyUse::new(snapshot, unused_profiles);
+    let assets: Assets = stored
         .iter()
-        .filter(|(name, shared)| {
-            referenced(snapshot, &models, name) && !copies.is_unused_copy(name, &shared.sha256)
+        .filter(|(name, asset)| {
+            referenced(snapshot, &models, name)
+                && !copies.is_unused_copy(name, asset)
+                && storage.assets().path(asset).is_ok()
         })
-        .map(|(name, shared)| {
-            let mut asset = shared.clone();
-            asset.library_copy = copies.is_copy(name, &asset.sha256);
-            (name.clone(), asset)
-        })
+        .map(|(name, asset)| (name.clone(), asset.clone()))
         .collect();
-    let mut names = vec![];
-    let mut stored_assets = vec![];
-    let mut left_out = vec![];
-    files(draft, draft, &mut names)?;
-    for name in names
-        .into_iter()
-        .filter(|name| referenced(snapshot, &models, name))
-    {
-        // Windows cannot hold such a file, so a show with one would not open there. Files that
-        // Nightfall adds never have these characters, which leaves a file placed by hand.
-        if name.contains([':', '\\', '\0']) {
-            tracing::warn!(
-                "Saved the show without {name}: a file name in a show cannot have a colon or a backslash"
-            );
-            left_out.push(name);
-            continue;
-        }
-        let Some(mut stored) = store_file(&mut storage, draft, &name)? else {
-            continue;
-        };
-        if copies.is_unused_copy(&name, &stored.asset.sha256) {
-            // The draft's own file hides a shared asset of the same name.
-            assets.remove(&name);
-            continue;
-        }
-        stored.asset.library_copy = copies.is_copy(&name, &stored.asset.sha256);
-        assets.insert(name, stored.asset.clone());
-        if is_asset_name(&stored.name) {
-            stored_assets.push(stored);
-        }
-    }
-    assets.retain(|_, asset| storage.asset_path(asset).is_ok());
-    stored_assets.retain(|stored| assets.contains_key(&stored.name));
     let missing = assets_without_a_stored_file(snapshot, &assets);
     if !missing.is_empty() {
         tracing::warn!(
@@ -206,13 +175,12 @@ pub(super) fn save(
         retention,
     )?;
     // Undo can bring back assets that only the draft still refers to.
-    let pinned = shared.into_values().map(|asset| asset.file).collect();
+    let pinned = stored.into_values().map(|asset| asset.file).collect();
     if let Err(error) = storage.collect(pinned) {
         tracing::warn!("Kept unused show assets: {error}");
     }
     Ok(Saved {
         revision: id,
-        stored_assets,
         left_out,
     })
 }
@@ -243,44 +211,38 @@ pub(super) fn selected(path: &Path) -> Result<Option<(ShowStorage, String)>, Str
     Ok(Some((storage, id)))
 }
 
-/// Prepare a draft folder from a revision.
+/// Prepare a draft of the show folder `show` in the new folder `draft` from a revision.
 ///
-/// Assets stay in the saved show when `owns_draft` says that the revision belongs to the draft's
-/// own show. Everything else is copied, because packages are found by scanning folders and another
-/// show's assets can disappear.
+/// The draft refers to the stored assets of the revision when `owns_draft` says that the revision
+/// belongs to the same show. Another show's assets are copied, because that show can disappear.
 /// Missing files are reported and left out, so the rest of the show still opens.
 pub(super) fn checkout(
     storage: &ShowStorage,
     manifest: &Manifest,
     owns_draft: bool,
     draft: &Path,
+    show: &Path,
 ) -> io::Result<()> {
     fs::create_dir(draft)?;
-    let mut shared = Assets::new();
-    let mut copies = LibraryCopies::new();
-    for (name, stored) in &manifest.assets {
-        let object = match storage.asset_path(stored) {
-            Ok(object) => object,
-            Err(error) => {
-                tracing::warn!("Opened the show without {name}: {error}");
-                continue;
+    ShowAssets::preparing(draft, show).change(|writer| {
+        for (name, stored) in &manifest.assets {
+            let source = match storage.assets().path(stored) {
+                Ok(source) => source,
+                Err(error) => {
+                    tracing::warn!("Opened the show without {name}: {error}");
+                    continue;
+                }
+            };
+            if owns_draft {
+                writer.use_stored(name, stored)?;
+            } else if stored.library_copy {
+                writer.add_library_copy(name, &source)?;
+            } else {
+                writer.add_file(name, &source)?;
             }
-        };
-        if owns_draft && is_asset_name(name) {
-            shared.insert(name.clone(), stored.clone());
-        } else {
-            let path = draft.join(name);
-            fs::create_dir_all(path.parent().unwrap_or(draft))?;
-            fs::copy(object, path)?;
         }
-        if stored.library_copy {
-            copies.insert(name.clone(), stored.sha256.clone());
-        }
-    }
-    if !copies.is_empty() {
-        write_library_copies(draft, &copies)?;
-    }
-    write_shared_assets(draft, &shared)
+        Ok(())
+    })
 }
 
 /// Return the part of a save's folder name that gives its save time, such as `20261224T100947Z`.

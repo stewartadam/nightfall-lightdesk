@@ -170,7 +170,7 @@ fn open_draft(
         DraftSource::Duplicate(entry) | DraftSource::Edit(entry) => {
             let mut opened = open_library_fixture(library, entry)?;
             let is_edit = matches!(source, DraftSource::Edit(_));
-            if is_edit && opened.path.parent() != Some(library.library_path()) {
+            if is_edit && !matches!(opened.file, crate::DefinitionFile::Library(_)) {
                 return Err(editor_error(
                     "unsupported_source",
                     "Only fixtures in your fixture library can be edited; duplicate this one to edit a copy",
@@ -179,15 +179,12 @@ fn open_draft(
             if !is_edit {
                 make_copy(&mut opened.state.description.fixture_types[0]);
             }
-            let file_name = is_edit
-                .then(|| opened.path.file_name())
-                .flatten()
-                .map(|name| name.to_string_lossy().into_owned());
+            let file_name = is_edit.then(|| opened.file.file_name()).flatten();
             drafts.open(|id| {
                 let mut draft = FixtureDraft::new(id, source.clone(), opened.state);
                 draft.file_name = file_name;
                 draft.source_archive = Some(opened.archive);
-                draft.source_path = Some(opened.path);
+                draft.source_file = Some(opened.file);
                 draft.lost_content = opened.lost_content;
                 draft
             })

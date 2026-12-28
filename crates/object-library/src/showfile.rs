@@ -10,32 +10,22 @@
 //!
 //! Saved shows keep their own copy of every `.robj` bundle a scene object uses, under
 //! [`SHOWFILE_OBJECT_SNAPSHOTS_DIR`], so a show keeps rendering after the library bundle
-//! changes or disappears. These helpers snapshot library bundles into a show, locate the
-//! bundles an imported show carries, and prune copies that no scene object references.
+//! changes or disappears. These helpers snapshot library bundles into a show and name the bundles
+//! that its scene objects use.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use nightfall_scene_objects::prelude::*;
+use nightfall_show_assets::prelude::*;
 
 use crate::manager::{
     ObjectLibraryManager, ObjectModelPathScope, decode_object_path, encode_showfile_object_path,
 };
 use crate::{ObjectLibraryError, Result};
 
-/// Show-data subdirectory holding the scene object bundles a showfile references.
+/// Folder of a show that holds the scene object bundles a showfile references.
 pub const SHOWFILE_OBJECT_SNAPSHOTS_DIR: &str = "scene-objects";
-
-/// A showfile-scoped bundle an imported show references, and where the current show stores it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ImportedModelBundle {
-    /// Bundle inside the imported show's data directory.
-    pub source: PathBuf,
-    /// Destination inside the current show's data directory.
-    pub destination: PathBuf,
-    /// Model path token that references the destination bundle.
-    pub model_path: String,
-}
 
 /// Returns the object-library model path stored on a scene object, if its kind has one.
 pub fn scene_object_model_path(scene_object: &SceneObject) -> Option<&str> {
@@ -64,7 +54,7 @@ pub fn scene_object_model_path_mut(scene_object: &mut SceneObject) -> Option<&mu
 pub fn snapshot_library_model_path(
     model_path: &str,
     library_path: &Path,
-    show_data_dir: &Path,
+    assets: &ShowAssets,
 ) -> Result<Option<String>> {
     let Ok(object_model_path) = decode_object_path(model_path) else {
         return Ok(None);
@@ -80,26 +70,19 @@ pub fn snapshot_library_model_path(
         });
     }
 
-    let snapshot_dir = show_data_dir.join(SHOWFILE_OBJECT_SNAPSHOTS_DIR);
-    std::fs::create_dir_all(&snapshot_dir).map_err(bundle_error(
-        "create object snapshot directory",
-        &snapshot_dir,
-    ))?;
     let version = crate::manager::object_bundle_version(&source_bundle_path)?;
     let snapshot_name = format!("{version}-{}", object_model_path.bundle_filename);
-    let snapshot_path = snapshot_dir.join(&snapshot_name);
-    // The show's saves can already store this revision without a copy in the working draft.
-    let stored = nightfall_showfile_storage::draft::resolve(
-        show_data_dir,
-        &format!("{SHOWFILE_OBJECT_SNAPSHOTS_DIR}/{snapshot_name}"),
-    )
-    .is_ok_and(|(_, path)| path.is_file());
-    if !stored {
-        std::fs::copy(&source_bundle_path, &snapshot_path)
-            .map_err(bundle_error("copy object bundle to", &snapshot_path))?;
+    let name = format!("{SHOWFILE_OBJECT_SNAPSHOTS_DIR}/{snapshot_name}");
+    if !assets.contains(&name) {
+        assets
+            .change(|writer| writer.add_file(&name, &source_bundle_path))
+            .map_err(|source| ObjectLibraryError::ShowfileCopy {
+                path: source_bundle_path,
+                source,
+            })?;
     }
 
-    Ok(Some(encode_showfile_object_path(&snapshot_path)))
+    Ok(Some(encode_showfile_object_path(Path::new(&snapshot_name))))
 }
 
 /// Rewrites library-scoped model paths on scene objects to showfile-scoped snapshots.
@@ -107,7 +90,7 @@ pub fn snapshot_library_model_path(
 /// Scene objects sharing one library bundle share one snapshot. A bundle that cannot be
 /// copied is logged and its scene object keeps the library reference, so saving never fails
 /// because one model is missing.
-pub fn snapshot_library_models(scene_objects: &mut [SceneObject], show_data_dir: &Path) {
+pub fn snapshot_library_models(scene_objects: &mut [SceneObject], assets: &ShowAssets) {
     let library_path = match ObjectLibraryManager::get_library_path() {
         Ok(path) => path,
         Err(error) => {
@@ -130,7 +113,7 @@ pub fn snapshot_library_models(scene_objects: &mut [SceneObject], show_data_dir:
         }
 
         let original_model_path = model_path.clone();
-        match snapshot_library_model_path(&original_model_path, &library_path, show_data_dir) {
+        match snapshot_library_model_path(&original_model_path, &library_path, assets) {
             Ok(Some(snapshot_model_path)) => {
                 snapshot_model_paths.insert(original_model_path, snapshot_model_path.clone());
                 *model_path = snapshot_model_path;
@@ -147,43 +130,17 @@ pub fn snapshot_library_models(scene_objects: &mut [SceneObject], show_data_dir:
     }
 }
 
-/// Locates the showfile-scoped bundle an imported model path references.
+/// Returns the name under which the show holds the bundle that a model path references.
 ///
-/// Returns `None` for library references and unreadable tokens, which need no copy. The
-/// caller copies `source` to `destination` and stores the returned `model_path`.
-pub fn imported_model_bundle(
-    model_path: &str,
-    source_show_data_dir: &Path,
-    current_show_data_dir: &Path,
-) -> Option<ImportedModelBundle> {
+/// Returns `None` for library references and unreadable tokens, whose bundle is not in the show.
+pub fn showfile_model_name(model_path: &str) -> Option<String> {
     let object_model_path = decode_object_path(model_path).ok()?;
-    if object_model_path.scope != ObjectModelPathScope::ShowfileData {
-        return None;
-    }
-
-    let destination = current_show_data_dir
-        .join(SHOWFILE_OBJECT_SNAPSHOTS_DIR)
-        .join(&object_model_path.bundle_filename);
-    Some(ImportedModelBundle {
-        source: source_show_data_dir
-            .join(SHOWFILE_OBJECT_SNAPSHOTS_DIR)
-            .join(&object_model_path.bundle_filename),
-        model_path: encode_showfile_object_path(&destination),
-        destination,
+    (object_model_path.scope == ObjectModelPathScope::ShowfileData).then(|| {
+        format!(
+            "{SHOWFILE_OBJECT_SNAPSHOTS_DIR}/{}",
+            object_model_path.bundle_filename
+        )
     })
-}
-
-/// Builds an error mapper that records which showfile bundle operation failed and on what path.
-fn bundle_error(
-    action: &'static str,
-    path: &Path,
-) -> impl FnOnce(std::io::Error) -> ObjectLibraryError {
-    let path = path.to_path_buf();
-    move |source| ObjectLibraryError::ShowfileBundle {
-        action,
-        path,
-        source,
-    }
 }
 
 #[cfg(test)]
@@ -191,74 +148,30 @@ mod tests {
     use super::*;
     use crate::manager::encode_object_path;
 
-    /// Verifies a library token is rewritten to a showfile token whose bundle was copied into the show.
+    /// Verifies a library token is rewritten to a showfile token whose bundle was copied into the
+    /// show, and that saving the same library bundle again reuses that copy.
     #[test]
-    fn snapshot_library_model_path_rewrites_scope_and_copies_bundle() {
+    fn library_bundles_are_copied_into_the_show_once() {
         let temp_root = tempfile::tempdir().expect("create temp root");
         let library_path = temp_root.path().join("objects");
-        let show_data_dir = temp_root.path().join("default.nightfall-show");
         std::fs::create_dir_all(&library_path).expect("create temp library directory");
-
-        let library_bundle_path = library_path.join("object-a.robj");
-        std::fs::write(&library_bundle_path, b"bundle").expect("write temp object bundle");
-
-        let snapshot_model_path = snapshot_library_model_path(
-            &encode_object_path(&library_bundle_path),
-            &library_path,
-            &show_data_dir,
-        )
-        .expect("snapshot should succeed")
-        .expect("library path should be converted to showfile path");
-
-        let decoded =
-            decode_object_path(&snapshot_model_path).expect("snapshot path should decode");
-        assert_eq!(decoded.scope, ObjectModelPathScope::ShowfileData);
-        assert!(decoded.bundle_filename.ends_with("object-a.robj"));
-        assert!(
-            show_data_dir
-                .join(SHOWFILE_OBJECT_SNAPSHOTS_DIR)
-                .join(decoded.bundle_filename)
-                .exists()
-        );
-    }
-
-    /// Verifies saving the same library bundle again reuses the show's copy, and that no copy is
-    /// made in a working draft whose show already stores the bundle.
-    #[test]
-    fn snapshot_library_model_path_keeps_one_copy_per_revision() {
-        use nightfall_showfile_storage::{Asset, draft::write_shared_assets};
-        let temp_root = tempfile::tempdir().expect("create temp root");
-        let library_path = temp_root.path().join("objects");
-        let draft = temp_root.path().join("draft");
-        let assets = temp_root.path().join("assets");
-        for directory in [&library_path, &draft, &assets] {
-            std::fs::create_dir_all(directory).expect("create temp directory");
-        }
         let bundle = library_path.join("object-a.robj");
         std::fs::write(&bundle, b"bundle").expect("write temp object bundle");
         let token = encode_object_path(&bundle);
+        let assets = ShowAssets::at(&temp_root.path().join(DRAFT_DIR));
         let snapshot = || {
-            snapshot_library_model_path(&token, &library_path, &draft)
+            snapshot_library_model_path(&token, &library_path, &assets)
                 .expect("snapshot should succeed")
                 .expect("library path should be converted to showfile path")
         };
 
         let first = snapshot();
+        let name = showfile_model_name(&first).expect("the token names a file of the show");
+        assert!(name.ends_with("object-a.robj"));
+        let copy = assets.path(&name).expect("the show holds the bundle");
+        assert_eq!(std::fs::read(copy).unwrap(), b"bundle");
         assert_eq!(snapshot(), first);
-        let snapshots = draft.join(SHOWFILE_OBJECT_SNAPSHOTS_DIR);
-        assert_eq!(std::fs::read_dir(&snapshots).unwrap().count(), 1);
-
-        let name = decode_object_path(&first).unwrap().bundle_filename;
-        std::fs::rename(snapshots.join(&name), assets.join("object-a-0a1b2c3d.robj")).unwrap();
-        let shared = Asset {
-            file: "object-a-0a1b2c3d.robj".into(),
-            sha256: "0".repeat(64),
-            library_copy: false,
-        };
-        let bound = format!("{SHOWFILE_OBJECT_SNAPSHOTS_DIR}/{name}");
-        write_shared_assets(&draft, &[(bound, shared)].into()).unwrap();
-        assert_eq!(snapshot(), first);
-        assert_eq!(std::fs::read_dir(&snapshots).unwrap().count(), 0);
+        assert_eq!(assets.names().unwrap(), [name]);
     }
 
     /// Verifies showfile tokens and unreadable tokens are left for the caller unchanged.
@@ -269,36 +182,28 @@ mod tests {
 
         for token in [showfile_token.as_str(), "not-a-token"] {
             assert_eq!(
-                snapshot_library_model_path(token, temp_root.path(), temp_root.path())
-                    .expect("non-library tokens never fail"),
+                snapshot_library_model_path(
+                    token,
+                    temp_root.path(),
+                    &ShowAssets::at(temp_root.path())
+                )
+                .expect("non-library tokens never fail"),
                 None
             );
         }
     }
 
-    /// Verifies imported showfile tokens map to the same bundle name under the current show.
+    /// Verifies only tokens of bundles inside a show have a name there.
     #[test]
-    fn imported_model_bundle_targets_current_show() {
-        let token = encode_showfile_object_path(Path::new("abc-object-a.robj"));
-        let bundle = imported_model_bundle(&token, Path::new("/import"), Path::new("/current"))
-            .expect("showfile token has a bundle");
-
+    fn showfile_model_name_ignores_library_bundles() {
         assert_eq!(
-            bundle.source,
-            Path::new("/import/scene-objects/abc-object-a.robj")
+            showfile_model_name(&encode_showfile_object_path(Path::new("abc-object-a.robj")))
+                .as_deref(),
+            Some("scene-objects/abc-object-a.robj")
         );
         assert_eq!(
-            bundle.destination,
-            Path::new("/current/scene-objects/abc-object-a.robj")
-        );
-        assert_eq!(bundle.model_path, token);
-        assert!(
-            imported_model_bundle(
-                &encode_object_path(Path::new("object-a.robj")),
-                Path::new("/import"),
-                Path::new("/current"),
-            )
-            .is_none()
+            showfile_model_name(&encode_object_path(Path::new("object-a.robj"))),
+            None
         );
     }
 }

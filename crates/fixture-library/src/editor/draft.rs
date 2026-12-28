@@ -9,7 +9,6 @@
 //! Open drafts and their edit history.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 use bevy_ecs::prelude::*;
 use gdtf::fixture_type::FixtureType;
@@ -17,6 +16,7 @@ use gdtf::fixture_type::FixtureType;
 use super::commands::{BodyShape, DraftId, DraftSource};
 use super::problems::find_problems;
 use super::view::DraftProblem;
+use crate::definition_file::DefinitionFile;
 
 /// Most edits a draft can undo; older edits are forgotten.
 const HISTORY_LIMIT: usize = 100;
@@ -42,8 +42,8 @@ pub struct FixtureDraft {
     /// Archive the draft was opened from, read once so later changes to the
     /// file cannot mix into a save.
     pub(super) source_archive: Option<Vec<u8>>,
-    /// Path of the archive the draft was opened from; mesh previews load from it.
-    pub(super) source_path: Option<PathBuf>,
+    /// Archive file the draft was opened from; mesh previews load from it.
+    pub(super) source_file: Option<DefinitionFile>,
     /// Parts of the source description a save drops.
     pub(super) lost_content: Vec<String>,
     /// Library file this draft last wrote, which it may overwrite without confirmation.
@@ -70,7 +70,7 @@ impl FixtureDraft {
             origin,
             file_name: None,
             source_archive: None,
-            source_path: None,
+            source_file: None,
             lost_content: Vec::new(),
             saved_file: None,
             saved: state.clone(),

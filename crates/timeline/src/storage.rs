@@ -6,10 +6,13 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-use std::path::{Component, Path, PathBuf};
+#[cfg(feature = "http")]
+use std::path::Path;
+use std::path::PathBuf;
 #[cfg(feature = "http")]
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use nightfall_show_assets::prelude::*;
 #[cfg(feature = "http")]
 use uuid::Uuid;
 
@@ -62,11 +65,6 @@ fn supported_audio_extension(filename: &str) -> Option<&'static str> {
     }
 }
 
-fn show_data_dir_path() -> Result<PathBuf, String> {
-    nightfall::active_show_data_dir()
-        .ok_or_else(|| "could not determine active show data directory".to_string())
-}
-
 #[cfg(feature = "http")]
 pub(crate) fn timeline_audio_relative_path(
     timeline_uid: Uuid,
@@ -91,52 +89,19 @@ pub(crate) fn timeline_audio_relative_path(
     ))
 }
 
-fn is_safe_relative_showfile_path(path: &Path) -> bool {
-    !path.is_absolute()
-        && path
-            .components()
-            .all(|component| matches!(component, Component::Normal(_) | Component::CurDir))
-}
-
-fn resolve_timeline_audio_path_from(
-    show_data_dir: &Path,
-    audio_path: &str,
-) -> Result<PathBuf, String> {
-    if audio_path.trim().is_empty() {
-        return Err("timeline audio path is empty".to_string());
-    }
-
-    let relative_path = Path::new(audio_path);
-    if !is_safe_relative_showfile_path(relative_path) {
-        return Err(format!("invalid timeline audio path: {}", audio_path));
-    }
-
-    Ok(show_data_dir.join(relative_path))
-}
-
-/// Find a timeline's audio file for reading: the draft's own copy when it has one, otherwise the
-/// track it shares with the saved show.
+/// Find a timeline's audio file for reading. Look it up again each time it is opened, because an
+/// upload can replace it.
 pub(crate) fn resolve_timeline_audio_path(audio_path: &str) -> Result<PathBuf, String> {
-    let root = show_data_dir_path()?;
-    resolve_timeline_audio_path_from(&root, audio_path)?;
-    nightfall_showfile_storage::draft::resolve(&root, audio_path)
-        .map(|(_, path)| path)
-        .map_err(|e| e.to_string())
+    ShowAssets::open_show()
+        .and_then(|assets| assets.path(audio_path))
+        .map_err(|error| error.to_string())
 }
 
-/// Return where an upload is written. It always goes to the draft, so it takes precedence over a
-/// track shared with the saved show instead of changing an existing revision.
-#[cfg(feature = "http")]
-pub(crate) fn timeline_audio_upload_path(audio_path: &str) -> Result<PathBuf, String> {
-    resolve_timeline_audio_path_from(&show_data_dir_path()?, audio_path)
-}
-
-#[cfg(test)]
+#[cfg(all(test, feature = "http"))]
 mod tests {
     use super::*;
 
     /// HTTP audio uploads retain the owning timeline in their stored relative path.
-    #[cfg(feature = "http")]
     #[test]
     fn timeline_audio_relative_path_uses_timeline_uid_directory() {
         let timeline_uid = Uuid::from_u128(0x1234);
@@ -145,41 +110,5 @@ mod tests {
 
         assert!(path.starts_with("timeline-audio/00000000000000000000000000001234/"));
         assert!(path.ends_with("-intro-mix-final.mp3"));
-    }
-
-    #[test]
-    fn resolve_timeline_audio_path_from_uses_showfile_directory() {
-        let resolved = resolve_timeline_audio_path_from(
-            Path::new("/show-data"),
-            "timeline-audio/abc123/42-track.wav",
-        )
-        .expect("resolved path");
-
-        assert_eq!(
-            resolved,
-            Path::new("/show-data")
-                .join("timeline-audio")
-                .join("abc123")
-                .join("42-track.wav")
-        );
-    }
-
-    #[test]
-    fn resolve_timeline_audio_path_from_resolves_root_level_resources() {
-        let resolved = resolve_timeline_audio_path_from(Path::new("/show-data"), "demo-audio.mp3")
-            .expect("resolved path");
-
-        assert_eq!(resolved, Path::new("/show-data").join("demo-audio.mp3"));
-    }
-
-    #[test]
-    fn resolve_timeline_audio_path_from_rejects_parent_segments() {
-        let error = resolve_timeline_audio_path_from(
-            Path::new("/show-data"),
-            "timeline-audio/abc123/../escape.mp3",
-        )
-        .expect_err("invalid path should fail");
-
-        assert!(error.contains("invalid timeline audio path"));
     }
 }

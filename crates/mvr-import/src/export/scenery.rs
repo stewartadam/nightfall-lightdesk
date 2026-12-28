@@ -15,10 +15,11 @@ use std::{
 
 use nightfall_fixture_model::prelude::fixture_asset_etag;
 use nightfall_object_library::manager::{
-    ObjectLibraryManager, ObjectModelPathScope, decode_object_path, extract_model_from_bundle,
-    showfile_object_bundle_path,
+    ObjectLibraryManager, decode_object_path, extract_model_from_bundle,
 };
+use nightfall_object_library::showfile::showfile_model_name;
 use nightfall_scene_objects::prelude::{SceneObject, SceneObjectProperties};
+use nightfall_show_assets::prelude::*;
 use uuid::Uuid;
 
 use super::{Kind, Layer, Object, Row, export_transform, layer};
@@ -74,16 +75,17 @@ pub(super) fn append(
         let mut mesh = Mesh::default();
         let bytes = match &o.properties {
             SceneObjectProperties::Custom(props) => {
-                let token = decode_object_path(&props.model_path).map_err(io::Error::other)?;
-                let bundle = match token.scope {
-                    ObjectModelPathScope::Library => ObjectLibraryManager::get_library_path()
-                        .map(|folder| folder.join(&token.bundle_filename)),
-                    ObjectModelPathScope::ShowfileData => {
-                        showfile_object_bundle_path(&token.bundle_filename)
-                    }
-                }
-                .map_err(io::Error::other)?;
-                let bytes = extract_model_from_bundle(&bundle).map_err(io::Error::other)?;
+                let path =
+                    match showfile_model_name(&props.model_path) {
+                        Some(name) => ShowAssets::open_show()?.path(&name)?,
+                        None => ObjectLibraryManager::get_library_path()
+                            .and_then(|library| {
+                                Ok(library
+                                    .join(decode_object_path(&props.model_path)?.bundle_filename))
+                            })
+                            .map_err(io::Error::other)?,
+                    };
+                let bytes = extract_model_from_bundle(&path).map_err(io::Error::other)?;
                 for axis in matrix.axes.iter_mut().flatten() {
                     *axis *= f64::from(props.scale);
                 }

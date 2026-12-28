@@ -9,34 +9,19 @@
 //! The assets of a show folder.
 //!
 //! An asset is a file the show uses: timeline audio, a board image, a 3D object, a fixture file or
-//! an FX module. This module finds the assets a snapshot references, removes the ones it no
-//! longer references, copies assets from another show during an import, and copies them out for
-//! an export.
-//!
-//! Assets in a show's `assets` folder never change. The draft's manifest has an `assets` entry
-//! that lists the assets the draft shares with the show's saves, so opening a show copies only
-//! the packages that need real files. A file uploaded to the draft takes precedence over the
-//! entry of the same name.
+//! an FX module. [`ShowAssets`] adds, reads and removes them by the names the show uses. This module
+//! finds the assets a snapshot references, forgets the ones it no longer references, and copies
+//! assets from another show during an import.
 
-#[cfg(feature = "object-library")]
-use std::collections::HashMap;
-use std::{
-    collections::HashSet,
-    fs, io,
-    path::{Component, Path, PathBuf},
-    time::SystemTime,
-};
+use std::{collections::HashSet, io, path::Path};
 
 use nightfall::prelude::*;
 #[cfg(feature = "object-library")]
 use nightfall_object_library::showfile;
 use nightfall_scene_objects::prelude::*;
+use nightfall_show_assets::prelude::*;
 use nightfall_showfile::{ShowfileImportOptions, ShowfileImportPolicy};
-use nightfall_showfile_storage::{
-    Asset, Assets, ShowStorageWriter,
-    draft::{LIBRARY_COPIES_FILE, resolve, shared_assets, write_shared_assets},
-    file_digest,
-};
+use nightfall_showfile_storage::Assets;
 use nightfall_timeline::prelude::*;
 use uuid::Uuid;
 
@@ -49,21 +34,21 @@ use super::{
 
 /// Copy imported showfile-scoped assets that will be referenced by the merged snapshot.
 pub(super) fn prepare_imported_showfile_assets(
-    incoming: &mut ShowfileSnapshot,
+    incoming: &ShowfileSnapshot,
     current: &ShowfileSnapshot,
     options: &ShowfileImportOptions,
     import_path: &Path,
-    current_show_data_dir: &Path,
+    current_assets: &ShowAssets,
 ) -> Result<(), String> {
     validate_showfile_import_options(options)?;
 
     let source_show_data_dir = showfile_snapshot_dir_from_path(import_path)?;
-    let imported_media = [
+    let imported_assets = [
         (SHOWFILE_TIMELINE_AUDIO_DIR, options.timelines),
         (BOARD_IMAGE_DIR, options.boards),
         ("scene-objects", options.scene_objects),
     ];
-    if imported_media
+    if imported_assets
         .iter()
         .all(|(_, policy)| *policy == ShowfileImportPolicy::Skip)
     {
@@ -72,7 +57,7 @@ pub(super) fn prepare_imported_showfile_assets(
     // Media of a domain that is not imported is left where it is, so an import of cues does not
     // copy the show's audio or fail because a track is missing.
     let wanted = |name: &str| {
-        imported_media.iter().any(|(directory, policy)| {
+        imported_assets.iter().any(|(directory, policy)| {
             *policy != ShowfileImportPolicy::Skip
                 && name
                     .strip_prefix(directory)
@@ -80,126 +65,79 @@ pub(super) fn prepare_imported_showfile_assets(
         })
     };
     let staging = tempfile::tempdir().map_err(|error| error.to_string())?;
-    let source_show_data_dir = plain_asset_dir(source_show_data_dir, staging.path(), wanted)?;
-    let source_show_data_dir = source_show_data_dir.as_path();
+    let source = source_assets(source_show_data_dir, staging.path(), wanted)?;
 
     copy_imported_timeline_audio_assets(
         &current.timelines,
-        &mut incoming.timelines,
+        &incoming.timelines,
         options.timelines,
-        source_show_data_dir,
-        current_show_data_dir,
+        &source,
+        current_assets,
     )?;
     copy_imported_scene_object_assets(
         &current.scene_objects,
-        &mut incoming.scene_objects,
+        &incoming.scene_objects,
         options.scene_objects,
-        source_show_data_dir,
-        current_show_data_dir,
+        &source,
+        current_assets,
     )?;
     super::board_images::copy_imported_board_images(
         &current.boards,
         &incoming.boards,
         options.boards,
-        source_show_data_dir,
-        current_show_data_dir,
-    )?;
-
-    Ok(())
+        &source,
+        current_assets,
+    )
 }
 
 /// Copy imported timeline audio files for timeline rows selected by the import policy.
 fn copy_imported_timeline_audio_assets(
     current: &[Timeline],
-    incoming: &mut [Timeline],
+    incoming: &[Timeline],
     policy: ShowfileImportPolicy,
-    source_show_data_dir: &Path,
-    current_show_data_dir: &Path,
+    source: &ShowAssets,
+    current_assets: &ShowAssets,
 ) -> Result<(), String> {
     let imported_uids = imported_identified_uids(current, incoming, policy);
-    for timeline in incoming {
-        if !imported_uids.contains(&timeline.identifiers().uid) {
-            continue;
-        }
-
-        let audio_path = timeline.audio_path.trim();
-        if !audio_path.starts_with(&format!("{SHOWFILE_TIMELINE_AUDIO_DIR}/")) {
-            continue;
-        }
-
-        let relative_path = Path::new(audio_path);
-        if !is_safe_relative_showfile_path(relative_path) {
-            return Err(format!(
-                "invalid imported timeline audio path: {audio_path}"
-            ));
-        }
-
-        copy_imported_showfile_asset_file(
-            &source_show_data_dir.join(relative_path),
-            &current_show_data_dir.join(relative_path),
-            "timeline audio",
-        )?;
-    }
-
-    Ok(())
+    let names = incoming
+        .iter()
+        .filter(|timeline| imported_uids.contains(&timeline.identifiers().uid))
+        .map(|timeline| timeline.audio_path.trim())
+        .filter(|name| name.starts_with(&format!("{SHOWFILE_TIMELINE_AUDIO_DIR}/")))
+        .collect();
+    copy_imported_assets(names, source, current_assets, "timeline audio")
 }
 
 /// Copy imported showfile-scoped scene object bundles for selected scene objects.
 pub(super) fn copy_imported_scene_object_assets(
     current: &[SceneObject],
-    incoming: &mut [SceneObject],
+    incoming: &[SceneObject],
     policy: ShowfileImportPolicy,
-    source_show_data_dir: &Path,
-    current_show_data_dir: &Path,
+    source: &ShowAssets,
+    current_assets: &ShowAssets,
 ) -> Result<(), String> {
     #[cfg(feature = "object-library")]
     {
         let imported_uids = imported_identified_uids(current, incoming, policy);
-        let mut migrated_model_paths: HashMap<String, String> = HashMap::new();
-
-        for scene_object in incoming {
-            if !imported_uids.contains(&scene_object.identifiers().uid) {
-                continue;
-            }
-
-            let Some(model_path) = showfile::scene_object_model_path_mut(scene_object) else {
-                continue;
-            };
-
-            if let Some(migrated_model_path) = migrated_model_paths.get(model_path) {
-                *model_path = migrated_model_path.clone();
-                continue;
-            }
-
-            let original_model_path = model_path.clone();
-            if let Some(bundle) = showfile::imported_model_bundle(
-                &original_model_path,
-                source_show_data_dir,
-                current_show_data_dir,
-            ) {
-                copy_imported_showfile_asset_file(
-                    &bundle.source,
-                    &bundle.destination,
-                    "scene object bundle",
-                )?;
-                migrated_model_paths.insert(original_model_path, bundle.model_path.clone());
-                *model_path = bundle.model_path;
-            }
-        }
+        let names: HashSet<String> = incoming
+            .iter()
+            .filter(|object| imported_uids.contains(&object.identifiers().uid))
+            .filter_map(showfile::scene_object_model_path)
+            .filter_map(showfile::showfile_model_name)
+            .collect();
+        copy_imported_assets(
+            names.iter().map(String::as_str).collect(),
+            source,
+            current_assets,
+            "scene object bundle",
+        )
     }
 
     #[cfg(not(feature = "object-library"))]
     {
-        let _ = (
-            current,
-            incoming,
-            policy,
-            source_show_data_dir,
-            current_show_data_dir,
-        );
+        let _ = (current, incoming, policy, source, current_assets);
+        Ok(())
     }
-
-    Ok(())
 }
 
 /// Select incoming identified rows that can contribute data under the import policy.
@@ -230,43 +168,34 @@ where
     }
 }
 
-/// Copy one showfile-scoped asset unless the source and destination are the same file.
-pub(super) fn copy_imported_showfile_asset_file(
-    source_path: &Path,
-    destination_path: &Path,
+/// Copy files of an imported show into the current show under the same names. `label` says what
+/// they are.
+pub(super) fn copy_imported_assets(
+    names: HashSet<&str>,
+    source: &ShowAssets,
+    current_assets: &ShowAssets,
     label: &str,
 ) -> Result<(), String> {
-    if paths_refer_to_same_file(source_path, destination_path) {
+    if names.is_empty() || source == current_assets {
         return Ok(());
     }
-
-    if !source_path.exists() {
-        return Err(format!(
-            "imported {label} {} does not exist",
-            source_path.display()
-        ));
-    }
-
-    if let Some(parent) = destination_path.parent() {
-        std::fs::create_dir_all(parent).map_err(|error| {
-            format!(
-                "failed to create imported {label} directory {}: {}",
-                parent.display(),
-                error
-            )
-        })?;
-    }
-
-    std::fs::copy(source_path, destination_path).map_err(|error| {
-        format!(
-            "failed to copy imported {label} {} to {}: {}",
-            source_path.display(),
-            destination_path.display(),
-            error
-        )
-    })?;
-
-    Ok(())
+    let failed = |name: &str, error| format!("failed to copy imported {label} {name}: {error}");
+    let files = names
+        .into_iter()
+        .map(|name| {
+            Ok((
+                name,
+                source.path(name).map_err(|error| failed(name, error))?,
+            ))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    current_assets
+        .change(|writer| {
+            files
+                .iter()
+                .try_for_each(|(name, path)| writer.add_file(name, path))
+        })
+        .map_err(|error| format!("failed to copy imported {label}: {error}"))
 }
 
 /// Return true when two paths resolve to the same existing file.
@@ -281,25 +210,17 @@ pub(super) fn paths_refer_to_same_file(left: &Path, right: &Path) -> bool {
     }
 }
 
-/// Return true when a showfile-stored relative path cannot escape show-data.
-fn is_safe_relative_showfile_path(path: &Path) -> bool {
-    !path.is_absolute()
-        && path
-            .components()
-            .all(|component| matches!(component, Component::Normal(_) | Component::CurDir))
-}
-
 /// Convert library-scoped scene object paths into showfile-scoped asset snapshots.
 pub(super) fn normalize_scene_object_model_paths_for_showfile(
     scene_objects: &mut [SceneObject],
-    show_data_dir: &Path,
+    assets: &ShowAssets,
 ) {
     #[cfg(feature = "object-library")]
-    nightfall_object_library::showfile::snapshot_library_models(scene_objects, show_data_dir);
+    showfile::snapshot_library_models(scene_objects, assets);
 
     #[cfg(not(feature = "object-library"))]
     {
-        let _ = (scene_objects, show_data_dir);
+        let _ = (scene_objects, assets);
     }
 }
 
@@ -315,62 +236,16 @@ pub(super) fn is_showfile_timeline_audio_file(path: &Path) -> bool {
         })
 }
 
-/// Collect the show-relative names of the files in a draft that belong in a revision.
-///
-/// Snapshots, sidecars and unfinished temporary files are left out. Symbolic links are skipped
-/// with a warning, as they are in exports.
-pub(super) fn files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), String> {
-    let read_error = |error: io::Error| format!("Cannot read {}: {error}", dir.display());
-    for entry in fs::read_dir(dir).map_err(read_error)? {
-        let entry = entry.map_err(read_error)?;
-        let path = entry.path();
-        let kind = entry.file_type().map_err(read_error)?;
-        if kind.is_dir() {
-            files(root, &path, out)?;
-            continue;
-        }
-        if !kind.is_file() {
-            tracing::warn!("Left {} out of the saved show", path.display());
-            continue;
-        }
-        let name = path
-            .strip_prefix(root)
-            .ok()
-            .and_then(Path::to_str)
-            .ok_or_else(|| format!("Invalid show file name {}", path.display()))?
-            .replace(std::path::MAIN_SEPARATOR, "/");
-        let private = matches!(
-            name.as_str(),
-            SHOWFILE_MANIFEST_FILENAME
-                | EARLIER_SHOWFILE_MANIFEST_FILENAME
-                | SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME
-                | SHOWFILE_SNAPSHOT_FILENAME
-                | LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME
-                | LIBRARY_COPIES_FILE
-        );
-        if private || entry.file_name().to_string_lossy().starts_with(".tmp") {
-            continue;
-        }
-        out.push(name);
-    }
-    Ok(())
-}
-
 /// Return the show-relative names of the 3D object bundles that scene objects use.
 pub(super) fn model_bundles(snapshot: &ShowfileSnapshot) -> Vec<String> {
     #[cfg(feature = "object-library")]
     {
-        use nightfall_object_library::showfile::{imported_model_bundle, scene_object_model_path};
-        let root = Path::new("");
+        use nightfall_object_library::showfile::{scene_object_model_path, showfile_model_name};
         snapshot
             .scene_objects
             .iter()
             .filter_map(scene_object_model_path)
-            .filter_map(|token| imported_model_bundle(token, root, root))
-            .filter_map(|bundle| {
-                let name = bundle.source.to_str()?;
-                Some(name.replace(std::path::MAIN_SEPARATOR, "/"))
-            })
+            .filter_map(showfile_model_name)
             .collect()
     }
     #[cfg(not(feature = "object-library"))]
@@ -449,241 +324,64 @@ pub(super) fn assets_without_a_stored_file(
     missing
 }
 
-/// A file of the draft that a save stored, as it was when the save read it.
-pub(super) struct StoredAsset {
-    /// Show-relative name of the file.
-    pub(super) name: String,
-    /// Where the show keeps the stored contents.
-    pub(super) asset: Asset,
-    /// Size and modification time of the draft's copy just before it was read.
-    copy: (u64, SystemTime),
-}
-
-/// Return the size and modification time of a file, which tell whether it was replaced.
-fn file_version(path: &Path) -> io::Result<(u64, SystemTime)> {
-    let metadata = fs::metadata(path)?;
-    Ok((metadata.len(), metadata.modified()?))
-}
-
-/// Store one file of the draft with the show, and return where the show keeps it together with
-/// the file's version from before it was read.
-///
-/// The show can change while a save runs, so a file that was deleted since the draft was listed
-/// gives `None`, and the save goes on without it.
-pub(super) fn store_file(
-    storage: &mut ShowStorageWriter,
-    draft: &Path,
-    name: &str,
-) -> Result<Option<StoredAsset>, String> {
-    let path = draft.join(name);
-    let stored = file_version(&path).and_then(|copy| {
-        Ok(StoredAsset {
-            name: name.to_owned(),
-            asset: storage.intern_file(name, &path)?,
-            copy,
-        })
-    });
-    match stored {
-        Ok(stored) => Ok(Some(stored)),
-        Err(_) if path.try_exists().is_ok_and(|exists| !exists) => {
-            tracing::info!(
-                "Left {name} out of the save, because it was deleted while the save ran"
-            );
-            Ok(None)
-        }
-        Err(error) => Err(format!("Cannot store {name}: {error}")),
-    }
-}
-
-/// Make the draft share the assets that a save stored and drop the draft's own copies.
-///
-/// The show can change while a save runs. A copy that was deleted since the save read it stays
-/// deleted, and one that was replaced stays in the draft until the next save stores it.
-///
-/// Returns the show-relative names of the copies that were removed, which loaders that remember
-/// file paths have to look up again.
-pub(super) fn share_saved_assets(
-    draft: &Path,
-    stored: Vec<StoredAsset>,
-) -> io::Result<Vec<String>> {
-    let unchanged: Vec<_> = stored
-        .into_iter()
-        .filter(|stored| {
-            file_version(&draft.join(&stored.name)).is_ok_and(|version| version == stored.copy)
-        })
-        .collect();
-    if unchanged.is_empty() {
-        return Ok(vec![]);
-    }
-    let mut shared = shared_assets(draft)?;
-    shared.extend(
-        unchanged
-            .iter()
-            .map(|stored| (stored.name.clone(), stored.asset.clone())),
-    );
-    write_shared_assets(draft, &shared)?;
-    let mut removed = vec![];
-    for StoredAsset { name, .. } in unchanged {
-        match fs::remove_file(draft.join(&name)) {
-            Ok(()) => removed.push(name),
-            Err(error) => tracing::warn!("Kept the draft's copy of {name}: {error}"),
-        }
-    }
-    Ok(removed)
-}
-
-/// Return the names of the `shared` assets of `draft` that the show in `snapshot` does not use.
+/// Return which of the files `stored` in a draft the show in `snapshot` does not use.
 ///
 /// Only the fixture library knows which profiles are in use, so profiles count as used here.
-pub(super) fn unused_shared_assets<'a>(
+pub(super) fn unused_assets<'a>(
     snapshot: &ShowfileSnapshot,
-    draft: &Path,
-    shared: &'a Assets,
+    stored: &'a Assets,
 ) -> HashSet<&'a String> {
     let models = model_bundles(snapshot);
     let unused_profiles = UnusedProfiles::new();
-    let copies = CopyUse::new(draft, snapshot, &unused_profiles);
-    shared
+    let copies = CopyUse::new(snapshot, &unused_profiles);
+    stored
         .iter()
         .filter(|(name, asset)| {
-            !referenced(snapshot, &models, name) || copies.is_unused_copy(name, &asset.sha256)
+            !referenced(snapshot, &models, name) || copies.is_unused_copy(name, asset)
         })
         .map(|(name, _)| name)
         .collect()
 }
 
-/// Which kinds of asset [`remove_unreferenced_assets`] removes.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Unreferenced {
-    /// Timeline audio, board images, 3D objects and library copies of FX modules. Used when a
-    /// draft is opened again.
-    All,
-    /// Timeline audio and 3D objects. Used when a draft is written into a new folder, which
-    /// leaves the rest for the next time the draft is opened.
-    AudioAndObjects,
-}
-
-/// Remove from a show folder the assets that `snapshot` no longer references.
+/// Forget files that a draft no longer uses. Only for a draft that nobody can undo changes of,
+/// because undo could bring back what used them.
 ///
-/// Both the files in the folder and the entries for assets shared with the show's saves are
-/// removed. A folder of one timeline's audio is removed once it is empty. Only audio, board
-/// images and 3D objects that the engine stored and library copies of FX modules are candidates,
-/// so anything else in the folder stays.
-///
-/// This runs before the fixture library reads the show, so unused copies of fixture profiles
-/// stay too. Saves still leave them out.
+/// Unused fixture profiles stay in the draft, see [`unused_assets`]. They are still left out of
+/// saves.
 pub(super) fn remove_unreferenced_assets(
     snapshot: &ShowfileSnapshot,
-    folder: &Path,
-    kinds: Unreferenced,
-) -> Result<(), String> {
-    let models = model_bundles(snapshot);
-    let unused_profiles = UnusedProfiles::new();
-    let copies = CopyUse::new(folder, snapshot, &unused_profiles);
-    let board_images = format!("{BOARD_IMAGE_DIR}/");
-    let unreferenced = |name: &str| {
-        (kinds == Unreferenced::All || !name.starts_with(&board_images))
-            && !referenced(snapshot, &models, name)
-    };
-    let unused_copy = |name: &str, sha256: &str| {
-        kinds == Unreferenced::All && copies.is_unused_copy(name, sha256)
-    };
-    let mut names = vec![];
-    files(folder, folder, &mut names)?;
-    for name in &names {
-        let path = folder.join(name);
-        let unused = unreferenced(name)
-            || copies.records(name)
-                && file_digest(&path).is_ok_and(|sha256| unused_copy(name, &sha256));
-        if !unused {
-            continue;
-        }
-        fs::remove_file(&path).map_err(|error| format!("Cannot remove {name}: {error}"))?;
-        // Only a folder below a kind folder is removed, and only when nothing is left in it.
-        if name.matches('/').count() > 1
-            && let Some(parent) = path.parent()
-        {
-            let _ = fs::remove_dir(parent);
-        }
+    assets: &ShowAssets,
+) -> io::Result<()> {
+    assets.change(|writer| writer.store_loose_files())?;
+    let stored = assets.stored()?;
+    let unused = unused_assets(snapshot, &stored);
+    if unused.is_empty() {
+        return Ok(());
     }
-    let mut shared = shared_assets(folder).map_err(|error| error.to_string())?;
-    let before = shared.len();
-    shared.retain(|name, asset| !unreferenced(name) && !unused_copy(name, &asset.sha256));
-    if shared.len() != before {
-        write_shared_assets(folder, &shared).map_err(|error| error.to_string())?;
-    }
-    Ok(())
+    assets.change(|writer| {
+        for name in unused {
+            writer.remove(name);
+        }
+        Ok(())
+    })
 }
 
-/// Drop the list of library copies from an exported show, which holds only the show's own files.
-/// Whoever opens the export gets every file in it as the show's own.
-pub(super) fn forget_library_copies(exported: &Path) -> Result<(), String> {
-    match fs::remove_file(exported.join(LIBRARY_COPIES_FILE)) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => {
-            Err(format!("Cannot export the show's files: {error}"))
-        }
-        _ => Ok(()),
-    }
-}
-
-/// Turn a copy of a draft into a folder that needs nothing from the saved show.
+/// Return the files of the show at `source`, for reading.
 ///
-/// `source` is the draft that was copied to `dest`. Assets that the saved show no longer has
-/// are reported and left out of the copy.
-pub(super) fn materialize(source: &Path, dest: &Path) -> Result<(), String> {
-    let expand = || -> io::Result<()> {
-        // A manifest that cannot be read names no stored files, and the copy must still happen.
-        let shared = shared_assets(source).unwrap_or_else(|error| {
-            tracing::warn!(
-                "Cannot read the manifest of {}: {error}. Copied the show without its stored files",
-                source.display()
-            );
-            Default::default()
-        });
-        for name in shared.keys() {
-            let target = dest.join(name);
-            if target.try_exists()? {
-                continue;
-            }
-            match resolve(source, name) {
-                Ok((_, object)) => {
-                    fs::create_dir_all(target.parent().unwrap_or(dest))?;
-                    fs::copy(object, target)?;
-                }
-                Err(error) => tracing::warn!("Copied the show without {name}: {error}"),
-            }
-        }
-        // The copy holds its files itself, so its manifest lists none.
-        write_shared_assets(dest, &Default::default())
-    };
-    expand().map_err(|error| format!("Cannot copy show assets: {error}"))
-}
-
-/// Expand the show at `source` into `staging` when its assets are not stored under their own names.
-/// Returns the folder to read the show's files from.
-///
-/// Only the assets of a saved show that `wanted` accepts by name are copied and checked, so a
-/// caller that needs part of a show neither waits for the rest nor fails on its damage.
-pub(super) fn plain_asset_dir(
+/// The assets of a saved show that `wanted` accepts by name are copied into `staging` and checked.
+/// A caller that needs part of a show neither waits for the rest nor fails on its damage.
+pub(super) fn source_assets(
     source: &Path,
     staging: &Path,
     wanted: impl Fn(&str) -> bool,
-) -> Result<PathBuf, String> {
+) -> Result<ShowAssets, String> {
+    let Some((storage, id)) = super::revisions::selected(source)? else {
+        return Ok(ShowAssets::at(source));
+    };
     let expanded = staging.join("show");
-    if let Some((storage, id)) = super::revisions::selected(source)? {
-        let manifest = storage.manifest(&id).map_err(|error| error.to_string())?;
-        storage
-            .extract_matching(manifest, &expanded, wanted)
-            .map_err(|error| error.to_string())?;
-        return Ok(expanded);
-    }
-    if shared_assets(source)
-        .map_err(|error| error.to_string())?
-        .is_empty()
-    {
-        return Ok(source.to_owned());
-    }
-    super::folders::copy_directory_recursive(source, &expanded)?;
-    materialize(source, &expanded)?;
-    Ok(expanded)
+    let manifest = storage.manifest(&id).map_err(|error| error.to_string())?;
+    storage
+        .extract_matching(manifest, &expanded, wanted)
+        .map_err(|error| error.to_string())?;
+    Ok(ShowAssets::at(&expanded))
 }

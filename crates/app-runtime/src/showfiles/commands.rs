@@ -8,6 +8,8 @@
 
 //! Showfile command routing for showfile lifecycle operations.
 
+use nightfall_show_assets::prelude::*;
+
 use super::{
     background::{ShowfileSaveJob, ShowfileSaver},
     draft::{DraftSaveJob, save_draft_showfile_if_dirty, working_draft_is_active},
@@ -28,6 +30,24 @@ pub(super) fn effective_save_showfile_name(
     }
 }
 
+/// Has the fixture library look up the show's fixture files in the active show folder, after a save
+/// under another name moved it.
+#[cfg(feature = "fixture-library")]
+fn follow_active_show(
+    library: Option<&mut ResMut<nightfall_fixture_library::manager::FixtureLibraryManager>>,
+) {
+    let (Some(library), Some(active)) = (library, nightfall::active_show_data_dir()) else {
+        return;
+    };
+    // Clients reload the library after every change, so only a real move may count as one.
+    if library
+        .show()
+        .is_some_and(|show| *show != ShowAssets::at(&active))
+    {
+        library.follow_show(&active);
+    }
+}
+
 /// Routes showfile save/load commands and emits their terminal command results.
 pub fn handle_events(
     mut showfile_state: ParamSet<(ShowfileSaveState, ShowfileLoadState)>,
@@ -38,8 +58,8 @@ pub fn handle_events(
     mut commands: Commands,
     mut events: MessageReader<CommandEnvelope<ShowfileCommand>>,
     mut saver: ShowfileSaver,
-    #[cfg(feature = "fixture-library")] fixture_library: Option<
-        Res<nightfall_fixture_library::manager::FixtureLibraryManager>,
+    #[cfg(feature = "fixture-library")] mut fixture_library: Option<
+        ResMut<nightfall_fixture_library::manager::FixtureLibraryManager>,
     >,
 ) {
     for event in events.read() {
@@ -97,8 +117,14 @@ pub fn handle_events(
                 };
                 if is_current_name && working_draft_is_active(showfile_name.as_deref()) {
                     let mut job = job;
-                    if let Ok(draft) = showfile_draft_dir_path(showfile_name.as_deref()) {
-                        job.copy_library_files(&draft);
+                    // An earlier save holds the show's files until it ends.
+                    saver.finish();
+                    match ShowAssets::open_show() {
+                        Ok(assets) => job.copy_library_files(&assets),
+                        Err(error) => tracing::warn!(
+                            "Cannot copy library files before the save: {error}. The save copies \
+                             them while it runs."
+                        ),
                     }
                     saver.start(ShowfileSaveJob::Show(job), Some(event.command_id));
                     continue;
@@ -106,6 +132,8 @@ pub fn handle_events(
                 // A new name moves the active show folder, which other systems read, so this
                 // save runs before they do.
                 let result = saver.record_saved_show(job.run());
+                #[cfg(feature = "fixture-library")]
+                follow_active_show(fixture_library.as_mut());
                 if result.is_err() && leaves_failover_storage {
                     nightfall::set_show_storage_failover(true);
                 }
@@ -158,6 +186,8 @@ pub fn handle_events(
                     &saver.clean_snapshot_hash,
                 );
                 let result = saver.record_draft(result);
+                #[cfg(feature = "fixture-library")]
+                follow_active_show(fixture_library.as_mut());
                 saver.answer_draft_command(event.command_id, result);
             }
 
@@ -319,7 +349,7 @@ pub fn handle_events(
                         continue;
                     }
                 };
-                let mut imported_snapshot = match read_showfile_snapshot_from_path(&import_path) {
+                let imported_snapshot = match read_showfile_snapshot_from_path(&import_path) {
                     Ok(snapshot) => snapshot,
                     Err(error) => {
                         fail_showfile_command(&mut saver.responder, event.command_id, error);
@@ -332,20 +362,24 @@ pub fn handle_events(
                     snapshot_from_save_state(&showfile_save_state)
                 };
 
-                let current_show_data_dir = match show_data_dir_path() {
-                    Ok(path) => path,
+                let current_assets = match ShowAssets::open_show() {
+                    Ok(assets) => assets,
                     Err(error) => {
-                        fail_showfile_command(&mut saver.responder, event.command_id, error);
+                        fail_showfile_command(
+                            &mut saver.responder,
+                            event.command_id,
+                            error.to_string(),
+                        );
                         continue;
                     }
                 };
 
                 if let Err(error) = prepare_imported_showfile_assets(
-                    &mut imported_snapshot,
+                    &imported_snapshot,
                     &current_snapshot,
                     options,
                     &import_path,
-                    &current_show_data_dir,
+                    &current_assets,
                 ) {
                     fail_showfile_command(&mut saver.responder, event.command_id, error);
                     continue;

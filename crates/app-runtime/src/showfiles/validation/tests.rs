@@ -20,7 +20,10 @@ fn store_save(show_dir: &Path, files: &[(&str, &[u8])], showfile_version: u32) -
     let mut writer = ShowStorageWriter::open(show_dir).unwrap();
     let mut assets = Assets::new();
     for (name, contents) in files {
-        assets.insert((*name).to_owned(), writer.import(name, *contents).unwrap());
+        assets.insert(
+            (*name).to_owned(),
+            writer.assets().put(name, *contents).unwrap(),
+        );
     }
     writer
         .publish(
@@ -48,7 +51,7 @@ fn show_folder(root: &tempfile::TempDir) -> PathBuf {
 fn stored_file(show_dir: &Path, id: &str, name: &str) -> PathBuf {
     let storage = ShowStorage::open(show_dir).unwrap();
     let asset = &storage.manifest(id).unwrap().assets[name];
-    storage.asset_path(asset).unwrap()
+    storage.assets().path(asset).unwrap()
 }
 
 /// A save whose files are all as they were saved passes, and the progress ends at the size of
@@ -251,7 +254,7 @@ fn newest_save_from_a_newer_format_is_reported_as_newer() {
 /// A draft is validated through the assets it shares with the show's saves, and a show that was
 /// never saved has nothing to validation.
 #[test]
-fn draft_is_checked_through_its_shared_assets() {
+fn draft_is_checked_through_its_stored_assets() {
     let root = tempfile::tempdir().unwrap();
     let show = show_folder(&root);
     ShowStorageWriter::open(&show).unwrap();
@@ -267,9 +270,10 @@ fn draft_is_checked_through_its_shared_assets() {
     std::fs::create_dir_all(&draft).unwrap();
     std::fs::write(showfile_snapshot_path_in_dir(&draft), b"{}").unwrap();
     let stored = &storage.manifest(&id).unwrap().assets["timeline-audio/a.mp3"];
-    let shared = [("timeline-audio/a.mp3".to_owned(), stored.clone())].into();
-    nightfall_showfile_storage::draft::write_shared_assets(&draft, &shared).unwrap();
-    std::fs::remove_file(storage.asset_path(stored).unwrap()).unwrap();
+    ShowAssets::at(&draft)
+        .change(|writer| writer.use_stored("timeline-audio/a.mp3", stored))
+        .unwrap();
+    std::fs::remove_file(storage.assets().path(stored).unwrap()).unwrap();
 
     let validation = validate_show(&show, &ValidationTarget::Draft, |_, _| {
         ControlFlow::Continue(())

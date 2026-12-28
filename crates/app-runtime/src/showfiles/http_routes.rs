@@ -8,10 +8,7 @@
 
 //! HTTP routes for showfile discovery, revision restore, and draft persistence.
 
-use std::{
-    ops::ControlFlow,
-    path::{Component, Path, PathBuf},
-};
+use std::ops::ControlFlow;
 
 use axum::{
     Json,
@@ -22,6 +19,7 @@ use axum::{
     routing::{get, post},
 };
 use nightfall::prelude::{BOARD_IMAGE_DIR, is_board_image_id};
+use nightfall_show_assets::prelude::*;
 use nightfall_websocket::prelude::HttpRouteRegistry;
 use tower_http::services::ServeFile;
 
@@ -339,27 +337,6 @@ fn showfile_resource_error(status: StatusCode, message: impl Into<String>) -> Re
     )
 }
 
-/// Resolve a URL resource path beneath an explicit showfile directory.
-fn resolve_showfile_resource_path_from(
-    show_data_dir: &Path,
-    resource_path: &str,
-) -> Result<PathBuf, String> {
-    if resource_path.trim().is_empty() || resource_path.contains('\\') {
-        return Err("invalid showfile resource path".to_string());
-    }
-
-    let relative_path = Path::new(resource_path);
-    if relative_path.is_absolute()
-        || !relative_path
-            .components()
-            .all(|component| matches!(component, Component::Normal(_)))
-    {
-        return Err("invalid showfile resource path".to_string());
-    }
-
-    Ok(show_data_dir.join(relative_path))
-}
-
 /// Resolve and serve a file from the currently mounted showfile directory.
 async fn serve_current_showfile_resource(
     AxumPath(resource_path): AxumPath<String>,
@@ -381,66 +358,35 @@ async fn serve_current_showfile_resource(
         .and_then(|rest| rest.strip_prefix('/'))
         .is_some_and(is_board_image_id);
     let media_type = mime_guess::from_path(&resource_path).first_or_octet_stream();
-    let (show_data_dir, resource_path) =
-        match resolve_showfile_resource_path_from(&show_data_dir, &resource_path) {
-            Ok(_) if is_snapshot => (
-                show_data_dir.clone(),
-                super::paths::showfile_snapshot_path_in_dir(&show_data_dir),
-            ),
-            Ok(_) if resource_path == nightfall_showfile_storage::draft::LIBRARY_COPIES_FILE => {
-                return StatusCode::NOT_FOUND.into_response();
-            }
-            Ok(_) => {
-                match nightfall_showfile_storage::draft::resolve(&show_data_dir, &resource_path) {
-                    Ok(result) => result,
-                    Err(_) => return StatusCode::NOT_FOUND.into_response(),
-                }
-            }
-            Err(error) => return showfile_resource_error(StatusCode::BAD_REQUEST, error),
-        };
-
-    let canonical_show_data_dir = match tokio::fs::canonicalize(&show_data_dir).await {
-        Ok(path) => path,
-        Err(error) => {
-            tracing::warn!(
-                path = %show_data_dir.display(),
-                %error,
-                "Failed to canonicalize the active showfile directory"
-            );
-            return showfile_resource_error(StatusCode::NOT_FOUND, "showfile resource not found");
-        }
+    let path = if is_snapshot {
+        Ok(super::paths::showfile_snapshot_path_in_dir(&show_data_dir))
+    } else {
+        ShowAssets::at(&show_data_dir).path(&resource_path)
     };
-    let canonical_resource_path = match tokio::fs::canonicalize(&resource_path).await {
-        Ok(path) if path.starts_with(&canonical_show_data_dir) => path,
-        Ok(path) => {
-            tracing::warn!(
-                path = %path.display(),
-                "Rejected a showfile resource outside the active directory"
-            );
+    let path = match path {
+        Ok(path) if path.is_file() => path,
+        Err(error) if error.kind() == std::io::ErrorKind::InvalidInput => {
+            tracing::warn!(resource_path, %error, "Rejected a showfile resource");
             return showfile_resource_error(
                 StatusCode::BAD_REQUEST,
                 "invalid showfile resource path",
             );
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return showfile_resource_error(StatusCode::NOT_FOUND, "showfile resource not found");
-        }
-        Err(error) => {
-            tracing::warn!(
-                path = %resource_path.display(),
-                %error,
-                "Failed to resolve a showfile resource"
-            );
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            tracing::warn!(resource_path, %error, "Cannot serve a showfile resource");
             return showfile_resource_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "failed to resolve showfile resource",
             );
         }
+        _ => {
+            return showfile_resource_error(StatusCode::NOT_FOUND, "showfile resource not found");
+        }
     };
 
     if is_snapshot {
         return match tokio::task::spawn_blocking(move || {
-            super::snapshot::read_showfile_json_from_path(&canonical_resource_path)
+            super::snapshot::read_showfile_json_from_path(&path)
         })
         .await
         {
@@ -456,7 +402,7 @@ async fn serve_current_showfile_resource(
             }
         };
     }
-    let mut service = ServeFile::new_with_mime(canonical_resource_path, &media_type);
+    let mut service = ServeFile::new_with_mime(path, &media_type);
     match service.try_call(request).await {
         Ok(response) if is_board_image => board_image_response(response.map(Body::new)),
         Ok(response) => without_showfile_resource_cache(response.map(Body::new)),
@@ -524,49 +470,5 @@ async fn get_available_showfile_draft(AxumPath(showfile_name): AxumPath<String>)
             )
                 .into_response()
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Resource paths remain relative to the mounted showfile directory.
-    #[test]
-    fn showfile_resource_paths_resolve_beneath_mount() {
-        let resolved = resolve_showfile_resource_path_from(
-            Path::new("/show-data"),
-            "timeline-audio/abc123/track.wav",
-        )
-        .expect("resource path should resolve");
-
-        assert_eq!(
-            resolved,
-            Path::new("/show-data/timeline-audio/abc123/track.wav")
-        );
-    }
-
-    /// Parent components cannot escape the mounted showfile directory.
-    #[test]
-    fn showfile_resource_paths_reject_parent_components() {
-        let error = resolve_showfile_resource_path_from(
-            Path::new("/show-data"),
-            "timeline-audio/../outside.wav",
-        )
-        .expect_err("parent path should be rejected");
-
-        assert_eq!(error, "invalid showfile resource path");
-    }
-
-    /// Backslash separators cannot bypass URL-path validation on any host platform.
-    #[test]
-    fn showfile_resource_paths_reject_backslashes() {
-        let error = resolve_showfile_resource_path_from(
-            Path::new("/show-data"),
-            "timeline-audio\\..\\outside.wav",
-        )
-        .expect_err("backslash path should be rejected");
-
-        assert_eq!(error, "invalid showfile resource path");
     }
 }

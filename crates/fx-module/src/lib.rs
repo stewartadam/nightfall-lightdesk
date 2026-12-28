@@ -32,6 +32,7 @@ use nightfall_instances::{
     ClipInstanceAttachment, ClipInstanceRequest, ClipInstanceStartContext,
     DomainInstanceReconstructionRequest, InstanceClock, InstanceKind,
 };
+use nightfall_show_assets::prelude::*;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use uuid::Uuid;
@@ -217,38 +218,46 @@ fn list_available_fx_modules_in(
     show_root: Option<&std::path::Path>,
 ) -> Result<ListAvailableFxModulesResponse, String> {
     let mut modules = HashMap::new();
-    for root in show_root.into_iter().chain(std::iter::once(data_dir)) {
-        // The show's list includes modules its saves store without a copy in the working draft.
-        let files =
-            nightfall_showfile_storage::draft::list(root, "fx-modules").map_err(|error| {
-                format!(
-                    "failed to read fx module directory {}: {}",
-                    root.join("fx-modules").display(),
-                    error
-                )
-            })?;
-        for (filename, _) in files {
-            let Some(name) = filename.strip_suffix(".wasm") else {
-                continue;
-            };
-            if name.is_empty() || modules.contains_key(name) {
-                continue;
-            }
-            // Resolve catalog entries exactly as playback does, including show-local link checks.
-            let Ok(path) = instances::fx_module_path_in(&filename, show_root, data_dir) else {
-                continue;
-            };
-            if !path.is_file() {
-                continue;
-            }
-            modules.insert(
-                name.to_string(),
-                AvailableFxModuleInfo {
-                    name: name.to_string(),
-                    filename,
-                },
-            );
+    let read_error = |root: &std::path::Path, error: std::io::Error| {
+        format!(
+            "failed to read fx module directory {}: {error}",
+            root.join("fx-modules").display()
+        )
+    };
+    let packaged = show_root.map_or(Ok(vec![]), |root| {
+        ShowAssets::at(root)
+            .list("fx-modules")
+            .map_err(|error| read_error(root, error))
+    })?;
+    let installed = match std::fs::read_dir(data_dir.join("fx-modules")) {
+        Ok(entries) => entries
+            .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()))
+            .collect::<std::io::Result<Vec<_>>>()
+            .map_err(|error| read_error(data_dir, error))?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => vec![],
+        Err(error) => return Err(read_error(data_dir, error)),
+    };
+    for filename in packaged.into_iter().chain(installed) {
+        let Some(name) = filename.strip_suffix(".wasm") else {
+            continue;
+        };
+        if name.is_empty() || modules.contains_key(name) {
+            continue;
         }
+        // Resolve catalog entries exactly as playback does, including show-local link checks.
+        let Ok(path) = instances::fx_module_path_in(&filename, show_root, data_dir) else {
+            continue;
+        };
+        if !path.is_file() {
+            continue;
+        }
+        modules.insert(
+            name.to_string(),
+            AvailableFxModuleInfo {
+                name: name.to_string(),
+                filename,
+            },
+        );
     }
     let mut modules: Vec<_> = modules.into_values().collect();
     modules.sort_by(|a, b| {

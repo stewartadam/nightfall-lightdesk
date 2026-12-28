@@ -11,13 +11,16 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::SystemTime;
 
 use bevy_ecs::prelude::*;
 use nightfall_fixture_model::prelude::*;
 use nightfall_fixtures::prelude::{Fixture, FixtureGeometry};
+use nightfall_show_assets::prelude::*;
 use uuid::Uuid;
 
 use crate::commands::{UnloadableFixtureFile, UnloadableFixtureFileId};
+use crate::definition_file::{DefinitionFile, SHOW_FIXTURES_DIR};
 use crate::gdtf_metadata::GdtfMetadata;
 use crate::{FixtureLibraryError, Result};
 
@@ -38,8 +41,8 @@ pub enum FixtureSource {
 }
 
 /// Default-selection precedence of a profile: source layer, file modification
-/// time, then path.
-type DefaultRank = (u8, Option<std::time::SystemTime>, PathBuf);
+/// time, then the file itself.
+type DefaultRank = (u8, Option<SystemTime>, Option<String>);
 
 /// A fixture profile from the library
 #[derive(Debug, Clone)]
@@ -50,11 +53,10 @@ pub struct FixtureProfile {
     pub make: String,
     /// Model name
     pub model: String,
-    /// Path of the file holding the definition, empty for built-ins.
-    pub file_path: PathBuf,
-    /// File name the open show lists the definition under, for definitions that belong to the
-    /// show. The show can keep the contents under another name in its stored assets.
-    pub package_file: Option<String>,
+    /// File holding the definition.
+    pub file: DefinitionFile,
+    /// When the file was last changed, as of the scan that found it.
+    pub modified: Option<SystemTime>,
     /// Content fingerprint identifying this revision of the definition.
     pub revision: String,
 }
@@ -88,7 +90,7 @@ pub struct FixtureLibraryManager {
     latest: HashMap<(String, String), String>,
     /// Every file whose contents produced each revision key. Identical copies
     /// share one indexed profile, so deleting a revision removes all of them.
-    copies: HashMap<(String, String, String), Vec<PathBuf>>,
+    copies: HashMap<(String, String, String), Vec<DefinitionFile>>,
     /// Conversions of file-backed profiles, reused for every fixture created
     /// from, previewing, or falling back to one revision and mode.
     conversions: ProfileConversions,
@@ -96,8 +98,8 @@ pub struct FixtureLibraryManager {
     unloadable: Vec<UnloadableFixtureFile>,
     /// Library directory path
     library_path: PathBuf,
-    /// Optional package library overlaid on installed profiles.
-    showfile_directory: Option<PathBuf>,
+    /// Show whose fixture definitions overlay the installed ones.
+    show: Option<ShowAssets>,
 }
 
 impl FixtureLibraryManager {
@@ -116,7 +118,7 @@ impl FixtureLibraryManager {
             conversions: ProfileConversions::default(),
             unloadable: Vec::new(),
             library_path,
-            showfile_directory: None,
+            show: None,
         };
 
         // Create library directory if it doesn't exist
@@ -146,7 +148,7 @@ impl FixtureLibraryManager {
             conversions: ProfileConversions::default(),
             unloadable: Vec::new(),
             library_path,
-            showfile_directory,
+            show: showfile_directory.as_deref().map(ShowAssets::at),
         };
         manager.scan()?;
         Ok(manager)
@@ -159,15 +161,16 @@ impl FixtureLibraryManager {
     /// rescanning the installed library. This keeps a fresh world's showfile
     /// load to one installed-library scan.
     pub fn set_showfile_directory(&mut self, directory: Option<PathBuf>) -> Result<()> {
-        if self.showfile_directory.is_some() {
-            self.showfile_directory = directory;
+        let show = directory.as_deref().map(ShowAssets::at);
+        if self.show.is_some() {
+            self.show = show;
             return self.scan();
         }
-        let Some(directory) = directory else {
+        let Some(show) = show else {
             return Ok(());
         };
-        let package = scan_package(&directory)?;
-        self.showfile_directory = Some(directory);
+        let package = scan_show(&show)?;
+        self.show = Some(show);
         self.unloadable.extend(package.unloadable);
         sort_unloadable(&mut self.unloadable);
         for profile in package.profiles {
@@ -180,10 +183,26 @@ impl FixtureLibraryManager {
         Ok(())
     }
 
-    /// Returns the show package folder whose `fixtures` subfolder overlays the library, if
-    /// one is selected.
-    pub fn showfile_directory(&self) -> Option<&Path> {
-        self.showfile_directory.as_deref()
+    /// Returns the files of the show whose fixture definitions overlay the library, if one is
+    /// selected.
+    pub fn show(&self) -> Option<&ShowAssets> {
+        self.show.as_ref()
+    }
+
+    /// Follows the selected show to the folder it was copied to when it was saved under a new
+    /// name. The definitions are the same, so nothing is scanned.
+    pub fn follow_show(&mut self, directory: &Path) {
+        if self.show.is_none() {
+            return;
+        }
+        let show = ShowAssets::at(directory);
+        let indexed = self.fixtures.values_mut().map(|profile| &mut profile.file);
+        for file in indexed.chain(self.copies.values_mut().flatten()) {
+            if let DefinitionFile::Show { assets, .. } = file {
+                assets.clone_from(&show);
+            }
+        }
+        self.show = Some(show);
     }
 
     /// Get the platform-specific library path
@@ -212,8 +231,8 @@ impl FixtureLibraryManager {
         self.insert_builtin_profiles();
 
         let mut scan = crate::scanner::FixtureScanner::new(&self.library_path).scan()?;
-        if let Some(directory) = &self.showfile_directory {
-            let package = scan_package(directory)?;
+        if let Some(show) = &self.show {
+            let package = scan_show(show)?;
             scan.profiles.extend(package.profiles);
             scan.unloadable.extend(package.unloadable);
         }
@@ -254,21 +273,20 @@ impl FixtureLibraryManager {
                 listed.file_name == file.file_name && listed.in_showfile == file.in_showfile
             })
             .ok_or_else(|| FixtureLibraryError::UnloadableNotFound(file.file_name.clone()))?;
-        let package = self
-            .showfile_directory
-            .as_deref()
-            .filter(|_| file.in_showfile);
-        let path = if file.in_showfile {
-            let package = package
-                .ok_or_else(|| FixtureLibraryError::UnloadableNotFound(file.file_name.clone()))?;
-            let name = format!("{PACKAGE_FIXTURES_DIR}/{}", file.file_name);
-            nightfall_showfile_storage::draft::resolve(package, &name)
-                .map_or_else(|_| package.join(&name), |(_, path)| path)
-        } else {
-            self.library_path.join(&file.file_name)
+        let unloadable = match (&self.show, file.in_showfile) {
+            (Some(show), true) => DefinitionFile::Show {
+                assets: show.clone(),
+                file_name: file.file_name.clone(),
+            },
+            (None, true) => {
+                return Err(FixtureLibraryError::UnloadableNotFound(
+                    file.file_name.clone(),
+                ));
+            }
+            (_, false) => DefinitionFile::Library(self.library_path.join(&file.file_name)),
         };
-        remove_definition_file(package, &path)?;
-        tracing::info!(path = %path.display(), "Deleted unloadable fixture file");
+        unloadable.remove()?;
+        tracing::info!(file = ?unloadable.reference(), "Deleted unloadable fixture file");
         self.unloadable.remove(index);
         Ok(())
     }
@@ -277,7 +295,7 @@ impl FixtureLibraryManager {
     /// make/model when it outranks the current default.
     ///
     /// Files with identical contents share a revision key; the highest-ranked
-    /// copy is indexed and every copy's path is recorded for deletion, so the
+    /// copy is indexed and every copy's file is recorded for deletion, so the
     /// outcome does not depend on scan order.
     fn insert_profile(&mut self, profile: FixtureProfile) {
         let key = (
@@ -285,17 +303,17 @@ impl FixtureLibraryManager {
             profile.model.clone(),
             profile.revision.clone(),
         );
-        if !profile.file_path.as_os_str().is_empty() {
+        if profile.file != DefinitionFile::BuiltIn {
             self.copies
                 .entry(key.clone())
                 .or_default()
-                .push(profile.file_path.clone());
+                .push(profile.file.clone());
         }
-        let rank = self.default_rank(&profile);
+        let rank = default_rank(&profile);
         if self
             .fixtures
             .get(&key)
-            .is_some_and(|indexed| self.default_rank(indexed) > rank)
+            .is_some_and(|indexed| default_rank(indexed) > rank)
         {
             return;
         }
@@ -307,28 +325,11 @@ impl FixtureLibraryManager {
                 self.fixtures
                     .get(&(identity.0.clone(), identity.1.clone(), revision.clone()))
             })
-            .is_none_or(|current| rank >= self.default_rank(current));
+            .is_none_or(|current| rank >= default_rank(current));
         if outranks_default {
             self.latest.insert(identity, key.2.clone());
         }
         self.fixtures.insert(key, profile);
-    }
-
-    /// Ranks a profile for default selection: package-local definitions beat
-    /// installed ones, which beat built-ins; within a source the most recently
-    /// modified file wins, and the path breaks remaining ties.
-    fn default_rank(&self, profile: &FixtureProfile) -> DefaultRank {
-        let source = if matches!(profile.source, FixtureSource::BuiltIn { .. }) {
-            0
-        } else if profile.package_file.is_some() {
-            2
-        } else {
-            1
-        };
-        let modified = std::fs::metadata(&profile.file_path)
-            .and_then(|metadata| metadata.modified())
-            .ok();
-        (source, modified, profile.file_path.clone())
     }
 
     /// Find the default (highest-ranked) revision of a fixture by manufacturer and model
@@ -436,7 +437,7 @@ impl FixtureLibraryManager {
         id: u32,
     ) -> Result<(Fixture, Option<FixtureGeometry>)> {
         match &profile.source {
-            FixtureSource::Gdtf(metadata) => metadata.convert_mode(mode, id),
+            FixtureSource::Gdtf(metadata) => metadata.convert_mode(&profile.file, mode, id),
             FixtureSource::Ofl(ofl) => {
                 crate::converters::ofl::convert_ofl_to_fixture(ofl, mode, id)
             }
@@ -631,34 +632,32 @@ impl FixtureLibraryManager {
             model.to_string(),
             profile.revision.clone(),
         );
-        let indexed_path = profile.file_path.clone();
+        let indexed = profile.file.clone();
         let copies = self
             .copies
             .get(&key)
             .cloned()
-            .unwrap_or_else(|| vec![indexed_path]);
+            .unwrap_or_else(|| vec![indexed]);
         let (installed, held_by_show): (Vec<_>, Vec<_>) = copies
             .into_iter()
-            .partition(|path| path.starts_with(&self.library_path));
-        if !installed.is_empty() && !held_by_show.is_empty() {
-            for file_path in installed {
-                std::fs::remove_file(&file_path).or_else(|error| match error.kind() {
-                    std::io::ErrorKind::NotFound => Ok(()),
-                    _ => Err(error),
-                })?;
+            .partition(|file| matches!(file, DefinitionFile::Library(_)));
+        if !installed.is_empty() && self.show.is_some() {
+            for file in installed {
+                file.remove()?;
                 tracing::info!(
-                    path = %file_path.display(),
+                    file = ?file.reference(),
                     make,
                     model,
-                    "Deleted fixture file, the open show keeps its own copy"
+                    "Deleted fixture file, the open show keeps its own copy if it has one"
                 );
             }
-            // The show's copy takes the revision's place in the index.
+            // The show's copy takes the revision's place in the index. A save can have made it
+            // after the last scan.
             return self.scan();
         }
 
         // Remove from our cache first
-        let file_paths = if installed.is_empty() {
+        let files = if installed.is_empty() {
             held_by_show
         } else {
             installed
@@ -673,24 +672,19 @@ impl FixtureLibraryManager {
                 .fixtures
                 .values()
                 .filter(|profile| profile.make == key.0 && profile.model == key.1)
-                .max_by_key(|profile| self.default_rank(profile))
+                .max_by_key(|profile| default_rank(profile))
             {
                 self.latest.insert(identity, promoted.revision.clone());
             }
         }
 
         // Delete every identical copy so none reappears on rescan
-        for file_path in file_paths {
-            if remove_definition_file(self.showfile_directory.as_deref(), &file_path)? {
-                tracing::info!(
-                    path = %file_path.display(),
-                    make,
-                    model,
-                    "Deleted fixture file"
-                );
+        for file in files {
+            if file.remove()? {
+                tracing::info!(file = ?file.reference(), make, model, "Deleted fixture file");
             } else {
                 tracing::warn!(
-                    path = %file_path.display(),
+                    file = ?file.reference(),
                     make,
                     model,
                     "Fixture file was already removed"
@@ -709,48 +703,33 @@ impl FixtureLibraryManager {
     }
 }
 
-/// Name of the folder of a show package that holds its fixture definitions.
-const PACKAGE_FIXTURES_DIR: &str = "fixtures";
+/// Ranks a profile for default selection: a show's definitions beat installed ones, which beat
+/// built-ins; within a source the most recently modified file wins, and the file's reference
+/// breaks remaining ties.
+fn default_rank(profile: &FixtureProfile) -> DefaultRank {
+    let source = match profile.file {
+        DefinitionFile::BuiltIn => 0,
+        DefinitionFile::Library(_) => 1,
+        DefinitionFile::Show { .. } => 2,
+    };
+    (source, profile.modified, profile.file.reference())
+}
 
-/// Loads the fixture definitions of the show package at `directory`, marking each definition
-/// and each file that fails to load as part of the show.
-///
-/// A working draft lists definitions that its show's saves store without holding a copy, so
-/// the files are taken from the draft's file list instead of from its `fixtures` folder alone.
-fn scan_package(directory: &Path) -> Result<crate::scanner::LibraryScan> {
-    let folder = directory.join(PACKAGE_FIXTURES_DIR);
-    let files = nightfall_showfile_storage::draft::list(directory, PACKAGE_FIXTURES_DIR)?;
-    let names: HashMap<PathBuf, String> = files
-        .iter()
-        .map(|(name, path)| (path.clone(), name.clone()))
-        .collect();
-    let mut scan = crate::scanner::FixtureScanner::new(&folder).scan_files(files);
-    for profile in &mut scan.profiles {
-        profile.package_file = names.get(&profile.file_path).cloned();
-    }
+/// Loads the fixture definitions of a show, marking each file that fails to load as part of the
+/// show.
+fn scan_show(show: &ShowAssets) -> Result<crate::scanner::LibraryScan> {
+    let files = show
+        .list(SHOW_FIXTURES_DIR)?
+        .into_iter()
+        .map(|file_name| DefinitionFile::Show {
+            assets: show.clone(),
+            file_name,
+        });
+    let mut scan = crate::scanner::scan_files(files);
     for file in &mut scan.unloadable {
         file.in_showfile = true;
     }
     Ok(scan)
-}
-
-/// Removes one fixture definition file from disk.
-///
-/// A file in the stored assets of the open show at `package` stays on disk, because earlier
-/// saves still use it. The show's draft stops listing it instead, so the next save leaves it
-/// out. Files that are already gone are not an error.
-fn remove_definition_file(package: Option<&Path>, path: &Path) -> std::io::Result<bool> {
-    if let Some(package) = package
-        && !path.starts_with(package)
-        && nightfall_showfile_storage::draft::unshare_asset(package, path)?
-    {
-        return Ok(true);
-    }
-    match std::fs::remove_file(path) {
-        Ok(()) => Ok(true),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error),
-    }
 }
 
 /// Orders unloadable files with installed library files before package files, each by file name.
@@ -775,8 +754,8 @@ fn builtin_fixture_profiles() -> impl Iterator<Item = FixtureProfile> {
             },
             make: profile.make.to_string(),
             model: profile.model.to_string(),
-            file_path: PathBuf::new(),
-            package_file: None,
+            file: DefinitionFile::BuiltIn,
+            modified: None,
             revision: profile.asset_etag.to_string(),
         })
 }
@@ -934,7 +913,7 @@ mod revision_tests {
             let found = manager
                 .find_revision("Rev Test", "Fixture", Some(&profile.revision))
                 .unwrap();
-            assert_eq!(found.file_path, profile.file_path);
+            assert_eq!(found.file, profile.file);
         }
         assert!(manager.find_fixture("Rev Test", "Fixture").is_some());
     }
@@ -1031,7 +1010,7 @@ mod revision_tests {
         }
         let manager = FixtureLibraryManager::with_path(dir.path().to_path_buf()).unwrap();
         let default = manager.find_fixture("Rev Test", "Fixture").unwrap();
-        assert_eq!(default.file_path, newer);
+        assert_eq!(default.file, DefinitionFile::Library(newer));
     }
 
     /// Verifies a fixture whose recorded revision is gone resolves to the
@@ -1044,7 +1023,7 @@ mod revision_tests {
             .unwrap();
         fixture.library_asset_etag = Some("deleted-revision".to_string());
         let profile = manager.profile_for_fixture(&fixture).unwrap();
-        assert!(profile.file_path.ends_with("b.gdtf"));
+        assert_eq!(profile.file.file_name().as_deref(), Some("b.gdtf"));
     }
 
     /// Verifies deleting the default revision promotes a remaining one.
@@ -1094,7 +1073,7 @@ mod revision_tests {
             age(&newer, 60);
             let manager = FixtureLibraryManager::with_path(dir.path().to_path_buf()).unwrap();
             let default = manager.find_fixture("Rev Test", "Fixture").unwrap();
-            assert_eq!(default.file_path, newer);
+            assert_eq!(default.file, DefinitionFile::Library(newer));
         }
     }
 
@@ -1139,43 +1118,74 @@ mod revision_tests {
         assert!(!dir.path().join("a.gdtf").exists());
         assert!(held.exists());
         let profile = manager.find_fixture("Rev Test", "Fixture").unwrap();
-        assert_eq!(profile.package_file.as_deref(), Some("held.gdtf"));
+        assert_eq!(
+            profile.file.reference().as_deref(),
+            Some("fixtures/held.gdtf")
+        );
 
         manager.delete_fixture("Rev Test", "Fixture").unwrap();
         assert!(!held.exists());
         assert!(manager.find_fixture("Rev Test", "Fixture").is_none());
     }
 
-    /// Verifies a working draft's fixture definitions are found in its show's stored assets and
-    /// listed under the name the show knows them by, and that deleting one keeps the stored
-    /// file for the show's earlier saves.
+    /// Verifies a show's fixture definitions are found by name in its stored files, that they
+    /// still open after the show is saved under a new name, and that deleting one keeps the
+    /// contents for the show's earlier saves.
     #[test]
-    fn package_definitions_load_from_stored_assets() {
-        use nightfall_showfile_storage::{Asset, draft::write_shared_assets};
-        let (_dir, mut manager) = library(&[]);
-        let show = tempfile::tempdir().unwrap();
-        let draft = show.path().join("draft");
-        let assets = show.path().join("assets");
-        std::fs::create_dir_all(&draft).unwrap();
-        std::fs::create_dir_all(&assets).unwrap();
-        let stored = assets.join("spot-0a1b2c3d.gdtf");
-        revision("Body", 0.0, "Dimmer").write_to(&stored);
-        let shared = Asset {
-            file: "spot-0a1b2c3d.gdtf".into(),
-            sha256: "0".repeat(64),
-            library_copy: false,
-        };
-        write_shared_assets(&draft, &[("fixtures/spot.gdtf".into(), shared)].into()).unwrap();
+    fn show_definitions_are_looked_up_by_name() {
+        let (dir, mut manager) = library(&[]);
+        let source = dir.path().join("source.archive");
+        revision("Body", 0.0, "Dimmer").write_to(&source);
+        let shows = tempfile::tempdir().unwrap();
+        let draft = shows.path().join("Tour").join(DRAFT_DIR);
+        let show = ShowAssets::at(&draft);
+        show.change(|writer| writer.add_file("fixtures/spot.gdtf", &source))
+            .unwrap();
+        let stored = show.path("fixtures/spot.gdtf").unwrap();
 
         manager.set_showfile_directory(Some(draft.clone())).unwrap();
         let profile = manager.find_fixture("Rev Test", "Fixture").unwrap();
-        assert_eq!(profile.file_path, stored);
-        assert_eq!(profile.package_file.as_deref(), Some("spot.gdtf"));
+        assert_eq!(profile.file.path().unwrap(), stored);
+        assert_eq!(profile.file.file_name().as_deref(), Some("spot.gdtf"));
 
+        let copy = shows.path().join("Copy").join(DRAFT_DIR);
+        ShowAssets::at(&copy)
+            .change(|writer| writer.add_all(&show))
+            .unwrap();
+        manager.follow_show(&copy);
+        std::fs::remove_dir_all(shows.path().join("Tour")).unwrap();
+        let (_, geometry) = manager
+            .create_fixture("Rev Test", "Fixture", "Mode", 1)
+            .unwrap();
+        assert_eq!(
+            geometry.unwrap().gdtf_path.as_deref(),
+            Some("fixtures/spot.gdtf")
+        );
+
+        let stored = ShowAssets::at(&copy).path("fixtures/spot.gdtf").unwrap();
         manager.delete_fixture("Rev Test", "Fixture").unwrap();
         assert!(stored.is_file());
         manager.scan().unwrap();
         assert!(manager.find_fixture("Rev Test", "Fixture").is_none());
+    }
+
+    /// Verifies deleting an installed revision finds the copy that a save made after the last
+    /// scan.
+    #[test]
+    fn deleting_a_revision_finds_a_copy_made_since_the_scan() {
+        let (dir, mut manager) = library(&[("a.gdtf", revision("Body", 0.0, "Dimmer"))]);
+        let show = tempfile::tempdir().unwrap();
+        let draft = show.path().join(DRAFT_DIR);
+        manager.set_showfile_directory(Some(draft.clone())).unwrap();
+        ShowAssets::at(&draft)
+            .change(|writer| {
+                writer.add_library_copy("fixtures/held.gdtf", &dir.path().join("a.gdtf"))
+            })
+            .unwrap();
+
+        manager.delete_fixture("Rev Test", "Fixture").unwrap();
+        let profile = manager.find_fixture("Rev Test", "Fixture").unwrap();
+        assert_eq!(profile.file.file_name().as_deref(), Some("held.gdtf"));
     }
 
     /// Verifies the manager lists installed and packaged files that fail to load apart, even

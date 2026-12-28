@@ -72,6 +72,7 @@ nightfall-programming = { path = "../programming" }
 nightfall-selection-runtime = { path = "../selection-runtime" }
 nightfall-references = { path = "../references", features = ["fx-module-host"] }
 nightfall-scene-objects = { path = "../scene-objects" }
+nightfall-show-assets = { path = "../show-assets" }
 nightfall-showfile = { path = "../showfile" }
 nightfall-showfile-storage = { path = "../showfile-storage" }
 nightfall-timecode = { path = "../timecode" }

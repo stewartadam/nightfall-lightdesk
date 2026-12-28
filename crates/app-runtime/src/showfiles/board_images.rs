@@ -14,7 +14,6 @@
 
 use std::collections::HashSet;
 use std::io::Cursor;
-use std::path::Path;
 
 use axum::{
     Json,
@@ -24,10 +23,11 @@ use axum::{
 };
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 use nightfall::prelude::*;
+use nightfall_show_assets::prelude::*;
 use nightfall_showfile::ShowfileImportPolicy;
 use sha2::{Digest, Sha256};
 
-use super::{assets::copy_imported_showfile_asset_file, paths::show_data_dir_path};
+use super::assets::copy_imported_assets;
 
 /// Largest file accepted before normalizing, so a phone photo still uploads.
 const BOARD_IMAGE_UPLOAD_LIMIT_BYTES: usize = 5 * 1024 * 1024;
@@ -90,9 +90,9 @@ pub(super) async fn upload_board_image(mut multipart: Multipart) -> Response {
     };
 
     let stored = tokio::task::spawn_blocking(move || {
-        let show_data_dir = show_data_dir_path()?;
+        let assets = ShowAssets::open_show().map_err(|error| error.to_string())?;
         let (contents, extension) = normalize_board_image(&bytes)?;
-        store_board_image(&show_data_dir, &contents, extension)
+        store_board_image(&assets, &contents, extension)
     })
     .await;
     match stored {
@@ -191,7 +191,7 @@ fn looks_like_svg(bytes: &[u8]) -> bool {
 /// Writes image bytes under their content hash and returns the image ID, reusing the file when
 /// the same image was stored before.
 pub(crate) fn store_board_image(
-    show_data_dir: &Path,
+    assets: &ShowAssets,
     contents: &[u8],
     extension: &str,
 ) -> Result<String, String> {
@@ -200,25 +200,13 @@ pub(crate) fn store_board_image(
         .map(|byte| format!("{byte:02x}"))
         .collect();
     let id = format!("{digest}.{extension}");
-    let directory = show_data_dir.join(BOARD_IMAGE_DIR);
-    let path = directory.join(&id);
-    if path.is_file() {
-        return Ok(id);
+    let name = format!("{BOARD_IMAGE_DIR}/{id}");
+    if !assets.contains(&name) {
+        assets
+            .add(&name, contents)
+            .map_err(|error| format!("could not store the image: {error}"))?;
     }
-    std::fs::create_dir_all(&directory)
-        .map_err(|error| format!("could not create the board image folder: {error}"))?;
-    // Write a uniquely named file beside the target and rename it, so a reader never sees a
-    // half-written image and two uploads of the same picture do not trip over each other.
-    let stored = tempfile::NamedTempFile::new_in(&directory).and_then(|mut partial| {
-        std::io::Write::write_all(&mut partial, contents)?;
-        partial.persist(&path).map_err(|error| error.error)?;
-        Ok(())
-    });
-    match stored {
-        Ok(()) => Ok(id),
-        Err(_) if path.is_file() => Ok(id),
-        Err(error) => Err(format!("could not store the image: {error}")),
-    }
+    Ok(id)
 }
 
 /// Returns the image IDs that the boards' buttons show.
@@ -238,8 +226,8 @@ pub(super) fn copy_imported_board_images(
     current: &[Board],
     incoming: &[Board],
     policy: ShowfileImportPolicy,
-    source_show_data_dir: &Path,
-    current_show_data_dir: &Path,
+    source: &ShowAssets,
+    current_assets: &ShowAssets,
 ) -> Result<(), String> {
     let imported_uids = super::assets::imported_identified_uids(current, incoming, policy);
     let imported: Vec<Board> = incoming
@@ -247,22 +235,27 @@ pub(super) fn copy_imported_board_images(
         .filter(|board| imported_uids.contains(&board.identifiers.uid))
         .cloned()
         .collect();
-    for image in referenced_board_images(&imported) {
-        let destination = current_show_data_dir.join(BOARD_IMAGE_DIR).join(image);
-        if destination.is_file() {
-            continue;
-        }
-        let source = source_show_data_dir.join(BOARD_IMAGE_DIR).join(image);
-        if !source.is_file() {
-            tracing::warn!(
-                image,
-                "An imported board shows an image the show does not have"
-            );
-            continue;
-        }
-        copy_imported_showfile_asset_file(&source, &destination, "board image")?;
-    }
-    Ok(())
+    let names: Vec<String> = referenced_board_images(&imported)
+        .into_iter()
+        .map(|image| format!("{BOARD_IMAGE_DIR}/{image}"))
+        .filter(|name| !current_assets.contains(name))
+        .filter(|name| {
+            let held = source.contains(name);
+            if !held {
+                tracing::warn!(
+                    name,
+                    "An imported board shows an image the show does not have"
+                );
+            }
+            held
+        })
+        .collect();
+    copy_imported_assets(
+        names.iter().map(String::as_str).collect(),
+        source,
+        current_assets,
+        "board image",
+    )
 }
 
 #[cfg(test)]
@@ -358,8 +351,9 @@ mod tests {
     #[test]
     fn stored_images_are_named_by_content() {
         let show = tempfile::tempdir().expect("temp dir");
-        let first = store_board_image(show.path(), b"same", "png").expect("stores");
-        let second = store_board_image(show.path(), b"same", "png").expect("stores");
+        let assets = ShowAssets::at(show.path());
+        let first = store_board_image(&assets, b"same", "png").expect("stores");
+        let second = store_board_image(&assets, b"same", "png").expect("stores");
         assert_eq!(first, second);
         assert!(is_board_image_id(&first));
         assert_eq!(
@@ -373,9 +367,10 @@ mod tests {
     /// Importing a board brings the images its buttons show into the current show.
     #[test]
     fn imported_boards_bring_their_images() {
-        let source = tempfile::tempdir().expect("temp dir");
-        let target = tempfile::tempdir().expect("temp dir");
-        let image = store_board_image(source.path(), b"imported", "png").expect("stores");
+        let shows = tempfile::tempdir().expect("temp dir");
+        let source = ShowAssets::at(&shows.path().join("source"));
+        let target = ShowAssets::at(&shows.path().join("target").join(DRAFT_DIR));
+        let image = store_board_image(&source, b"imported", "png").expect("stores");
         let mut incoming = board_showing(&[&image]);
         incoming.identifiers.id = 1;
 
@@ -383,11 +378,11 @@ mod tests {
             &[],
             &[incoming],
             ShowfileImportPolicy::Merge,
-            source.path(),
-            target.path(),
+            &source,
+            &target,
         )
         .expect("copies");
 
-        assert!(target.path().join(BOARD_IMAGE_DIR).join(&image).is_file());
+        assert!(target.contains(&format!("{BOARD_IMAGE_DIR}/{image}")));
     }
 }

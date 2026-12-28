@@ -55,6 +55,7 @@ use nightfall_fixtures::prelude::{
 use nightfall_input_midi::prelude::*;
 use nightfall_instances::InstanceClock;
 use nightfall_io::IoRuntimeSettings;
+use nightfall_show_assets::prelude::ShowAssets;
 use nightfall_timecode::prelude::{
     Timecode, TimecodeCommand, TimecodeGenerator, TimecodeRate, TimecodeSource,
 };
@@ -143,7 +144,7 @@ async fn startup_commands_run_each_semicolon_and_line_separated_statement() {
         let (_, manifest) = history.newest().unwrap();
         for asset in crate::sample_data::SAMPLE_AUDIO {
             let stored = &manifest.assets[asset.relative_path];
-            history.verify_asset(stored).unwrap();
+            history.assets().verify(stored).unwrap();
         }
     }
     drop(app);
@@ -2073,7 +2074,8 @@ fn named_sample_show_is_standalone_and_recoverable() {
         assert!(timeline.audio_enabled);
         assert_eq!(timeline.audio_path, asset.relative_path);
         assert_eq!(
-            std::fs::read(draft.join(&timeline.audio_path)).expect("installed bundled audio"),
+            std::fs::read(ShowAssets::at(&draft).path(&timeline.audio_path).unwrap())
+                .expect("installed bundled audio"),
             std::fs::read(
                 std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                     .join("assets/sample-audio")
@@ -2250,9 +2252,10 @@ fn named_sample_show_is_standalone_and_recoverable() {
     for asset in crate::sample_data::SAMPLE_AUDIO {
         assert_eq!(
             std::fs::read(
-                nightfall::active_show_data_dir()
+                ShowAssets::open_show()
                     .unwrap()
-                    .join(asset.relative_path)
+                    .path(asset.relative_path)
+                    .unwrap()
             )
             .expect("recovered bundled audio"),
             std::fs::read(
@@ -2299,7 +2302,8 @@ fn unnamed_sample_show_installs_bundled_audio_before_runtime() {
     assert!(draft.join("showfile.json.gz").is_file());
     for asset in crate::sample_data::SAMPLE_AUDIO {
         assert_eq!(
-            std::fs::read(draft.join(asset.relative_path)).expect("installed sample audio"),
+            std::fs::read(ShowAssets::at(&draft).path(asset.relative_path).unwrap())
+                .expect("installed sample audio"),
             std::fs::read(
                 std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                     .join("assets/sample-audio")
@@ -2345,15 +2349,14 @@ fn sample_audio_resources_can_change_without_recompilation() {
             .unwrap();
     }
     for name in ["First", "Second"] {
+        let draft = root
+            .path()
+            .join("shows")
+            .join(format!("{name}.nightfall-show/draft"));
+        let files = ShowAssets::at(&draft);
         for asset in crate::sample_data::SAMPLE_AUDIO {
             assert_eq!(
-                std::fs::read(
-                    root.path()
-                        .join("shows")
-                        .join(format!("{name}.nightfall-show/draft"))
-                        .join(asset.relative_path)
-                )
-                .unwrap(),
+                std::fs::read(files.path(asset.relative_path).unwrap()).unwrap(),
                 format!("ID3 {name} {}", asset.filename).as_bytes()
             );
         }

@@ -20,6 +20,7 @@ nightfall-object-library = { path = "../object-library" }
 nightfall-programming = { path = "../programming" }
 nightfall-scene-objects = { path = "../scene-objects" }
 nightfall-selection-runtime = { path = "../selection-runtime" }
+nightfall-show-assets = { path = "../show-assets" }
 nightfall-websocket = { path = "../websocket" }
 serde.workspace = true
 serde_json.workspace = true

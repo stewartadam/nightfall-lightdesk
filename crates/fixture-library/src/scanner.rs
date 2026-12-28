@@ -11,6 +11,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::commands::UnloadableFixtureFile;
+use crate::definition_file::DefinitionFile;
 use crate::gdtf_metadata::GdtfMetadata;
 use crate::{FixtureProfile, FixtureSource, Result};
 
@@ -48,107 +49,83 @@ impl FixtureScanner {
             let entry = entry?;
             let path = entry.path();
             if path.is_file() {
-                files.push((entry.file_name().to_string_lossy().into_owned(), path));
+                files.push(DefinitionFile::Library(path));
             }
         }
-        Ok(self.scan_files(files))
+        Ok(scan_files(files))
     }
+}
 
-    /// Loads the given definition files, each listed under the file name it is known by, which
-    /// can differ from the name of the file that holds its contents.
-    ///
-    /// Files that fail to load are recorded with the parser's error and files in other formats
-    /// are skipped silently, as in [`Self::scan`].
-    pub fn scan_files(&self, files: impl IntoIterator<Item = (String, PathBuf)>) -> LibraryScan {
-        let mut scan = LibraryScan::default();
-        for (file_name, path) in files {
-            match self.try_parse_named_file(&path, &self.library_path.join(&file_name)) {
-                Ok(Some(profile)) => {
-                    tracing::trace!(
-                        make = %profile.make,
-                        model = %profile.model,
-                        file_path = ?profile.file_path,
-                        "Found fixture"
-                    );
-                    scan.profiles.push(profile)
-                }
-                Ok(None) => {} // Not a fixture file, skip silently
-                Err(e) => {
-                    tracing::warn!(
-                        path = %path.display(),
-                        error = %e,
-                        "Failed to parse fixture file"
-                    );
-                    scan.unloadable.push(UnloadableFixtureFile {
-                        file_name,
-                        in_showfile: false,
-                        error: e.to_string(),
-                    });
-                }
+/// Loads the given definition files.
+///
+/// Files that cannot be opened or parsed are recorded with the error, and files in other formats
+/// are skipped silently, as in [`FixtureScanner::scan`].
+pub fn scan_files(files: impl IntoIterator<Item = DefinitionFile>) -> LibraryScan {
+    let mut scan = LibraryScan::default();
+    for file in files {
+        match try_parse_file(&file) {
+            Ok(Some(profile)) => {
+                tracing::trace!(
+                    make = %profile.make,
+                    model = %profile.model,
+                    file = ?file.reference(),
+                    "Found fixture"
+                );
+                scan.profiles.push(profile)
+            }
+            Ok(None) => {} // Not a fixture file, skip silently
+            Err(e) => {
+                tracing::warn!(
+                    file = ?file.reference(),
+                    error = %e,
+                    "Failed to parse fixture file, it is listed as one that cannot be loaded"
+                );
+                scan.unloadable.push(UnloadableFixtureFile {
+                    file_name: file.file_name().unwrap_or_default(),
+                    in_showfile: false,
+                    error: e.to_string(),
+                });
             }
         }
-        scan
     }
+    scan
+}
 
-    /// Try to parse a file as a fixture definition
-    /// Returns Ok(None) if the file is not a recognized fixture format
-    /// Returns Err on parsing errors
-    #[cfg(test)]
-    fn try_parse_file(&self, path: &Path) -> Result<Option<FixtureProfile>> {
-        self.try_parse_named_file(path, path)
+/// Try to parse a file as a fixture definition
+/// Returns Ok(None) if the file is not a recognized fixture format
+/// Returns Err on parsing errors
+fn try_parse_file(file: &DefinitionFile) -> Result<Option<FixtureProfile>> {
+    let known_as = PathBuf::from(file.reference().unwrap_or_default());
+    let extension = known_as
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_lowercase());
+    if !matches!(extension.as_deref(), Some("gdtf" | "json")) {
+        return Ok(None);
     }
-
-    /// Try to parse the file at `path` as a fixture definition that is known under the path
-    /// `named`. Formats that read details from the file's name, such as the manufacturer of an
-    /// Open Fixture Library file, read them from `named`.
-    fn try_parse_named_file(&self, path: &Path, named: &Path) -> Result<Option<FixtureProfile>> {
-        let extension = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(|s| s.to_lowercase());
-
-        match extension.as_deref() {
-            Some("gdtf") => self.parse_gdtf(path).map(Some),
-            Some("json") if is_non_fixture_json(path)? => Ok(None),
-            Some("json") => self.parse_ofl(path, named).map(Some),
-            _ => Ok(None),
-        }
-    }
-
-    /// Parse a GDTF file
-    fn parse_gdtf(&self, path: &Path) -> Result<FixtureProfile> {
-        // Extract metadata from GDTF file
-        let metadata = GdtfMetadata::from_file(path)?;
-
-        let make = metadata.manufacturer.clone();
-        let model = metadata.model.clone();
-
-        Ok(FixtureProfile {
-            source: FixtureSource::Gdtf(metadata),
-            make,
-            model,
-            revision: crate::manager::fixture_source_version(path)?,
-            file_path: path.to_path_buf(),
-            package_file: None,
-        })
-    }
-
-    /// Parse the OFL JSON file at `path`, taking its manufacturer from the path `named`.
-    fn parse_ofl(&self, path: &Path, named: &Path) -> Result<FixtureProfile> {
-        let ofl_fixture = open_fixture_library::OflFixture::from_file_named(path, named)?;
-
-        let make = ofl_fixture.manufacturer().to_string();
-        let model = ofl_fixture.name().to_string();
-
-        Ok(FixtureProfile {
-            source: FixtureSource::Ofl(Box::new(ofl_fixture)),
-            make,
-            model,
-            revision: crate::manager::fixture_source_version(path)?,
-            file_path: path.to_path_buf(),
-            package_file: None,
-        })
-    }
+    let path = file.path()?;
+    let (source, make, model) = if extension.as_deref() == Some("gdtf") {
+        let metadata = GdtfMetadata::from_file(&path)?;
+        let (make, model) = (metadata.manufacturer.clone(), metadata.model.clone());
+        (FixtureSource::Gdtf(metadata), make, model)
+    } else if is_non_fixture_json(&path)? {
+        return Ok(None);
+    } else {
+        // The manufacturer comes from the name the file is known by, not from its stored name.
+        let ofl = open_fixture_library::OflFixture::from_file_named(&path, &known_as)?;
+        let (make, model) = (ofl.manufacturer().to_string(), ofl.name().to_string());
+        (FixtureSource::Ofl(Box::new(ofl)), make, model)
+    };
+    Ok(Some(FixtureProfile {
+        source,
+        make,
+        model,
+        revision: crate::manager::fixture_source_version(&path)?,
+        modified: std::fs::metadata(&path)
+            .and_then(|metadata| metadata.modified())
+            .ok(),
+        file: file.clone(),
+    }))
 }
 
 /// Identify JSON files that are not fixture profiles: Nightfall visualizer definitions
@@ -177,6 +154,8 @@ fn is_non_fixture_json(path: &Path) -> Result<bool> {
 
 #[cfg(test)]
 mod tests {
+    use nightfall_show_assets::prelude::*;
+
     use super::*;
 
     /// Build an OFL document with all required fields for scanner tests.
@@ -209,7 +188,11 @@ mod tests {
         for (index, definition) in definitions.iter().enumerate() {
             let path = library.path().join(format!("visualizer-{index}.json"));
             std::fs::write(&path, definition).unwrap();
-            assert!(scanner.try_parse_file(&path).unwrap().is_none());
+            assert!(
+                try_parse_file(&DefinitionFile::Library(path))
+                    .unwrap()
+                    .is_none()
+            );
         }
 
         let ofl_path = library.path().join("test-maker@test-fixture.json");
@@ -222,24 +205,29 @@ mod tests {
         assert_eq!(profiles.len(), 1);
         assert_eq!(profiles[0].make, "Test Maker");
         assert_eq!(profiles[0].model, "Test Fixture");
-        assert_eq!(profiles[0].file_path, ofl_path);
+        assert_eq!(profiles[0].file, DefinitionFile::Library(ofl_path));
     }
 
-    /// A definition that is stored under another file name than the one it is known by takes
-    /// its manufacturer from the known name, not from the stored file or its folder.
+    /// A show's definition, which is stored under another file name than the one the show knows it
+    /// by, takes its manufacturer from the known name, not from the stored file or its folder.
     #[test]
-    fn scan_files_reads_the_manufacturer_from_the_known_name() {
-        let library = tempfile::tempdir().unwrap();
-        let assets = tempfile::tempdir().unwrap();
-        let stored = assets.path().join("test-maker_test-fixture-0a1b2c3d.json");
-        std::fs::write(&stored, ofl_definition().to_string()).unwrap();
+    fn show_definitions_read_the_manufacturer_from_the_known_name() {
+        let show = tempfile::tempdir().unwrap();
+        let assets = ShowAssets::at(&show.path().join(DRAFT_DIR));
+        assets
+            .add(
+                "fixtures/test-maker@test-fixture.json",
+                ofl_definition().to_string().as_bytes(),
+            )
+            .unwrap();
 
-        let scan = FixtureScanner::new(library.path())
-            .scan_files([("test-maker@test-fixture.json".to_owned(), stored.clone())]);
+        let scan = scan_files([DefinitionFile::Show {
+            assets,
+            file_name: "test-maker@test-fixture.json".to_owned(),
+        }]);
 
         assert!(scan.unloadable.is_empty());
         assert_eq!(scan.profiles[0].make, "Test Maker");
-        assert_eq!(scan.profiles[0].file_path, stored);
     }
 
     /// OFL redirect files, which only point a renamed fixture at its new file, and OFL's
@@ -295,15 +283,15 @@ mod tests {
     #[test]
     fn scan_preserves_json_and_ofl_errors() {
         let library = tempfile::tempdir().unwrap();
-        let scanner = FixtureScanner::new(library.path());
         let path = library.path().join("invalid.json");
+        let file = DefinitionFile::Library(path.clone());
         std::fs::write(&path, "{").unwrap();
-        assert!(scanner.try_parse_file(&path).is_err());
+        assert!(try_parse_file(&file).is_err());
 
         let mut definition = ofl_definition();
         definition.as_object_mut().unwrap().remove("$schema");
         std::fs::write(&path, definition.to_string()).unwrap();
-        assert!(scanner.try_parse_file(&path).is_err());
+        assert!(try_parse_file(&file).is_err());
 
         let mut definition: serde_json::Value = serde_json::from_str(include_str!(
             "../tests/fixtures/visualizer/moving-head-spot.json"
@@ -311,6 +299,6 @@ mod tests {
         .unwrap();
         definition["$schema"] = ofl_definition()["$schema"].clone();
         std::fs::write(&path, definition.to_string()).unwrap();
-        assert!(scanner.try_parse_file(&path).is_err());
+        assert!(try_parse_file(&file).is_err());
     }
 }

@@ -14,6 +14,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
+use nightfall_show_assets::prelude::*;
 use nightfall_showfile::ShowfileSnapshot;
 use serde::{Deserialize, Serialize};
 
@@ -170,14 +171,15 @@ pub fn prepare_showfile_export(
         if let Some((storage, id)) = super::revisions::selected(source)? {
             let manifest = storage.manifest(&id).map_err(|error| error.to_string())?;
             storage
-                .extract(&manifest, &destination)
+                .extract(manifest, &destination)
                 .map_err(|error| error.to_string())?;
         } else {
-            copy_directory_recursive(source, &destination)?;
-            super::assets::materialize(source, &destination)?;
-            super::assets::forget_library_copies(&destination)?;
+            report_export_links(source, &mut prepared.warnings)?;
+            let left_out = ShowAssets::at(&destination)
+                .change(|writer| writer.add_all(&ShowAssets::at(source)))
+                .map_err(|error| format!("Cannot export the show's files: {error}"))?;
+            prepared.warnings.extend(left_out);
         }
-        remove_export_links(&destination, &mut prepared.warnings)?;
     } else {
         std::fs::create_dir(&destination).map_err(|error| error.to_string())?;
         if policy != ShowfileExportPolicy::ShowfileOnly {
@@ -206,16 +208,15 @@ pub fn prepare_showfile_export(
     Ok(prepared)
 }
 
-/// Removes copied symlinks before collecting assets so neither ZIP entries nor writes escape staging.
-fn remove_export_links(directory: &Path, warnings: &mut Vec<String>) -> Result<(), String> {
+/// Reports the symbolic links in a show, which exports leave out because they can lead anywhere.
+fn report_export_links(directory: &Path, warnings: &mut Vec<String>) -> Result<(), String> {
     for entry in std::fs::read_dir(directory).map_err(|error| error.to_string())? {
         let entry = entry.map_err(|error| error.to_string())?;
         let kind = entry.file_type().map_err(|error| error.to_string())?;
         if kind.is_symlink() {
             warnings.push(format!("Symbolic link omitted: {}", entry.path().display()));
-            std::fs::remove_file(entry.path()).map_err(|error| error.to_string())?;
         } else if kind.is_dir() {
-            remove_export_links(&entry.path(), warnings)?;
+            report_export_links(&entry.path(), warnings)?;
         } else if !kind.is_file() {
             return Err(format!(
                 "Unsupported showfile entry: {}",
@@ -449,7 +450,7 @@ fn collect_fixtures(
 ) -> Result<(), String> {
     #[cfg(feature = "fixture-library")]
     {
-        use nightfall_fixture_library::manager::FixtureLibraryManager;
+        use nightfall_fixture_library::{DefinitionFile, FixtureLibraryManager};
         if snapshot.fixtures.is_empty() {
             return Ok(());
         }
@@ -469,12 +470,13 @@ fn collect_fixtures(
             // Package the definition the fixture renders with: its own revision,
             // or the compatible fallback used when that revision is gone.
             match library.profile_for_fixture(fixture) {
-                // The show already packages this definition, so the export has it.
-                Some(profile) if profile.package_file.is_some() => {}
-                Some(profile) if !profile.file_path.as_os_str().is_empty() => {
-                    collector.copy(Ok(profile.file_path.clone()), "fixtures", None)?;
-                }
-                Some(_) => {}
+                Some(profile) => match &profile.file {
+                    DefinitionFile::Library(path) => {
+                        collector.copy(Ok(path.clone()), "fixtures", None)?;
+                    }
+                    // The export already has the show's files, and every build has the built-ins.
+                    DefinitionFile::Show { .. } | DefinitionFile::BuiltIn => {}
+                },
                 None => collector.warnings.push(format!(
                     "Fixture source unavailable: {} {} ({})",
                     fixture.make, fixture.model, fixture.mode

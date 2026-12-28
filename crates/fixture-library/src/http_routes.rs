@@ -13,7 +13,7 @@
 //! path against [`IndexedArchives`] before reading the archive, and runs that
 //! check and the archive read on the blocking pool.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
@@ -25,35 +25,33 @@ use axum::{
 };
 use bevy_ecs::prelude::Resource;
 
+use crate::definition_file::DefinitionFile;
 use crate::mesh::{MeshExtractionError, decode_gdtf_path, extract_mesh_from_gdtf};
 use crate::wheel_media::{WheelMediaError, extract_wheel_media};
 
-/// Archive files the fixture library currently indexes.
+/// Archive files the fixture library currently indexes, by the reference clients ask for.
 ///
-/// Resource routes decode a filesystem path from the URL; only paths in this
-/// set are opened, so a request cannot make the server parse arbitrary files.
-/// Shared with route handlers and refreshed whenever the library changes.
+/// Resource routes decode a reference from the URL; only archives in this set are opened, so a
+/// request cannot make the server parse arbitrary files. Shared with route handlers and
+/// refreshed whenever the library changes.
 #[derive(Resource, Clone, Default)]
-pub struct IndexedArchives(Arc<RwLock<HashSet<PathBuf>>>);
+pub struct IndexedArchives(Arc<RwLock<HashMap<String, DefinitionFile>>>);
 
 impl IndexedArchives {
-    /// Replaces the indexed set with `paths`, canonicalizing each.
-    pub fn replace(&self, paths: impl IntoIterator<Item = PathBuf>) {
-        let canonical = paths
+    /// Replaces the indexed set with `files`.
+    pub fn replace(&self, files: impl IntoIterator<Item = DefinitionFile>) {
+        let indexed = files
             .into_iter()
-            .filter_map(|path| path.canonicalize().ok())
+            .filter_map(|file| Some((file.reference()?, file)))
             .collect();
         if let Ok(mut set) = self.0.write() {
-            *set = canonical;
+            *set = indexed;
         }
     }
 
-    /// Returns whether `path` resolves to an indexed archive.
-    pub fn contains(&self, path: &str) -> bool {
-        let Ok(canonical) = std::path::Path::new(path).canonicalize() else {
-            return false;
-        };
-        self.0.read().is_ok_and(|set| set.contains(&canonical))
+    /// Returns the indexed archive that clients call `reference`.
+    pub fn get(&self, reference: &str) -> Option<DefinitionFile> {
+        self.0.read().ok()?.get(reference).cloned()
     }
 }
 
@@ -65,25 +63,26 @@ fn status_response(status: StatusCode, body: &'static str) -> Response {
         .unwrap()
 }
 
-/// Decodes a URL-encoded archive path and checks it is indexed, or returns the error response.
+/// Decodes a URL-encoded archive reference and finds the archive, or returns the error response.
 ///
-/// Checking canonicalizes the path, which touches the filesystem, so callers
-/// run this on the blocking pool alongside the archive read.
+/// Finding a show's archive reads the show's list of files, so callers run this on the blocking
+/// pool alongside the archive read.
 #[allow(clippy::result_large_err)]
-fn indexed_archive_path(encoded: &str, archives: &IndexedArchives) -> Result<String, Response> {
-    let path = decode_gdtf_path(encoded)
+fn indexed_archive_path(encoded: &str, archives: &IndexedArchives) -> Result<PathBuf, Response> {
+    let reference = decode_gdtf_path(encoded)
         .map_err(|_| status_response(StatusCode::BAD_REQUEST, "Invalid archive path"))?;
-    if !archives.contains(&path) {
+    let not_found = || status_response(StatusCode::NOT_FOUND, "GDTF file not found");
+    let Some(file) = archives.get(&reference) else {
         tracing::warn!(
-            path,
+            reference,
             "Refusing to serve a resource from an unindexed archive"
         );
-        return Err(status_response(
-            StatusCode::NOT_FOUND,
-            "GDTF file not found",
-        ));
-    }
-    Ok(path)
+        return Err(not_found());
+    };
+    file.path().map_err(|error| {
+        tracing::warn!(reference, %error, "Cannot serve a resource, its archive is gone");
+        not_found()
+    })
 }
 
 /// Runs a blocking archive request on the blocking pool, answering 500 if the task fails.
@@ -114,16 +113,18 @@ pub async fn serve_mesh(
 
 /// Reads a mesh from an indexed archive and maps the outcome to a response.
 fn mesh_response(encoded: &str, model_name: &str, archives: &IndexedArchives) -> Response {
-    use std::path::Path as StdPath;
-
     let gdtf_path = match indexed_archive_path(encoded, archives) {
         Ok(path) => path,
         Err(response) => return response,
     };
 
-    tracing::debug!("Serving mesh '{}' from GDTF: {}", model_name, gdtf_path);
+    tracing::debug!(
+        "Serving mesh '{}' from GDTF: {}",
+        model_name,
+        gdtf_path.display()
+    );
 
-    match extract_mesh_from_gdtf(StdPath::new(&gdtf_path), model_name) {
+    match extract_mesh_from_gdtf(&gdtf_path, model_name) {
         Ok(mesh) => Response::builder()
             .status(StatusCode::OK)
             .header(header::CONTENT_TYPE, mesh.format.content_type())
@@ -131,25 +132,20 @@ fn mesh_response(encoded: &str, model_name: &str, archives: &IndexedArchives) ->
             .body(Body::from(mesh.data))
             .unwrap(),
         Err(MeshExtractionError::FileNotFound(_)) => {
-            tracing::warn!("GDTF file not found: {}", gdtf_path);
+            tracing::warn!("GDTF file not found: {}", gdtf_path.display());
             status_response(StatusCode::NOT_FOUND, "GDTF file not found")
         }
         Err(MeshExtractionError::ParseError(msg)) => {
-            tracing::warn!("Failed to parse GDTF file {}: {}", gdtf_path, msg);
+            tracing::warn!("Failed to parse GDTF file {}: {}", gdtf_path.display(), msg);
             status_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to parse GDTF file",
             )
         }
         Err(MeshExtractionError::MeshNotFound(_)) => {
-            let gdtf_filename = StdPath::new(&gdtf_path)
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or(&gdtf_path);
-
             tracing::warn!(
                 model = model_name,
-                gdtf_file = gdtf_filename,
+                gdtf_file = %gdtf_path.display(),
                 "Mesh not found in GDTF file",
             );
             status_response(StatusCode::NOT_FOUND, "Mesh not found in GDTF archive")
@@ -186,7 +182,7 @@ fn wheel_media_response(encoded: &str, media_name: &str, archives: &IndexedArchi
         Err(response) => return response,
     };
 
-    match extract_wheel_media(std::path::Path::new(&gdtf_path), media_name) {
+    match extract_wheel_media(&gdtf_path, media_name) {
         Ok(data) => Response::builder()
             .status(StatusCode::OK)
             .header(header::CONTENT_TYPE, "image/png")
@@ -254,7 +250,7 @@ mod tests {
         let (indexed, indexed_encoded) = archive(dir.path(), "indexed.gdtf");
         let (_, other_encoded) = archive(dir.path(), "other.gdtf");
         let archives = IndexedArchives::default();
-        archives.replace([indexed]);
+        archives.replace([DefinitionFile::Library(indexed)]);
 
         assert_eq!(
             wheel_status(&indexed_encoded, "stars", &archives).await,
@@ -284,7 +280,7 @@ mod tests {
         let corrupt = dir.path().join("corrupt.gdtf");
         std::fs::write(&corrupt, b"definitely not a zip archive").unwrap();
         let archives = IndexedArchives::default();
-        archives.replace([indexed, corrupt.clone()]);
+        archives.replace([indexed, corrupt.clone()].map(DefinitionFile::Library));
 
         assert_eq!(
             wheel_status(&encoded, "missing", &archives).await,

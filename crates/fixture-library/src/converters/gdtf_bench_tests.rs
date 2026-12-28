@@ -173,6 +173,7 @@ fn gdtf_bench_modes_meet_expectations() {
     let mut failures = Vec::new();
     for archive in &manifest.archives {
         let path = dir.join(&archive.file);
+        let file = crate::DefinitionFile::Library(path.clone());
         let metadata = GdtfMetadata::from_file(&path).expect("bench archive parses");
         let expectations_path = bench_root()
             .join("expectations")
@@ -185,8 +186,8 @@ fn gdtf_bench_modes_meet_expectations() {
         let mut actual = BenchExpectations::default();
         let failures_before = failures.len();
         for mode in &archive.modes {
-            let mut gdtf = metadata.reparse().expect("reparse");
-            let converted = convert_gdtf_mode(&mut gdtf, &metadata.source(), mode, 1)
+            let mut gdtf = crate::gdtf_metadata::reparse(&file).expect("reparse");
+            let converted = convert_gdtf_mode(&mut gdtf, &metadata.source(&file), mode, 1)
                 .unwrap_or_else(|error| {
                     panic!("{}/{mode}: conversion failed: {error}", archive.id)
                 });

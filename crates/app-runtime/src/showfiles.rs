@@ -64,8 +64,6 @@ mod validation;
 
 #[cfg(all(test, feature = "object-library"))]
 use assets::copy_imported_scene_object_assets;
-#[cfg(test)]
-use assets::{Unreferenced, remove_unreferenced_assets};
 use assets::{normalize_scene_object_model_paths_for_showfile, prepare_imported_showfile_assets};
 pub(crate) use background::{BackgroundShowfileWrite, record_finished_showfile_write};
 #[cfg(test)]
