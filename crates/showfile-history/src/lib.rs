@@ -50,12 +50,8 @@ pub const REVISIONS: &str = "revisions";
 pub const SNAPSHOT: &str = "showfile.json.gz";
 /// File inside a revision folder that describes the revision.
 pub const MANIFEST: &str = "manifest.json";
-/// Length of the digest prefix that ends a revision ID and a media file's stem.
+/// Length of the digest prefix that ends a revision ID.
 const DIGEST_PREFIX_LEN: usize = 8;
-/// Longest part of a media file's original name kept in its stored name.
-const ASSET_STEM_LEN: usize = 80;
-/// Folder whose files are already named by an opaque ID, so their stored name is the digest.
-const OPAQUE_NAMES: &str = "board-images/";
 /// Empty file that carries the writer lock.
 const LOCK: &str = ".writer";
 
@@ -238,11 +234,11 @@ const ASSET_FOLDERS: [(&str, &str); 3] = [
     ("scene-objects", "objects"),
 ];
 
-/// Name a media file after the name the show uses for it and the start of its digest, inside a
-/// folder for its kind, for example `audio/Opening Track-24f06e24.mp3` for a file the show calls
-/// `timeline-audio/<timeline>/Opening Track.mp3`. A first folder that [`ASSET_FOLDERS`] doesn't
-/// list, such as `fixtures`, is kept. Files in folders that already use opaque IDs are named by
-/// their whole digest. A name without a folder is stored directly in the assets folder.
+/// Name a media file after the digest of its contents, inside a folder for its kind, for example
+/// `audio/<digest>.mp3` for a file the show calls `timeline-audio/<timeline>/Opening Track.mp3`.
+/// Two files with the same contents share one stored file whatever the show calls them, and two
+/// different files never share a name. A first folder that [`ASSET_FOLDERS`] doesn't list, such
+/// as `fixtures`, is kept. A name without a folder is stored directly in the assets folder.
 pub fn asset_file_name(name: &str, sha256: &str) -> String {
     let file = asset_base_name(name, sha256);
     match name.split_once('/') {
@@ -257,24 +253,10 @@ pub fn asset_file_name(name: &str, sha256: &str) -> String {
     }
 }
 
-/// Name a media file without the folder it is stored in.
+/// Name a media file without the folder it is stored in: its digest, followed by the extension
+/// of the name the show uses, in lowercase, so that other programs still know the file's type.
 fn asset_base_name(name: &str, sha256: &str) -> String {
-    if name.starts_with(OPAQUE_NAMES) {
-        return sha256.to_owned();
-    }
     let original = Path::new(name.rsplit('/').next().unwrap_or(name));
-    let keep = |c: char| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.' | '(' | ')');
-    let stem: String = original
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .unwrap_or_default()
-        .chars()
-        .map(|c| if keep(c) { c } else { '_' })
-        .take(ASSET_STEM_LEN)
-        .collect();
-    let stem = stem.trim_matches(['.', ' ']);
-    let stem = if stem.is_empty() { "file" } else { stem };
-    let prefix = &sha256[..DIGEST_PREFIX_LEN.min(sha256.len())];
     match original
         .extension()
         .and_then(|extension| extension.to_str())
@@ -283,9 +265,9 @@ fn asset_base_name(name: &str, sha256: &str) -> String {
             if (1..=10).contains(&extension.len())
                 && extension.chars().all(|c| c.is_ascii_alphanumeric()) =>
         {
-            format!("{stem}-{prefix}.{}", extension.to_ascii_lowercase())
+            format!("{sha256}.{}", extension.to_ascii_lowercase())
         }
-        _ => format!("{stem}-{prefix}"),
+        _ => sha256.to_owned(),
     }
 }
 

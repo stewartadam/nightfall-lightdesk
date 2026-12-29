@@ -47,7 +47,7 @@ Every show is a folder whose name ends in `.nightfall-show`. The show called `de
       revisions/<UTC time>-<hash>/          one save, such as 20261224T100947Z-24f06e24
         showfile.json.gz                    gzip-compressed snapshot
         manifest.json                       the files the save uses, its version, and its time
-      assets/<kind>/<name>-<hash>.<ext>     a file that one or more saves use
+      assets/<kind>/<SHA-256>.<ext>         a file that one or more saves use
       .writer                               lock held by the process that saves
     trash/<entry>/                          deleted shows, kept for 7 days
   failover/
@@ -59,7 +59,7 @@ Every show is a folder whose name ends in `.nightfall-show`. The show called `de
 
 A show folder holds everything that belongs to the show: its saves, the files they use, and the working draft. A new show gets its folder when it is created, with a draft and no saves yet.
 
-Each save is one folder under `revisions/`. Its manifest lists every file the save uses by the name the show refers to it, such as `timeline-audio/<timeline-uid>/track.wav`, together with the stored file under `assets/` and its SHA-256 hash. A stored file keeps a readable name: the original file name followed by the first eight characters of its hash, such as `track-24f06e24.wav`. Board images already have opaque names and are stored under their full hash. Stored files are grouped in one folder per kind of file: `audio/`, `images/`, `objects/`, `fixtures/`, and `fx-modules/`. The folder says what a file is, and the name in the manifest says what the show uses it for, so a stored image can later serve more than board buttons. Every save that uses the same audio track or 3D object shares one stored copy, so saving a small edit writes only a new snapshot. Timeline audio, board images, 3D object bundles, packaged fixture profiles, and packaged FX modules are all stored this way.
+Each save is one folder under `revisions/`. Its manifest lists every file the save uses by the name the show refers to it, such as `timeline-audio/<timeline-uid>/track.wav`, together with the stored file under `assets/` and its SHA-256 hash. A stored file is named after its full hash and keeps its extension, such as `audio/<SHA-256>.wav`. Two files with the same contents share one stored file whatever the show calls them, and two different files never get the same name. To find a file by hand, look up its name in the manifest. Stored files are grouped in one folder per kind of file: `audio/`, `images/`, `objects/`, `fixtures/`, and `fx-modules/`. The folder says what a file is, and the name in the manifest says what the show uses it for, so a stored image can later serve more than board buttons. Every save that uses the same audio track or 3D object shares one stored copy, so saving a small edit writes only a new snapshot. Timeline audio, board images, 3D object bundles, packaged fixture profiles, and packaged FX modules are all stored this way.
 
 ### What the format guarantees
 

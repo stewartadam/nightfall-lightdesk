@@ -68,27 +68,30 @@ fn cue_edits_preserve_one_media_object_and_reopen() -> io::Result<()> {
     Ok(())
 }
 
-/// Stored media keeps the name the show uses for it, and board images keep an opaque name.
+/// A stored file is named after the digest of its contents and keeps its extension, so files
+/// with the same contents share one stored file whatever the show calls them.
 #[test]
-fn media_files_are_named_after_their_original_name() -> io::Result<()> {
+fn media_files_are_named_after_their_contents() -> io::Result<()> {
     let dir = tempfile::tempdir()?;
     let root = dir.path().join("show");
     let mut h = HistoryWriter::open(&root)?;
     let track = h.import("timeline-audio/t1/Opening Track.MP3", &b"audio"[..])?;
-    assert_eq!(
-        track.file,
-        format!("audio/Opening Track-{}.mp3", &track.sha256[..8])
-    );
+    assert_eq!(track.file, format!("audio/{}.mp3", track.sha256));
     assert!(root.join("assets").join(&track.file).is_file());
+    let same = h.import("timeline-audio/t2/Closing Track.mp3", &b"audio"[..])?;
+    assert_eq!(same, track);
+    assert_eq!(fs::read_dir(root.join("assets/audio"))?.count(), 1);
+    let other = h.import("timeline-audio/t2/Opening Track.MP3", &b"other audio"[..])?;
+    assert_ne!(other.file, track.file);
     let image = h.import("board-images/0123abcd", &b"image"[..])?;
     assert_eq!(image.file, format!("images/{}", image.sha256));
     assert_eq!(
         asset_file_name("fixtures/a/b:c?.gdtf", &track.sha256),
-        format!("fixtures/b_c_-{}.gdtf", &track.sha256[..8])
+        format!("fixtures/{}.gdtf", track.sha256)
     );
     assert_eq!(
         asset_file_name("modules/...", &track.sha256),
-        format!("modules/file-{}", &track.sha256[..8])
+        format!("modules/{}", track.sha256)
     );
     Ok(())
 }
