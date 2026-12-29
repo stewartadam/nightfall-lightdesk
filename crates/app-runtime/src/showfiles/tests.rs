@@ -1163,6 +1163,18 @@ fn missing_audio_does_not_block_saving_or_opening() {
     let opened = prepare_showfile_session(&saved, None).unwrap();
     assert_eq!(opened.timelines[0].identifiers.label, "Renamed");
     assert_eq!(opened.timelines[0].audio_path, audio);
+    // The second save left the audio out, and the open validation still reports it as missing.
+    let validation =
+        validation::validate_show(&saved, &validation::ValidationTarget::Latest, |_, _| {
+            std::ops::ControlFlow::Continue(())
+        })
+        .unwrap();
+    let missing: Vec<_> = validation
+        .asset_problems
+        .iter()
+        .map(|m| m.name.as_str())
+        .collect();
+    assert_eq!(missing, [audio]);
 
     nightfall::clear_active_show_data_dir();
     nightfall::set_nightfall_data_dir(None);
@@ -1205,6 +1217,44 @@ fn import_reads_only_the_assets_it_takes() {
     };
     assert_eq!(prepare(&without_assets), Ok(()));
     assert!(prepare(&with_timelines).is_err());
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// The validation of a draft reports missing assets only while the draft uses them. An asset that stays
+/// listed for undo after its track is gone is not reported.
+#[test]
+fn draft_validation_skips_assets_the_draft_no_longer_uses() {
+    let (_guard, _root) = managed_show_fixture();
+    let audio = "timeline-audio/track.wav";
+    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    std::fs::create_dir_all(draft.join("timeline-audio")).unwrap();
+    std::fs::write(draft.join(audio), b"audio").unwrap();
+    let mut snapshot = snapshot_with_audio(audio);
+    let saved = save_managed_show("Tour", &snapshot);
+    std::fs::remove_dir_all(saved.join("assets")).unwrap();
+    std::fs::create_dir(saved.join("assets")).unwrap();
+    let missing = || {
+        validation::validate_show(&saved, &validation::ValidationTarget::Draft, |_, _| {
+            std::ops::ControlFlow::Continue(())
+        })
+        .unwrap()
+        .asset_problems
+        .len()
+    };
+    assert_eq!(missing(), 1);
+
+    snapshot.timelines.clear();
+    let hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata).unwrap();
+    let encoded = super::snapshot::EncodedSnapshot::new(&snapshot).unwrap();
+    snapshot::write_encoded_snapshot_to_dir(&encoded, &draft, hash, None).unwrap();
+    assert!(
+        nightfall_showfile_storage::draft::shared_assets(&draft)
+            .unwrap()
+            .contains_key(audio)
+    );
+    assert_eq!(missing(), 0);
 
     nightfall::clear_active_show_data_dir();
     nightfall::set_nightfall_data_dir(None);

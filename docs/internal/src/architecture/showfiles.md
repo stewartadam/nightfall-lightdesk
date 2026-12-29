@@ -101,7 +101,7 @@ The engine writes the snapshot gzip-compressed. It also reads a plain `showfile.
 
 Files that a show refers to live inside its folder, and the snapshot refers to them by relative path. A timeline stores the path of its audio file, such as `timeline-audio/<timeline-uid>/<timestamp>-track.wav`. A save lists only the audio files, scene object copies, and board images that its snapshot refers to, plus any other files in the draft. The draft keeps unused ones so that undo can bring them back, until the next load of that draft starts a new undo history and removes them.
 
-A show can refer to a file that is missing, for example after an import without its assets. The engine still saves the show. Opening such a show logs the missing files.
+A show can refer to a file that is missing, for example after an import without its assets. The engine still saves the show. [Validating a show before it opens](#validating-a-show-before-it-opens) describes what the operator sees when such a show opens.
 
 ### Data directories
 
@@ -216,6 +216,21 @@ Only one process can write to a show's saves at a time, which a lock on the show
 To recover files from a show without starting Nightfall, run the `recover` example of the `nightfall-showfile-storage` crate.
 
 Deleting a show moves its whole folder into one entry under `trash/`. You can restore it from the show list for 7 days. When another show has taken its name, the UI asks first and offers to restore it under the next free name, such as "Tour (2)". The engine purges older entries the next time it lists deleted shows. You can't delete the show that is open.
+
+## Validating a show before it opens
+
+Listing shows never reads their data, so the list is fast and damage is found when a show is about to open. Before the web UI sends a load command, it asks the engine to validate the show through `GET /api/showfiles/validate`. The validation runs on a blocking thread, not on the engine thread, so the show that is open keeps running. It answers with one JSON value per line: progress while it reads, then the result. The UI shows the progress once the validation has taken a moment.
+
+The validation compares the chosen save's snapshot and every file the save uses with the hashes in its manifest. For a draft, it validates the files the draft maps to `assets/`. It reports four kinds of findings, and the UI asks the operator what to do about each:
+
+- **Damaged save.** The snapshot is missing or has changed. The message says which show and save are damaged and when the save before it was made, and offers a return to the show that is open, the save before it, the draft if there is one, or another choice. The earlier save is validated when the operator picks it.
+- **Save from a newer version.** The manifest's schema version or its container version is newer than this build's. The message names the version that wrote it and offers the same choices.
+- **Latest save that can't be read.** A save whose manifest is unreadable is left out of the show's saves, so the save before it would open as if it were the latest. The validation reports it as a damaged latest save instead, with its save time taken from its folder name, and the newest save that can be read is offered and listed as an earlier save.
+- **Missing or changed files.** The message lists the files. The operator can open the show anyway and replace them.
+
+While a long validation runs, the operator can cancel it or open the show without it. The engine stops reading when the web UI ends the request.
+
+A validation never changes or repairs anything. A load that doesn't go through the web UI, such as a startup command, skips it. Opening then logs the files that are missing and still opens the show.
 
 ## World swaps: loading without disconnecting
 
@@ -357,6 +372,7 @@ A migration upgrades a showfile by one schema version, working on the raw JSON b
 | Manifests of saves and of plain show folders | `crates/showfile-storage/src/manifest.rs` |
 | The assets a draft shares with the saves, and finding a draft's files | `crates/showfile-storage/src/draft.rs` |
 | Converting shows from earlier versions | `crates/app-runtime/src/showfiles/conversion.rs` |
+| Validating a show before it opens | `crates/app-runtime/src/showfiles/validation.rs`, `webui/features/showfile/dialogs/open-validation.tsx` |
 | Saving, drafts, and trash | `crates/app-runtime/src/showfiles/save.rs`, `revisions.rs`, `draft.rs`, `trash.rs` in the same folder |
 | Board image uploads, import copies, and cleanup | `crates/app-runtime/src/showfiles/board_images.rs` |
 | Periodic and last-client draft saves | `crates/app-runtime/src/composition.rs` |

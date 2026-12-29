@@ -470,6 +470,18 @@ pub(super) fn share_saved_assets(root: &Path, draft: &Path) -> io::Result<Vec<St
     Ok(removed)
 }
 
+/// Return which of the asset `names` the show in `snapshot` does not reference.
+pub(super) fn unreferenced_asset_names<'a>(
+    snapshot: &ShowfileSnapshot,
+    names: impl IntoIterator<Item = &'a String>,
+) -> HashSet<&'a String> {
+    let models = model_bundles(snapshot);
+    names
+        .into_iter()
+        .filter(|name| !referenced(snapshot, &models, name))
+        .collect()
+}
+
 /// Which kinds of asset [`remove_unreferenced_assets`] removes.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Unreferenced {
