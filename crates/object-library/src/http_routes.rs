@@ -32,13 +32,16 @@ fn model_response(data: Vec<u8>) -> Response {
         .unwrap()
 }
 
+/// Return the library bundle a show's copy was made from. A copy is named after a fingerprint
+/// of its contents, 16 hex digits, followed by the library bundle's name. Copies from earlier
+/// versions carry a 32-digit ID instead.
 fn source_bundle_filename_from_snapshot_bundle_filename(bundle_filename: &str) -> Option<&str> {
     let (prefix, source_bundle_filename) = bundle_filename.split_once('-')?;
-    let is_uuid_simple_prefix = prefix.len() == 32
+    let is_version_prefix = matches!(prefix.len(), 16 | 32)
         && prefix
             .chars()
             .all(|character| character.is_ascii_hexdigit());
-    if !is_uuid_simple_prefix || source_bundle_filename.is_empty() {
+    if !is_version_prefix || source_bundle_filename.is_empty() {
         return None;
     }
     Some(source_bundle_filename)
@@ -181,6 +184,9 @@ mod tests {
         let source = source_bundle_filename_from_snapshot_bundle_filename(
             "40f4d2e51f2e4f7d8eb8f7f89dcbce2f-road-case.robj",
         );
+        assert_eq!(source, Some("road-case.robj"));
+        let source =
+            source_bundle_filename_from_snapshot_bundle_filename("40f4d2e51f2e4f7d-road-case.robj");
         assert_eq!(source, Some("road-case.robj"));
     }
 

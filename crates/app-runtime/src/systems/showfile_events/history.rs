@@ -171,6 +171,18 @@ fn referenced(snapshot: &ShowfileSnapshot, models: &[String], name: &str) -> boo
     true
 }
 
+/// Return the show-relative names of the audio and 3D object bundles that `snapshot` uses and
+/// `assets` does not hold. A save leaves media out when its file is gone.
+pub(super) fn media_without_a_stored_file(
+    snapshot: &ShowfileSnapshot,
+    assets: &Assets,
+) -> Vec<String> {
+    let mut missing = missing_media(snapshot, assets);
+    let models = model_bundles(snapshot);
+    missing.extend(models.into_iter().filter(|name| !assets.contains_key(name)));
+    missing
+}
+
 /// What [`save`] did.
 pub(super) struct Saved {
     /// ID of the new revision.
@@ -224,8 +236,7 @@ pub(super) fn save(
         assets.insert(name, stored);
     }
     assets.retain(|_, asset| history.asset_path(asset).is_ok());
-    let mut missing = missing_media(snapshot, &assets);
-    missing.extend(models.into_iter().filter(|name| !assets.contains_key(name)));
+    let missing = media_without_a_stored_file(snapshot, &assets);
     if !missing.is_empty() {
         tracing::warn!(
             "Saved the show without missing media: {}",

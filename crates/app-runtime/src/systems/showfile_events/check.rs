@@ -306,7 +306,17 @@ pub(super) fn check_show(
                 .assets
                 .iter()
                 .map(|(name, asset)| (name, asset.clone()));
-            check_media(&history, assets, progress)
+            let mut media = check_media(&history, assets, progress);
+            // A save leaves out media whose file was already gone, and the show still uses it.
+            if let Ok((snapshot, _)) = history.decode(&id) {
+                let left_out =
+                    super::history::media_without_a_stored_file(&snapshot, &manifest.assets);
+                media.extend(left_out.into_iter().map(|name| MediaProblem {
+                    name,
+                    problem: MediaProblemKind::Missing,
+                }));
+            }
+            media
         }
         _ => vec![],
     };

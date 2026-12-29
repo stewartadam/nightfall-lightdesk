@@ -1044,6 +1044,10 @@ fn missing_audio_does_not_block_saving_or_opening() {
     let opened = prepare_showfile_session(&saved, None).unwrap();
     assert_eq!(opened.timelines[0].identifiers.label, "Renamed");
     assert_eq!(opened.timelines[0].audio_path, audio);
+    // The second save left the audio out, and the open check still reports it as missing.
+    let check = check::check_show(&saved, &check::CheckTarget::Latest, |_, _| {}).unwrap();
+    let missing: Vec<_> = check.media.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(missing, [audio]);
 
     nightfall::clear_active_show_data_dir();
     nightfall::set_nightfall_data_dir(None);
