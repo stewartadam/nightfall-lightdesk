@@ -29,6 +29,8 @@ pub(super) fn save_showfile(
     showfile_snapshot.metadata = current_showfile_metadata();
 
     let draft_dir = prepare_working_draft_for_save(showfile_name)?;
+    // Rewriting the draft for this save drops the save it was based on, so read it first.
+    let based_on = manifest::draft_base_revision(&draft_dir);
     normalize_scene_object_model_paths_for_showfile(
         &mut showfile_snapshot.scene_objects,
         &draft_dir,
@@ -43,8 +45,9 @@ pub(super) fn save_showfile(
         nightfall_showfile::DEFAULT_SHOWFILE_BACKUP_RETENTION,
         |settings| settings.backup_retention,
     );
-    let history::Saved { revision, left_out } =
-        history::save(&saved_dir, &draft_dir, &encoded, saved_hash, retention)?;
+    let history::Saved { revision, left_out } = history::save(
+        &saved_dir, &draft_dir, &encoded, saved_hash, based_on, retention,
+    )?;
     if let Err(error) = manifest::set_draft_base_revision(&draft_dir, &revision) {
         tracing::warn!("The draft does not record the save it belongs to: {error}");
     }

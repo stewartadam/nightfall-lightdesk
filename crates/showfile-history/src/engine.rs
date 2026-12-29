@@ -16,7 +16,7 @@ use nightfall_showfile::{
     validate_showfile_asset_versions,
 };
 
-use super::{Assets, History, HistoryWriter, Manifest, NewRevision};
+use super::{Assets, BasedOn, History, HistoryWriter, Manifest, NewRevision};
 
 /// Largest snapshot accepted before compression, matching the standalone showfile limit.
 const LIMIT: u64 = 1024 * 1024 * 1024;
@@ -86,6 +86,7 @@ impl HistoryWriter {
         encoded: &EncodedSnapshot<'_>,
         state_hash: &str,
         assets: Assets,
+        based_on: Option<BasedOn>,
         retention: u32,
     ) -> Result<String, String> {
         let snapshot = encoded.snapshot();
@@ -98,6 +99,7 @@ impl HistoryWriter {
                 state_hash,
                 assets,
                 saved_at_ms: None,
+                based_on,
             },
             retention,
             |bytes| {

@@ -196,6 +196,15 @@ fn read_manifest_file(manifest_path: &Path) -> Result<ShowfileManifest, String> 
     Ok(manifest)
 }
 
+/// Return the save that the draft in `draft_dir` was checked out from or last saved as, if its
+/// manifest records one.
+pub(super) fn draft_base_revision(draft_dir: &Path) -> Option<String> {
+    read_manifest_file(&draft_dir.join(SHOWFILE_MANIFEST_FILENAME))
+        .ok()?
+        .draft?
+        .based_on_revision
+}
+
 /// Record the save a draft was checked out from or has just been saved as.
 pub(super) fn set_draft_base_revision(draft_dir: &Path, revision: &str) -> Result<(), String> {
     let path = draft_dir.join(SHOWFILE_MANIFEST_FILENAME);

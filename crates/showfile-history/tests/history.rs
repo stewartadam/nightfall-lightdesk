@@ -36,6 +36,7 @@ fn save(
             state_hash: "state",
             assets,
             saved_at_ms: None,
+            based_on: None,
         },
         keep,
         |_| Ok(()),
@@ -196,6 +197,7 @@ fn a_save_that_fails_its_check_is_not_published() -> io::Result<()> {
             state_hash: "state",
             assets: Assets::new(),
             saved_at_ms: None,
+            based_on: None,
         },
         1,
         |bytes| {

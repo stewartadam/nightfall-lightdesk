@@ -178,6 +178,7 @@ fn store_raw_test_revision(show_dir: &std::path::Path, bytes: &[u8], state_hash:
                 state_hash,
                 assets: Default::default(),
                 saved_at_ms: None,
+                based_on: None,
             },
             0,
             |_| Ok(()),
@@ -839,8 +840,9 @@ fn save_managed_show(name: &str, snapshot: &ShowfileSnapshot) -> std::path::Path
     std::fs::create_dir_all(&draft).unwrap();
     let hash = hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata).unwrap();
     let encoded = nightfall_showfile_history::EncodedSnapshot::new(snapshot).unwrap();
+    let based_on = manifest::draft_base_revision(&draft);
     replace_working_draft_with_saved_snapshot(&encoded, &draft, hash).unwrap();
-    history::save(&saved, &draft, &encoded, hash, 5).unwrap();
+    history::save(&saved, &draft, &encoded, hash, based_on, 5).unwrap();
     history::bind_saved(&saved, &draft).unwrap();
     saved
 }
@@ -912,7 +914,7 @@ fn file_with_an_unstorable_name_is_left_out_and_reported() {
     let hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata).unwrap();
     let encoded = nightfall_showfile_history::EncodedSnapshot::new(&snapshot).unwrap();
 
-    let result = history::save(&saved, &draft, &encoded, hash, 5).unwrap();
+    let result = history::save(&saved, &draft, &encoded, hash, None, 5).unwrap();
     assert_eq!(result.left_out, ["fixtures/spot: v2.gdtf"]);
     let history = history::open(&saved).unwrap();
     let (_, manifest) = history.newest().unwrap();
@@ -920,6 +922,41 @@ fn file_with_an_unstorable_name_is_left_out_and_reported() {
         manifest.assets.keys().collect::<Vec<_>>(),
         ["fixtures/spot.gdtf"]
     );
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// A save records the save it was made from. A save made after opening an earlier save is based
+/// on that earlier save, not on the newest one.
+#[test]
+fn save_records_the_save_it_is_based_on() {
+    let (_guard, _root) = managed_show_fixture();
+    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let mut snapshot = collect_snapshot(&mut setup_world());
+    /// Save the show and return the new save's ID and the ID of the save it is based on.
+    fn save(snapshot: &ShowfileSnapshot, draft: &std::path::Path) -> (String, Option<String>) {
+        let saved = save_managed_show("Tour", snapshot);
+        let history = history::open(&saved).unwrap();
+        let (id, manifest) = history.newest().unwrap();
+        manifest::set_draft_base_revision(draft, id).unwrap();
+        let based_on = manifest.based_on.as_ref().map(|base| base.revision.clone());
+        (id.to_owned(), based_on)
+    }
+
+    let (first, based_on) = save(&snapshot, &draft);
+    assert_eq!(based_on, None);
+    snapshot.metadata.last_saved_unix_sec += 1;
+    let (second, based_on) = save(&snapshot, &draft);
+    assert_eq!(based_on.as_deref(), Some(first.as_str()));
+
+    let saved = showfile_dir_path(Some("Tour")).unwrap();
+    let mut reopened =
+        prepare_showfile_session(&saved.join("revisions").join(&first), Some("Tour")).unwrap();
+    reopened.metadata.last_saved_unix_sec += 2;
+    let (third, based_on) = save(&reopened, &draft);
+    assert_ne!(third, second);
+    assert_eq!(based_on.as_deref(), Some(first.as_str()));
 
     nightfall::clear_active_show_data_dir();
     nightfall::set_nightfall_data_dir(None);
@@ -1209,7 +1246,7 @@ fn history_reuses_audio_and_restores_the_selected_asset() {
         let hash = hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata).unwrap();
         let encoded = nightfall_showfile_history::EncodedSnapshot::new(snapshot).unwrap();
         replace_working_draft_with_saved_snapshot(&encoded, &draft, hash).unwrap();
-        history::save(&saved, &draft, &encoded, hash, 2).unwrap();
+        history::save(&saved, &draft, &encoded, hash, None, 2).unwrap();
         history::bind_saved(&saved, &draft).unwrap();
         assert!(!draft.join(audio).exists());
     };

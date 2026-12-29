@@ -27,6 +27,7 @@ fn save_raw(history: &mut HistoryWriter, bytes: &[u8], schema: u32, assets: Asse
                 state_hash: "state",
                 assets,
                 saved_at_ms: None,
+                based_on: None,
             },
             0,
             |_| Ok(()),
@@ -64,7 +65,7 @@ fn migrate_the_real_schema_19_demo_and_preserve_original_bytes() {
     restored.metadata = current_showfile_metadata();
     let encoded = EncodedSnapshot::new(&restored).unwrap();
     let saved = history
-        .publish_snapshot(&encoded, "state", assets, 0)
+        .publish_snapshot(&encoded, "state", assets, None, 0)
         .unwrap();
     assert_eq!(history.saved().len(), 3);
     assert_eq!(

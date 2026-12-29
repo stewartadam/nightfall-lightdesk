@@ -95,6 +95,18 @@ pub struct Manifest {
     pub snapshot_size: u64,
     /// Files that belong to this revision.
     pub assets: Assets,
+    /// The save this one was made from. The first save of a show has none. Saves are listed in
+    /// the order they were made, which is not always the order they were built on each other:
+    /// a save made after opening an earlier save is based on that one, not on the newest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub based_on: Option<BasedOn>,
+}
+
+/// The save that a save or a draft was made from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BasedOn {
+    /// ID of that save. It may have expired since.
+    pub revision: String,
 }
 
 /// What a new save consists of.
@@ -109,6 +121,8 @@ pub struct NewRevision<'a> {
     pub state_hash: &'a str,
     /// Stored media the snapshot uses.
     pub assets: Assets,
+    /// The save this one is made from, if any.
+    pub based_on: Option<BasedOn>,
     /// When the state was saved, in milliseconds since the Unix epoch, for a save that was made
     /// earlier and is only being stored now. `None` records the current time.
     pub saved_at_ms: Option<u64>,
@@ -663,6 +677,7 @@ impl HistoryWriter {
             snapshot_sha256: digest(revision.snapshot),
             snapshot_size: revision.snapshot.len() as u64,
             assets: revision.assets,
+            based_on: revision.based_on,
         };
         let bytes = serde_json::to_vec_pretty(&manifest)?;
         let id = revision_id(manifest.timestamp_ms, &bytes)?;

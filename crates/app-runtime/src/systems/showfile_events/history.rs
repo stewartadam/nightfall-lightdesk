@@ -23,7 +23,8 @@ use nightfall::{
     prelude::{BOARD_IMAGE_DIR, is_board_image_id},
 };
 use nightfall_showfile_history::{
-    Asset, Assets, EncodedSnapshot, History, HistoryWriter, Manifest, REVISIONS, missing_media,
+    Asset, Assets, BasedOn, EncodedSnapshot, History, HistoryWriter, Manifest, REVISIONS,
+    missing_media,
 };
 
 use super::{
@@ -191,7 +192,8 @@ pub(super) struct Saved {
     pub(super) left_out: Vec<String>,
 }
 
-/// Save the draft as the show's newest revision.
+/// Save the draft as the show's newest revision. `based_on` is the save the draft was made from,
+/// read before the draft was rewritten for this save.
 ///
 /// Media the show refers to but no longer has is reported and left out, so it never keeps an
 /// operator from saving. Earlier saves beyond `retention` and media nothing uses any more are
@@ -201,6 +203,7 @@ pub(super) fn save(
     draft: &Path,
     encoded: &EncodedSnapshot<'_>,
     hash: u64,
+    based_on: Option<String>,
     retention: u32,
 ) -> Result<Saved, String> {
     let snapshot = encoded.snapshot();
@@ -244,7 +247,14 @@ pub(super) fn save(
         );
     }
 
-    let id = history.publish_snapshot(encoded, &snapshot_hash_label(hash), assets, retention)?;
+    let based_on = based_on.map(|revision| BasedOn { revision });
+    let id = history.publish_snapshot(
+        encoded,
+        &snapshot_hash_label(hash),
+        assets,
+        based_on,
+        retention,
+    )?;
     // Undo can bring back media that only the draft still refers to.
     let pinned = bindings.into_values().map(|binding| binding.file).collect();
     if let Err(error) = history.collect(pinned) {

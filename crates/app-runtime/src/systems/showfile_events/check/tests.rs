@@ -31,6 +31,7 @@ fn store_save(show_dir: &Path, files: &[(&str, &[u8])], showfile_version: u32) -
                 state_hash: "state",
                 assets,
                 saved_at_ms: None,
+                based_on: None,
             },
             0,
             |_| Ok(()),

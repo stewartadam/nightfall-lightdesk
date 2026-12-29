@@ -437,6 +437,7 @@ fn store_old_save(writer: &mut HistoryWriter, folder: &Path) -> Result<(), Strin
                 state_hash,
                 assets,
                 saved_at_ms,
+                based_on: None,
             },
             0,
             |_| Ok(()),
