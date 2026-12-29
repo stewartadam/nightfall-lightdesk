@@ -245,7 +245,7 @@ async function beamDirections(
     root.updateMatrixWorld(true);
     const directions: Record<string, [number, number, number]> = {};
     for (const node of geometry.nodes) {
-      if (node.geometryType !== "beam" || !node.controlledElement) continue;
+      if (node.geometry_type !== "beam" || !node.controlled_element) continue;
       const object = root.getObjectByName(node.name);
       if (!object) continue;
       const rotation = object.quaternion.clone();
@@ -269,14 +269,15 @@ async function missingMeshCount(page: Page, uid: string): Promise<number> {
     const geometry = (window as any).appStores.fixtureGeometries.get()[
       uid
     ] as FixtureGeometry;
-    const resources = geometry.meshResources ?? {};
+    const resources = geometry.mesh_resources ?? {};
     const root = (window as any).visualizerApi
       .getScene()
       .getObjectByName(`Fixture_${uid}`);
     return geometry.nodes.filter((node) => {
       // Emitting beams render as emitter meshes rather than archive models.
-      if (node.geometryType === "beam" && node.controlledElement) return false;
-      const file = node.model?.meshFile;
+      if (node.geometry_type === "beam" && node.controlled_element)
+        return false;
+      const file = node.model?.mesh_file;
       if (!file || !resources[file]) return false;
       return !root.getObjectByName(`${node.name}_mesh`);
     }).length;

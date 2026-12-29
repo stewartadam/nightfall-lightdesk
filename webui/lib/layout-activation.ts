@@ -49,7 +49,7 @@ export function activateStoredLayout(
 ): boolean | Promise<boolean> {
   const saved = getStoredLayout(layoutId);
   if (!saved || busyLayoutIds.get().includes(layoutId)) return false;
-  if (!saved.shownInSwitcher) return false;
+  if (!saved.shown_in_switcher) return false;
   if (layoutId === activeLayoutId.get() && !options.reset) return true;
 
   if (workspaceActivator) return workspaceActivator(api, layoutId, options);

@@ -29,7 +29,7 @@ A showfile stores definitions, never live state. These things are not saved:
 - Undo history.
 - Fader levels and pickup state. A fader saves its assignment and button mode only.
 
-The snapshot is flat JSON: one top-level key per kind of object, such as `fixtures`, `routes`, `cues`, `sequences`, `clips`, `faders`, and `settings`, and a `metadata` object. The `settings` object holds one entry per settings section, keyed by the section name, such as `io` or `showfile`. The metadata records the Nightfall version that wrote the file, the schema version (`showfileVersion`), and the save time.
+The snapshot is flat JSON: one top-level key per kind of object, such as `fixtures`, `routes`, `cues`, `sequences`, `clips`, `faders`, and `settings`, and a `metadata` object. Every field name is snake_case, except inside a saved panel layout, which holds the panel library's own format. The `settings` object holds one entry per settings section, keyed by the section name, such as `io` or `showfile`. The metadata records the Nightfall version that wrote the file, the schema version (`showfile_version`), and the save time.
 
 ### The show folder on disk
 
@@ -257,7 +257,7 @@ A new field passes through the snapshot, the domain's contributor, and the app c
 
 | Change | What to do | Where |
 |--------|------------|-------|
-| Snapshot | Add the field. Default it when it's missing, so older files still load, and give it a camelCase JSON name. | `showfile/src/snapshot.rs` |
+| Snapshot | Add the field. Default it when it's missing, so older files still load. Keep the snake_case name, without a serde rename. | `showfile/src/snapshot.rs` |
 | Contributor | Fill the field on save. On load, read plain data in the import phase and create entities only in the materialize phase. | `showfile/src/contributors/<domain>.rs` |
 | Contributor wiring | Copy the field between the domain's slice and the snapshot. | `showfile/src/contributors/mod.rs` |
 | Resources | Add any resource the domain needs that the showfile code doesn't reach yet to the save and apply state. | `showfile/src/world.rs` and `apply.rs` |
@@ -269,6 +269,8 @@ A new field passes through the snapshot, the domain's contributor, and the app c
 The change that added boards is a worked example. It added a field and a new load domain without a schema change.
 
 A field's save and load don't have to belong to the same domain. Color path defaults, for example, are saved by the color paths contributor and applied by the fixtures and patch contributor, because the fixture store holds them.
+
+Types that the showfile stores use snake_case names on the wire to the web UI too, because one Rust type serves both. Don't put `rename_all = "camelCase"` on such a type.
 
 ### Add a migration
 

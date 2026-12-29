@@ -69,18 +69,18 @@ async function seedVisualizerLabelFixture(
         nodes: [
           {
             name: "Body",
-            geometryType: "generic",
+            geometry_type: "generic",
             transform: {
               elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
             },
             model: {
               name: "Body",
-              primitiveType: "cube",
+              primitive_type: "cube",
               length: 0.3,
               width: 0.3,
               height: 0.3,
             },
-            parentIndex: -1,
+            parent_index: -1,
             children: [],
           },
         ],

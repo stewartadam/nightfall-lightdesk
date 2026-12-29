@@ -29,13 +29,14 @@ fn remove_native_units(value: &mut serde_json::Value) {
 /// Assert every top-level persisted collection has representative parser data.
 fn assert_showfile_collections_are_populated(value: &serde_json::Value) {
     const ARRAY_PATHS: &[&str] = &[
-        "/fixtures",
+        "/fixtures/types",
+        "/fixtures/patch",
         "/routes/input",
         "/routes/output",
         "/routes/disabled",
-        "/midiMappings",
-        "/oscMappings",
-        "/sceneObjects",
+        "/midi_mappings",
+        "/osc_mappings",
+        "/scene_objects",
         "/cues",
         "/sequences",
         "/groups",
@@ -44,8 +45,8 @@ fn assert_showfile_collections_are_populated(value: &serde_json::Value) {
         "/color_paths",
         "/color_path_defaults",
         "/fx",
-        "/fxModule",
-        "/stepFx",
+        "/fx_module",
+        "/step_fx",
         "/flows",
         "/timecodes",
         "/timelines",
@@ -112,4 +113,44 @@ fn parses_showfile_test_data_without_native_units() {
         &showfile_path.display().to_string(),
     )
     .expect("showfile without native units should parse");
+}
+
+/// Collects the path of every camelCase object key below `value`.
+fn camel_case_keys(value: &serde_json::Value, path: &str, found: &mut Vec<String>) {
+    match value {
+        serde_json::Value::Array(values) => {
+            for value in values {
+                camel_case_keys(value, path, found);
+            }
+        }
+        serde_json::Value::Object(values) => {
+            for (key, value) in values {
+                let path = format!("{path}/{key}");
+                if key.starts_with(|first: char| first.is_ascii_lowercase())
+                    && key.contains(|character: char| character.is_ascii_uppercase())
+                {
+                    found.push(path.clone());
+                }
+                camel_case_keys(value, &path, found);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Verify that a saved show names every field in snake_case, so a new field with a camelCase
+/// name fails here before any show holds it.
+#[test]
+fn saved_showfile_fields_are_snake_case() {
+    let showfile_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data/procedural-showfile-parse-data.json");
+    let showfile_json =
+        std::fs::read_to_string(&showfile_path).expect("read procedural showfile test data");
+    let snapshot = nightfall_showfile::parse_showfile_snapshot_json(&showfile_json, "procedural")
+        .expect("procedural showfile test data should parse");
+    let saved = serde_json::to_value(&snapshot).expect("serialize the snapshot as a save would");
+
+    let mut found = Vec::new();
+    camel_case_keys(&saved, "", &mut found);
+    assert!(found.is_empty(), "camelCase showfile fields: {found:?}");
 }

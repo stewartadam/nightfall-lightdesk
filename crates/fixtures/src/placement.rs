@@ -13,7 +13,6 @@ use serde::{Deserialize, Serialize};
 
 /// 3D position vector for fixture placement.
 #[derive(Default, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 #[typeshare::typeshare]
 pub struct PlacementPosition {
     /// X coordinate in meters (positive is the audience's right, which is stage left)
@@ -26,7 +25,6 @@ pub struct PlacementPosition {
 
 /// Rotation as Euler angles in degrees.
 #[derive(Default, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 #[typeshare::typeshare]
 pub struct PlacementRotation {
     /// Rotation around X axis in degrees (pitch)
@@ -40,7 +38,6 @@ pub struct PlacementRotation {
 /// Per-instance 3D placement in the venue (user-defined, not from fixture profile).
 /// Position and rotation define where the fixture exists in world space.
 #[derive(Component, Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 #[typeshare::typeshare]
 pub struct FixturePlacement {
     /// World position in meters

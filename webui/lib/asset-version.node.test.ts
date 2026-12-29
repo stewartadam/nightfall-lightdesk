@@ -19,7 +19,7 @@ test("findSceneObjectVersionConflictIds returns IDs with older versions", () => 
   const sceneObjectMap: Record<string, types.SceneObject> = {
     a: {
       identifiers: { id: 10, uid: "a", label: "Road Case A" },
-      objectType: types.SceneObjectType.Custom,
+      object_type: types.SceneObjectType.Custom,
       placement: {
         position: { x: 0, y: 0, z: 0 },
         rotation: { x: 0, y: 0, z: 0 },
@@ -27,17 +27,17 @@ test("findSceneObjectVersionConflictIds returns IDs with older versions", () => 
       properties: {
         type: "Custom",
         data: {
-          modelPath: "show-token-a",
+          model_path: "show-token-a",
           scale: 1,
-          colorOverride: undefined,
-          libraryObjectName: "Road Case",
-          libraryObjectVersion: "v1",
+          color_override: undefined,
+          library_object_name: "Road Case",
+          library_object_version: "v1",
         },
       },
     },
     b: {
       identifiers: { id: 11, uid: "b", label: "Road Case B" },
-      objectType: types.SceneObjectType.Custom,
+      object_type: types.SceneObjectType.Custom,
       placement: {
         position: { x: 0, y: 0, z: 0 },
         rotation: { x: 0, y: 0, z: 0 },
@@ -45,11 +45,11 @@ test("findSceneObjectVersionConflictIds returns IDs with older versions", () => 
       properties: {
         type: "Custom",
         data: {
-          modelPath: "show-token-b",
+          model_path: "show-token-b",
           scale: 1,
-          colorOverride: undefined,
-          libraryObjectName: "Road Case",
-          libraryObjectVersion: "v2",
+          color_override: undefined,
+          library_object_name: "Road Case",
+          library_object_version: "v2",
         },
       },
     },
@@ -65,7 +65,7 @@ test("findSceneObjectVersionConflictIds treats missing stored version as conflic
   const sceneObjectMap: Record<string, types.SceneObject> = {
     a: {
       identifiers: { id: 12, uid: "a", label: "Road Case A" },
-      objectType: types.SceneObjectType.Custom,
+      object_type: types.SceneObjectType.Custom,
       placement: {
         position: { x: 0, y: 0, z: 0 },
         rotation: { x: 0, y: 0, z: 0 },
@@ -73,11 +73,11 @@ test("findSceneObjectVersionConflictIds treats missing stored version as conflic
       properties: {
         type: "Custom",
         data: {
-          modelPath: "show-token-a",
+          model_path: "show-token-a",
           scale: 1,
-          colorOverride: undefined,
-          libraryObjectName: "Road Case",
-          libraryObjectVersion: undefined,
+          color_override: undefined,
+          library_object_name: "Road Case",
+          library_object_version: undefined,
         },
       },
     },
@@ -104,7 +104,7 @@ test("hasSceneObjectLibraryVersionWarning is true when library version differs",
 
   const sceneObject: types.SceneObject = {
     identifiers: { id: 20, uid: "uid-20", label: "Road Case" },
-    objectType: types.SceneObjectType.Custom,
+    object_type: types.SceneObjectType.Custom,
     placement: {
       position: { x: 0, y: 0, z: 0 },
       rotation: { x: 0, y: 0, z: 0 },
@@ -112,11 +112,11 @@ test("hasSceneObjectLibraryVersionWarning is true when library version differs",
     properties: {
       type: "Custom",
       data: {
-        modelPath: "show-token",
+        model_path: "show-token",
         scale: 1,
-        colorOverride: undefined,
-        libraryObjectName: "Road Case",
-        libraryObjectVersion: "v1",
+        color_override: undefined,
+        library_object_name: "Road Case",
+        library_object_version: "v1",
       },
     },
   };
@@ -142,7 +142,7 @@ test("hasSceneObjectLibraryVersionWarning is true when object has no stored vers
 
   const sceneObject: types.SceneObject = {
     identifiers: { id: 21, uid: "uid-21", label: "Road Case" },
-    objectType: types.SceneObjectType.Custom,
+    object_type: types.SceneObjectType.Custom,
     placement: {
       position: { x: 0, y: 0, z: 0 },
       rotation: { x: 0, y: 0, z: 0 },
@@ -150,11 +150,11 @@ test("hasSceneObjectLibraryVersionWarning is true when object has no stored vers
     properties: {
       type: "Custom",
       data: {
-        modelPath: "show-token",
+        model_path: "show-token",
         scale: 1,
-        colorOverride: undefined,
-        libraryObjectName: "Road Case",
-        libraryObjectVersion: undefined,
+        color_override: undefined,
+        library_object_name: "Road Case",
+        library_object_version: undefined,
       },
     },
   };

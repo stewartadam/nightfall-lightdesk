@@ -44,8 +44,8 @@ function seedStartupDraft(dataRoot: string, name: string): SeededStartupDraft {
     ...savedSnapshot,
     metadata: {
       ...savedSnapshot.metadata,
-      lastSavedUnixSec:
-        Number(savedSnapshot.metadata?.lastSavedUnixSec ?? 0) + 1,
+      last_saved_unix_sec:
+        Number(savedSnapshot.metadata?.last_saved_unix_sec ?? 0) + 1,
     },
     settings: {
       ...savedSnapshot.settings,

@@ -102,13 +102,13 @@ export function createGdtfJoints(
       (axis): axis is AxisType.Pan | AxisType.Tilt =>
         axis === AxisType.Pan || axis === AxisType.Tilt,
     );
-    if (axes.length === 0 || !node.controlledElement) continue;
+    if (axes.length === 0 || !node.controlled_element) continue;
     const object = nodeObjects.get(node.name);
     if (!object) continue;
     joints.push({
       node: object,
       axes,
-      element: node.controlledElement,
+      element: node.controlled_element,
       rest: object.quaternion.clone(),
       currentRad: axes.map(() => 0),
       spun: axes.map(() => false),

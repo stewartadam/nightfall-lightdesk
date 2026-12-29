@@ -280,14 +280,14 @@ async function seedSceneAndLibraryStores(page: Page) {
         uid: "scene-object-e2e",
         label: "E2E Stage Deck",
       },
-      objectType: "stageElement",
+      object_type: "stage_element",
       placement: {
         position: { x: 1, y: 2, z: 3 },
         rotation: { x: 0, y: 10, z: 20 },
       },
       properties: {
         type: "StageElement",
-        data: { modelPath: "stage-deck.glb", scale: 1 },
+        data: { model_path: "stage-deck.glb", scale: 1 },
       },
     };
     stores.sceneObjects.set({
@@ -681,7 +681,7 @@ test("TanStack scene object warning clears reactively after version update", asy
           uid: "scene-warning-e2e",
           label: "E2E Warning Case",
         },
-        objectType: "custom",
+        object_type: "custom",
         placement: {
           position: { x: 1, y: 2, z: 3 },
           rotation: { x: 0, y: 10, z: 20 },
@@ -689,10 +689,10 @@ test("TanStack scene object warning clears reactively after version update", asy
         properties: {
           type: "Custom",
           data: {
-            modelPath: "show-warning-case.glb",
+            model_path: "show-warning-case.glb",
             scale: 1,
-            libraryObjectName: "E2E Warning Case",
-            libraryObjectVersion: "object-e2e-v1",
+            library_object_name: "E2E Warning Case",
+            library_object_version: "object-e2e-v1",
           },
         },
       },
@@ -729,7 +729,7 @@ test("TanStack scene object warning clears reactively after version update", asy
         ...sceneObject.properties,
         data: {
           ...sceneObject.properties.data,
-          libraryObjectVersion: "object-e2e-v2",
+          library_object_version: "object-e2e-v2",
         },
       },
     });

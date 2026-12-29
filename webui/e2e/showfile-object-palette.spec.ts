@@ -148,7 +148,7 @@ async function seedShowfileObjects(page: Page): Promise<void> {
           uid: sceneObjectUid,
           label: "Palette Truss",
         },
-        objectType: "truss",
+        object_type: "truss",
         placement: {
           position: { x: 0, y: 0, z: 0 },
           rotation: { x: 0, y: 0, z: 0 },
@@ -157,7 +157,7 @@ async function seedShowfileObjects(page: Page): Promise<void> {
           type: "Truss",
           data: {
             length: 2,
-            trussType: "Box",
+            truss_type: "box",
             diameter: 0.3,
           },
         },

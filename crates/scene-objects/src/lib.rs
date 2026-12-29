@@ -68,8 +68,8 @@ impl Plugin for SceneObjectPlugin {
 /// Type of scene object
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Display, EnumString)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
-#[strum(serialize_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
 #[derive(Default)]
 pub enum SceneObjectType {
     /// Structural truss for rigging
@@ -89,8 +89,8 @@ pub enum SceneObjectType {
 )]
 /// Scene-object truss geometry categories supported by the visualizer.
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
-#[strum(serialize_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
 pub enum TrussType {
     /// Square/box truss (e.g., 12" box)
     #[default]
@@ -104,7 +104,6 @@ pub enum TrussType {
 /// Properties specific to truss objects
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, SmartDefault)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
 pub struct TrussProperties {
     /// Length of the truss in meters
     #[default = 2.0]
@@ -119,7 +118,6 @@ pub struct TrussProperties {
 /// Properties specific to audience areas
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, SmartDefault)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
 pub struct AudienceProperties {
     /// Width of the audience area in meters (stage left-right)
     #[default = 10.0]
@@ -138,7 +136,6 @@ pub struct AudienceProperties {
 /// Properties specific to stage elements
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, SmartDefault)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
 pub struct StageElementProperties {
     /// Path to the GLTF/GLB model file (relative to assets)
     pub model_path: String,
@@ -150,7 +147,6 @@ pub struct StageElementProperties {
 /// Properties specific to custom objects
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, SmartDefault)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
 pub struct CustomProperties {
     /// Path to the GLTF/GLB model file (user-provided)
     pub model_path: String,
@@ -207,7 +203,6 @@ impl SceneObjectProperties {
 
 /// 3D position vector for scene object placement.
 #[derive(Default, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 #[typeshare::typeshare]
 pub struct SceneObjectPosition {
     /// X coordinate in meters (positive is the audience's right, which is stage left)
@@ -240,7 +235,6 @@ impl From<SceneObjectPosition> for PlacementPosition {
 
 /// Rotation as Euler angles in degrees for scene objects.
 #[derive(Default, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 #[typeshare::typeshare]
 pub struct SceneObjectRotation {
     /// Rotation around X axis in degrees (pitch)
@@ -273,7 +267,6 @@ impl From<SceneObjectRotation> for PlacementRotation {
 
 /// Per-instance 3D placement for scene objects in the venue.
 #[derive(Component, Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 #[typeshare::typeshare]
 pub struct SceneObjectPlacement {
     /// World position in meters
@@ -295,7 +288,6 @@ impl SceneObjectPlacement {
 /// A non-fixture 3D object in the scene (truss, audience, stage element, etc.)
 #[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize, SmartDefault)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
 pub struct SceneObject {
     /// Identifiers for the scene object (id, uid, label)
     pub identifiers: Identifiers,

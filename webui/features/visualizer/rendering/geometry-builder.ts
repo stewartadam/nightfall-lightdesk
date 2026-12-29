@@ -56,7 +56,7 @@ import { loadMesh } from "./mesh-loader";
  */
 function createPrimitiveMesh(model: GeometryModel): Mesh {
   // Model dimensions are metres; the geometry tree is built in millimetres.
-  const { primitiveType } = model;
+  const { primitive_type: primitiveType } = model;
   const length = model.length * 1000;
   const width = model.width * 1000;
   const height = model.height * 1000;
@@ -104,13 +104,13 @@ function createPrimitiveMesh(model: GeometryModel): Mesh {
 
     // Fixture-part primitives render as boxes of their declared dimensions.
     case "base":
-    case "base11":
+    case "base1_1":
     case "conventional":
-    case "conventional11":
+    case "conventional1_1":
     case "yoke":
     case "head":
     case "scanner":
-    case "scanner11":
+    case "scanner1_1":
       geometry = new BoxGeometry(length, width, height);
       break;
 
@@ -149,7 +149,7 @@ function createEmitterMesh(node: GeometryNode): Mesh {
 
   // Create geometry based on primitive type (matches mesh/transform units in geometry tree)
   // Default to cylinder for backwards compatibility with fixtures that don't specify a type
-  const primitiveType = model?.primitiveType ?? "cylinder";
+  const primitiveType = model?.primitive_type ?? "cylinder";
   let geometry: BoxGeometry | CylinderGeometry | SphereGeometry;
 
   const mesh = new Mesh();
@@ -336,7 +336,7 @@ export function buildGeometryTree(
     // Handle Beam geometry nodes - these are light emitters (pixels)
     // Only beams with a controlled element are patched in the current DMX mode,
     // so only they get a lit emitter.
-    if (node.geometryType === "beam" && node.controlledElement) {
+    if (node.geometry_type === "beam" && node.controlled_element) {
       // Create emitter mesh for this beam (rendered as a light source)
       // Add to the geometry node so it inherits the proper transform chain
       const emitterMesh = createEmitterMesh(node);
@@ -345,16 +345,16 @@ export function buildGeometryTree(
       emitters.set(node.name, {
         optics: node.beam,
         opticalParameters: opticalParameters.get(node.name),
-        gdtfPath: geometry.gdtfPath,
-        gdtfRevision: geometry.gdtfRevision,
+        gdtfPath: geometry.gdtf_path,
+        gdtfRevision: geometry.gdtf_revision,
         mesh: emitterMesh,
-        controlledElement: node.controlledElement,
+        controlledElement: node.controlled_element,
         nodeGroup: obj,
       });
     }
     // A beam the mode leaves unpatched is still a lens on the fixture: draw its face
     // dark, and keep it out of the selection outline like every other light.
-    else if (node.geometryType === "beam") {
+    else if (node.geometry_type === "beam") {
       const lens = createEmitterMesh(node);
       lens.name = `${node.name}_unpatched`;
       obj.add(lens);
@@ -366,14 +366,14 @@ export function buildGeometryTree(
       obj.add(primitiveMesh);
 
       // Replace the primitive with the archive mesh when the model has one.
-      const meshFileName = node.model.meshFile;
+      const meshFileName = node.model.mesh_file;
 
-      if (meshFileName && geometry.gdtfPath) {
+      if (meshFileName && geometry.gdtf_path) {
         // Load mesh from GDTF archive
         loadMesh(
-          geometry.gdtfPath,
+          geometry.gdtf_path,
           meshFileName,
-          geometry.gdtfRevision,
+          geometry.gdtf_revision,
           node.model,
         ).then((meshGroup) => {
           if (meshGroup) {
@@ -390,8 +390,8 @@ export function buildGeometryTree(
     const obj = nodeObjects.get(node.name);
     if (!obj) continue;
 
-    if (node.parentIndex >= 0 && node.parentIndex < geometry.nodes.length) {
-      const parentNode = geometry.nodes[node.parentIndex];
+    if (node.parent_index >= 0 && node.parent_index < geometry.nodes.length) {
+      const parentNode = geometry.nodes[node.parent_index];
       const parentObj = nodeObjects.get(parentNode.name);
       if (parentObj) {
         parentObj.add(obj);

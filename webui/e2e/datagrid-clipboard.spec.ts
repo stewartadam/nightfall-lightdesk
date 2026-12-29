@@ -219,7 +219,7 @@ async function seedSceneObjectRows(page: Page) {
           uid: "scene-object-clipboard-1",
           label: "Scene Object 1",
         },
-        objectType: "stageElement",
+        object_type: "stage_element",
         placement: {
           position: { x: 0, y: 0, z: 0 },
           rotation: { x: 0, y: 0, z: 0 },

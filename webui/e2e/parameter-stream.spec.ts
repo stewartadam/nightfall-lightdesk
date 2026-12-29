@@ -236,7 +236,7 @@ test("keyframes-only setting sends full frames", async ({ page }, testInfo) => {
     .poll(() =>
       page.evaluate(
         () =>
-          (window as any).appStores.settings.get().parameterStream
+          (window as any).appStores.settings.get().parameter_stream
             .keyframes_only,
       ),
     )
@@ -254,7 +254,7 @@ test("keyframes-only setting sends full frames", async ({ page }, testInfo) => {
     .poll(() =>
       page.evaluate(
         () =>
-          (window as any).appStores.settings.get().parameterStream
+          (window as any).appStores.settings.get().parameter_stream
             .keyframes_only,
       ),
     )
@@ -291,7 +291,7 @@ test("keyframes-only setting sends full frames", async ({ page }, testInfo) => {
     .poll(() =>
       page.evaluate(
         () =>
-          (window as any).appStores.settings.get().parameterStream
+          (window as any).appStores.settings.get().parameter_stream
             .keyframes_only,
       ),
     )

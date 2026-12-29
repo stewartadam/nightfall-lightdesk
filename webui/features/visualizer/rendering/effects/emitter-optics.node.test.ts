@@ -55,12 +55,12 @@ function sampleEmitterIlluminance(
 function aperture(): BeamOptics {
   return {
     radius: 0.01,
-    throwRatio: 2,
-    rectangleRatio: 8,
+    throw_ratio: 2,
+    rectangle_ratio: 8,
     physical: {
-      beamType: BeamType.Spot,
-      beamAngle: 4,
-      fieldAngle: 8,
+      beam_type: BeamType.Spot,
+      beam_angle: 4,
+      field_angle: 8,
       lumens: 500,
     },
   };
@@ -134,7 +134,7 @@ test("narrow beams become brighter without changing emitter flux", () => {
 /** Rectangular projection follows each aperture's throw/aspect data rather than fixture names. */
 test("rectangular emitters preserve their own projection and glow remains non-projecting", () => {
   const data = aperture();
-  data.physical.beamType = BeamType.Rectangle;
+  data.physical.beam_type = BeamType.Rectangle;
   const optics = resolveEmitterOptics(data)!;
   assert.equal(optics.slopeX, 0.25);
   assert.equal(optics.slopeY, 0.03125);
@@ -142,7 +142,7 @@ test("rectangular emitters preserve their own projection and glow remains non-pr
     sampleEmitterDistribution(optics, 1, 0, 10) >
       sampleEmitterDistribution(optics, 0, 1, 10),
   );
-  data.physical.beamType = BeamType.Glow;
+  data.physical.beam_type = BeamType.Glow;
   assert.equal(resolveEmitterOptics(data), undefined);
 });
 

@@ -48,9 +48,9 @@ export function bindEmitterOpticalParameters(
 ): Map<string, OpticalParameterBinding[]> {
   const result = new Map<string, OpticalParameterBinding[]>();
   for (const node of geometry.nodes) {
-    if (node.geometryType !== "beam") continue;
+    if (node.geometry_type !== "beam") continue;
     const bindings: OpticalParameterBinding[] = [];
-    for (const reference of node.opticalParameters ?? []) {
+    for (const reference of node.optical_parameters ?? []) {
       const element = elements[reference.element];
       if (!element) continue;
       const key = attributeOutputKey(reference.attribute);

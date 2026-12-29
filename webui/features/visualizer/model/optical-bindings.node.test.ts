@@ -34,11 +34,11 @@ function node(
 ): GeometryNode {
   return {
     name,
-    parentIndex,
+    parent_index: parentIndex,
     children: [],
-    geometryType: opticalParameters ? GeometryType.Beam : GeometryType.Generic,
+    geometry_type: opticalParameters ? GeometryType.Beam : GeometryType.Generic,
     transform: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] },
-    opticalParameters,
+    optical_parameters: opticalParameters,
   };
 }
 

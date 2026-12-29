@@ -99,7 +99,7 @@ export function emitterZoomScale(
   physical: BeamOptics["physical"],
   zoomAngleDegrees: number | undefined,
 ): number {
-  const native = beamAngle(physical.beamAngle, 0);
+  const native = beamAngle(physical.beam_angle, 0);
   const nativeSlope = coneSlope(native);
   if (nativeSlope <= 1e-6) return 1;
   const zoom =
@@ -129,8 +129,8 @@ export function zoomedBeamAngleDegrees(
   if (zoomDegrees !== undefined && Number.isFinite(zoomDegrees))
     return zoomDegrees;
   if (zoom === undefined || !Number.isFinite(zoom)) return undefined;
-  const native = beamAngle(physical.beamAngle, 0);
-  const field = Math.max(native, beamAngle(physical.fieldAngle, native));
+  const native = beamAngle(physical.beam_angle, 0);
+  const field = Math.max(native, beamAngle(physical.field_angle, native));
   const fieldSlope = coneSlope(field);
   if (fieldSlope <= 1e-6) return undefined;
   const focused = Math.max(0, Math.min(1, zoom));
@@ -150,7 +150,7 @@ export function emitterIrisScale(
   iris: number | undefined,
 ): number {
   if (iris === undefined || !Number.isFinite(iris) || iris >= 1) return 1;
-  const native = beamAngle(physical.beamAngle, 0);
+  const native = beamAngle(physical.beam_angle, 0);
   const halfAngle = Math.atan(
     coneSlope(native) * emitterZoomScale(physical, zoomAngleDegrees),
   );
@@ -164,11 +164,11 @@ export function resolveEmitterOptics(
   zoomAngleDegrees?: number,
 ): ResolvedEmitterOptics | undefined {
   const physical = optics.physical;
-  if (physical.beamType === BeamType.Glow) return undefined;
-  const nativeAngle = beamAngle(physical.beamAngle, 0);
+  if (physical.beam_type === BeamType.Glow) return undefined;
+  const nativeAngle = beamAngle(physical.beam_angle, 0);
   const fieldAngle = Math.max(
     nativeAngle,
-    beamAngle(physical.fieldAngle, nativeAngle),
+    beamAngle(physical.field_angle, nativeAngle),
   );
   const beamSlope = coneSlope(nativeAngle);
   const fieldSlope = coneSlope(fieldAngle);
@@ -177,9 +177,9 @@ export function resolveEmitterOptics(
     fieldSlope > 1e-6
       ? Math.max(0.001, Math.min(0.999, beamSlope / fieldSlope))
       : 0.999;
-  const rectangle = physical.beamType === BeamType.Rectangle;
-  const throwRatio = Math.max(0.01, finite(optics.throwRatio, 1));
-  const aspectRatio = Math.max(0.01, finite(optics.rectangleRatio, 1));
+  const rectangle = physical.beam_type === BeamType.Rectangle;
+  const throwRatio = Math.max(0.01, finite(optics.throw_ratio, 1));
+  const aspectRatio = Math.max(0.01, finite(optics.rectangle_ratio, 1));
   const slopeX = rectangle
     ? zoomScale / (2 * throwRatio)
     : fieldSlope * zoomScale;

@@ -26,6 +26,7 @@ mod profile_fixups;
 mod retired_builtin_models;
 mod saved_cues;
 mod settings_sections;
+mod snake_case_names;
 mod speed_names;
 mod virtual_dimmers;
 
@@ -66,12 +67,13 @@ pub(crate) fn whole_fixtures(showfile: &Value) -> Value {
 }
 
 /// Serializes `snapshot` as a showfile of an older schema `version`, with fixtures in the
-/// whole-fixture shape schemas before 35 used.
+/// whole-fixture shape schemas before 35 used and the camelCase names schemas before 38 used.
 #[cfg(test)]
 pub(crate) fn legacy_showfile_json(snapshot: &crate::ShowfileSnapshot, version: u32) -> Value {
     let mut showfile = serde_json::to_value(snapshot).expect("snapshot should serialize");
     showfile["fixtures"] =
         serde_json::to_value(&snapshot.fixtures).expect("fixtures should serialize");
+    snake_case_names::restore_legacy_names(&mut showfile);
     showfile["metadata"]["showfileVersion"] = version.into();
     showfile
 }
@@ -107,11 +109,12 @@ pub(crate) fn migrate_showfile_json(showfile: &mut Value, version: u32) -> Resul
             34 => fixture_types::migrate_v34_to_v35(showfile)?,
             35 => legacy_layouts::migrate_v35_to_v36(showfile)?,
             36 => builtin_rotations::migrate_v36_to_v37(showfile)?,
+            37 => snake_case_names::migrate_v37_to_v38(showfile),
             _ => return Err(format!("no migration from showfile version {version}")),
         }
         version += 1;
     }
-    showfile["metadata"]["showfileVersion"] = Value::from(CURRENT_SHOWFILE_VERSION);
+    showfile["metadata"]["showfile_version"] = Value::from(CURRENT_SHOWFILE_VERSION);
     Ok(())
 }
 
@@ -394,7 +397,7 @@ mod tests {
         migrate_showfile_json(&mut showfile, 17).expect("migrate");
 
         assert_eq!(
-            showfile["metadata"]["showfileVersion"],
+            showfile["metadata"]["showfile_version"],
             CURRENT_SHOWFILE_VERSION
         );
         assert_eq!(
@@ -572,7 +575,7 @@ mod tests {
 
         assert_eq!(
             showfile["faders"],
-            json!([{"assignment": {"Clip": 3}, "buttonMode": "Go"}])
+            json!([{"assignment": {"Clip": 3}, "button_mode": "Go"}])
         );
         assert!(showfile.get("controlSlots").is_none());
     }

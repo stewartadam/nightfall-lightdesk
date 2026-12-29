@@ -14,11 +14,11 @@ import { fixturePhysicalSignature } from "./physical-signature";
 /** Signatures serialize each photometry object once and change only with its contents. */
 test("physical signatures are cached per object and track content changes", () => {
   const physical = {
-    beamType: BeamType.Spot,
-    beamAngle: 8,
-    fieldAngle: 12,
+    beam_type: BeamType.Spot,
+    beam_angle: 8,
+    field_angle: 12,
     lumens: 4200,
-    colorTemperature: 6500,
+    color_temperature: 6500,
   };
   const original = JSON.stringify;
   let serializations = 0;
@@ -32,7 +32,7 @@ test("physical signatures are cached per object and track content changes", () =
     assert.equal(serializations, 1);
     assert.equal(fixturePhysicalSignature({ ...physical }), first);
     assert.notEqual(
-      fixturePhysicalSignature({ ...physical, beamAngle: 4 }),
+      fixturePhysicalSignature({ ...physical, beam_angle: 4 }),
       first,
     );
   } finally {

@@ -22,7 +22,6 @@ use serde::{Deserialize, Serialize};
 /// Contains rotation, scale, and translation in a single matrix.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
 pub struct Transform {
     /// Column-major 4x4 matrix elements (16 floats).
     /// Order: [col0_x, col0_y, col0_z, col0_w, col1_x, col1_y, col1_z, col1_w, ...]
@@ -47,7 +46,7 @@ impl Default for Transform {
 /// Determines how the geometry node behaves and what properties it has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum GeometryType {
     /// Basic geometry without special behavior.
     Generic,
@@ -72,7 +71,7 @@ pub enum GeometryType {
 /// Determines which axis the geometry rotates around.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum AxisType {
     /// Rotation around the node's local GDTF Z axis.
     Pan,
@@ -88,7 +87,7 @@ pub enum AxisType {
 /// to generate using the model dimensions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum PrimitiveType {
     /// Rectangular box.
     Cube,
@@ -125,7 +124,6 @@ pub enum PrimitiveType {
 /// dimensions, and optional mesh file reference.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
 pub struct GeometryModel {
     /// Model name from GDTF.
     pub name: String,
@@ -148,7 +146,6 @@ pub struct GeometryModel {
 /// and relationships to other nodes.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
 pub struct GeometryNode {
     /// Unique name within the fixture (e.g., "Yoke", "Head", "Pixel_1").
     pub name: String,
@@ -187,7 +184,7 @@ pub struct GeometryNode {
 /// Format of a mesh resource file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum MeshFormat {
     /// GLTF Binary format (.glb).
     Glb,
@@ -198,7 +195,6 @@ pub enum MeshFormat {
 /// Information about an available mesh resource.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
 pub struct MeshResource {
     /// Format of the mesh file.
     pub format: MeshFormat,
@@ -212,7 +208,6 @@ pub struct MeshResource {
 /// plus available mesh resources and the source GDTF file path.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
 pub struct FixtureGeometry {
     /// Flat array of nodes (parent indices reference into this array).
     pub nodes: Vec<GeometryNode>,

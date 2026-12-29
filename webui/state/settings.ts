@@ -41,10 +41,10 @@ import {
  */
 export type SettingsSections = {
   ui: UiPreferences;
-  panelLayouts: PanelLayouts;
+  panel_layouts: PanelLayouts;
   programming: ProgrammingSettings;
   cues: CueSettings;
-  parameterStream: ParameterStreamSettings;
+  parameter_stream: ParameterStreamSettings;
   audio: AudioSettings;
   showfile: ShowfileSettings;
   io: IoRuntimeSettings;
@@ -57,13 +57,13 @@ export const DEFAULT_SETTINGS: SettingsSections = {
     timeline_placement: TimelinePlacementPreference.Playhead,
     sequence_reorder_renumber_policy: SequenceReorderRenumberPolicy.Preserve,
   },
-  panelLayouts: { layouts: [], default_layout_id: undefined },
+  panel_layouts: { layouts: [], default_layout_id: undefined },
   programming: {
     auto_select: false,
     selection_flatten_policy: SelectionFlattenPolicy.Silent,
   },
   cues: { goto_follows: GotoCueFollows.Cue },
-  parameterStream: { keyframes_only: false },
+  parameter_stream: { keyframes_only: false },
   audio: { output_device: undefined },
   showfile: { backup_retention: 20 },
   io: {

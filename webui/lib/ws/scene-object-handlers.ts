@@ -153,18 +153,18 @@ function handleSceneObjectCommand(command: types.SceneObjectCommand) {
 
       const [uid, sceneObject] = sceneObjectEntry;
 
-      // Map properties.type (PascalCase) to objectType (camelCase)
+      // Map properties.type (PascalCase) to object_type (snake_case)
       const typeMap: Record<string, string> = {
         Truss: "truss",
         Audience: "audience",
-        StageElement: "stageElement",
+        StageElement: "stage_element",
         Custom: "custom",
       };
 
       const updatedSceneObject: types.SceneObject = {
         ...sceneObject,
         properties,
-        objectType: typeMap[properties.type] as types.SceneObjectType,
+        object_type: typeMap[properties.type] as types.SceneObjectType,
       };
 
       setStoreAction(sceneObjects, "Update Scene Object Properties", {

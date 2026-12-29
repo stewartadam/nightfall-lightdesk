@@ -184,11 +184,11 @@ export async function emitterColors(
       .getObjectByName(`Fixture_${uid}`);
     const colors: Record<string, [number, number, number]> = {};
     for (const node of geometry.nodes) {
-      if (node.geometryType !== "beam" || !node.controlledElement) continue;
+      if (node.geometry_type !== "beam" || !node.controlled_element) continue;
       const mesh = root.getObjectByName(`${node.name}_emitter`);
       if (!mesh) continue;
       const { r, g, b } = mesh.material.color;
-      colors[node.controlledElement] = [r, g, b].map(
+      colors[node.controlled_element] = [r, g, b].map(
         (value: number) => Math.round(value * 1000) / 1000,
       ) as [number, number, number];
     }

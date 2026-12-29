@@ -66,11 +66,7 @@ pub struct ShowfileSnapshot {
     pub fixtures: Vec<Fixture>,
     /// 3D geometry trees of the patched fixture types, one per type, so the visualizer draws
     /// a show the same whether or not the library still has its source revision.
-    #[serde(
-        default,
-        rename = "fixtureGeometries",
-        skip_serializing_if = "Vec::is_empty"
-    )]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fixture_geometries: Vec<SavedFixtureGeometry>,
     /// Showfile-scoped global variables.
     pub variables: BTreeMap<String, VariableValue>,
@@ -78,7 +74,7 @@ pub struct ShowfileSnapshot {
     #[serde(default)]
     pub settings: BTreeMap<String, serde_json::Value>,
     /// Ordered fader assignments and button modes, excluding levels and pickup state.
-    #[serde(default, rename = "faders")]
+    #[serde(default)]
     pub faders: Vec<FaderConfig>,
     /// Show tempo and bar length, restored when the show opens.
     #[serde(default)]
@@ -87,19 +83,18 @@ pub struct ShowfileSnapshot {
     pub routes: RoutesSnapshot,
     /// MIDI action mappings when compiled with MIDI support.
     #[cfg(feature = "midi")]
-    #[serde(default, rename = "midiMappings")]
+    #[serde(default)]
     pub midi_mappings: Vec<MidiMapping>,
     /// MIDI devices the mappings refer to, with their numbers, unit keys, and LED feedback
     /// choices.
     #[cfg(feature = "midi")]
-    #[serde(default, rename = "midiDevices")]
+    #[serde(default)]
     pub midi_devices: Vec<MidiDeviceSetting>,
     /// OSC action mappings when compiled with OSC support.
     #[cfg(feature = "osc")]
-    #[serde(default, rename = "oscMappings")]
+    #[serde(default)]
     pub osc_mappings: Vec<OscMapping>,
     /// Visualizer scene objects.
-    #[serde(rename = "sceneObjects")]
     pub scene_objects: Vec<SceneObject>,
     /// Stored cue definitions.
     pub cues: Vec<Cue>,
@@ -121,10 +116,10 @@ pub struct ShowfileSnapshot {
     /// Built-in procedural FX definitions.
     pub fx: Vec<Fx>,
     /// Component FX definitions resolved by the active runtime host.
-    #[serde(default, rename = "fxModule")]
+    #[serde(default)]
     pub fx_module: Vec<StoredFxModule>,
     /// Step-based FX definitions.
-    #[serde(default, rename = "stepFx")]
+    #[serde(default)]
     pub step_fx: Vec<StepFx>,
     /// Stored flow graphs.
     pub flows: Vec<FlowDefinition>,
@@ -180,7 +175,7 @@ impl ShowfileSnapshot {
 
 /// Metadata written alongside show data for compatibility checks and audit context.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(default)]
 #[derive(Default)]
 pub struct ShowfileMetadata {
     /// Nightfall application version that last serialized the snapshot.

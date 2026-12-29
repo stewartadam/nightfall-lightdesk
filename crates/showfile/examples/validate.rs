@@ -106,9 +106,12 @@ fn read_snapshot_json(path: &Path) -> Result<String, String> {
 fn stored_version(json: &str, source: &str) -> Result<u64, String> {
     let value: serde_json::Value = serde_json::from_str(json)
         .map_err(|error| format!("failed to parse showfile {source}: {error}"))?;
-    value["metadata"]["showfileVersion"]
+    let metadata = &value["metadata"];
+    // Schemas before 38 named the version `showfileVersion`.
+    metadata["showfile_version"]
         .as_u64()
-        .ok_or_else(|| format!("showfile {source} has no numeric metadata.showfileVersion"))
+        .or_else(|| metadata["showfileVersion"].as_u64())
+        .ok_or_else(|| format!("showfile {source} has no numeric metadata.showfile_version"))
 }
 
 /// Summarizes the entity counts of a parsed snapshot for the success line.

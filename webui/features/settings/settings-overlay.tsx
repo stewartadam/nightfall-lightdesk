@@ -1147,7 +1147,7 @@ export function SettingsOverlay() {
                         describedBy={field.describedBy}
                         ariaLabel="Send only changed parameters (recommended)"
                         layout="switch-only"
-                        checked={!settings().parameterStream.keyframes_only}
+                        checked={!settings().parameter_stream.keyframes_only}
                         onChange={(enabled) =>
                           setParameterKeyframesOnly(!enabled)
                         }

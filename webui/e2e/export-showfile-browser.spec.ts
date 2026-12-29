@@ -92,7 +92,7 @@ test("downloads a live showfile ZIP from the browser footer menu", async ({
       ),
     );
     expect(loaded.settings.showfile.backup_retention).toBe(37);
-    expect(loaded.settings.panelLayouts.layouts.length).toBeGreaterThan(0);
+    expect(loaded.settings.panel_layouts.layouts.length).toBeGreaterThan(0);
     const entries = execFileSync("unzip", ["-Z1", path], {
       encoding: "utf8",
     }).split("\n");

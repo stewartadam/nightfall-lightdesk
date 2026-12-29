@@ -66,7 +66,7 @@ export function useFixtures(): Accessor<readonly RenderableFixture[]> {
         },
         geometry: geometryMap[uid],
         elements: fixture.elements,
-        beamType: fixture.physical?.beamType,
+        beamType: fixture.physical?.beam_type,
         physical: fixture.physical,
         physicalSignature: fixturePhysicalSignature(fixture.physical),
       });

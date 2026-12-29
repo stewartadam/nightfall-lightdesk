@@ -47,7 +47,7 @@ async function saveLaunchpadDevice(page: Page, dataDir: string): Promise<void> {
   expect(saved.outcome.type).toBe("Succeeded");
   const path = join(dataDir, `${name}.nightfall-show`, "showfile.json.gz");
   const showfile = JSON.parse(gunzipSync(readFileSync(path)).toString("utf8"));
-  showfile.midiDevices = [{ id: LAUNCHPAD_ID, model: LAUNCHPAD, number: 1 }];
+  showfile.midi_devices = [{ id: LAUNCHPAD_ID, model: LAUNCHPAD, number: 1 }];
   writeFileSync(path, gzipSync(JSON.stringify(showfile)));
   await page.evaluate(
     (name) =>

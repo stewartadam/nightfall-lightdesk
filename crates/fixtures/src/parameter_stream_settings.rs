@@ -26,7 +26,7 @@ pub struct ParameterStreamSettings {
 
 impl ParameterStreamSettings {
     /// Section these settings are saved and sent under.
-    pub const SECTION: SettingsSection<Self> = SettingsSection::new("parameterStream");
+    pub const SECTION: SettingsSection<Self> = SettingsSection::new("parameter_stream");
 }
 
 /// Commands that change [`ParameterStreamSettings`].

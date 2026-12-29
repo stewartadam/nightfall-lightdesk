@@ -113,7 +113,7 @@ export interface RenderableSceneObject {
   uid: string;
   /** Scene object numeric ID used by backend scene-object commands */
   sceneObjectId: number;
-  /** Object type (truss, audience, stageElement, custom) */
+  /** Object type (truss, audience, stage_element, custom) */
   objectType: SceneObjectType;
   /** Display name */
   label: string;

@@ -168,7 +168,7 @@ async function seedSceneObject(page: Page): Promise<string> {
               uid,
               label,
             },
-            objectType: "stageElement",
+            object_type: "stage_element",
             placement: {
               position: { x: 1_000, y: 0, z: 0 },
               rotation: { x: 0, y: 0, z: 0 },
@@ -176,7 +176,7 @@ async function seedSceneObject(page: Page): Promise<string> {
             properties: {
               type: "StageElement",
               data: {
-                modelPath: "",
+                model_path: "",
                 scale: 4,
               },
             },

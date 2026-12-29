@@ -147,7 +147,7 @@ fn submit_showfile_command(world: &mut World, command: ShowfileCommand) -> Comma
 /// Convert a current snapshot into the version-seven fixture master shape that broke loading.
 fn legacy_master_snapshot_value(snapshot: &ShowfileSnapshot) -> serde_json::Value {
     let mut value = serde_json::to_value(snapshot).expect("serialize current snapshot");
-    value["metadata"]["showfileVersion"] = serde_json::json!(7);
+    value["metadata"]["showfile_version"] = serde_json::json!(7);
     value["masters"] = serde_json::json!([
         {
             "identifiers": {

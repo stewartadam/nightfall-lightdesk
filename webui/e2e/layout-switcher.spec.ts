@@ -291,8 +291,8 @@ test("restores saved layouts without visibility metadata", async ({
           id: "older-layout",
           name: "Saved arrangement",
           version: 2,
-          createdAt: 1,
-          updatedAt: 1,
+          created_at: 1,
+          updated_at: 1,
           layout: {
             grid: {
               width: 1000,
@@ -922,7 +922,7 @@ test("animates drag previews and layout changes with a reduced-motion fallback",
   const orderBefore = await page.evaluate(() =>
     (window as any).appStores.settings
       .get()
-      .panelLayouts.layouts.filter((layout: any) => layout.shownInSwitcher)
+      .panel_layouts.layouts.filter((layout: any) => layout.shown_in_switcher)
       .map((layout: any) => layout.id),
   );
   const first = page.getByRole("button", {
@@ -956,7 +956,7 @@ test("animates drag previews and layout changes with a reduced-motion fallback",
     await page.evaluate(() =>
       (window as any).appStores.settings
         .get()
-        .panelLayouts.layouts.filter((layout: any) => layout.shownInSwitcher)
+        .panel_layouts.layouts.filter((layout: any) => layout.shown_in_switcher)
         .map((layout: any) => layout.id),
     ),
   ).toEqual(orderBefore);
@@ -970,7 +970,7 @@ test("animates drag previews and layout changes with a reduced-motion fallback",
     await page.evaluate(() =>
       (window as any).appStores.settings
         .get()
-        .panelLayouts.layouts.filter((layout: any) => layout.shownInSwitcher)
+        .panel_layouts.layouts.filter((layout: any) => layout.shown_in_switcher)
         .map((layout: any) => layout.id),
     ),
   ).toEqual(orderBefore);
@@ -988,7 +988,7 @@ test("animates drag previews and layout changes with a reduced-motion fallback",
       ).layoutStorage;
       const slot = getShowfilePanelLayouts().find(
         (entry: any) =>
-          entry.shownInSwitcher && entry.id !== activeLayoutId.get(),
+          entry.shown_in_switcher && entry.id !== activeLayoutId.get(),
       );
       if (!slot) throw new Error("Expected another visible layout");
       if (

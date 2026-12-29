@@ -170,8 +170,8 @@ test("inherited zoom follows the evaluated angle and clears inactive functions",
   const cell: FixtureElement = { label: "Cell", parameters: [] };
   const beam: GeometryNode = {
     ...node("Cell", 0),
-    geometryType: GeometryType.Beam,
-    opticalParameters: [{ element: 0, attribute: { type: "Zoom" } }],
+    geometry_type: GeometryType.Beam,
+    optical_parameters: [{ element: 0, attribute: { type: "Zoom" } }],
   };
   const geometry = { nodes: [node("Head", -1), beam], roots: [0] };
   const state = new EmitterOpticalState(
@@ -489,9 +489,9 @@ test("focus distance follows classified focus functions only", () => {
 function node(name: string, parentIndex: number): GeometryNode {
   return {
     name,
-    parentIndex,
+    parent_index: parentIndex,
     children: [],
-    geometryType: GeometryType.Generic,
+    geometry_type: GeometryType.Generic,
     transform: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] },
   };
 }

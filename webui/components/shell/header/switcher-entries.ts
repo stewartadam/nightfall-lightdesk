@@ -31,7 +31,7 @@ export function useSwitcherEntries() {
   const shownBoard = useStore(activeBoardWorkspace);
   /** Selects visible layouts in saved switcher order. */
   const layouts = createMemo(() =>
-    storage().layouts.filter((layout) => layout.shownInSwitcher),
+    storage().layouts.filter((layout) => layout.shown_in_switcher),
   );
   /** Selects boards shown in the switcher, plus the one filling the workspace. */
   const switcherBoards = createMemo(() =>

@@ -270,9 +270,9 @@ export function emitterGridGeometry(options: {
       const index = row * columns + column;
       nodes.push({
         name: `Cell ${index}`,
-        geometryType: GeometryType.Beam,
-        controlledElement: String(index),
-        parentIndex: -1,
+        geometry_type: GeometryType.Beam,
+        controlled_element: String(index),
+        parent_index: -1,
         transform: {
           elements: new Matrix4()
             .makeTranslation(
@@ -284,16 +284,21 @@ export function emitterGridGeometry(options: {
         },
         model: {
           name: "Cell",
-          primitiveType: PrimitiveType.Cube,
+          primitive_type: PrimitiveType.Cube,
           length: pitch * 0.9,
           width: pitch * 0.9,
           height: 0.004,
         },
         beam: {
           radius: pitch * 0.45,
-          throwRatio: 1,
-          rectangleRatio: 1,
-          physical: { beamType, beamAngle: 2, fieldAngle: 4, lumens: 200 },
+          throw_ratio: 1,
+          rectangle_ratio: 1,
+          physical: {
+            beam_type: beamType,
+            beam_angle: 2,
+            field_angle: 4,
+            lumens: 200,
+          },
         },
       });
     }

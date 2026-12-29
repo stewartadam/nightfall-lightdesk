@@ -182,7 +182,7 @@ export default function DockWorkspaces(props: DockWorkspacesProps) {
   /** Publishes a mounted workspace and derives its entrance direction from the current tab order. */
   const publish = (entry: Workspace) => {
     const layouts = getShowfilePanelLayouts().filter(
-      (layout) => layout.shownInSwitcher,
+      (layout) => layout.shown_in_switcher,
     );
     const sourceIndex = layouts.findIndex(
       (layout) => layout.id === current.layoutId,
@@ -359,7 +359,7 @@ export default function DockWorkspaces(props: DockWorkspacesProps) {
         dockviewLayoutKeptDeviceArrangement.get() ||
         settledShowfileRevision === revision;
       const defaultLayoutId =
-        $settings.get().panelLayouts.default_layout_id ?? null;
+        $settings.get().panel_layouts.default_layout_id ?? null;
       const preferred = keptDeviceArrangement
         ? (getActiveStoredLayoutId() ?? defaultLayoutId)
         : defaultLayoutId;

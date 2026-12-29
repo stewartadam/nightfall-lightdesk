@@ -145,7 +145,7 @@ export default function SceneObjectsPanel(props: SceneObjectsPanelProps) {
       search.matches([
         sceneObject.identifiers.id,
         sceneObject.identifiers.label,
-        formatSceneObjectType(sceneObject.objectType),
+        formatSceneObjectType(sceneObject.object_type),
         sceneObjectLibraryName(sceneObject),
       ]),
     ),
@@ -291,8 +291,8 @@ export default function SceneObjectsPanel(props: SceneObjectsPanelProps) {
           case "type":
             cell = makeSafeTextCell(
               hasSceneObjectLibraryVersionWarning(rowItem, libraryVersions)
-                ? `${formatSceneObjectType(rowItem.objectType)} ⚠️`
-                : formatSceneObjectType(rowItem.objectType),
+                ? `${formatSceneObjectType(rowItem.object_type)} ⚠️`
+                : formatSceneObjectType(rowItem.object_type),
             );
             break;
           case "scale": {
@@ -356,7 +356,7 @@ export default function SceneObjectsPanel(props: SceneObjectsPanelProps) {
       const sceneObject = rowData[idx];
       if (!sceneObject) continue;
       if (sceneObject.properties.type !== "Custom") continue;
-      if (!sceneObject.properties.data.libraryObjectName) continue;
+      if (!sceneObject.properties.data.library_object_name) continue;
       ids.push(sceneObject.identifiers.id);
     }
     return ids;
@@ -392,12 +392,14 @@ export default function SceneObjectsPanel(props: SceneObjectsPanelProps) {
         );
         if (sceneObject?.properties.type !== "Custom") continue;
 
-        const objectName = sceneObject.properties.data.libraryObjectName;
+        const objectName = sceneObject.properties.data.library_object_name;
         if (!objectName) continue;
 
         const libraryVersion = versionsByName.get(objectName);
         if (!libraryVersion) continue;
-        if (sceneObject.properties.data.libraryObjectVersion === libraryVersion)
+        if (
+          sceneObject.properties.data.library_object_version === libraryVersion
+        )
           continue;
 
         setStoreKeyAction(
@@ -410,7 +412,7 @@ export default function SceneObjectsPanel(props: SceneObjectsPanelProps) {
               type: "Custom",
               data: {
                 ...sceneObject.properties.data,
-                libraryObjectVersion: libraryVersion,
+                library_object_version: libraryVersion,
               },
             },
           },

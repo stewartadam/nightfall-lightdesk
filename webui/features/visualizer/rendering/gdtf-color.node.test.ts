@@ -272,11 +272,11 @@ function node(
 ): GeometryNode {
   return {
     name,
-    geometryType,
+    geometry_type: geometryType,
     transform: {
       elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
     },
-    parentIndex,
+    parent_index: parentIndex,
   };
 }
 
