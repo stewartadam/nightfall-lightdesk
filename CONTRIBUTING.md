@@ -343,14 +343,16 @@ Chromium launch. On a machine without a GPU, Chromium renders WebGL with
 SwiftShader, and the visualizer drops to about 1 FPS. Installing Mesa's EGL
 libraries (`libegl1 libegl-mesa0 libgles2` on Debian and Ubuntu) and setting it to
 `--use-angle=gl-egl --ignore-gpu-blocklist` renders with Mesa's llvmpipe instead,
-about ten times faster. Claude Code cloud sessions set this up automatically,
+about ten times faster. Claude Code and Codex cloud sessions set this up automatically,
 and also run the visualizer's WebGPU renderer on Mesa's lavapipe, which is about
 three times faster than llvmpipe in the demo show. Chromium won't use lavapipe by
-itself, so `.claude/hooks/lavapipe-swiftshader.c` takes the place of the
+itself, so `scripts/lavapipe-swiftshader.c` takes the place of the
 SwiftShader library in the downloaded Chromium. If that setup fails, the session
-falls back to WebGL. After installing another Playwright version, repeat the setup
-for its Chromium with
-`CLAUDE_PROJECT_DIR=$PWD .claude/hooks/cloud-session-start.sh`.
+falls back to WebGL. After a Playwright upgrade, run `pnpm run playwright:install`
+in Codex Cloud or `CLAUDE_PROJECT_DIR=$PWD .claude/hooks/cloud-session-start.sh`
+in Claude Code cloud. Codex uses the workspace's Debian package lists to unpack
+Mesa beside Chromium without root access. The test wrapper reads the flags for
+that browser build unless you set `NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS`.
 
 All workers share one web server per run. Native runs build the web UI once
 with `vite build --mode e2e` (while Cargo checks the backend) and serve that

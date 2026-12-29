@@ -9,7 +9,7 @@
 /*
  * Takes the place of Chromium's bundled libvk_swiftshader.so so that WebGPU
  * renders with Mesa's lavapipe, which draws the visualizer many times faster
- * on a CPU. cloud-session-start.sh builds it and keeps SwiftShader next to it
+ * on a CPU. cloud-chromium.sh builds it and keeps SwiftShader next to it
  * as libvk_swiftshader_original.so.
  *
  * Chromium prefers its bundled SwiftShader over any installed CPU driver, so

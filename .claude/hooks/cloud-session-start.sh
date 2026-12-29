@@ -35,17 +35,6 @@ export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C link-arg=-Wl,--compre
 EOF
 fi
 
-# Containers have no GPU, so Chromium falls back to SwiftShader and the
-# visualizer renders at a fraction of a frame per second, timing out its specs.
-# ANGLE on Mesa's llvmpipe (through EGL) renders WebGL several times faster.
-# Installing lavapipe below adds WebGPU, which is faster again.
-webgl_args="--use-angle=gl-egl --ignore-gpu-blocklist"
-if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
-  cat >>"$CLAUDE_ENV_FILE" <<EOF
-export NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS="$webgl_args"
-EOF
-fi
-
 # The clone carries LFS pointers only; lint and the demo show need the files.
 git lfs pull
 
@@ -54,7 +43,7 @@ git lfs pull
 rustup toolchain install
 
 # Native backend builds link alsa-sys; ANGLE loads Mesa's EGL and GLES
-# libraries for the llvmpipe launch flags above.
+# libraries for the llvmpipe launch flags in scripts/cloud-chromium.sh.
 apt_packages=(libasound2-dev libegl1 libegl-mesa0 libgles2)
 if ! dpkg -s "${apt_packages[@]}" >/dev/null 2>&1; then
   apt-get update -qq
@@ -80,37 +69,10 @@ fi
 # our pinned Playwright expects into that same directory.
 env -u PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD pnpm run playwright:install
 
-# Points Chromium's WebGPU at lavapipe by putting a small library in place of
-# its bundled SwiftShader; lavapipe-swiftshader.c explains why that is needed.
-# Copies go through a temporary name, so an interrupted run leaves a working
-# browser and a rerun picks up where it stopped. The steps are chained because
-# `set -e` does not apply inside an `if` condition.
-install_lavapipe_webgpu() {
-  local packages=(libvulkan-dev mesa-vulkan-drivers) browser_dir library original
-  if ! dpkg -s "${packages[@]}" >/dev/null 2>&1; then
-    apt-get update -qq &&
-      DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${packages[@]}" || return 1
-  fi
-  browser_dir=$(dirname "$(node -p 'require("@playwright/test").chromium.executablePath()')") &&
-    library="$browser_dir/libvk_swiftshader.so" &&
-    original="$browser_dir/libvk_swiftshader_original.so" &&
-    cc -shared -fPIC -O2 -fvisibility=hidden -Wl,-rpath,'$ORIGIN' \
-      -o "$library.new" .claude/hooks/lavapipe-swiftshader.c &&
-    { [ -f "$original" ] || { cp "$library" "$original.new" && mv "$original.new" "$original"; }; } &&
-    mv "$library.new" "$library"
-}
-
-# Developer features make the adapter report its name, which the @gpu gate
-# needs to tell lavapipe from SwiftShader. Without lavapipe, WebGPU stays off
-# because SwiftShader is slower than the WebGL setup above.
-if install_lavapipe_webgpu; then
-  if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
-    cat >>"$CLAUDE_ENV_FILE" <<EOF
-export NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS="$webgl_args --enable-unsafe-webgpu --use-webgpu-adapter=swiftshader --enable-webgpu-developer-features"
-EOF
-  fi
-else
-  echo "lavapipe setup failed; the visualizer renders with WebGL this session" >&2
+# Persist the shared installer’s flags for later Playwright runs.
+chromium_args=$(bash scripts/cloud-chromium.sh install)
+if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
+  echo "export NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS=\"$chromium_args\"" >>"$CLAUDE_ENV_FILE"
 fi
 
 # The pre-push hook runs Rust tests through nextest; match CI's pinned version.
