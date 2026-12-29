@@ -343,7 +343,14 @@ Chromium launch. On a machine without a GPU, Chromium renders WebGL with
 SwiftShader, and the visualizer drops to about 1 FPS. Installing Mesa's EGL
 libraries (`libegl1 libegl-mesa0 libgles2` on Debian and Ubuntu) and setting it to
 `--use-angle=gl-egl --ignore-gpu-blocklist` renders with Mesa's llvmpipe instead,
-about ten times faster. Claude Code cloud sessions set this up automatically.
+about ten times faster. Claude Code cloud sessions set this up automatically,
+and also run the visualizer's WebGPU renderer on Mesa's lavapipe, which is about
+three times faster than llvmpipe in the demo show. Chromium won't use lavapipe by
+itself, so `.claude/hooks/lavapipe-swiftshader.c` takes the place of the
+SwiftShader library in the downloaded Chromium. If that setup fails, the session
+falls back to WebGL. After installing another Playwright version, repeat the setup
+for its Chromium with
+`CLAUDE_PROJECT_DIR=$PWD .claude/hooks/cloud-session-start.sh`.
 
 All workers share one web server per run. Native runs build the web UI once
 with `vite build --mode e2e` (while Cargo checks the backend) and serve that
@@ -632,7 +639,7 @@ pnpm run test:webui-playwright --headed webui/e2e/clip-go-button.spec.ts
 
 Use `--grep` to select a scenario and `--workers=1` to reduce concurrent load. Inspect screenshots and traces under `test-results/playwright/`; verify the visible result, not just command acknowledgements. Stop timeline playback at the end of a test that starts it. The wrapper disables timeline audio during its test runs.
 
-Tests tagged `@gpu` (`GPU_TAG` from `webui/e2e/gpu-gate.ts`) assert on pixels the app's 3D visualizer rasterized. They run on a GPU or on Mesa's llvmpipe/lavapipe, which GPU-less cloud containers can use for WebGL. They are skipped, with the WebGL renderer and WebGPU adapter in the report, when the visualizer would render through SwiftShader (Chromium's built-in fallback, as on a stock ubuntu CI runner) or Windows WARP, when it has neither a WebGPU adapter nor WebGL2, or when the probe fails. A missing WebGPU adapter alone does not skip them, since the visualizer then renders through WebGL2. Set `NIGHTFALL_PLAYWRIGHT_RUN_GPU_SPECS=1` to run them anyway, or pass `--grep-invert @gpu` to leave them out of a run entirely. Tag new app tests that read back visualizer pixels the same way; tests that inspect scene state through the visualizer API stay untagged. A gated test skips before `beforeEach` hooks run, but `afterEach` hooks still run and set up the fixtures they request, so return early from them when `testInfo.status` is `"skipped"`. The optics harness specs below gate on their backend themselves.
+Tests tagged `@gpu` (`GPU_TAG` from `webui/e2e/gpu-gate.ts`) assert on pixels the app's 3D visualizer rasterized. They run on a GPU or on Mesa's llvmpipe/lavapipe, which GPU-less cloud containers use for WebGL and WebGPU. They are skipped, with the WebGL renderer and WebGPU adapter in the report, when the visualizer would render through SwiftShader (Chromium's built-in fallback, as on a stock ubuntu CI runner) or Windows WARP, when it has neither a WebGPU adapter nor WebGL2, or when the probe fails. A missing WebGPU adapter alone does not skip them, since the visualizer then renders through WebGL2. Set `NIGHTFALL_PLAYWRIGHT_RUN_GPU_SPECS=1` to run them anyway, or pass `--grep-invert @gpu` to leave them out of a run entirely. Tag new app tests that read back visualizer pixels the same way; tests that inspect scene state through the visualizer API stay untagged. A gated test skips before `beforeEach` hooks run, but `afterEach` hooks still run and set up the fixtures they request, so return early from them when `testInfo.status` is `"skipped"`. The optics harness specs below gate on their backend themselves.
 
 #### Visualizer optics and performance tests
 
@@ -646,7 +653,7 @@ They share `webui/e2e/optics-harness.ts` (Node side) and `webui/e2e/fixtures/opt
 
 Performance specs are opt-in because their timings depend on the machine. `optical-playback-perf.spec.ts` and `visualizer-playback-perf.spec.ts` fail on the percentile and ratio budgets in `webui/e2e/perf-budgets.ts` (p99 frame interval, share of skipped, late or dropped frames) rather than on single outliers. They measure the display's refresh interval first and count a frame as skipped when its interval exceeds 1.5 refreshes. The production visualizer caps its own rendering at 60 FPS, so `visualizer-playback-perf.spec.ts` budgets the renderer's frames at the slower of 60 Hz and the display. Its frame-pacing counters keep their fixed 25 ms and 60 Hz thresholds. Every performance spec attaches its measurements.
 
-- `pnpm run visualizer:perf` runs the synthetic workload of 300 moving optical sources (`optical-playback-perf.spec.ts`) through the High preset's fog, surface, shadow and bloom passes on the embedded-demo target, and checks both its own frame pacing and a Chromium presentation trace over twelve seconds at the display's measured refresh rate. It requires WebGPU: it is skipped when the browser exposes no adapter and fails if the renderer falls back to WebGL.
+- `pnpm run visualizer:perf` runs the synthetic workload of 300 moving optical sources (`optical-playback-perf.spec.ts`) through the High preset's fog, surface, shadow and bloom passes on the embedded-demo target, and checks both its own frame pacing and a Chromium presentation trace over twelve seconds at the display's measured refresh rate. It requires WebGPU on a GPU: it is skipped when the browser exposes no adapter or only a CPU driver such as lavapipe, and fails if the renderer falls back to WebGL.
 - `gdtf-bench-argo-perf.spec.ts` measures the Ayrton Argo 6 FX close-up (337 beams) at High quality in both renderer modes on the native target and records its frame rate; it only fails if rendering stops. It needs the curated GDTF bench (see [GDTF regression testing](docs/internal/src/contributing/gdtf-regression-testing.md)); never copy or commit the archives into this repository:
 
   ```sh

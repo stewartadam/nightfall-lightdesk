@@ -14,6 +14,7 @@ import {
 import {
   expectPresentationWithinBudget,
   frameSkipThresholdMs,
+  hasHardwareWebGpu,
   MAX_LATE_SUBMISSION_RATIO,
   MAX_SKIPPED_FRAME_RATIO,
   measureRefreshIntervalMs,
@@ -47,6 +48,10 @@ test("300 active optical sources sustain frame pacing", async ({
   );
   test.setTimeout(60_000);
   const errors = await openOpticsFixture(page);
+  test.skip(
+    !(await hasHardwareWebGpu(page)),
+    "Frame pacing needs WebGPU on a GPU, not on a CPU driver",
+  );
   const refreshIntervalMs = await measureRefreshIntervalMs(page);
   const stopTrace = await startVisualizerPresentationTrace(page);
   let presentationTrace: string | undefined;

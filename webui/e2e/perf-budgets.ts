@@ -73,6 +73,19 @@ export function frameSkipThresholdMs(
 }
 
 /**
+ * Whether WebGPU runs on a GPU. Chromium marks CPU drivers, such as the lavapipe that
+ * cloud containers use, as fallback adapters. They render correctly but far below any
+ * frame budget meant for a GPU. Call it on a page in a secure context.
+ */
+export async function hasHardwareWebGpu(page: Page): Promise<boolean> {
+  return page.evaluate(async () => {
+    const gpu = (navigator as any).gpu;
+    const adapter = await gpu?.requestAdapter().catch(() => null);
+    return Boolean(adapter) && !adapter.info?.isFallbackAdapter;
+  });
+}
+
+/**
  * Measures the display's refresh interval as the median of idle animation-frame intervals.
  * Call it while the page is idle, before starting a measured workload.
  */
