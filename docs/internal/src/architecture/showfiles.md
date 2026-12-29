@@ -270,7 +270,7 @@ The change that added boards is a worked example. It added a field and a new loa
 
 A field's save and load don't have to belong to the same domain. Color path defaults, for example, are saved by the color paths contributor and applied by the fixtures and patch contributor, because the fixture store holds them.
 
-Types that the showfile stores use snake_case names on the wire to the web UI too, because one Rust type serves both. Don't put `rename_all = "camelCase"` on such a type.
+Types that the showfile stores use snake_case names on the wire to the web UI too, because one Rust type serves both. Don't put `rename_all = "camelCase"` on such a type. [Shared message types](client-protocol.md#shared-message-types-come-from-rust) follow the same rule.
 
 ### Add a migration
 

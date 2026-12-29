@@ -275,7 +275,7 @@ test("new show optionally includes standalone sample data", async ({
       module: "ShowfileCommand",
       command: {
         type: "NewNamedShowfile",
-        data: { name: "Sample Tour", includeSampleData: false },
+        data: { name: "Sample Tour", include_sample_data: false },
       },
     }),
   );

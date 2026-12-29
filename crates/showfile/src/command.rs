@@ -118,7 +118,6 @@ impl Default for ShowfileImportOptions {
 /// Content selected when creating a named show and its initial recoverable draft.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
 pub struct NewShowfileOptions {
     /// Name of the new showfile folder.
     pub name: String,
@@ -129,7 +128,6 @@ pub struct NewShowfileOptions {
 /// Identifies one timestamped backup revision and its owning showfile.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
 pub struct ShowfileRevisionSelection {
     /// Logical showfile name that owns the backup revision.
     pub showfile_name: String,

@@ -433,7 +433,6 @@ const LIVE_LEVEL_TOLERANCE_PERCENT: f32 = 0.01;
 
 /// One master's level on the primary.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct LiveMasterLevel {
     /// Stable master UID.
     pub uid: Uuid,

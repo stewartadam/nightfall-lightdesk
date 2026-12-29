@@ -310,8 +310,8 @@ async function seedSceneAndLibraryStores(page: Page) {
         description: "Road case for panel coverage",
         scale: 1.25,
         tags: ["case", "tour"],
-        modelPath: "e2e-road-case.glb",
-        assetVersion: "object-e2e-v1",
+        model_path: "e2e-road-case.glb",
+        asset_version: "object-e2e-v1",
       },
     ]);
   });
@@ -704,8 +704,8 @@ test("TanStack scene object warning clears reactively after version update", asy
         description: "Version warning coverage",
         scale: 1,
         tags: ["case"],
-        modelPath: "library-warning-case.glb",
-        assetVersion: "object-e2e-v2",
+        model_path: "library-warning-case.glb",
+        asset_version: "object-e2e-v2",
       },
     ]);
   });

@@ -130,7 +130,7 @@ const ObjectPatchWizard: Component<ObjectPatchWizardProps> = (props) => {
         ? findSceneObjectVersionConflictIds(
             $sceneObjects(),
             object.source.object.name,
-            object.source.object.assetVersion,
+            object.source.object.asset_version,
           )
         : [];
     if (updateExistingIds.length > 0 && !forceUpdateExisting) {

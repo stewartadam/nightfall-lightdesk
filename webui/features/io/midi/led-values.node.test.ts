@@ -28,7 +28,7 @@ const PROFILE: MidiDeviceProfile = {
     { name: "Off", value: 12, swatch: "#1f1f1f", blink: false },
     { name: "Green", value: 60, swatch: "#2cff3c", blink: false },
   ],
-  defaultLed: { on: 60, off: 12, held: undefined },
+  default_led: { on: 60, off: 12, held: undefined },
 };
 
 /** Verifies a profiled device offers its colors and names the default it falls back to. */

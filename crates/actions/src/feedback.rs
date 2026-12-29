@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 /// Whether a bound control should show its target as idle, running or held.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum FeedbackState {
     /// The target exists but is not running or enabled, or the target is missing.
     #[default]
@@ -32,7 +32,6 @@ pub enum FeedbackState {
 /// What a control bound to an action shows for the action's target.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
 pub struct ActionFeedback {
     /// Whether the target is idle, running or held.
     pub state: FeedbackState,

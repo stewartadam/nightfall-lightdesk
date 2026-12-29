@@ -59,7 +59,6 @@ static CONSTRUCTION_STAGE: AtomicU8 = AtomicU8::new(0);
 
 /// Static and accumulated runtime information exposed to the worker host.
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct RuntimeInfo {
     /// Stable identifier for the deterministic sample loaded into this runtime.
     pub sample_id: String,

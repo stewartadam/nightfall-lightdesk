@@ -20,16 +20,21 @@ export type EngineRuntimeConfig =
       showfileUrl: string;
     };
 
+/** What the embedded engine reports about its sample and most recent tick. */
+export interface EmbeddedEngineInfo {
+  sample_id: string;
+  tick_count: number;
+  requested_delta_ms: number;
+  applied_delta_ms: number;
+  max_delta_ms: number;
+}
+
 /** Browser-engine measurements exposed for feasibility tests and diagnostics. */
 export interface BrowserDemoRuntimeInfo {
   adapter: "embedded-demo";
-  sampleId: string;
+  engine: EmbeddedEngineInfo;
   initMs: number;
   tickRateHz: number;
-  tickCount: number;
-  requestedDeltaMs: number;
-  appliedDeltaMs: number;
-  maxDeltaMs: number;
   tickAverageMs: number;
   tickMaxMs: number;
   wasmMemoryBytes: number;

@@ -245,7 +245,7 @@ export async function prepareFreshBackendShowfile(
           module: "ShowfileCommand",
           command: {
             type: "NewNamedShowfile",
-            data: { name: showfileName, includeSampleData: false },
+            data: { name: showfileName, include_sample_data: false },
           },
         }),
       );

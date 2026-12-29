@@ -531,7 +531,7 @@ export default function MidiInputPanel(props: MidiInputPanelProps) {
                     </Show>
                     <Show when={device.connected}>
                       <Show
-                        when={device.hasOutput}
+                        when={device.has_output}
                         fallback={
                           <span class="text-xs text-gray-500">
                             No LED output

@@ -126,11 +126,11 @@ export function RigImportDialog() {
   /** Collects the dialog's choices into the options the engine plans with. */
   const options = (): types.RigImportOptions => ({
     numbering: numberingOption(numbering(), numberingValue()),
-    updateExisting: updateExisting(),
+    update_existing: updateExisting(),
     groups: groupSource(),
     scenery: scenery(),
-    addToUserLibrary: addToUserLibrary(),
-    typeMappings: mappings(),
+    add_to_user_library: addToUserLibrary(),
+    type_mappings: mappings(),
     remove: remove(),
   });
 
@@ -143,7 +143,7 @@ export function RigImportDialog() {
   const gdtfShare = createGdtfShareLookup(preview, {
     onInstalled: async (spec, entry) => {
       await refreshPreview();
-      const type = preview()?.fixtureTypes.find(
+      const type = preview()?.fixture_types.find(
         (candidate) => candidate.spec === spec,
       );
       if (type?.status.type === "Missing") {
@@ -195,7 +195,7 @@ export function RigImportDialog() {
       const id = await uploadRigFile(file, setProgress);
       setSession(id);
       await refreshPreview();
-      const needsChoice = preview()?.fixtureTypes.some((type) =>
+      const needsChoice = preview()?.fixture_types.some((type) =>
         fixtureTypeNeedsChoice(type.status),
       );
       setTab(needsChoice ? "types" : "fixtures");
@@ -267,7 +267,7 @@ export function RigImportDialog() {
             fixture.status === types.FixtureImportStatus.New ||
             fixture.status === types.FixtureImportStatus.Update,
         )
-        .map((fixture) => fixture.fixtureId)
+        .map((fixture) => fixture.fixture_id)
         .filter((fixtureId): fixtureId is number => fixtureId !== undefined);
       pushToast("success", importDoneMessage(current));
       if (ids.length > 0) revealPatchFixtures(ids);
@@ -300,7 +300,7 @@ export function RigImportDialog() {
   const hasScenery = () => (preview()?.scenery.length ?? 0) > 0;
   /** Whether the file has fixture types of its own, which offers copying them to the library. */
   const hasEmbeddedTypes = () =>
-    preview()?.fixtureTypes.some((type) => type.status.type === "Embedded") ??
+    preview()?.fixture_types.some((type) => type.status.type === "Embedded") ??
     false;
 
   /**
@@ -311,7 +311,7 @@ export function RigImportDialog() {
   const tabOptions = createMemo(() => {
     const current = preview();
     if (!current) return [];
-    const typesNeedChoice = current.fixtureTypes.some((type) =>
+    const typesNeedChoice = current.fixture_types.some((type) =>
       fixtureTypeNeedsChoice(type.status),
     );
     return rigImportTabs(current).map((key) => ({
@@ -431,21 +431,21 @@ export function RigImportDialog() {
           {(current) => (
             <>
               <p class="text-sm text-gray-300" data-testid="rig-import-summary">
-                {current().fileName}
+                {current().file_name}
                 <Show when={current().provider}>
                   {(provider) => (
                     <span class="text-gray-500"> from {provider()}</span>
                   )}
                 </Show>
                 {": "}
-                {current().newFixtures} of {current().fixtures.length} fixtures
+                {current().new_fixtures} of {current().fixtures.length} fixtures
                 will be added
-                <Show when={current().updatedFixtures > 0}>
-                  , {current().updatedFixtures} updated
+                <Show when={current().updated_fixtures > 0}>
+                  , {current().updated_fixtures} updated
                 </Show>
-                <Show when={current().sceneryChanges > 0}>
-                  , with {current().sceneryChanges} scenery{" "}
-                  {current().sceneryChanges === 1 ? "object" : "objects"}
+                <Show when={current().scenery_changes > 0}>
+                  , with {current().scenery_changes} scenery{" "}
+                  {current().scenery_changes === 1 ? "object" : "objects"}
                 </Show>
                 <Show when={current().removed > 0}>
                   , and {current().removed}{" "}
@@ -594,7 +594,7 @@ export function RigImportDialog() {
                           </tr>
                         </thead>
                         <tbody>
-                          <For each={current().fixtureTypes}>
+                          <For each={current().fixture_types}>
                             {(type) => {
                               const mapping = () =>
                                 mappings().find(
@@ -630,7 +630,7 @@ export function RigImportDialog() {
                                         : undefined
                                     }
                                   >
-                                    <Show when={type.missing3dModel}>
+                                    <Show when={type.missing_3d_model}>
                                       <Badge
                                         tone="warning"
                                         appearance="soft"
@@ -786,7 +786,7 @@ export function RigImportDialog() {
                                     </Show>
                                   </td>
                                   <td class="text-right">
-                                    {type.fixtureCount}
+                                    {type.fixture_count}
                                   </td>
                                 </tr>
                               );
@@ -824,9 +824,11 @@ export function RigImportDialog() {
                                   label={group.existing ? "Refresh" : "New"}
                                   tone={group.existing ? "info" : "success"}
                                 />
-                                <td>{group.groupId}</td>
+                                <td>{group.group_id}</td>
                                 <td>{group.name}</td>
-                                <td class="text-right">{group.fixtureCount}</td>
+                                <td class="text-right">
+                                  {group.fixture_count}
+                                </td>
                               </tr>
                             )}
                           </For>
@@ -869,7 +871,7 @@ export function RigImportDialog() {
                                   changes={object.changes}
                                   warnings={object.warnings}
                                 />
-                                <td>{object.sceneObjectId ?? "–"}</td>
+                                <td>{object.scene_object_id ?? "–"}</td>
                                 <td>{object.label}</td>
                                 <td>{sceneryKindLabel(object.kind)}</td>
                                 <td>{object.layer || "–"}</td>
@@ -917,7 +919,7 @@ export function RigImportDialog() {
                                   changes={fixture.changes}
                                   warnings={fixture.warnings}
                                 />
-                                <td>{fixture.fixtureId ?? "–"}</td>
+                                <td>{fixture.fixture_id ?? "–"}</td>
                                 <td>{fixture.label || fixture.name}</td>
                                 <td>{fixture.mode ?? "–"}</td>
                                 <td>{formatPatch(fixture.patch)}</td>
@@ -925,7 +927,7 @@ export function RigImportDialog() {
                                   {formatPosition(fixture.placement)}
                                 </td>
                                 <td>
-                                  {fixture.hangingPosition ?? fixture.layer}
+                                  {fixture.hanging_position ?? fixture.layer}
                                 </td>
                               </tr>
                             )}
@@ -1005,7 +1007,7 @@ export function RigImportDialog() {
                                 <td>{row.id}</td>
                                 <td>{row.label || "–"}</td>
                                 <td>{droppedKindLabel(row.kind)}</td>
-                                <td>{row.sourceFile}</td>
+                                <td>{row.source_file}</td>
                               </tr>
                             )}
                           </For>

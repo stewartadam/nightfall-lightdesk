@@ -142,10 +142,10 @@ test("collects selected logs and showfile content in a diagnostic ZIP", async ({
   ).toBeEnabled();
   await expect(dialog.getByRole("status")).toHaveCount(0);
   const exported = await page.evaluate(() => (window as any).exportedOptions);
-  expect(exported.logMode).toBe("all");
-  expect(exported.showfileMode).toBe("allReferences");
-  expect(exported.logLength).toBeGreaterThan(256 * 1024);
-  expect(exported.systemInfo).toBe(copied);
+  expect(exported.log_mode).toBe("all");
+  expect(exported.showfile_mode).toBe("all_references");
+  expect(exported.log_length).toBeGreaterThan(256 * 1024);
+  expect(exported.system_info).toBe(copied);
   expect(JSON.stringify(exported).length).toBeLessThan(2000);
   // Exercise native page offsets by scrolling to each newly loaded end.
   for (let index = 0; index < 3; index++) {
@@ -175,9 +175,9 @@ test("collects selected logs and showfile content in a diagnostic ZIP", async ({
   await dialog.getByRole("button", { name: "Download Diagnostics" }).click();
   await expect
     .poll(() =>
-      page.evaluate(() => (window as any).exportedOptions.showfileMode),
+      page.evaluate(() => (window as any).exportedOptions.showfile_mode),
     )
-    .toBe("showfileReferences");
+    .toBe("showfile_references");
   await page.screenshot({
     path: testInfo.outputPath("diagnostics-showfile-references.png"),
   });
@@ -185,18 +185,18 @@ test("collects selected logs and showfile content in a diagnostic ZIP", async ({
   await dialog.getByRole("button", { name: "Download Diagnostics" }).click();
   await expect
     .poll(() =>
-      page.evaluate(() => (window as any).exportedOptions.showfileMode),
+      page.evaluate(() => (window as any).exportedOptions.showfile_mode),
     )
-    .toBe("showfileOnly");
+    .toBe("showfile_only");
   await logs.getByRole("radio", { name: "None", exact: true }).check();
   await showfile.getByRole("radio", { name: "None", exact: true }).check();
   await expect(preview).toHaveText("No logs selected.");
   await dialog.getByRole("button", { name: "Download Diagnostics" }).click();
   await expect
-    .poll(() => page.evaluate(() => (window as any).exportedOptions.logMode))
+    .poll(() => page.evaluate(() => (window as any).exportedOptions.log_mode))
     .toBeNull();
   expect(
-    await page.evaluate(() => (window as any).exportedOptions.showfileMode),
+    await page.evaluate(() => (window as any).exportedOptions.showfile_mode),
   ).toBe("none");
   await page.screenshot({ path: testInfo.outputPath("diagnostics-none.png") });
   await dialog.getByRole("button", { name: "Close diagnostics" }).click();
@@ -324,9 +324,9 @@ test("downloads browser diagnostics with selected showfile references", async ({
   let warningCount = 0;
   for (const [label, policy] of [
     ["None", "none"],
-    ["Without references", "showfileOnly"],
-    ["Local references", "showfileReferences"],
-    ["All references", "allReferences"],
+    ["Without references", "showfile_only"],
+    ["Local references", "showfile_references"],
+    ["All references", "all_references"],
   ]) {
     await showfile.getByRole("radio", { name: label, exact: true }).check();
     const downloaded = page.waitForEvent("download");
@@ -348,8 +348,8 @@ test("downloads browser diagnostics with selected showfile references", async ({
         encoding: "utf8",
       }),
     );
-    expect(manifest.showfileMode).toBe(policy);
-    expect(manifest.logMode).toBeNull();
+    expect(manifest.showfile_mode).toBe(policy);
+    expect(manifest.log_mode).toBeNull();
     const systemInfo = JSON.parse(
       execFileSync("unzip", ["-p", path, "system-info.json"], {
         encoding: "utf8",
@@ -361,7 +361,7 @@ test("downloads browser diagnostics with selected showfile references", async ({
       policy !== "none",
     );
     expect(entries.includes("showfile.nightfall-show/extra.txt")).toBe(
-      policy === "showfileReferences" || policy === "allReferences",
+      policy === "showfile_references" || policy === "all_references",
     );
     if (policy !== "none") {
       const snapshot = JSON.parse(
@@ -372,7 +372,7 @@ test("downloads browser diagnostics with selected showfile references", async ({
         ),
       );
       expect(snapshot.settings.showfile.backup_retention).toBe(37);
-      expect(manifest.showfileSource).toBe("current engine state");
+      expect(manifest.showfile_source).toBe("current engine state");
     }
     warningCount = manifest.warnings.length;
     if (warningCount > 0) {

@@ -78,9 +78,9 @@ test("exports named copies from the menu, palette, and native File menu", async 
   await dialog.getByLabel("Export name").fill("Tour");
   await page.screenshot({ path: testInfo.outputPath("export-showfile.png") });
   for (const [label, policy] of [
-    ["All references", "allReferences"],
-    ["Showfile references", "showfileReferences"],
-    ["Showfile only", "showfileOnly"],
+    ["All references", "all_references"],
+    ["Showfile references", "showfile_references"],
+    ["Showfile only", "showfile_only"],
   ]) {
     if (!(await dialog.isVisible())) {
       await page.evaluate(() =>

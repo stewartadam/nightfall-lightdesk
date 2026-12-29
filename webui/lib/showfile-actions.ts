@@ -166,7 +166,7 @@ export async function loadShowfileRevisionAndAwait(
 ): Promise<void> {
   await sendShowfileCommandAndAwait({
     type: "LoadShowfileRevision",
-    data: { showfileName, revisionName },
+    data: { showfile_name: showfileName, revision_name: revisionName },
   });
   persistCurrentShowfileName(showfileName);
 }

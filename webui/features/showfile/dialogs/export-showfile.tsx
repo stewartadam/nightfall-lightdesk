@@ -42,7 +42,7 @@ export function ExportShowfileModal(props: {
   const desktop = isTauriRuntime();
   const [name, setName] = createSignal("");
   const [policy, setPolicy] =
-    createSignal<ShowfileExportPolicy>("allReferences");
+    createSignal<ShowfileExportPolicy>("all_references");
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
 
@@ -52,7 +52,7 @@ export function ExportShowfileModal(props: {
     (open) => {
       if (!open) return;
       setName(`${currentShowfileName.get()}-export`);
-      setPolicy("allReferences");
+      setPolicy("all_references");
       setError("");
     },
   );

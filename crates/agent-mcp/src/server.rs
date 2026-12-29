@@ -287,8 +287,8 @@ struct PlanRigImportArgs {
     /// Absolute path of an .mvr file on the desk's computer.
     path: String,
     /// Import options: numbering ({"type":"FromFile"}, {"type":"Offset","data":{"by":100}} or
-    /// {"type":"Sequential","data":{"start":101}}), updateExisting, groups ("Auto", "None",
-    /// "HangingPositions", "Layers", "Classes"), scenery, addToUserLibrary, and typeMappings
+    /// {"type":"Sequential","data":{"start":101}}), update_existing, groups ("Auto", "None",
+    /// "HangingPositions", "Layers", "Classes"), scenery, add_to_user_library, and type_mappings
     /// ([{"spec": "Acme@Wash.gdtf", "make": "...", "model": "...", "mode": "..."}]) to stand
     /// library fixtures in for missing types. Defaults suit most files.
     #[serde(default)]

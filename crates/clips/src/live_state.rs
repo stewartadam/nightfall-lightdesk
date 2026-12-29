@@ -41,7 +41,6 @@ const CONTROL_TOLERANCE: f32 = 0.001;
 
 /// One running clip as the primary plays it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct LiveClip {
     /// Console-facing clip ID.
     pub clip_id: u32,

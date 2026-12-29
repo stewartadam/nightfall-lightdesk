@@ -17,10 +17,10 @@ export interface StartupShowfileOptions {
 }
 
 export interface AvailableDraftFixture {
-  showfileName: string;
-  modifiedMs?: number | null;
-  savedModifiedMs?: number | null;
-  validationStatus?: "unchecked";
+  showfile_name: string;
+  modified_ms?: number | null;
+  saved_modified_ms?: number | null;
+  validation_status?: "unchecked";
 }
 
 /** Route full showfile discovery and the targeted draft request in UI tests. */

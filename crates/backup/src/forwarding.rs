@@ -52,7 +52,6 @@ pub fn primary_session() -> u64 {
 
 /// Which primary session and forwarded commands a checkpoint reflects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct CommandsThrough {
     /// The primary's session.
     pub session: u64,
@@ -62,7 +61,6 @@ pub struct CommandsThrough {
 
 /// Where a backup has read the journal up to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct ForwardCursor {
     /// The primary session the backup has been reading.
     pub session: u64,
@@ -72,7 +70,6 @@ pub struct ForwardCursor {
 
 /// Forwarded entries after a backup's cursor.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct ForwardedBatch {
     /// The primary's session.
     pub session: u64,

@@ -26,7 +26,7 @@ use crate::{
 
 /// Controls whether the archive contains showfile state and its referenced files.
 #[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum ShowfileMode {
     None,
     ShowfileOnly,
@@ -36,7 +36,6 @@ pub enum ShowfileMode {
 
 /// Small export request; log bytes and showfile data are collected natively.
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct BundleOptions {
     pub system_info: String,
     pub log_mode: Option<DiagnosticLogMode>,
@@ -46,7 +45,6 @@ pub struct BundleOptions {
 
 /// Confirms archive completion and describes any unavailable referenced data.
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct BundleResult {
     pub path: String,
     pub warnings: Vec<String>,
@@ -197,7 +195,7 @@ pub(crate) fn build_bundle(
             archive.warnings.extend(prepared.warnings.iter().cloned());
         }
         archive.bytes("README.txt", b"Nightfall diagnostics\n\nSystem information: system-info.json\nSelected structured log events: logs/nightfall.log (JSON Lines)\nOptional loadable showfile: showfile.nightfall-show/\nExtract the archive, then open the contained .nightfall-show directory in Nightfall.\nShowfile references includes the show directory; All references additionally embeds external dependencies.\nSee manifest.json for selections, snapshot source, file inventory and unavailable references.\n")?;
-        let manifest = json!({ "logMode": options.log_mode, "showfileMode": options.showfile_mode, "showfileSource": showfile_source, "files": archive.files, "warnings": archive.warnings });
+        let manifest = json!({ "log_mode": options.log_mode, "showfile_mode": options.showfile_mode, "showfile_source": showfile_source, "files": archive.files, "warnings": archive.warnings });
         archive.bytes(
             "manifest.json",
             &serde_json::to_vec_pretty(&manifest).map_err(|error| error.to_string())?,

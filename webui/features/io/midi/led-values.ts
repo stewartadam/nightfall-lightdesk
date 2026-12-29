@@ -62,9 +62,9 @@ function defaultLedValue(
   profile: MidiDeviceProfile,
 ): number | undefined | null {
   if (key === "held") {
-    return led?.on ?? profile.defaultLed.held ?? profile.defaultLed.on;
+    return led?.on ?? profile.default_led.held ?? profile.default_led.on;
   }
-  return profile.defaultLed[key];
+  return profile.default_led[key];
 }
 
 /** Builds the color dropdown cell for an LED value on a device with a profile. */

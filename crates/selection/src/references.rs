@@ -33,7 +33,7 @@ pub use book::{OwnerKey, ReferenceBook};
 /// Object families whose references the audit checks.
 #[typeshare::typeshare]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum ReferenceDomain {
     /// Stored groups.
     Group,
@@ -222,7 +222,7 @@ pub enum ReferenceTarget {
 /// Whether a reference's target exists.
 #[typeshare::typeshare]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum ReferenceStatus {
     /// The target exists.
     Ok,

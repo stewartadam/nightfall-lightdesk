@@ -177,7 +177,7 @@ fn is_midi_message(message: &[u8]) -> bool {
 
 /// One named LED value a device understands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(deny_unknown_fields)]
 #[typeshare::typeshare]
 pub struct MidiLedColor {
     /// Name shown in the UI, such as "Amber".
@@ -231,7 +231,7 @@ pub(crate) struct MidiProfile {
     #[serde(default)]
     pub(crate) hint: Option<String>,
     /// Note ranges whose LEDs are lit on a fixed channel rather than the mapped one.
-    #[serde(default, rename = "ledChannels")]
+    #[serde(default)]
     led_channels: Vec<LedChannel>,
     /// Messages sent before any LED state, when the device connects or feedback turns on.
     pub(crate) init: Vec<Vec<u8>>,
@@ -276,7 +276,7 @@ impl MidiProfile {
     }
 
     /// Returns the address LED feedback for a mapped control is sent to: the control itself,
-    /// or for a note in one of the profile's `ledChannels` ranges, that note on the range's
+    /// or for a note in one of the profile's `led_channels` ranges, that note on the range's
     /// channel.
     pub(crate) fn led_address(&self, source: MidiSource) -> MidiSource {
         let MidiSource::Note { note, .. } = source else {
@@ -433,7 +433,6 @@ pub(crate) fn for_device(device: &str) -> Option<&'static MidiProfile> {
 
 /// The profile one device matches, sent to the UI so it can name colors and explain defaults.
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
 #[typeshare::typeshare]
 pub struct MidiDeviceProfile {
     /// Device model the profile applies to, as stored on saved devices.

@@ -26,8 +26,8 @@ function makeObject(
     description: "Default truss",
     scale: 1,
     tags: ["rigging"],
-    modelPath: "bundle/truss.glb",
-    assetVersion: "v1",
+    model_path: "bundle/truss.glb",
+    asset_version: "v1",
     ...overrides,
   };
 }

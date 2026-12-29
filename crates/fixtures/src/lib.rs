@@ -523,7 +523,6 @@ pub struct PatchRoute {
 
 /// Changes [`FixtureCommand::PatchRig`] makes to a fixture already in the show.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 #[typeshare::typeshare]
 pub struct RigFixtureUpdate {
     /// UID of the fixture to change.

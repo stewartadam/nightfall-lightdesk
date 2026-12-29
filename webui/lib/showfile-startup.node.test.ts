@@ -19,8 +19,8 @@ for (const hasSavedSnapshot of [false, true]) {
           {
             name: "tour",
             path: "tour.nightfall-show",
-            hasSavedSnapshot,
-            modifiedMs: null,
+            has_saved_snapshot: hasSavedSnapshot,
+            modified_ms: null,
             draft: hasDraft
               ? { name: "tour", path: "drafts/tour.nightfall-show" }
               : null,
@@ -43,7 +43,13 @@ for (const hasSavedSnapshot of [false, true]) {
 test("startup ignores other showfiles", () => {
   assert.equal(
     selectStartupDraftRecovery(
-      [{ name: "other", path: "other.nightfall-show", hasSavedSnapshot: true }],
+      [
+        {
+          name: "other",
+          path: "other.nightfall-show",
+          has_saved_snapshot: true,
+        },
+      ],
       "tour",
     ),
     null,

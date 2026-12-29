@@ -317,8 +317,8 @@ fn list_available_showfiles_does_not_parse_snapshot_contents() {
         AvailableShowfileValidationStatus::Unchecked
     );
     let serialized = serde_json::to_value(broken).expect("serialize discovery entry");
-    assert_eq!(serialized["validationStatus"], "unchecked");
-    assert!(serialized.get("loadError").is_none());
+    assert_eq!(serialized["validation_status"], "unchecked");
+    assert!(serialized.get("load_error").is_none());
 }
 
 /// Verifies current showfile schema errors retain locations from the source JSON text.

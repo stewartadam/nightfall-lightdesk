@@ -152,7 +152,7 @@ export function formatPatch(patch: readonly types.PatchPreview[]): string {
   return patch
     .map((entry) =>
       patch.length > 1
-        ? `${entry.universe}.${entry.address} (break ${entry.dmxBreak})`
+        ? `${entry.universe}.${entry.address} (break ${entry.dmx_break})`
         : `${entry.universe}.${entry.address}`,
     )
     .join(", ");
@@ -225,9 +225,9 @@ function fixtures(count: number): string {
 
 /** What the change check, the blocked-import banner and the done toast read from a preview. */
 type PreviewCounts = {
-  newFixtures: number;
-  updatedFixtures: number;
-  sceneryChanges: number;
+  new_fixtures: number;
+  updated_fixtures: number;
+  scenery_changes: number;
   removed: number;
   groups: readonly unknown[];
 };
@@ -290,9 +290,9 @@ export function importBlockedReason(
 /** Whether committing a preview would change the show at all. */
 export function previewHasChanges(preview: PreviewCounts): boolean {
   return (
-    preview.newFixtures > 0 ||
-    preview.updatedFixtures > 0 ||
-    preview.sceneryChanges > 0 ||
+    preview.new_fixtures > 0 ||
+    preview.updated_fixtures > 0 ||
+    preview.scenery_changes > 0 ||
     preview.removed > 0 ||
     preview.groups.length > 0
   );
@@ -303,16 +303,16 @@ export function previewHasChanges(preview: PreviewCounts): boolean {
  * file no longer has were removed.
  */
 export function importDoneMessage(
-  preview: PreviewCounts & { fileName: string },
+  preview: PreviewCounts & { file_name: string },
 ): string {
   const parts: string[] = [];
-  if (preview.newFixtures > 0)
-    parts.push(`added ${fixtures(preview.newFixtures)}`);
-  if (preview.updatedFixtures > 0) {
-    parts.push(`updated ${fixtures(preview.updatedFixtures)}`);
+  if (preview.new_fixtures > 0)
+    parts.push(`added ${fixtures(preview.new_fixtures)}`);
+  if (preview.updated_fixtures > 0) {
+    parts.push(`updated ${fixtures(preview.updated_fixtures)}`);
   }
-  if (preview.sceneryChanges > 0) {
-    parts.push(`imported ${sceneryObjects(preview.sceneryChanges)}`);
+  if (preview.scenery_changes > 0) {
+    parts.push(`imported ${sceneryObjects(preview.scenery_changes)}`);
   }
   const removed =
     preview.removed > 0
@@ -322,12 +322,12 @@ export function importDoneMessage(
     if (preview.removed > 0) {
       const groups =
         preview.groups.length > 0 ? " and refreshed the groups" : "";
-      return `Removed ${removedObjects(preview.removed)} that ${preview.fileName} no longer has${groups}`;
+      return `Removed ${removedObjects(preview.removed)} that ${preview.file_name} no longer has${groups}`;
     }
     parts.push("refreshed the groups");
   }
   const sentence = parts.join(" and ");
-  return `${sentence[0]?.toUpperCase()}${sentence.slice(1)} from ${preview.fileName}${removed}`;
+  return `${sentence[0]?.toUpperCase()}${sentence.slice(1)} from ${preview.file_name}${removed}`;
 }
 
 /** Short words for what kind of show object a row of the "Not in file" tab is. */
@@ -403,13 +403,13 @@ export function rigImportTabs(
 export function rigImportTabCount(
   preview: Pick<
     types.RigImportPreview,
-    "fixtureTypes" | "groups" | "scenery" | "fixtures" | "dropped"
+    "fixture_types" | "groups" | "scenery" | "fixtures" | "dropped"
   >,
   tab: RigImportTab,
 ): number {
   switch (tab) {
     case "types":
-      return preview.fixtureTypes.length;
+      return preview.fixture_types.length;
     case "groups":
       return preview.groups.length;
     case "scenery":
@@ -449,7 +449,7 @@ export interface MissingTypeName {
 export function missingTypeNames(
   preview: types.RigImportPreview,
 ): MissingTypeName[] {
-  return preview.fixtureTypes.flatMap((type) =>
+  return preview.fixture_types.flatMap((type) =>
     type.status.type === "Missing" && type.make && type.model
       ? [
           {

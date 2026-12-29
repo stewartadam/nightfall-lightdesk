@@ -24,7 +24,6 @@ pub const PROGRAMMER_LIVE_STATE: &str = "programmer";
 
 /// The programmer's contents on the primary.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct LiveProgrammer {
     /// Whether edits render live or blind.
     pub mode: ProgrammerMode,

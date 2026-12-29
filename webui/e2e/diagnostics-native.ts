@@ -70,8 +70,8 @@ export async function installDiagnosticNativeMock(
               shortened: false,
             };
           }),
-          nextOffset: args.mode === "all" && next < fileLength ? next : null,
-          fileLength,
+          next_offset: args.mode === "all" && next < fileLength ? next : null,
+          file_length: fileLength,
         };
       }
       throw new Error(`Unexpected file command: ${command}`);

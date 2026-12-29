@@ -17,17 +17,17 @@ type MockCommandResult =
     };
 
 const defaultDraftFixture = {
-  showfileName: "default",
-  modifiedMs: 1_700_000_100_000,
-  savedModifiedMs: 1_700_000_000_000,
-  validationStatus: "unchecked" as const,
+  showfile_name: "default",
+  modified_ms: 1_700_000_100_000,
+  saved_modified_ms: 1_700_000_000_000,
+  validation_status: "unchecked" as const,
 };
 
 const tourDraftFixture = {
-  showfileName: "tour",
-  modifiedMs: 1_700_000_100_000,
-  savedModifiedMs: 1_700_000_000_000,
-  validationStatus: "unchecked" as const,
+  showfile_name: "tour",
+  modified_ms: 1_700_000_100_000,
+  saved_modified_ms: 1_700_000_000_000,
+  validation_status: "unchecked" as const,
 };
 
 /**
@@ -75,9 +75,9 @@ async function captureWorkerSends(
         case "LoadShowfileRevision":
           return command.data &&
             typeof command.data === "object" &&
-            "showfileName" in command.data &&
-            typeof command.data.showfileName === "string"
-            ? command.data.showfileName
+            "showfile_name" in command.data &&
+            typeof command.data.showfile_name === "string"
+            ? command.data.showfile_name
             : "default";
         case "NewShowfile":
         case "LoadShowfile":
@@ -1176,8 +1176,8 @@ test("explains the 1 GiB limit when opening an oversized showfile", async ({
           {
             name: "oversized",
             path: "/tmp/oversized.nightfall-show",
-            hasSavedSnapshot: true,
-            modifiedMs: 1_700_000_000_000,
+            has_saved_snapshot: true,
+            modified_ms: 1_700_000_000_000,
             revisions: [],
           },
         ],
@@ -1426,16 +1426,16 @@ test("badges and disables a showfile that failed to parse", async ({
           {
             name: "default",
             path: "/tmp/default.nightfall-show",
-            hasSavedSnapshot: true,
-            modifiedMs: 1_700_000_000_000,
+            has_saved_snapshot: true,
+            modified_ms: 1_700_000_000_000,
             revisions: [],
           },
           {
             name: "broken",
             path: "/tmp/broken.nightfall-show",
-            hasSavedSnapshot: true,
-            modifiedMs: 1_700_000_100_000,
-            loadError:
+            has_saved_snapshot: true,
+            modified_ms: 1_700_000_100_000,
+            load_error:
               "failed to parse showfile /tmp/broken.nightfall-show/showfile.json",
             revisions: [],
           },
@@ -1573,8 +1573,8 @@ test("expands a showfile and opens a backup revision", async ({ page }) => {
           (send) =>
             send?.module === "ShowfileCommand" &&
             send?.command?.type === "LoadShowfileRevision" &&
-            send?.command?.data?.showfileName === "tour" &&
-            send?.command?.data?.revisionName ===
+            send?.command?.data?.showfile_name === "tour" &&
+            send?.command?.data?.revision_name ===
               "tour-20260520-010203.nightfall-show",
         );
       }),

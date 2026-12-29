@@ -7,24 +7,24 @@
  */
 
 export type ShowfileExportPolicy =
-  "showfileOnly" | "showfileReferences" | "allReferences";
+  "showfile_only" | "showfile_references" | "all_references";
 
 /** Reference choices shared by standalone showfile exports and diagnostic packages. */
 export const showfileExportOptions = [
   {
-    value: "showfileOnly",
+    value: "showfile_only",
     label: "Showfile only",
     description:
       "Includes the current showfile and its manifest without supporting files. Show names, file paths, and fixture definitions are included.",
   },
   {
-    value: "showfileReferences",
+    value: "showfile_references",
     label: "Showfile references",
     description:
       "Includes the current showfile and all files in its showfile directory. External library assets are excluded.",
   },
   {
-    value: "allReferences",
+    value: "all_references",
     label: "All references",
     description:
       "Includes the current showfile directory and referenced external audio, fixture definitions (including GDTF), models, and FX modules. These files may be large or contain private content.",

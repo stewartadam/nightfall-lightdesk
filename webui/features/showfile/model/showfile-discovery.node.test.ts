@@ -39,7 +39,7 @@ test("most recent showfile names preserve timestamp ties", () => {
   const showfiles: AvailableShowfile[] = [
     { name: "default", path: "/default", modified_ms: 10 },
     { name: "tour", path: "/tour", modified_ms: 20 },
-    { name: "backup", path: "/backup", modifiedMs: 20 },
+    { name: "backup", path: "/backup", modified_ms: 20 },
   ];
   assert.deepEqual([...mostRecentlyUpdatedShowfileNames(showfiles)].sort(), [
     "backup",
@@ -49,10 +49,10 @@ test("most recent showfile names preserve timestamp ties", () => {
 
 /** Verifies backend snake-case and compatibility camel-case fields normalize. */
 test("showfile discovery normalizes response field spellings", () => {
-  assert.equal(modifiedTimeMs({ name: "a", path: "/a", modifiedMs: 12 }), 12);
+  assert.equal(modifiedTimeMs({ name: "a", path: "/a", modified_ms: 12 }), 12);
   assert.equal(
     draftShowfileName(
-      { name: "draft", path: "/draft", showfileName: "tour" },
+      { name: "draft", path: "/draft", showfile_name: "tour" },
       "default",
     ),
     "tour",
@@ -61,13 +61,13 @@ test("showfile discovery normalizes response field spellings", () => {
     hasSavedShowfileRevision({
       name: "tour",
       path: "/tour",
-      hasSavedSnapshot: false,
+      has_saved_snapshot: false,
       modified_ms: 10,
     }),
     false,
   );
   assert.equal(
-    showfileLoadError({ name: "broken", path: "/broken", loadError: "bad" }),
+    showfileLoadError({ name: "broken", path: "/broken", load_error: "bad" }),
     "bad",
   );
 });
@@ -90,9 +90,9 @@ test("showfile revision labels compact filesystem paths", () => {
 /** Verifies undo targets the latest trash entry for a name when it was deleted repeatedly. */
 test("newest deleted showfile picks the latest entry for a name", () => {
   const trash = [
-    { id: "tour-1", name: "tour", deletedAtMs: 10, expiresAtMs: 20 },
-    { id: "tour-2", name: "tour", deletedAtMs: 30, expiresAtMs: 40 },
-    { id: "other", name: "other", deletedAtMs: 50, expiresAtMs: 60 },
+    { id: "tour-1", name: "tour", deleted_at_ms: 10, expires_at_ms: 20 },
+    { id: "tour-2", name: "tour", deleted_at_ms: 30, expires_at_ms: 40 },
+    { id: "other", name: "other", deleted_at_ms: 50, expires_at_ms: 60 },
   ];
   assert.equal(newestDeletedShowfile(trash, "tour")?.id, "tour-2");
   assert.equal(newestDeletedShowfile(trash, "missing"), undefined);

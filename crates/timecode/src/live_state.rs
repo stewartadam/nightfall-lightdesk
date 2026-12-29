@@ -26,7 +26,6 @@ const POSITION_TOLERANCE: Duration = Duration::from_millis(100);
 
 /// One timecode's transport on the primary.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct LiveTimecode {
     /// Timecode slot ID.
     pub id: u32,

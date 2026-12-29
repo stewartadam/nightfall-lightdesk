@@ -29,7 +29,6 @@ use crate::{LastMidiEvent, MidiControlTouches, MidiMappingDiagnostics};
 
 /// One MIDI device the show saves or that is connected, as clients list it.
 #[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
 #[typeshare::typeshare]
 pub struct MidiDevice {
     /// Device ID mappings store; a connected new unit is saved under it once mapped.
