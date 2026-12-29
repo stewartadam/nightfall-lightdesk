@@ -688,7 +688,7 @@ export function SettingsOverlay() {
                 <SettingsSection title="Showfile">
                   <SettingsRow
                     label="Backups to keep"
-                    description="Timestamped backups kept after each save. 0 keeps every backup."
+                    description="Earlier saves of a show you can go back to. 0 keeps every save."
                   >
                     {(field) => (
                       <Input

@@ -82,6 +82,9 @@ const INCOMING_DIR_NAME: &str = ".incoming";
 
 /// Suffix of a show folder.
 const SHOW_FOLDER_SUFFIX: &str = ".nightfall-show";
+/// Folder inside a failover show that holds the newest copy received from the primary. The
+/// show's own draft, saves and media sit beside it and are not replaced by a newer copy.
+pub(crate) const MIRROR_DIR_NAME: &str = "mirror";
 
 /// Name of the primary's pairing cookie, which carries its port.
 fn pairing_cookie_name(address: &str) -> String {
@@ -1369,9 +1372,9 @@ fn remove_stale_mirrors() {
     }
 }
 
-/// Unpacks a downloaded show archive and moves its show folder into `failover_root`, replacing
-/// the earlier copy of the same show. Returns the installed show folder. This computer's own
-/// showfiles are never touched.
+/// Unpacks a downloaded show archive and moves its contents into the show's folder in
+/// `failover_root`, replacing the earlier copy of the same show. Returns the installed copy.
+/// This computer's own showfiles are never touched.
 pub(crate) fn install_show(archive: &Path, failover_root: &Path) -> Result<PathBuf, String> {
     let file = std::fs::File::open(archive).map_err(|error| error.to_string())?;
     let mut zip = zip::ZipArchive::new(file)
@@ -1393,7 +1396,10 @@ pub(crate) fn install_show(archive: &Path, failover_root: &Path) -> Result<PathB
         .file_name()
         .filter(|name| name.to_string_lossy().ends_with(SHOW_FOLDER_SUFFIX))
         .ok_or("The primary sent a show archive without a show folder.")?;
-    let installed = failover_root.join(folder_name);
+    let show = failover_root.join(folder_name);
+    std::fs::create_dir_all(&show)
+        .map_err(|error| format!("Could not store the copied show: {error}"))?;
+    let installed = show.join(MIRROR_DIR_NAME);
     let replaced = unpacked.path().join(".replaced");
     if installed.exists() {
         std::fs::rename(&installed, &replaced)
@@ -1524,14 +1530,17 @@ mod tests {
         archive
     }
 
-    /// A copied show lands as a show folder in the failover folder, a newer copy replaces it,
-    /// and nothing is left behind in the unpacking folder.
+    /// A copied show lands inside its show folder in the failover folder, a newer copy replaces
+    /// it without touching the draft beside it, and nothing is left behind in the unpacking
+    /// folder.
     #[test]
     fn stores_the_show_in_the_failover_folder() {
         let failover = tempfile::tempdir().unwrap();
 
         let directory = install_show(show_archive(b"{}").path(), failover.path()).unwrap();
-        assert_eq!(directory, failover.path().join("live.nightfall-show"));
+        let show = failover.path().join("live.nightfall-show");
+        assert_eq!(directory, show.join(MIRROR_DIR_NAME));
+        std::fs::create_dir(show.join("draft")).unwrap();
         assert_eq!(
             std::fs::read_to_string(directory.join("showfile.json")).unwrap(),
             "{}"
@@ -1542,6 +1551,7 @@ mod tests {
             std::fs::read_to_string(directory.join("showfile.json")).unwrap(),
             "[]"
         );
+        assert!(show.join("draft").is_dir());
         let incoming: Vec<_> = std::fs::read_dir(incoming_root(failover.path()))
             .unwrap()
             .collect();

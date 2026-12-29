@@ -231,34 +231,6 @@ fn referenced_board_images(boards: &[Board]) -> HashSet<&str> {
         .collect()
 }
 
-/// Removes board images that no button in `boards` shows from a show folder.
-///
-/// Only files named like board images are touched, so anything else placed in the folder stays.
-pub(super) fn remove_orphaned_board_images(
-    boards: &[Board],
-    show_data_dir: &Path,
-) -> Result<(), String> {
-    let directory = show_data_dir.join(BOARD_IMAGE_DIR);
-    let entries = match std::fs::read_dir(&directory) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(format!("could not read {}: {error}", directory.display())),
-    };
-    let referenced = referenced_board_images(boards);
-    for entry in entries {
-        let entry = entry.map_err(|error| error.to_string())?;
-        let name = entry.file_name();
-        let Some(name) = name.to_str() else {
-            continue;
-        };
-        if is_board_image_id(name) && !referenced.contains(name) {
-            std::fs::remove_file(entry.path())
-                .map_err(|error| format!("could not remove board image {name}: {error}"))?;
-        }
-    }
-    Ok(())
-}
-
 /// Copies the images shown by imported boards from the imported show into the current one.
 ///
 /// Board images are named by content, so an image already present is left as it is.
@@ -396,22 +368,6 @@ mod tests {
                 .count(),
             1
         );
-    }
-
-    /// Cleanup removes only board images no button shows and leaves other files alone.
-    #[test]
-    fn orphaned_images_are_removed() {
-        let show = tempfile::tempdir().expect("temp dir");
-        let kept = store_board_image(show.path(), b"kept", "png").expect("stores");
-        let orphan = store_board_image(show.path(), b"orphan", "svg").expect("stores");
-        let folder = show.path().join(BOARD_IMAGE_DIR);
-        std::fs::write(folder.join("notes.txt"), "keep").expect("writes");
-
-        remove_orphaned_board_images(&[board_showing(&[&kept])], show.path()).expect("cleans");
-
-        assert!(folder.join(&kept).is_file());
-        assert!(!folder.join(&orphan).exists());
-        assert!(folder.join("notes.txt").is_file());
     }
 
     /// Importing a board brings the images its buttons show into the current show.

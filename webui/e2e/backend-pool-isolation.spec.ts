@@ -14,8 +14,8 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import {
-  readShowfileJsonSync,
-  resolveShowfileSnapshotPath,
+  readSavedShowfileJsonSync,
+  showfileHasSaveSync,
 } from "../../scripts/showfile-storage.mjs";
 
 import { type BackendSlot, expect, test } from "./playwright-fixtures";
@@ -47,16 +47,14 @@ async function verifyIsolatedBackendSlot(
   backendSlot: BackendSlot,
   testId: string,
 ) {
-  const defaultShowfilePath = join(
+  const defaultShowfileDir = join(
     backendSlot.dataDir,
+    "shows",
     "default.nightfall-show",
-    "showfile.json",
   );
-  await expect
-    .poll(() => existsSync(resolveShowfileSnapshotPath(defaultShowfilePath)))
-    .toBe(true);
+  await expect.poll(() => showfileHasSaveSync(defaultShowfileDir)).toBe(true);
   const settings = JSON.parse(
-    readShowfileJsonSync(defaultShowfilePath),
+    readSavedShowfileJsonSync(defaultShowfileDir),
   ).settings;
   expect(settings.network_input_enabled).toBe(false);
   expect(settings.network_output_enabled).toBe(false);

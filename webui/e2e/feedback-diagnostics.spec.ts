@@ -298,8 +298,9 @@ test("downloads browser diagnostics with selected showfile references", async ({
   await waitForDockviewApp(page);
   const source = join(
     backendSlot.dataDir,
-    "drafts",
+    "shows",
     "browser-diagnostics.nightfall-show",
+    "draft",
   );
   writeFileSync(join(source, "extra.txt"), "local diagnostic reference");
   const changed = await page.evaluate(() =>

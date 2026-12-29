@@ -23,6 +23,7 @@ use nightfall_websocket::prelude::HttpRouteRegistry;
 use tower_http::services::ServeFile;
 
 use super::{
+    conversion::pending_conversion,
     listing::{
         AvailableShowfileDraftResponse, AvailableShowfilesResponse,
         available_showfile_draft_for_name_in_root, list_available_showfiles_in_root,
@@ -35,6 +36,11 @@ use super::{
 pub(crate) fn register_showfile_http_routes(registry: &mut HttpRouteRegistry) {
     registry.register("/api/showfiles", get(list_available_showfiles));
     registry.register("/api/showfiles/validate-new-name", get(validate_new_name));
+    registry.register("/api/showfiles/convert", post(convert_old_showfiles));
+    registry.register(
+        "/api/showfiles/trash/restore",
+        post(restore_deleted_showfile),
+    );
     registry.register(
         "/api/showfiles/current/export",
         post(export_current_showfile),
@@ -52,6 +58,59 @@ pub(crate) fn register_showfile_http_routes(registry: &mut HttpRouteRegistry) {
         "/api/showfiles/{showfile_name}/draft",
         get(get_available_showfile_draft),
     );
+}
+
+/// Converts the shows an earlier version stored and answers with how many were converted and
+/// what failed.
+///
+/// A conversion copies and hashes every file of every show, so it runs on a blocking thread
+/// and the engine keeps running.
+async fn convert_old_showfiles() -> Response {
+    match tokio::task::spawn_blocking(super::conversion::convert_library).await {
+        Ok(Ok(report)) => {
+            if let Some(problems) = report.problems() {
+                tracing::warn!("{problems}");
+            }
+            without_showfile_resource_cache(Json(report.outcome()).into_response())
+        }
+        Ok(Err(error)) => showfile_resource_error(StatusCode::INTERNAL_SERVER_ERROR, error),
+        Err(error) => {
+            tracing::warn!(%error, "Showfile conversion task failed");
+            showfile_resource_error(StatusCode::INTERNAL_SERVER_ERROR, "Conversion failed")
+        }
+    }
+}
+
+/// Restores a deleted show from its trash entry, under another name when one is given.
+///
+/// Restoring a show that was deleted by an earlier version converts it, which copies and
+/// hashes its files, so this runs on a blocking thread and the engine keeps running. A name
+/// that another show uses answers with a conflict.
+async fn restore_deleted_showfile(
+    Json(restore): Json<nightfall_showfile::DeletedShowfileRestore>,
+) -> Response {
+    let result = tokio::task::spawn_blocking(move || {
+        let root = showfile_library_root_path()?;
+        super::trash::restore_trashed_showfile_in_root(
+            &root,
+            &restore.entry_id,
+            restore.restore_as.as_deref(),
+        )
+    })
+    .await;
+    match result {
+        Ok(Ok(_)) => without_showfile_resource_cache(StatusCode::NO_CONTENT.into_response()),
+        Ok(Err(error @ super::trash::RestoreError::NameTaken { .. })) => {
+            showfile_resource_error(StatusCode::CONFLICT, error.to_string())
+        }
+        Ok(Err(error)) => {
+            showfile_resource_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
+        }
+        Err(error) => {
+            tracing::warn!(%error, "Showfile restore task failed");
+            showfile_resource_error(StatusCode::INTERNAL_SERVER_ERROR, "Restore failed")
+        }
+    }
 }
 
 /// Name proposed by the new-show dialog.
@@ -217,11 +276,19 @@ async fn serve_current_showfile_resource(
         .strip_prefix(BOARD_IMAGE_DIR)
         .and_then(|rest| rest.strip_prefix('/'))
         .is_some_and(is_board_image_id);
-    let resource_path = match resolve_showfile_resource_path_from(&show_data_dir, &resource_path) {
-        Ok(_) if is_snapshot => super::paths::showfile_snapshot_path_in_dir(&show_data_dir),
-        Ok(path) => path,
-        Err(error) => return showfile_resource_error(StatusCode::BAD_REQUEST, error),
-    };
+    let media_type = mime_guess::from_path(&resource_path).first_or_octet_stream();
+    let (show_data_dir, resource_path) =
+        match resolve_showfile_resource_path_from(&show_data_dir, &resource_path) {
+            Ok(_) if is_snapshot => (
+                show_data_dir.clone(),
+                super::paths::showfile_snapshot_path_in_dir(&show_data_dir),
+            ),
+            Ok(_) => match nightfall::draft_assets::resolve(&show_data_dir, &resource_path) {
+                Ok(result) => result,
+                Err(_) => return StatusCode::NOT_FOUND.into_response(),
+            },
+            Err(error) => return showfile_resource_error(StatusCode::BAD_REQUEST, error),
+        };
 
     let canonical_show_data_dir = match tokio::fs::canonicalize(&show_data_dir).await {
         Ok(path) => path,
@@ -280,7 +347,7 @@ async fn serve_current_showfile_resource(
             }
         };
     }
-    let mut service = ServeFile::new(canonical_resource_path);
+    let mut service = ServeFile::new_with_mime(canonical_resource_path, &media_type);
     match service.try_call(request).await {
         Ok(response) if is_board_image => board_image_response(response.map(Body::new)),
         Ok(response) => without_showfile_resource_cache(response.map(Body::new)),
@@ -300,9 +367,13 @@ async fn serve_current_showfile_resource(
 async fn list_available_showfiles() -> Response {
     match tokio::task::spawn_blocking(|| {
         let root = showfile_library_root_path()?;
+        let data_dir = nightfall::nightfall_data_dir()
+            .ok_or("could not determine Nightfall app data directory")?;
+        super::conversion::settle_old_trash(&data_dir, &root);
         Ok::<_, String>(AvailableShowfilesResponse {
             showfiles: list_available_showfiles_in_root(&root)?,
             trash: list_deleted_showfiles_in_root(&root, now_ms())?,
+            conversion: pending_conversion(&data_dir, &root),
         })
     })
     .await

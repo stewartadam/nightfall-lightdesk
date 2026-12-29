@@ -34,6 +34,31 @@ pub(super) fn prepare_imported_showfile_assets(
     validate_showfile_import_options(options)?;
 
     let source_show_data_dir = showfile_snapshot_dir_from_path(import_path)?;
+    let imported_media = [
+        (SHOWFILE_TIMELINE_AUDIO_DIR, options.timelines),
+        (BOARD_IMAGE_DIR, options.boards),
+        ("scene-objects", options.scene_objects),
+    ];
+    if imported_media
+        .iter()
+        .all(|(_, policy)| *policy == ShowfileImportPolicy::Skip)
+    {
+        return Ok(());
+    }
+    // Media of a domain that is not imported is left where it is, so an import of cues does not
+    // copy the show's audio or fail because a track is missing.
+    let wanted = |name: &str| {
+        imported_media.iter().any(|(directory, policy)| {
+            *policy != ShowfileImportPolicy::Skip
+                && name
+                    .strip_prefix(directory)
+                    .is_some_and(|rest| rest.starts_with('/'))
+        })
+    };
+    let staging = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let source_show_data_dir =
+        super::history::plain_media_dir(source_show_data_dir, staging.path(), wanted)?;
+    let source_show_data_dir = source_show_data_dir.as_path();
 
     copy_imported_timeline_audio_assets(
         &current.timelines,
@@ -275,7 +300,7 @@ pub(super) fn remove_orphaned_showfile_object_snapshots(
 }
 
 /// Return true when a path names a supported timeline audio asset file.
-fn is_showfile_timeline_audio_file(path: &Path) -> bool {
+pub(super) fn is_showfile_timeline_audio_file(path: &Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| {
@@ -395,31 +420,4 @@ pub(super) fn remove_orphaned_timeline_audio_assets(
 
     remove_orphaned_timeline_audio_entries(show_data_dir, &audio_root, &referenced_audio_paths)?;
     Ok(())
-}
-
-/// Remove timeline audio orphans from runtime storage and the saved show copy.
-pub(super) fn remove_orphaned_timeline_audio_assets_in_save_dirs(
-    timelines: &[Timeline],
-    runtime_show_data_dir: &Path,
-    saved_show_data_dir: &Path,
-) -> Result<(), String> {
-    remove_orphaned_timeline_audio_assets(timelines, runtime_show_data_dir)?;
-    if !paths_refer_to_same_file(runtime_show_data_dir, saved_show_data_dir) {
-        remove_orphaned_timeline_audio_assets(timelines, saved_show_data_dir)?;
-    }
-
-    Ok(())
-}
-
-/// Remove timeline audio orphans after saving a showfile snapshot.
-pub(super) fn remove_orphaned_timeline_audio_assets_after_save(
-    timelines: &[Timeline],
-    saved_show_data_dir: &Path,
-) -> Result<(), String> {
-    let runtime_show_data_dir = show_data_dir_path()?;
-    remove_orphaned_timeline_audio_assets_in_save_dirs(
-        timelines,
-        &runtime_show_data_dir,
-        saved_show_data_dir,
-    )
 }

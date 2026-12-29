@@ -8,7 +8,10 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { readShowfileJsonSync } from "../../scripts/showfile-storage.mjs";
+import {
+  readShowfileJsonSync,
+  savedShowfileAssetPathSync,
+} from "../../scripts/showfile-storage.mjs";
 import { expect, test } from "./playwright-fixtures";
 
 test.setTimeout(60_000);
@@ -51,8 +54,9 @@ test("new show optionally includes standalone sample data", async ({
     readShowfileJsonSync(
       join(
         backendSlot.dataDir,
-        "drafts",
+        "shows",
         "Sample Tour.nightfall-show",
+        "draft",
         "showfile.json",
       ),
     ),
@@ -87,7 +91,11 @@ test("new show optionally includes standalone sample data", async ({
       ),
     );
     const installedAudio = readFileSync(
-      join(backendSlot.dataDir, "drafts/Sample Tour.nightfall-show", audioPath),
+      join(
+        backendSlot.dataDir,
+        "shows/Sample Tour.nightfall-show/draft",
+        audioPath,
+      ),
     );
     expect(installedAudio.equals(bundledAudio)).toBe(true);
     const response = await page.request.get(
@@ -230,16 +238,21 @@ test("new show optionally includes standalone sample data", async ({
     }),
   );
   expect(saveResult.outcome.type).toBe("Succeeded");
+  // The open draft reads its media from the saved show's stored files.
+  const savedShow = join(
+    backendSlot.dataDir,
+    "shows",
+    "Sample Tour.nightfall-show",
+  );
   for (const timeline of snapshot.timelines) {
-    expect(
-      readFileSync(
-        join(
-          backendSlot.dataDir,
-          "Sample Tour.nightfall-show",
-          timeline.audio_path,
-        ),
-      ).length,
-    ).toBeGreaterThan(0);
+    const response = await page.request.get(
+      `/api/showfiles/current/${timeline.audio_path}`,
+    );
+    const savedAudio = readFileSync(
+      savedShowfileAssetPathSync(savedShow, timeline.audio_path),
+    );
+    expect(savedAudio.length).toBeGreaterThan(0);
+    expect((await response.body()).equals(savedAudio)).toBe(true);
   }
 
   await page.getByTitle("Menu", { exact: true }).click();
@@ -257,8 +270,9 @@ test("new show optionally includes standalone sample data", async ({
   const originalDraft = readShowfileJsonSync(
     join(
       backendSlot.dataDir,
-      "drafts",
+      "shows",
       "Sample Tour.nightfall-show",
+      "draft",
       "showfile.json",
     ),
   );
@@ -284,8 +298,9 @@ test("new show optionally includes standalone sample data", async ({
     readShowfileJsonSync(
       join(
         backendSlot.dataDir,
-        "drafts",
+        "shows",
         "Sample Tour.nightfall-show",
+        "draft",
         "showfile.json",
       ),
     ),
@@ -310,8 +325,9 @@ test("new show optionally includes standalone sample data", async ({
     readShowfileJsonSync(
       join(
         backendSlot.dataDir,
-        "drafts",
+        "shows",
         "Empty Tour.nightfall-show",
+        "draft",
         "showfile.json",
       ),
     ),
