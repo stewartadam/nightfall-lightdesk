@@ -157,6 +157,8 @@ impl ObjectLibraryManager {
             .ok_or_else(|| {
                 ObjectLibraryError::InvalidDataDirectory(format!("Invalid filename: {}", filename))
             })?;
+        // Windows cannot hold these characters in a name, and shows store bundles by name.
+        let safe_filename = safe_filename.replace([':', '\\'], "_");
 
         let dest_path = self.library_path.join(safe_filename);
 

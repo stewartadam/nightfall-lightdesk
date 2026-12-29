@@ -75,8 +75,8 @@ pub(super) fn open(root: &Path) -> Result<History, String> {
 
 /// Collect the show-relative names of the files in a draft that belong in a revision.
 ///
-/// Snapshots, sidecars and unfinished temporary files are left out. Symbolic links, and files
-/// whose names hold a colon or a backslash, are skipped with a warning.
+/// Snapshots, sidecars and unfinished temporary files are left out. Symbolic links are skipped
+/// with a warning, as they are in exports.
 pub(super) fn files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), String> {
     let read_error = |error: io::Error| format!("Cannot read {}: {error}", dir.display());
     for entry in fs::read_dir(dir).map_err(read_error)? {
@@ -106,14 +106,6 @@ pub(super) fn files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<()
                 | LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME
         );
         if private || entry.file_name().to_string_lossy().starts_with(".tmp") {
-            continue;
-        }
-        // A save can't name such a file, and one stray file must not stop every save.
-        if name.contains([':', '\\', '\0']) {
-            tracing::warn!(
-                "Left {} out of the saved show: its name has a character that saves can't store",
-                path.display()
-            );
             continue;
         }
         out.push(name);
@@ -179,7 +171,15 @@ fn referenced(snapshot: &ShowfileSnapshot, models: &[String], name: &str) -> boo
     true
 }
 
-/// Save the draft as the show's newest revision and return that revision's ID.
+/// What [`save`] did.
+pub(super) struct Saved {
+    /// ID of the new revision.
+    pub(super) revision: String,
+    /// Show-relative names of files the save left out, because a show cannot store their names.
+    pub(super) left_out: Vec<String>,
+}
+
+/// Save the draft as the show's newest revision.
 ///
 /// Media the show refers to but no longer has is reported and left out, so it never keeps an
 /// operator from saving. Earlier saves beyond `retention` and media nothing uses any more are
@@ -190,7 +190,7 @@ pub(super) fn save(
     encoded: &EncodedSnapshot<'_>,
     hash: u64,
     retention: u32,
-) -> Result<String, String> {
+) -> Result<Saved, String> {
     let snapshot = encoded.snapshot();
     let mut history = HistoryWriter::open(root)
         .map_err(|error| format!("Cannot open the show for saving: {error}"))?;
@@ -203,11 +203,21 @@ pub(super) fn save(
         .map(|(name, binding)| (name.clone(), asset(binding)))
         .collect();
     let mut names = vec![];
+    let mut left_out = vec![];
     files(draft, draft, &mut names)?;
     for name in names
         .into_iter()
         .filter(|name| referenced(snapshot, &models, name))
     {
+        // Windows cannot hold such a file, so a show with one would not open there. Files that
+        // Nightfall adds never have these characters, which leaves a file placed by hand.
+        if name.contains([':', '\\', '\0']) {
+            tracing::warn!(
+                "Saved the show without {name}: a file name in a show cannot have a colon or a backslash"
+            );
+            left_out.push(name);
+            continue;
+        }
         let stored = history
             .intern_file(&name, &draft.join(&name))
             .map_err(|error| format!("Cannot store {name}: {error}"))?;
@@ -229,7 +239,10 @@ pub(super) fn save(
     if let Err(error) = history.collect(pinned) {
         tracing::warn!("Kept unused show media: {error}");
     }
-    Ok(id)
+    Ok(Saved {
+        revision: id,
+        left_out,
+    })
 }
 
 /// Resolve a path to the revision it selects: the newest one for a show folder, or a specific

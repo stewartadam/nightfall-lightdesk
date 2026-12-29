@@ -20,6 +20,23 @@ pub(super) fn write_showfile_saved_feedback(
     ui_notifications.write(UiNotification::toast(ToastLevel::Success, "Showfile saved"));
 }
 
+/// Tells the operator which files a save left out because a show cannot store their names.
+pub(super) fn write_files_left_out_feedback(
+    left_out: &[String],
+    ui_notifications: &mut MessageWriter<UiNotification>,
+) {
+    if left_out.is_empty() {
+        return;
+    }
+    ui_notifications.write(UiNotification::toast(
+        ToastLevel::Error,
+        format!(
+            "Saved without {}. A file name in a show cannot have a colon or a backslash.",
+            left_out.join(", ")
+        ),
+    ));
+}
+
 /// Notifies the UI that the backend-confirmed current showfile changed.
 pub(super) fn write_current_showfile_changed(
     name: Option<String>,

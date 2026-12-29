@@ -16,6 +16,8 @@ pub(super) struct SavedShowfile {
     pub(super) baseline: ShowfileCleanSnapshotHash,
     /// Show-relative names of files the draft no longer holds, because the save stores them.
     pub(super) stored_media: Vec<String>,
+    /// Show-relative names of files the save left out, because a show cannot store their names.
+    pub(super) left_out: Vec<String>,
 }
 
 /// Publish the prepared draft and return its exact clean baseline only after success.
@@ -41,7 +43,8 @@ pub(super) fn save_showfile(
         nightfall_showfile::DEFAULT_SHOWFILE_BACKUP_RETENTION,
         |settings| settings.backup_retention,
     );
-    let revision = history::save(&saved_dir, &draft_dir, &encoded, saved_hash, retention)?;
+    let history::Saved { revision, left_out } =
+        history::save(&saved_dir, &draft_dir, &encoded, saved_hash, retention)?;
     if let Err(error) = manifest::set_draft_base_revision(&draft_dir, &revision) {
         tracing::warn!("The draft does not record the save it belongs to: {error}");
     }
@@ -56,6 +59,7 @@ pub(super) fn save_showfile(
             metadata: showfile_snapshot.metadata,
         },
         stored_media,
+        left_out,
     })
 }
 

@@ -578,6 +578,8 @@ impl FixtureLibraryManager {
             .ok_or_else(|| {
                 FixtureLibraryError::InvalidDataDirectory(format!("Invalid filename: {}", filename))
             })?;
+        // Windows cannot hold these characters in a name, and shows copy library files by name.
+        let safe_filename = safe_filename.replace([':', '\\'], "_");
 
         let dest_path = self.library_path.join(safe_filename);
 
@@ -1065,6 +1067,15 @@ mod revision_tests {
             let default = manager.find_fixture("Rev Test", "Fixture").unwrap();
             assert_eq!(default.file_path, newer);
         }
+    }
+
+    /// An uploaded file never keeps a colon or a backslash in its name, because Windows cannot
+    /// hold such a file and shows copy library files by name.
+    #[test]
+    fn uploaded_file_names_lose_colons_and_backslashes() {
+        let (dir, manager) = library(&[]);
+        let stored = manager.upload_fixture("spot: v2\\b.gdtf", b"data").unwrap();
+        assert_eq!(stored, dir.path().join("spot_ v2_b.gdtf"));
     }
 
     /// Verifies deleting a revision removes every identical copy, so a

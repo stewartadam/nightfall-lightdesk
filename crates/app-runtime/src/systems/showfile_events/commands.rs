@@ -110,6 +110,7 @@ pub fn handle_events(
                     Ok(SavedShowfile {
                         baseline,
                         stored_media,
+                        left_out,
                     }) => {
                         refresh_fixture_files(&mut commands, &stored_media);
                         if matches!(&event.command, ShowfileCommand::SaveNamedShowfile(_)) {
@@ -122,6 +123,7 @@ pub fn handle_events(
                         *clean_snapshot_hash = baseline;
                         clear_draft_save_failure(&mut draft_save_status);
                         write_showfile_saved_feedback(event, &mut responder, &mut ui_notifications);
+                        write_files_left_out_feedback(&left_out, &mut ui_notifications);
                     }
                 }
             }

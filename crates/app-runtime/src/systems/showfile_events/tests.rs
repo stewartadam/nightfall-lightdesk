@@ -897,23 +897,66 @@ fn snapshot_with_audio(audio: &str) -> ShowfileSnapshot {
     snapshot
 }
 
-/// A file whose name a save cannot store is left out of the save and does not stop it.
+/// A file whose name Windows cannot hold is left out of the save and reported, so the save
+/// still happens and the show opens on every computer.
 #[cfg(unix)]
 #[test]
-fn file_with_an_unstorable_name_does_not_block_saving() {
+fn file_with_an_unstorable_name_is_left_out_and_reported() {
     let (_guard, _root) = managed_show_fixture();
+    let saved = showfile_dir_path(Some("Tour")).unwrap();
     let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
     std::fs::create_dir_all(draft.join("fixtures")).unwrap();
     std::fs::write(draft.join("fixtures/spot: v2.gdtf"), b"profile").unwrap();
     std::fs::write(draft.join("fixtures/spot.gdtf"), b"profile").unwrap();
+    let snapshot = collect_snapshot(&mut setup_world());
+    let hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata).unwrap();
+    let encoded = nightfall_showfile_history::EncodedSnapshot::new(&snapshot).unwrap();
 
-    let saved = save_managed_show("Tour", &collect_snapshot(&mut setup_world()));
+    let result = history::save(&saved, &draft, &encoded, hash, 5).unwrap();
+    assert_eq!(result.left_out, ["fixtures/spot: v2.gdtf"]);
     let history = history::open(&saved).unwrap();
     let (_, manifest) = history.newest().unwrap();
     assert_eq!(
         manifest.assets.keys().collect::<Vec<_>>(),
         ["fixtures/spot.gdtf"]
     );
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// Loading a show whose newest save cannot be read fails instead of opening the save before
+/// it, and that earlier save still opens when it is the one asked for.
+#[test]
+fn unreadable_newest_save_fails_the_load() {
+    let (_guard, _root) = managed_show_fixture();
+    let mut snapshot = collect_snapshot(&mut setup_world());
+    let saved = save_managed_show("Tour", &snapshot);
+    let earlier = history::open(&saved)
+        .unwrap()
+        .newest()
+        .unwrap()
+        .0
+        .to_owned();
+    snapshot.metadata.last_saved_unix_sec += 1;
+    save_managed_show("Tour", &snapshot);
+    let newest = history::open(&saved)
+        .unwrap()
+        .newest()
+        .unwrap()
+        .0
+        .to_owned();
+    assert_ne!(newest, earlier);
+    std::fs::write(
+        saved.join("revisions").join(&newest).join("manifest.json"),
+        b"{",
+    )
+    .unwrap();
+
+    let error = prepare_showfile_session(&saved, Some("Tour")).unwrap_err();
+    assert!(error.contains("damaged"), "{error}");
+    prepare_showfile_session(&saved.join("revisions").join(&earlier), Some("Tour"))
+        .expect("open the earlier save");
 
     nightfall::clear_active_show_data_dir();
     nightfall::set_nightfall_data_dir(None);

@@ -164,15 +164,21 @@ pub(super) fn prepare_showfile_session(
     }
     let selected = super::history::selected(source_dir)?;
     let (snapshot, checkout) = if let Some((history, id)) = selected {
-        // The open check reports this to an operator. A load without that check, such as one
-        // from the command line, must not fall back without a trace.
+        // Opening the save before an unreadable newest one is the operator's choice, made by
+        // loading that save. The open check offers it. A load of the show itself fails.
         if super::history::managed(source_dir)
             && let Some(unreadable) = super::history::unreadable_latest(&history)
         {
             tracing::warn!(
-                "The newest save {unreadable} of {} cannot be read. Opening the save {id} from before it",
+                "The newest save {unreadable} of {} cannot be read. The show was not opened",
                 source_dir.display()
             );
+            return Err(if history.newer(unreadable).is_some() {
+                "A newer version of Nightfall made the newest save of this show. Open an earlier save, or update Nightfall."
+                    .to_owned()
+            } else {
+                "The newest save of this show is damaged. Open an earlier save.".to_owned()
+            });
         }
         let (snapshot, manifest) = history.decode(&id)?;
         (snapshot, Some((history, manifest, id)))
