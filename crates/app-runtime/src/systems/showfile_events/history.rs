@@ -100,8 +100,8 @@ pub(super) fn files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<()
             .replace(std::path::MAIN_SEPARATOR, "/");
         let private = matches!(
             name.as_str(),
-            draft_assets::FILE
-                | SHOWFILE_MANIFEST_FILENAME
+            SHOWFILE_MANIFEST_FILENAME
+                | EARLIER_SHOWFILE_MANIFEST_FILENAME
                 | SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME
                 | SHOWFILE_SNAPSHOT_FILENAME
                 | LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME
@@ -394,7 +394,15 @@ pub(super) fn remove_unused_media(snapshot: &ShowfileSnapshot, draft: &Path) -> 
 /// reported and left out.
 pub(super) fn materialize(source: &Path, dest: &Path) -> Result<(), String> {
     let expand = || -> io::Result<()> {
-        for name in draft_assets::bindings(source)?.keys() {
+        // A manifest that cannot be read names no stored files, and the copy must still happen.
+        let bindings = draft_assets::bindings(source).unwrap_or_else(|error| {
+            tracing::warn!(
+                "Cannot read the manifest of {}: {error}. Copied the show without its stored files",
+                source.display()
+            );
+            Default::default()
+        });
+        for name in bindings.keys() {
             let target = dest.join(name);
             if target.try_exists()? {
                 continue;
@@ -407,10 +415,8 @@ pub(super) fn materialize(source: &Path, dest: &Path) -> Result<(), String> {
                 Err(error) => tracing::warn!("Copied the show without {name}: {error}"),
             }
         }
-        match fs::remove_file(dest.join(draft_assets::FILE)) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
-        }
+        // The copy holds its files itself, so its manifest lists none.
+        draft_assets::write_bindings(dest, &Default::default())
     };
     expand().map_err(|error| format!("Cannot copy show media: {error}"))
 }

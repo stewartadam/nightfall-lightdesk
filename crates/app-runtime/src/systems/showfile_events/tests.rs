@@ -927,6 +927,73 @@ fn file_with_an_unstorable_name_is_left_out_and_reported() {
     nightfall::set_nightfall_data_dir(None);
 }
 
+/// A draft keeps one manifest: rewriting the facts about its show data keeps its list of stored
+/// files, and changing that list keeps the facts.
+#[test]
+fn draft_manifest_keeps_both_writers_fields() {
+    let (_guard, _root) = managed_show_fixture();
+    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    std::fs::create_dir_all(draft.join("timeline-audio")).unwrap();
+    std::fs::write(draft.join("timeline-audio/track.wav"), b"audio").unwrap();
+    let snapshot = snapshot_with_audio("timeline-audio/track.wav");
+    save_managed_show("Tour", &snapshot);
+    let stored = nightfall::draft_assets::bindings(&draft).unwrap();
+    assert_eq!(stored.len(), 1);
+
+    write_test_showfile_manifest(&draft, Some(1), 2);
+    assert_eq!(nightfall::draft_assets::bindings(&draft).unwrap(), stored);
+
+    nightfall::draft_assets::write_bindings(&draft, &Default::default()).unwrap();
+    let fields = nightfall::draft_assets::read_manifest(&draft).unwrap();
+    assert!(!fields.contains_key("assets"));
+    assert_eq!(
+        fields["based_on"]["state_hash"],
+        manifest::snapshot_hash_label(1)
+    );
+    manifest::read_current_showfile_manifest_from_dir(&draft).unwrap();
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// A folder that only has the manifest of an earlier version is read from that file, and the
+/// next write replaces it with `manifest.json`.
+#[test]
+fn earlier_manifest_is_read_and_replaced() {
+    let folder = tempfile::tempdir().unwrap();
+    let snapshot = collect_snapshot(&mut setup_world());
+    let json = serialize_showfile_snapshot_json(&snapshot).expect("serialize snapshot");
+    std::fs::write(folder.path().join(SHOWFILE_SNAPSHOT_FILENAME), json).unwrap();
+    let data = showfile_snapshot_path_in_dir(folder.path());
+    let metadata = data.metadata().unwrap();
+    let modified = metadata
+        .modified()
+        .unwrap()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let earlier = serde_json::json!({
+        "schemaVersion": 1,
+        "snapshot": {
+            "stateHash": "state",
+            "snapshotSizeBytes": metadata.len(),
+            "snapshotModifiedAtUnixNanos": modified as u64,
+            "updatedAtUnixMs": 5
+        },
+        "draft": { "basedOnStateHash": "state" }
+    });
+    let earlier_path = folder.path().join("showfile-manifest.json");
+    std::fs::write(&earlier_path, earlier.to_string()).unwrap();
+
+    let read = manifest::read_current_showfile_manifest_from_dir(folder.path()).unwrap();
+    assert_eq!(read.state_hash(), "state");
+    assert!(read.matches_clean_state_hash("state"));
+
+    write_test_showfile_manifest(folder.path(), None, 2);
+    assert!(!earlier_path.exists());
+    assert!(folder.path().join("manifest.json").is_file());
+}
+
 /// A save records the save it was made from. A save made after opening an earlier save is based
 /// on that earlier save, not on the newest one.
 #[test]
@@ -1311,7 +1378,11 @@ fn history_reuses_audio_and_restores_the_selected_asset() {
     let exported = root.path().join("export");
     history::materialize(&draft, &exported).unwrap();
     assert_eq!(std::fs::read(exported.join(audio)).unwrap(), b"new");
-    assert!(!exported.join(nightfall::draft_assets::FILE).exists());
+    assert!(
+        nightfall::draft_assets::bindings(&exported)
+            .unwrap()
+            .is_empty()
+    );
     nightfall::clear_active_show_data_dir();
     nightfall::set_nightfall_data_dir(None);
 }
@@ -4029,7 +4100,8 @@ fn remove_orphaned_timeline_audio_assets_keeps_only_referenced_audio() {
     std::fs::remove_dir_all(temp_root).expect("remove temp test directory");
 }
 
-/// Verifies show-data copy helpers skip manifests while preserving other files.
+/// Verifies show-data copy helpers skip the manifest at the top of the folder and keep a file
+/// with the same name deeper in the show, such as one inside an FX module.
 #[test]
 fn copy_directory_recursive_excluding_names_omits_matching_entries() {
     let temp_root = tempfile::tempdir().expect("create temp directory");
@@ -4070,12 +4142,14 @@ fn copy_directory_recursive_excluding_names_omits_matching_entries() {
         !destination_dir.join(SHOWFILE_MANIFEST_FILENAME).exists(),
         "root manifest should be skipped"
     );
-    assert!(
-        !destination_dir
-            .join("nested")
-            .join(SHOWFILE_MANIFEST_FILENAME)
-            .exists(),
-        "nested manifest should be skipped"
+    assert_eq!(
+        std::fs::read(
+            destination_dir
+                .join("nested")
+                .join(SHOWFILE_MANIFEST_FILENAME)
+        )
+        .expect("read the nested file"),
+        b"nested metadata"
     );
 }
 

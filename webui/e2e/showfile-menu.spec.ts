@@ -288,7 +288,7 @@ test("shows grouped showfile actions in the status bar menu", async ({
   await dialog.locator('input[type="file"]').evaluate((input) => {
     const transfer = new DataTransfer();
     for (const name of [
-      "showfile-manifest.json",
+      "manifest.json",
       "asset.bin",
       "showfile.json",
       "showfile.json.gz",

@@ -363,7 +363,7 @@ mod tests {
             let loaded =
                 nightfall_showfile::parse_showfile_snapshot_json(json, "exported show").unwrap();
             assert_eq!(loaded.settings["audio"]["output_device"], "unsaved device");
-            assert!(files.contains_key("showfile.nightfall-show/showfile-manifest.json"));
+            assert!(files.contains_key("showfile.nightfall-show/manifest.json"));
             assert_eq!(
                 files.contains_key("showfile.nightfall-show/arbitrary/nested/asset.bin"),
                 mode != ShowfileMode::ShowfileOnly

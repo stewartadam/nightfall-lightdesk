@@ -15,7 +15,9 @@ pub(super) const SHOWFILE_TRASH_DIR: &str = "trash";
 pub(super) const SHOWFILE_FOLDER_EXTENSION: &str = "nightfall-show";
 pub(super) const SHOWFILE_SNAPSHOT_FILENAME: &str = "showfile.json";
 pub(super) const SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME: &str = "showfile.json.gz";
-pub(super) const SHOWFILE_MANIFEST_FILENAME: &str = "showfile-manifest.json";
+pub(super) const SHOWFILE_MANIFEST_FILENAME: &str = nightfall::draft_assets::FILE;
+/// Manifest file name that earlier versions wrote beside the show data.
+pub(super) const EARLIER_SHOWFILE_MANIFEST_FILENAME: &str = "showfile-manifest.json";
 pub(super) const LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME: &str = "metadata.json";
 pub(super) const DEFAULT_SHOWFILE_NAME: &str = "default";
 

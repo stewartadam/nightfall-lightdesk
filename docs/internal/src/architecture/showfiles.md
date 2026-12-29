@@ -41,8 +41,7 @@ Every show is a folder whose name ends in `.nightfall-show`. The show called `de
     <showfile-name>.nightfall-show/         one show
       draft/                                working draft
         showfile.json.gz                    gzip-compressed snapshot
-        showfile-manifest.json              the draft's hash and the save it started from
-        .nightfall-media.json               files the draft reads from assets/
+        manifest.json                       the draft's hash, the save it is based on, and the files it reads from assets/
         timeline-audio/<timeline-uid>/...   files added since the last save
       revisions/<UTC time>-<hash>/          one save, such as 20261224T100947Z-24f06e24
         showfile.json.gz                    gzip-compressed snapshot
@@ -72,6 +71,10 @@ The show folder is a data format that later builds keep reading, so these rules 
 5. Stored files and manifests never change after they are written.
 
 A manifest records its `container_version`. A reader ignores manifest fields that it doesn't know, so a later build can add an optional field without a new version. Because manifests never change, an older build can't drop such a field from a save. A change that an older build would misread raises the version instead. A build that meets a higher version reports that a newer Nightfall saved the show and names that version. It doesn't call the save damaged, and it deletes nothing from the show while such a save exists.
+
+A draft has a `manifest.json` with the same field names as a save's. It has no `sequence` and no `snapshot_sha256`, because a draft is rewritten in place. It records the size and modification time of its show data instead, so a reader can tell whether the manifest still describes that file without reading it.
+
+A manifest's `based_on` entry names the save it was made from. A draft's entry also holds the hash of the state it started from, which tells whether the draft has changes. Saves are listed in the order they were made, which isn't the order they were built on each other: a save made after you open an earlier save is based on that save, not on the newest.
 
 There is no index of saves. The engine lists the folders under `revisions/` and orders them by the `sequence` number in their manifests. Folder names sort in the order of their save times, which helps when you look at a show by hand. A save is written into a temporary folder, synced to disk, read back and checked, and only then renamed into `revisions/`. An interrupted save therefore leaves either no new folder or a complete one. Files under `revisions/` and `assets/` never change once they are written.
 
@@ -168,7 +171,7 @@ The engine keeps a hash of the clean show: the snapshot as it was last loaded or
 
 ## Drafts: the working copy
 
-While a show is open, the engine works in the `draft/` folder inside the show folder, never in its saves. When you load a show, the engine prepares the draft from the chosen save and points the process's active show folder at the draft. The show's files stay where they are: the draft's `.nightfall-media.json` file maps their names to the stored files under `assets/`, and code that reads show files resolves names through it. That includes the fixture library and the FX module loader, which list packaged profiles and modules through the same map. Uploads, such as a new audio file for a timeline, go into the draft as real files, and a real file in the draft wins over a mapped one. The saves change only when you save.
+While a show is open, the engine works in the `draft/` folder inside the show folder, never in its saves. When you load a show, the engine prepares the draft from the chosen save and points the process's active show folder at the draft. The show's files stay where they are: the `assets` entry of the draft's `manifest.json` maps their names to the stored files under `assets/`, and code that reads show files resolves names through it. That includes the fixture library and the FX module loader, which list packaged profiles and modules through the same map. Uploads, such as a new audio file for a timeline, go into the draft as real files, and a real file in the draft wins over a mapped one. The saves change only when you save.
 
 The engine saves the draft when the show has changed since the last load or save. The following events trigger a draft save:
 
@@ -317,7 +320,7 @@ A new field passes through the snapshot, the domain's contributor, and the app c
 
 | Change | What to do | Where |
 |--------|------------|-------|
-| Snapshot | Add the field. Default it when it's missing, so older files still load, and give it a camelCase JSON name. | `showfile/src/snapshot.rs` |
+| Snapshot | Add the field. Default it when it's missing, so older files still load, and give it a snake_case JSON name, which is what serde writes without a rename. All JSON in a show uses snake_case. Some existing names are still camelCase and need a migration to change. | `showfile/src/snapshot.rs` |
 | Contributor | Fill the field on save. On load, read plain data in the import phase and create entities only in the materialize phase. | `showfile/src/contributors/<domain>.rs` |
 | Contributor wiring | Copy the field between the domain's slice and the snapshot. | `showfile/src/contributors/mod.rs` |
 | Resources | Add any resource the domain needs that the showfile code doesn't reach yet to the save and apply state. | `showfile/src/world.rs` and `apply.rs` |

@@ -8,8 +8,9 @@
 
 //! Draft writers always use local paths. Readers may use the show's stored media.
 //!
-//! A draft lives in the `draft` folder of its show. Its binding file names the media it shares
-//! with the show's saves, which stays in the show's `assets` folder instead of being copied.
+//! A draft lives in the `draft` folder of its show. The `assets` entry of its manifest names the
+//! media it shares with the show's saves, which stays in the show's `assets` folder instead of
+//! being copied.
 
 use std::{
     collections::BTreeMap,
@@ -19,8 +20,58 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-/// Private metadata excluded from exports and revisions.
-pub const FILE: &str = ".nightfall-media.json";
+/// Manifest of a plain show folder such as a draft. It describes the show data beside it, and
+/// its [`ASSETS_KEY`] entry lists the stored files a draft uses without holding a copy.
+pub const FILE: &str = "manifest.json";
+/// Entry of the manifest that maps the names a draft uses to stored files.
+pub const ASSETS_KEY: &str = "assets";
+
+/// A manifest as the JSON object it is stored as.
+pub type ManifestFields = serde_json::Map<String, serde_json::Value>;
+
+/// Held while a manifest is read, changed and written back. The show data and the file list
+/// are written by different code, and neither may drop what the other wrote.
+static MANIFEST_WRITES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Read the manifest of the show folder `root`. A folder without one has no fields.
+pub fn read_manifest(root: &Path) -> io::Result<ManifestFields> {
+    let path = root.join(FILE);
+    match path.symlink_metadata() {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(ManifestFields::new()),
+        Err(e) => return Err(e),
+        Ok(m) if !m.is_file() => return Err(io::Error::other("Invalid manifest")),
+        _ => {}
+    }
+    Ok(serde_json::from_slice(&fs::read(path)?)?)
+}
+
+/// Change the manifest of the show folder `root` and replace the file in one step, so a reader
+/// never sees part of it. `edit` gets the current fields, or none when the manifest is missing
+/// or unreadable. A manifest that ends up without fields is removed.
+pub fn update_manifest(root: &Path, edit: impl FnOnce(&mut ManifestFields)) -> io::Result<()> {
+    let _guard = MANIFEST_WRITES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut fields = read_manifest(root).unwrap_or_default();
+    edit(&mut fields);
+    let path = root.join(FILE);
+    if fields.is_empty() {
+        return match fs::remove_file(path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        };
+    }
+    let temporary = root.join(format!(".tmp-manifest-{}.json", std::process::id()));
+    let written = fs::File::create(&temporary).and_then(|file| {
+        serde_json::to_writer_pretty(&file, &fields)?;
+        file.sync_all()
+    });
+    let result = written.and_then(|()| fs::rename(&temporary, path));
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
+}
 /// Name of a show's working draft folder.
 pub const DRAFT_DIR: &str = "draft";
 /// Name of a show's folder of stored media.
@@ -74,14 +125,10 @@ fn stored_file(file: &str) -> bool {
 
 /// Reject broken metadata instead of silently dropping assets on save.
 pub fn bindings(root: &Path) -> io::Result<Bindings> {
-    let path = root.join(FILE);
-    match path.symlink_metadata() {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Bindings::new()),
-        Err(e) => return Err(e),
-        Ok(m) if !m.is_file() => return Err(io::Error::other("Invalid draft bindings")),
-        _ => {}
-    }
-    let map: Bindings = serde_json::from_slice(&fs::read(path)?)?;
+    let Some(assets) = read_manifest(root)?.remove(ASSETS_KEY) else {
+        return Ok(Bindings::new());
+    };
+    let map: Bindings = serde_json::from_value(assets)?;
     for (name, binding) in &map {
         if !media(name)
             || !stored_file(&binding.file)
@@ -124,18 +171,16 @@ pub fn resolve(root: &Path, name: &str) -> io::Result<(PathBuf, PathBuf)> {
     Ok((root.to_owned(), local))
 }
 
-/// Replace a draft's binding file without ever leaving a partly written one.
+/// Replace the list of stored files a draft uses, keeping the rest of its manifest.
 pub fn write_bindings(root: &Path, bindings: &Bindings) -> io::Result<()> {
-    let temporary = root.join(format!(".tmp-media-{}.json", std::process::id()));
-    let written = fs::File::create(&temporary).and_then(|file| {
-        serde_json::to_writer(&file, bindings)?;
-        file.sync_all()
-    });
-    let result = written.and_then(|()| fs::rename(&temporary, root.join(FILE)));
-    if result.is_err() {
-        let _ = fs::remove_file(&temporary);
-    }
-    result
+    let assets = serde_json::to_value(bindings)?;
+    update_manifest(root, |fields| {
+        if bindings.is_empty() {
+            fields.remove(ASSETS_KEY);
+        } else {
+            fields.insert(ASSETS_KEY.to_owned(), assets);
+        }
+    })
 }
 
 /// List the files directly inside one folder of a draft, as file name and readable path.

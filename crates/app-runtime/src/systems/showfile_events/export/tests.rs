@@ -79,7 +79,7 @@ fn zip_exports_preserve_named_show_contents_and_warning_details() {
         b"asset contents"
     );
     assert!(show.join("empty").is_dir());
-    assert!(show.join("showfile-manifest.json").is_file());
+    assert!(show.join("manifest.json").is_file());
     let warnings: Vec<String> = serde_json::from_slice(
         &std::fs::read(destination.path().join("export-warnings.json")).unwrap(),
     )
@@ -161,7 +161,7 @@ fn policies_preserve_live_state_and_directory_contents_without_saving() {
     std::fs::create_dir_all(source.join("unknown/empty")).unwrap();
     std::fs::write(source.join("unknown/extra.bin"), b"unreferenced asset").unwrap();
     std::fs::write(source.join("showfile.json"), b"stored state").unwrap();
-    std::fs::write(source.join("showfile-manifest.json"), b"stored manifest").unwrap();
+    std::fs::write(source.join("manifest.json"), b"stored manifest").unwrap();
     for policy in [
         ShowfileExportPolicy::ShowfileOnly,
         ShowfileExportPolicy::ShowfileReferences,
@@ -189,7 +189,7 @@ fn policies_preserve_live_state_and_directory_contents_without_saving() {
         b"stored state"
     );
     assert_eq!(
-        std::fs::read(source.join("showfile-manifest.json")).unwrap(),
+        std::fs::read(source.join("manifest.json")).unwrap(),
         b"stored manifest"
     );
     assert!(!directory.path().join("fixtures").exists());

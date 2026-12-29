@@ -41,7 +41,7 @@ mod engine;
 pub use engine::{EncodedSnapshot, missing_media};
 
 /// Container format written by this build, separate from the showfile schema version.
-const VERSION: u32 = 2;
+pub const VERSION: u32 = 2;
 /// Folder of media objects, named by original name and digest.
 pub const ASSETS: &str = "assets";
 /// Folder of revisions, each a folder named by save time and digest.

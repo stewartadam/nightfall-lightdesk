@@ -27,8 +27,9 @@ use super::{
     current_showfile_metadata,
     manifest::{read_current_showfile_manifest_from_dir, snapshot_hash_label},
     paths::{
-        LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME, SHOWFILE_MANIFEST_FILENAME, show_data_dir_path,
-        showfile_draft_dir_path, showfile_folder_name, showfile_snapshot_path_in_dir,
+        EARLIER_SHOWFILE_MANIFEST_FILENAME, LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME,
+        SHOWFILE_MANIFEST_FILENAME, show_data_dir_path, showfile_draft_dir_path,
+        showfile_folder_name, showfile_snapshot_path_in_dir,
     },
     snapshot_from_save_state,
     storage::{
@@ -130,6 +131,7 @@ pub(super) fn prepare_working_draft_for_save(
             &[
                 LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME,
                 SHOWFILE_MANIFEST_FILENAME,
+                EARLIER_SHOWFILE_MANIFEST_FILENAME,
             ],
         )?;
         super::history::materialize(&active_dir, &temp_dir)?;
@@ -274,6 +276,7 @@ fn replace_working_draft_from_source(
         &[
             LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME,
             SHOWFILE_MANIFEST_FILENAME,
+            EARLIER_SHOWFILE_MANIFEST_FILENAME,
         ],
     )?;
     super::history::materialize(source_dir, &temp_dir)?;
@@ -459,6 +462,7 @@ fn save_draft_showfile_snapshot(
                     &[
                         LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME,
                         SHOWFILE_MANIFEST_FILENAME,
+                        EARLIER_SHOWFILE_MANIFEST_FILENAME,
                     ],
                 )?;
                 super::history::materialize(&active_dir, &temp_dir)?;

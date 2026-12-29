@@ -642,7 +642,7 @@ fn world_factory_named_empty_bootstrap_persists_initial_draft() {
             .join("shows")
             .join("test2.nightfall-show")
             .join("draft")
-            .join("showfile-manifest.json")
+            .join("manifest.json")
             .is_file(),
         "expected initial draft manifest for named showfile"
     );

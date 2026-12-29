@@ -18,7 +18,8 @@ pub(super) fn copy_directory_recursive(
     copy_directory_recursive_excluding_names(source_dir, destination_dir, &[])
 }
 
-/// Copy a directory tree recursively while skipping entries with excluded names.
+/// Copy a directory tree recursively while skipping the entries at its top with excluded names.
+/// An entry with such a name deeper in the tree is a file of the show and is copied.
 pub(super) fn copy_directory_recursive_excluding_names(
     source_dir: &Path,
     destination_dir: &Path,
@@ -35,9 +36,9 @@ pub(super) fn copy_directory_recursive_excluding_names(
     })
 }
 
-/// Build clonetree options that skip any source entry matching an excluded file name.
+/// Build clonetree options that skip the entries at the top of the source with an excluded name.
 fn clone_tree_options_excluding_names(excluded_names: &[&str]) -> Options {
     excluded_names.iter().fold(Options::new(), |options, name| {
-        options.glob(format!("!{name}"))
+        options.glob(format!("!/{name}"))
     })
 }

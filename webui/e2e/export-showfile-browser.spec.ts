@@ -97,9 +97,7 @@ test("downloads a live showfile ZIP from the browser footer menu", async ({
     const entries = execFileSync("unzip", ["-Z1", path], {
       encoding: "utf8",
     }).split("\n");
-    expect(entries).toContain(
-      `${exportName}.nightfall-show/showfile-manifest.json`,
-    );
+    expect(entries).toContain(`${exportName}.nightfall-show/manifest.json`);
     expect(entries.includes(`${exportName}.nightfall-show/extra.txt`)).toBe(
       policy !== "showfileOnly",
     );
