@@ -129,7 +129,7 @@ flowchart TB
   inputs["Input threads:<br/>web UI, MIDI, OSC,<br/>Art-Net, sACN"]
   subgraph engine["Engine thread: Bevy world + ECS"]
     direction LR
-    apply["Commands, edits,<br/>patching, saving"] --> playback["Clips, cues, FX,<br/>timelines"]
+    apply["Commands, edits,<br/>patching"] --> playback["Clips, cues, FX,<br/>timelines"]
     playback --> merge["Merge layers,<br/>pack DMX"]
   end
   latest[("Latest DMX frames,<br/>held in memory")]
@@ -143,7 +143,7 @@ flowchart TB
   outputs -- "DMX" --> hardware
 ```
 
-Everything inside the engine thread runs one step at a time, so a slow step delays the steps after it. The latest DMX frames are the only connection between the engine and the output workers. They stay in the memory of the Nightfall process, and nothing writes them to disk. Art-Net, sACN, and USB each have their own buffer, which the engine and that output's worker share. The engine replaces the contents of a buffer in one short step after each render, so reading it never waits for a frame to finish.
+Everything inside the engine thread runs one step at a time, so a slow step delays the steps after it. Saves and autosaves only copy the show on the engine thread, and [write their files on a thread of their own](../architecture/showfiles.md#writing-in-the-background). The latest DMX frames are the only connection between the engine and the output workers. They stay in the memory of the Nightfall process, and nothing writes them to disk. Art-Net, sACN, and USB each have their own buffer, which the engine and that output's worker share. The engine replaces the contents of a buffer in one short step after each render, so reading it never waits for a frame to finish.
 
 Each worker asks the operating system for real-time priority when it starts, so a tick runs on time even when every core is busy with the engine. When the request is denied or fails, the worker logs that and runs at normal priority, where ticks can run late under load. Intel Macs don't make the request at all.
 
@@ -183,7 +183,7 @@ sequenceDiagram
 This separation decides which slow work matters:
 
 - A one-off pause that the operator causes, such as patching a rig, is acceptable. The look holds until the change is ready.
-- Work that repeats during a show, such as a periodic save, belongs in a background task. Each pause makes running fades and movement stutter, even though output continues.
+- Work that repeats during a show belongs on a background thread, as autosaves do. Each pause makes running fades and movement stutter, even though output continues.
 - Code that runs on an output worker's thread must never wait for a frame to finish. A blocked worker does stop DMX output.
 
 ## PostUpdate acknowledges commands

@@ -10,61 +10,84 @@
 
 use super::*;
 
-/// What a completed save hands back to the running show.
-pub(super) struct SavedShowfile {
+/// What a finished [`ShowSaveJob`] returns, for the engine thread to record in the world.
+pub(super) struct ShowSaveOutcome {
     /// Clean baseline matching the save exactly.
     pub(super) baseline: ShowfileCleanSnapshotHash,
-    /// Show-relative names of files the draft no longer holds, because the save stores them.
-    pub(super) stored_assets: Vec<String>,
+    /// Draft the show was saved from.
+    pub(super) draft_dir: std::path::PathBuf,
+    /// Files of the draft that the save stores, which the draft no longer needs a copy of.
+    pub(super) stored_assets: Vec<assets::StoredAsset>,
     /// Show-relative names of files the save left out, because a show cannot store their names.
     pub(super) left_out: Vec<String>,
 }
 
-/// Publish the prepared draft and return its exact clean baseline only after success.
-pub(super) fn save_showfile(
-    showfile_save_state: &mut ShowfileSaveState,
-    showfile_name: Option<&str>,
-) -> Result<SavedShowfile, String> {
-    let mut showfile_snapshot = snapshot_from_save_state(showfile_save_state);
-    showfile_snapshot.metadata = current_showfile_metadata();
+/// Saves the show under a name from its own copy of the show, so it can run on another thread.
+pub(super) struct ShowSaveJob {
+    snapshot: ShowfileSnapshot,
+    showfile_name: Option<String>,
+    retention: u32,
+}
 
-    let draft_dir = prepare_working_draft_for_save(showfile_name)?;
-    // Rewriting the draft for this save drops the save it was based on, so read it first.
-    let based_on = manifest::draft_base_revision(&draft_dir);
-    normalize_scene_object_model_paths_for_showfile(
-        &mut showfile_snapshot.scene_objects,
-        &draft_dir,
-    );
-    let saved_hash =
-        hash_showfile_snapshot_with_metadata(&showfile_snapshot, &showfile_snapshot.metadata)?;
-    let encoded = super::snapshot::EncodedSnapshot::new(&showfile_snapshot)?;
-    replace_working_draft_with_saved_snapshot(&encoded, &draft_dir, saved_hash)?;
-
-    let saved_dir = showfile_dir_path(showfile_name)?;
-    let retention = showfile_save_state.showfile_settings.as_deref().map_or(
-        nightfall_showfile::DEFAULT_SHOWFILE_BACKUP_RETENTION,
-        |settings| settings.backup_retention,
-    );
-    let revisions::Saved { revision, left_out } = revisions::save(
-        &saved_dir, &draft_dir, &encoded, saved_hash, based_on, retention,
-    )?;
-    if let Err(error) = manifest::set_draft_base_revision(&draft_dir, &revision) {
-        tracing::warn!("The draft does not record the save it belongs to: {error}");
+impl ShowSaveJob {
+    /// Captures the show to save under `showfile_name`.
+    pub(super) fn new(
+        showfile_save_state: &ShowfileSaveState,
+        showfile_name: Option<&str>,
+    ) -> Self {
+        let mut snapshot = snapshot_from_save_state(showfile_save_state);
+        snapshot.metadata = current_showfile_metadata();
+        Self {
+            snapshot,
+            showfile_name: showfile_name.map(str::to_string),
+            retention: showfile_save_state.showfile_settings.as_deref().map_or(
+                nightfall_showfile::DEFAULT_SHOWFILE_BACKUP_RETENTION,
+                |settings| settings.backup_retention,
+            ),
+        }
     }
-    let stored_assets =
-        assets::share_saved_assets(&saved_dir, &draft_dir).unwrap_or_else(|error| {
-            tracing::warn!("Show saved with local draft assets: {error}");
-            vec![]
-        });
-    tracing::debug!("Saved {} as {revision}", saved_dir.display());
-    Ok(SavedShowfile {
-        baseline: ShowfileCleanSnapshotHash {
-            hash: Some(saved_hash),
-            metadata: showfile_snapshot.metadata,
-        },
-        stored_assets,
-        left_out,
-    })
+
+    /// Writes the draft and publishes it as the show's newest save.
+    ///
+    /// The draft keeps its assets until the engine thread calls [`assets::share_saved_assets`],
+    /// because systems can read, add and delete those files while this runs.
+    pub(super) fn run(self) -> Result<ShowSaveOutcome, String> {
+        let Self {
+            mut snapshot,
+            showfile_name,
+            retention,
+        } = self;
+        let showfile_name = showfile_name.as_deref();
+        let draft_dir = prepare_working_draft_for_save(showfile_name)?;
+        // Rewriting the draft for this save drops the save it was based on, so read it first.
+        let based_on = manifest::draft_base_revision(&draft_dir);
+        normalize_scene_object_model_paths_for_showfile(&mut snapshot.scene_objects, &draft_dir);
+        let saved_hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata)?;
+        let encoded = super::snapshot::EncodedSnapshot::new(&snapshot)?;
+        replace_working_draft_with_saved_snapshot(&encoded, &draft_dir, saved_hash)?;
+
+        let saved_dir = showfile_dir_path(showfile_name)?;
+        let revisions::Saved {
+            revision,
+            stored_assets,
+            left_out,
+        } = revisions::save(
+            &saved_dir, &draft_dir, &encoded, saved_hash, based_on, retention,
+        )?;
+        if let Err(error) = manifest::set_draft_base_revision(&draft_dir, &revision) {
+            tracing::warn!("The draft does not record the save it belongs to: {error}");
+        }
+        tracing::debug!("Saved {} as {revision}", saved_dir.display());
+        Ok(ShowSaveOutcome {
+            baseline: ShowfileCleanSnapshotHash {
+                hash: Some(saved_hash),
+                metadata: snapshot.metadata,
+            },
+            draft_dir,
+            stored_assets,
+            left_out,
+        })
+    }
 }
 
 /// Updates the clean snapshot hash resource from a snapshot that was loaded or saved.

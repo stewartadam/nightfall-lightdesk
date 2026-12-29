@@ -26,7 +26,9 @@ use nightfall_showfile_storage::{
 
 use super::{
     ShowfileSnapshot,
-    assets::{assets_without_a_stored_file, files, model_bundles, referenced},
+    assets::{
+        StoredAsset, assets_without_a_stored_file, files, model_bundles, referenced, store_file,
+    },
     manifest::snapshot_hash_label,
     paths::*,
     snapshot::{EncodedSnapshot, parse_compressed_snapshot},
@@ -108,6 +110,8 @@ pub(super) fn publish_snapshot(
 pub(super) struct Saved {
     /// ID of the new revision.
     pub(super) revision: String,
+    /// Files of the draft that the show now stores.
+    pub(super) stored_assets: Vec<StoredAsset>,
     /// Show-relative names of files the save left out, because a show cannot store their names.
     pub(super) left_out: Vec<String>,
 }
@@ -138,6 +142,7 @@ pub(super) fn save(
         .map(|(name, shared)| (name.clone(), shared.clone()))
         .collect();
     let mut names = vec![];
+    let mut stored_assets = vec![];
     let mut left_out = vec![];
     files(draft, draft, &mut names)?;
     for name in names
@@ -153,12 +158,16 @@ pub(super) fn save(
             left_out.push(name);
             continue;
         }
-        let stored = storage
-            .intern_file(&name, &draft.join(&name))
-            .map_err(|error| format!("Cannot store {name}: {error}"))?;
-        assets.insert(name, stored);
+        let Some(stored) = store_file(&mut storage, draft, &name)? else {
+            continue;
+        };
+        assets.insert(name, stored.asset.clone());
+        if is_asset_name(&stored.name) {
+            stored_assets.push(stored);
+        }
     }
     assets.retain(|_, asset| storage.asset_path(asset).is_ok());
+    stored_assets.retain(|stored| assets.contains_key(&stored.name));
     let missing = assets_without_a_stored_file(snapshot, &assets);
     if !missing.is_empty() {
         tracing::warn!(
@@ -183,6 +192,7 @@ pub(super) fn save(
     }
     Ok(Saved {
         revision: id,
+        stored_assets,
         left_out,
     })
 }

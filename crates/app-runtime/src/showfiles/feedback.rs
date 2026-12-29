@@ -12,11 +12,11 @@ use super::*;
 
 /// Emits successful save completion and its operator-facing toast.
 pub(super) fn write_showfile_saved_feedback(
-    event: &CommandEnvelope<ShowfileCommand>,
+    command_id: CommandId,
     responder: &mut CommandResponder,
     ui_notifications: &mut MessageWriter<UiNotification>,
 ) {
-    succeed_showfile_command(responder, event.command_id);
+    succeed_showfile_command(responder, command_id);
     ui_notifications.write(UiNotification::toast(ToastLevel::Success, "Showfile saved"));
 }
 
