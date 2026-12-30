@@ -22,7 +22,8 @@ pub(super) fn effective_save_showfile_name(
     current_showfile: &CurrentShowfile,
 ) -> Result<Option<String>, String> {
     match command {
-        ShowfileCommand::SaveNamedShowfile(name) => current_showfile_name(Some(name)),
+        ShowfileCommand::SaveNamedShowfile(name)
+        | ShowfileCommand::OverwriteShowfile { name, .. } => current_showfile_name(Some(name)),
         ShowfileCommand::SaveShowfile => Ok(current_showfile.name().map(str::to_string)),
         _ => Ok(None),
     }
@@ -30,6 +31,7 @@ pub(super) fn effective_save_showfile_name(
 
 /// Routes showfile save/load commands and emits their terminal command results.
 pub fn handle_events(
+    mut approvals: Local<save_as::OverwriteApprovals>,
     mut showfile_state: ParamSet<(ShowfileSaveState, ShowfileLoadState)>,
     mut pending_world_swap_request: Option<ResMut<crate::PendingWorldSwapRequest>>,
     mut current_showfile: ResMut<CurrentShowfile>,
@@ -72,54 +74,60 @@ pub fn handle_events(
                 );
             }
 
-            ShowfileCommand::SaveShowfile | ShowfileCommand::SaveNamedShowfile(_) => {
-                let showfile_name =
-                    match effective_save_showfile_name(&event.command, &current_showfile) {
-                        Ok(showfile_name) => showfile_name,
-                        Err(error) => {
-                            fail_showfile_command(&mut saver.responder, event.command_id, error);
-                            continue;
-                        }
-                    };
-                let is_current_name = showfile_name.as_deref() == current_showfile.name();
-                // Saving a failover pair's show under a new name makes it one of this
-                // computer's own showfiles.
-                let leaves_failover_storage =
-                    nightfall::show_storage_is_failover() && !is_current_name;
-                if leaves_failover_storage {
-                    select_library_show_storage();
+            ShowfileCommand::SaveShowfile
+            | ShowfileCommand::SaveNamedShowfile(_)
+            | ShowfileCommand::OverwriteShowfile { .. } => {
+                if *app_state.get() != AppState::Ready {
+                    fail_showfile_command(
+                        &mut saver.responder,
+                        event.command_id,
+                        "Open a show before saving.".into(),
+                    );
+                    continue;
                 }
-                let job = ShowSaveJob::new(&showfile_state.p0(), showfile_name.as_deref());
+                let destination = match save_as::destination(
+                    &current_showfile,
+                    event,
+                    &mut approvals,
+                ) {
+                    Ok(destination) => destination,
+                    Err(error) => {
+                        if let Err(failure) = saver.responder.fail(event.command_id, error) {
+                            tracing::error!(%failure, "Cannot report the rejected show save to the client");
+                        }
+                        continue;
+                    }
+                };
+                let job = ShowSaveJob::new(&showfile_state.p0(), current_showfile.name());
                 #[cfg(feature = "fixture-library")]
                 let job = match fixture_library.as_deref() {
                     Some(library) => job.with_fixture_profiles(library),
                     None => job,
                 };
-                if is_current_name && working_draft_is_active(showfile_name.as_deref()) {
+                if let Some(destination) = destination {
+                    let saved = save_as::run(destination, job, &mut approvals, &mut commands);
+                    let saved = saved.map(|(name, saved)| {
+                        saver
+                            .ui_notifications
+                            .write(UiNotification::current_showfile_renamed(
+                                name.clone(),
+                                current_showfile.name(),
+                            ));
+                        current_showfile.name = name;
+                        saved
+                    });
+                    let result = saver.record_saved_show(saved);
+                    saver.answer_save_command(event.command_id, result);
+                } else if working_draft_is_active(current_showfile.name()) {
                     let mut job = job;
-                    if let Ok(draft) = showfile_draft_dir_path(showfile_name.as_deref()) {
+                    if let Ok(draft) = showfile_draft_dir_path(current_showfile.name()) {
                         job.copy_library_files(&draft);
                     }
                     saver.start(ShowfileSaveJob::Show(job), Some(event.command_id));
-                    continue;
+                } else {
+                    let result = saver.record_saved_show(job.run());
+                    saver.answer_save_command(event.command_id, result);
                 }
-                // A new name moves the active show folder, which other systems read, so this
-                // save runs before they do.
-                let result = saver.record_saved_show(job.run());
-                if result.is_err() && leaves_failover_storage {
-                    nightfall::set_show_storage_failover(true);
-                }
-                if result.is_ok() && matches!(&event.command, ShowfileCommand::SaveNamedShowfile(_))
-                {
-                    saver
-                        .ui_notifications
-                        .write(UiNotification::current_showfile_renamed(
-                            showfile_name.clone(),
-                            current_showfile.name(),
-                        ));
-                    current_showfile.name = showfile_name;
-                }
-                saver.answer_save_command(event.command_id, result);
             }
 
             ShowfileCommand::SaveDraftShowfile | ShowfileCommand::SaveNamedDraftShowfile(_) => {
@@ -154,6 +162,7 @@ pub fn handle_events(
                 let result = save_draft_showfile_if_dirty(
                     &showfile_state.p0(),
                     app_state.get(),
+                    &current_showfile,
                     showfile_name.as_deref(),
                     &saver.clean_snapshot_hash,
                 );

@@ -8,9 +8,8 @@
 
 //! Recoverable showfile deletion.
 //!
-//! Deleting a show moves its saved folder, working draft, and backup revisions into one trash
-//! entry that mirrors the app data root layout (`<name>.nightfall-show`, `drafts/…`, `backups/…`).
-//! Restoring moves those folders back. Entries expire after [`SHOWFILE_TRASH_RETENTION`] and are
+//! Deleting or replacing a show moves its folder, including saves, draft and assets, into one
+//! trash entry. Restoring moves that folder back. Entries expire after [`SHOWFILE_TRASH_RETENTION`] and are
 //! purged the next time the trash is listed or another show is deleted.
 
 use std::{
@@ -169,6 +168,12 @@ pub(super) fn trash_showfile_in_root(
             error
         )
     })?;
+    if !trash_root
+        .symlink_metadata()
+        .is_ok_and(|metadata| metadata.is_dir())
+    {
+        return Err("Cannot move the show to Trash. Expected a local directory.".into());
+    }
     let entry_id = next_trash_entry_id(&trash_root, &showfile_name)?;
     let entry_dir = trash_root.join(&entry_id);
     std::fs::create_dir(&entry_dir).map_err(|error| {

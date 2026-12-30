@@ -247,7 +247,7 @@ impl ShowfileSaver<'_, '_> {
 
 /// Has the fixture library look up the show's fixture files again after a save moved them out
 /// of the draft, since it remembers the path of each file it loaded.
-fn refresh_fixture_files(commands: &mut Commands, removed: &[String]) {
+pub(super) fn refresh_fixture_files(commands: &mut Commands, removed: &[String]) {
     #[cfg(feature = "fixture-library")]
     if let Some(name) = removed.iter().find(|name| name.starts_with("fixtures/")) {
         use nightfall_fixture_library::watcher::FixtureLibraryEvent;

@@ -778,6 +778,297 @@ fn failed_draft_install_restores_the_previous_directory() {
     assert_eq!(std::fs::read(draft.join("original")).unwrap(), b"preserved");
 }
 
+/// Run commands through a single handler, retaining its reader and pending confirmation.
+fn save_commands(
+    world: &mut World,
+) -> impl FnMut(&mut World, ShowfileCommand) -> CommandOutcome + use<> {
+    world.insert_resource(Messages::<CommandEnvelope<ShowfileCommand>>::default());
+    let handler = world.register_system(handle_events);
+    move |world, command| {
+        let id = submit_showfile_command(world, command);
+        world.run_system(handler).unwrap();
+        finish_showfile_write(world);
+        world
+            .resource_mut::<Messages<CommandResult>>()
+            .drain()
+            .find(|result| result.command_id == id)
+            .unwrap()
+            .outcome
+    }
+}
+
+/// A declined Save As must leave both shows, their media and the clean baseline alone.
+#[test]
+fn named_save_requires_confirmation_before_touching_another_show() {
+    let (_guard, _root) = managed_show_fixture();
+    let mut world = setup_world();
+    let target = save_managed_show("Tour", &collect_snapshot(&mut world));
+    let old_media = draft_dir_in_show(&target).join("recording.wav");
+    std::fs::write(&old_media, b"unsaved take").unwrap();
+    let active = showfile_draft_dir_path(None).unwrap();
+    std::fs::create_dir_all(&active).unwrap();
+    nightfall::set_active_show_data_dir(&active);
+    let baseline = world.resource::<ShowfileCleanSnapshotHash>().clone();
+    let mut send = save_commands(&mut world);
+    let result = send(
+        &mut world,
+        ShowfileCommand::SaveNamedShowfile("Tour".into()),
+    );
+    assert!(
+        matches!(&result, CommandOutcome::Failed(error)
+        if error.code == "showfile.overwrite_confirmation_required"),
+        "{result:?}"
+    );
+    assert_eq!(std::fs::read(old_media).unwrap(), b"unsaved take");
+    assert_eq!(revisions::open(&target).unwrap().saved().count(), 1);
+    assert!(!target.parent().unwrap().join("trash").exists());
+    assert_eq!(show_data_dir_path().unwrap(), active);
+    assert_eq!(world.resource::<CurrentShowfile>().name(), None);
+    assert_eq!(*world.resource::<ShowfileCleanSnapshotHash>(), baseline);
+    assert!(matches!(
+        send(
+            &mut world,
+            ShowfileCommand::SaveNamedDraftShowfile("Tour".into())
+        ),
+        CommandOutcome::Failed(_)
+    ));
+    assert_eq!(
+        std::fs::read(draft_dir_in_show(&target).join("recording.wav")).unwrap(),
+        b"unsaved take"
+    );
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// A failed snapshot write must not leave a partial show or redirect later uploads.
+#[test]
+fn named_save_keeps_active_draft_on_write_failure() {
+    let (_guard, _root) = managed_show_fixture();
+    let mut world = setup_world();
+    let active = showfile_draft_dir_path(None).unwrap();
+    std::fs::create_dir_all(active.join(SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME)).unwrap();
+    nightfall::set_active_show_data_dir(&active);
+    let mut send = save_commands(&mut world);
+    let result = send(
+        &mut world,
+        ShowfileCommand::SaveNamedShowfile("Tour".into()),
+    );
+    assert!(matches!(result, CommandOutcome::Failed(_)), "{result:?}");
+    assert_eq!(show_data_dir_path().unwrap(), active);
+    assert!(!showfile_dir_path(Some("Tour")).unwrap().exists());
+    let target = showfile_draft_dir_path(Some("Tour")).unwrap();
+    std::fs::create_dir_all(&target).unwrap();
+    std::fs::write(target.join("audio"), b"take").unwrap();
+    let retry = overwrite_retry(send(
+        &mut world,
+        ShowfileCommand::SaveNamedShowfile("Tour".into()),
+    ));
+    assert!(matches!(send(&mut world, retry), CommandOutcome::Failed(_)));
+    assert_eq!(std::fs::read(target.join("audio")).unwrap(), b"take");
+    assert_eq!(show_data_dir_path().unwrap(), active);
+    assert_eq!(
+        std::fs::read_dir(showfile_library_root_path().unwrap())
+            .unwrap()
+            .count(),
+        2
+    );
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// Replay the engine's challenge as a client would, without access to the save handler.
+fn overwrite_retry(result: CommandOutcome) -> ShowfileCommand {
+    let CommandOutcome::Failed(error) = result else {
+        panic!("Show was overwritten without confirmation")
+    };
+    assert_eq!(error.code, "showfile.overwrite_confirmation_required");
+    serde_json::from_value(serde_json::json!({
+        "type": "OverwriteShowfile",
+        "data": error.details.unwrap(),
+    }))
+    .unwrap()
+}
+
+/// Confirming a case variant replaces the whole show. The old draft still resolves its own
+/// saved audio after a restore under the next free name.
+#[test]
+fn named_save_restores_the_displaced_history_draft_and_media() {
+    let (_guard, _root) = managed_show_fixture();
+    let mut world = setup_world();
+    let track = "timeline-audio/take.wav";
+    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    std::fs::create_dir_all(draft.join("timeline-audio")).unwrap();
+    std::fs::write(draft.join(track), b"audio").unwrap();
+    let snapshot = snapshot_with_audio(track);
+    let target = save_managed_show("Tour", &snapshot);
+    save_managed_show("Tour", &snapshot);
+    std::fs::write(draft.join("notes"), b"not saved").unwrap();
+    let active = showfile_draft_dir_path(None).unwrap();
+    std::fs::create_dir_all(active.join("fixtures")).unwrap();
+    std::fs::write(active.join("fixtures/new.gdtf"), b"replacement").unwrap();
+    save_managed_show("default", &collect_snapshot(&mut world));
+    nightfall::set_active_show_data_dir(&active);
+    let mut send = save_commands(&mut world);
+    let retry = overwrite_retry(send(
+        &mut world,
+        ShowfileCommand::SaveNamedShowfile(" tour.nightfall-show ".into()),
+    ));
+    let result = send(&mut world, retry.clone());
+    assert!(
+        matches!(result, CommandOutcome::Succeeded { .. }),
+        "{result:?}"
+    );
+    assert_eq!(world.resource::<CurrentShowfile>().name(), Some("Tour"));
+    assert_eq!(show_data_dir_path().unwrap(), draft);
+    assert_eq!(revisions::open(&target).unwrap().saved().count(), 1);
+    assert!(!draft.join("notes").exists());
+    for path in [&active, &draft] {
+        let (_, fixture) =
+            nightfall_showfile_storage::draft::resolve(path, "fixtures/new.gdtf").unwrap();
+        assert_eq!(std::fs::read(fixture).unwrap(), b"replacement");
+    }
+    assert!(matches!(send(&mut world, retry), CommandOutcome::Failed(_)));
+    let root = target.parent().unwrap();
+    let deleted = trash::list_deleted_showfiles_in_root(root, trash::now_ms()).unwrap();
+    assert_eq!(deleted.len(), 1);
+    assert_eq!(deleted[0].restore_name, "Tour (2)");
+    let restored =
+        restore_trashed_showfile_in_root(root, &deleted[0].id, Some(&deleted[0].restore_name))
+            .unwrap();
+    let restored = showfile_dir_path(Some(&restored)).unwrap();
+    assert_eq!(revisions::open(&restored).unwrap().saved().count(), 2);
+    let old_draft = draft_dir_in_show(&restored);
+    assert_eq!(
+        std::fs::read(old_draft.join("notes")).unwrap(),
+        b"not saved"
+    );
+    let (_, audio) = nightfall_showfile_storage::draft::resolve(&old_draft, track).unwrap();
+    assert_eq!(std::fs::read(audio).unwrap(), b"audio");
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// A changed draft invalidates a pending approval. Failure to write Trash changes neither show.
+#[test]
+fn named_save_rechecks_a_draft_only_target_and_handles_trash_failure() {
+    let (_guard, _root) = managed_show_fixture();
+    let mut world = setup_world();
+    let target = showfile_draft_dir_path(Some("Tour")).unwrap();
+    std::fs::create_dir_all(&target).unwrap();
+    let note = target.join("notes");
+    std::fs::write(&note, b"draft").unwrap();
+    let active = showfile_draft_dir_path(None).unwrap();
+    std::fs::create_dir_all(&active).unwrap();
+    nightfall::set_active_show_data_dir(&active);
+    let mut send = save_commands(&mut world);
+    let command = ShowfileCommand::SaveNamedShowfile("Tour".into());
+    let retry = overwrite_retry(send(&mut world, command.clone()));
+    std::fs::write(&note, b"changed draft").unwrap();
+    assert!(matches!(send(&mut world, retry), CommandOutcome::Failed(_)));
+    let root = showfile_library_root_path().unwrap();
+    assert!(!root.join("trash").exists());
+    let retry = overwrite_retry(send(&mut world, command));
+    std::fs::write(root.join("trash"), b"blocked").unwrap();
+    assert!(matches!(send(&mut world, retry), CommandOutcome::Failed(_)));
+    assert_eq!(std::fs::read(note).unwrap(), b"changed draft");
+    assert_eq!(std::fs::read_dir(root).unwrap().count(), 3);
+    assert_eq!(show_data_dir_path().unwrap(), active);
+    assert_eq!(world.resource::<CurrentShowfile>().name(), None);
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// Saving a failover copy under a local name leaves failover storage only on success.
+#[test]
+fn named_save_from_failover_checks_the_local_library() {
+    let (_guard, _root) = managed_show_fixture();
+    let mut world = setup_world();
+    let target = save_managed_show("Local", &collect_snapshot(&mut world));
+    let active = nightfall::failover_data_dir()
+        .unwrap()
+        .join("default.nightfall-show/draft");
+    std::fs::create_dir_all(&active).unwrap();
+    std::fs::write(active.join("note"), b"mirror").unwrap();
+    nightfall::set_active_show_data_dir(&active);
+    nightfall::set_show_storage_failover(true);
+    let mut send = save_commands(&mut world);
+    let retry = overwrite_retry(send(
+        &mut world,
+        ShowfileCommand::SaveNamedShowfile("Local".into()),
+    ));
+    assert!(nightfall::show_storage_is_failover());
+    assert_eq!(show_data_dir_path().unwrap(), active);
+    assert!(matches!(
+        send(&mut world, retry),
+        CommandOutcome::Succeeded { .. }
+    ));
+    assert!(!nightfall::show_storage_is_failover());
+    assert_eq!(show_data_dir_path().unwrap(), draft_dir_in_show(&target));
+    for draft in [active, draft_dir_in_show(&target)] {
+        assert_eq!(std::fs::read(draft.join("note")).unwrap(), b"mirror");
+    }
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// A draft copy must not redirect uploads away from the show the next ordinary save will use.
+#[test]
+fn named_save_after_a_draft_copy_keeps_the_original_mount() {
+    let (_guard, _root) = managed_show_fixture();
+    let mut world = setup_world();
+    let active = showfile_draft_dir_path(None).unwrap();
+    std::fs::create_dir_all(active.join("fixtures")).unwrap();
+    nightfall::set_active_show_data_dir(&active);
+    let mut send = save_commands(&mut world);
+    let result = send(
+        &mut world,
+        ShowfileCommand::SaveNamedDraftShowfile("Copy".into()),
+    );
+    assert!(
+        matches!(result, CommandOutcome::Succeeded { .. }),
+        "{result:?}"
+    );
+    let copy = showfile_draft_dir_path(Some("Copy")).unwrap();
+    assert!(showfile_snapshot_path_in_dir(&copy).is_file());
+    assert_eq!(show_data_dir_path().unwrap(), active);
+    let fixture = "fixtures/upload.gdtf";
+    std::fs::write(show_data_dir_path().unwrap().join(fixture), b"upload").unwrap();
+    let result = send(&mut world, ShowfileCommand::SaveShowfile);
+    assert!(
+        matches!(result, CommandOutcome::Succeeded { .. }),
+        "{result:?}"
+    );
+    let (_, stored) = nightfall_showfile_storage::draft::resolve(&active, fixture).unwrap();
+    assert_eq!(std::fs::read(stored).unwrap(), b"upload");
+    assert!(!copy.join(fixture).exists());
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// A free name needs no approval. Later plain and same-name saves append revisions as usual.
+#[test]
+fn named_save_preserves_ordinary_saves() {
+    let (_guard, _root) = managed_show_fixture();
+    let mut world = setup_world();
+    let mut send = save_commands(&mut world);
+    for command in [
+        ShowfileCommand::SaveNamedShowfile("Tour".into()),
+        ShowfileCommand::SaveShowfile,
+        ShowfileCommand::SaveNamedShowfile("Tour.nightfall-show".into()),
+    ] {
+        let result = send(&mut world, command);
+        assert!(
+            matches!(result, CommandOutcome::Succeeded { .. }),
+            "{result:?}"
+        );
+    }
+    let target = showfile_dir_path(Some("Tour")).unwrap();
+    assert_eq!(revisions::open(&target).unwrap().saved().count(), 3);
+    assert!(!target.parent().unwrap().join("trash").exists());
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
 /// A named save and a subsequent edit publish one snapshot with the clean hash returned to Bevy.
 #[test]
 fn saved_baseline_matches_draft_revision_and_discovery() {

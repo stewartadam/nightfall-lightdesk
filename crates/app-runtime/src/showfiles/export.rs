@@ -177,7 +177,7 @@ pub fn prepare_showfile_export(
             super::assets::materialize(source, &destination)?;
             super::assets::forget_library_copies(&destination)?;
         }
-        remove_export_links(&destination, &mut prepared.warnings)?;
+        super::folders::remove_staged_links(&destination, &mut prepared.warnings)?;
     } else {
         std::fs::create_dir(&destination).map_err(|error| error.to_string())?;
         if policy != ShowfileExportPolicy::ShowfileOnly {
@@ -204,26 +204,6 @@ pub fn prepare_showfile_export(
     let hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata)?;
     write_showfile_json_with_manifest_to_dir(&snapshot, &destination, hash)?;
     Ok(prepared)
-}
-
-/// Removes copied symlinks before collecting assets so neither ZIP entries nor writes escape staging.
-fn remove_export_links(directory: &Path, warnings: &mut Vec<String>) -> Result<(), String> {
-    for entry in std::fs::read_dir(directory).map_err(|error| error.to_string())? {
-        let entry = entry.map_err(|error| error.to_string())?;
-        let kind = entry.file_type().map_err(|error| error.to_string())?;
-        if kind.is_symlink() {
-            warnings.push(format!("Symbolic link omitted: {}", entry.path().display()));
-            std::fs::remove_file(entry.path()).map_err(|error| error.to_string())?;
-        } else if kind.is_dir() {
-            remove_export_links(&entry.path(), warnings)?;
-        } else if !kind.is_file() {
-            return Err(format!(
-                "Unsupported showfile entry: {}",
-                entry.path().display()
-            ));
-        }
-    }
-    Ok(())
 }
 
 /// Resolves a show-scoped asset without permitting traversal or links outside the show directory.

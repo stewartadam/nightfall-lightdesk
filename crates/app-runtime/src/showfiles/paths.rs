@@ -195,22 +195,41 @@ pub(super) fn validate_new_showfile_name_in_root(
     root: &Path,
     name: Option<&str>,
 ) -> Result<(), String> {
+    if existing_showfile_name(root, name)?.is_some() {
+        return Err(format!(
+            "A show named \"{}\" already exists. Choose a different name.",
+            showfile_name_stem(name)?
+        ));
+    }
+    Ok(())
+}
+
+/// Resolve a case-insensitive collision to its spelling on disk. Never guess between matches.
+pub(super) fn existing_showfile_name(
+    root: &Path,
+    name: Option<&str>,
+) -> Result<Option<String>, String> {
     let folder = showfile_folder_name(name)?.to_lowercase();
     let entries = match std::fs::read_dir(root) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(format!("Cannot check existing show names: {error}")),
     };
+    let mut existing = None;
     for entry in entries {
         let entry = entry.map_err(|error| format!("Cannot check existing show names: {error}"))?;
         if entry.file_name().to_string_lossy().to_lowercase() == folder {
-            return Err(format!(
-                "A show named \"{}\" already exists. Choose a different name.",
-                showfile_name_stem(name)?
-            ));
+            if existing.is_some() {
+                return Err("Multiple shows use this name. Choose a different name.".into());
+            }
+            let stem = showfile_name_from_dir(&entry.path())?;
+            if showfile_folder_name(Some(&stem))? != entry.file_name().to_string_lossy() {
+                return Err("Cannot replace this folder. Choose a different name.".into());
+            }
+            existing = Some(stem);
         }
     }
-    Ok(())
+    Ok(existing)
 }
 
 /// Return the first of `name`, `name (2)`, `name (3)` and so on that no show in `root` uses.

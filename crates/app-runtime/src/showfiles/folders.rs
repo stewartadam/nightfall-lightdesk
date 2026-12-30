@@ -16,6 +16,29 @@ use std::{
 
 use clonetree::{Options, clone_tree};
 
+/// Removes copied symlinks before collecting assets so neither ZIP entries nor writes escape staging.
+pub(super) fn remove_staged_links(
+    directory: &Path,
+    warnings: &mut Vec<String>,
+) -> Result<(), String> {
+    for entry in std::fs::read_dir(directory).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let kind = entry.file_type().map_err(|error| error.to_string())?;
+        if kind.is_symlink() {
+            warnings.push(format!("Symbolic link omitted: {}", entry.path().display()));
+            std::fs::remove_file(entry.path()).map_err(|error| error.to_string())?;
+        } else if kind.is_dir() {
+            remove_staged_links(&entry.path(), warnings)?;
+        } else if !kind.is_file() {
+            return Err(format!(
+                "Unsupported showfile entry: {}",
+                entry.path().display()
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Copy a directory tree recursively, preserving files and subdirectories.
 pub(super) fn copy_directory_recursive(
     source_dir: &Path,

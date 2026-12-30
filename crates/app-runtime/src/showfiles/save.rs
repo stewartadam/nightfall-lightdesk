@@ -85,15 +85,34 @@ impl ShowSaveJob {
     /// until the engine thread calls [`assets::share_saved_assets`], because systems can read,
     /// add and delete those files while this runs.
     pub(super) fn run(self) -> Result<ShowSaveOutcome, String> {
+        let name = self.showfile_name.as_deref();
+        let draft_dir = prepare_working_draft_for_save(name)?;
+        let folder = showfile_dir_path(name)?;
+        self.write(&folder, draft_dir, false)
+    }
+
+    /// Write into an unpublished show folder without changing the open draft.
+    pub(super) fn stage(self, folder: &std::path::Path) -> Result<ShowSaveOutcome, String> {
+        let draft = draft_dir_in_show(folder);
+        draft::copy_active_draft_to(&draft)?;
+        self.write(folder, draft, true)
+    }
+
+    /// Write the same revision for both kinds of save. A staged save can still fail if the
+    /// draft cannot record its base, while a live revision is already published at that point.
+    fn write(
+        self,
+        saved_dir: &std::path::Path,
+        draft_dir: std::path::PathBuf,
+        staged: bool,
+    ) -> Result<ShowSaveOutcome, String> {
         let Self {
             mut snapshot,
-            showfile_name,
             retention,
             library_files,
             unused_profiles,
+            ..
         } = self;
-        let showfile_name = showfile_name.as_deref();
-        let draft_dir = prepare_working_draft_for_save(showfile_name)?;
         // Rewriting the draft for this save drops the save it was based on, so read it first.
         let based_on = manifest::draft_base_revision(&draft_dir);
         library_files::copy_missing(&library_files, &draft_dir);
@@ -102,13 +121,12 @@ impl ShowSaveJob {
         let encoded = super::snapshot::EncodedSnapshot::new(&snapshot)?;
         replace_working_draft_with_saved_snapshot(&encoded, &draft_dir, saved_hash)?;
 
-        let saved_dir = showfile_dir_path(showfile_name)?;
         let revisions::Saved {
             revision,
             stored_assets,
             left_out,
         } = revisions::save(
-            &saved_dir,
+            saved_dir,
             &draft_dir,
             &encoded,
             saved_hash,
@@ -117,6 +135,9 @@ impl ShowSaveJob {
             &unused_profiles,
         )?;
         if let Err(error) = manifest::set_draft_base_revision(&draft_dir, &revision) {
+            if staged {
+                return Err(error);
+            }
             tracing::warn!("The draft does not record the save it belongs to: {error}");
         }
         tracing::debug!("Saved {} as {revision}", saved_dir.display());

@@ -14,6 +14,21 @@ import {
   settleCommandCorrelation,
 } from "./command-correlation";
 
+/** A confirmed save changes the remembered name only once the retry succeeds. */
+test("an approved overwrite tracks the actual destination name", () => {
+  registerPendingCurrentShowfileName("abc123", {
+    module: "ShowfileCommand",
+    command: {
+      type: "OverwriteShowfile",
+      data: { name: "Tour", approval: "one-use" },
+    },
+  });
+  assert.deepEqual(settleCommandCorrelation("abc123").resultMetadata, {
+    name: "Tour",
+  });
+  assert.equal(settleCommandCorrelation("abc123").resultMetadata, undefined);
+});
+
 /** Verify that loading an earlier save makes its show current once the command succeeds. */
 test("a revision load records the show it makes current", () => {
   registerPendingCurrentShowfileName("c0ffee", {

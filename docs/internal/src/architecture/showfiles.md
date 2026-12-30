@@ -220,7 +220,9 @@ flowchart TB
   clean --> bind[Point the draft at the stored files]
 ```
 
-Save As works the same way with a new name. The engine first copies the current draft into the new name's show folder and points the active show folder at it, so the show's files follow it to the new name.
+When you save under a different name, Nightfall asks before replacing another show, even if that show has only a draft. If you cancel, both shows stay as they were.
+
+The engine prepares the new show in a temporary folder with its own copy of the draft and media. It checks the destination again before moving the previous show, including its saves, draft and media, to **Recently deleted** for 7 days. If the final move fails, the engine tries to put the previous show back. The new draft becomes active only after the move succeeds.
 
 The number of earlier saves to keep is the `backup_retention` field of the show's `showfile` settings section, 20 by default, and 0 keeps all of them. You can load an earlier save: the engine loads it into the show's working draft and adds nothing to the saves until you save.
 

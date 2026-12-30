@@ -116,18 +116,19 @@ async fn startup_commands_run_each_semicolon_and_line_separated_statement() {
         })
         .expect("sample world");
 
-    // Match session startup. A saved revision must include both referenced tracks.
+    // Save the open default show first. Returning to that name later would require
+    // confirmation. Every saved revision must include both referenced tracks.
     crate::world_factory::persist_pending_sample_draft(&mut app).expect("install sample audio");
     queue_startup_command(
         &mut app,
         "test",
-        "save sample; save default\nsave piped".to_owned(),
+        "save default; save sample\nsave piped".to_owned(),
     );
     for _ in 0..10 {
         app.update();
     }
 
-    for name in ["sample", "default", "piped"] {
+    for name in ["default", "sample", "piped"] {
         assert!(
             root.path()
                 .join("shows")

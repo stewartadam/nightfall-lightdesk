@@ -215,6 +215,13 @@ pub enum ShowfileCommand {
     SaveShowfile,
     /// Save showfile to a named `.nightfall-show` folder.
     SaveNamedShowfile(String),
+    /// Retry a named save after the operator confirms replacing the existing show.
+    OverwriteShowfile {
+        /// Existing show name returned by the engine.
+        name: String,
+        /// Single-use approval for this client, open show and destination.
+        approval: String,
+    },
     /// Save a recoverable draft for the current showfile when it is dirty.
     SaveDraftShowfile,
     /// Save a recoverable draft for a named `.nightfall-show` folder.
