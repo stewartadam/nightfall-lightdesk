@@ -31,13 +31,12 @@ use super::{
         SHOWFILE_MANIFEST_FILENAME, show_data_dir_path, showfile_draft_dir_path,
         showfile_folder_name, showfile_snapshot_path_in_dir,
     },
-    snapshot_from_save_state,
-    storage::{
+    snapshot_files::{
         hash_showfile_snapshot_with_metadata, read_showfile_snapshot,
         read_showfile_snapshot_from_path, replace_showfile_dir_with_temp, temporary_showfile_dir,
         write_showfile_snapshot_with_manifest_to_dir,
     },
-    validate_showfile_asset_versions,
+    snapshot_from_save_state, validate_showfile_asset_versions,
 };
 
 /// Result of a draft save attempt after comparing runtime state to the clean baseline.
@@ -134,7 +133,7 @@ pub(super) fn prepare_working_draft_for_save(
                 EARLIER_SHOWFILE_MANIFEST_FILENAME,
             ],
         )?;
-        super::history::materialize(&active_dir, &temp_dir)?;
+        super::saved_show::materialize(&active_dir, &temp_dir)?;
     } else {
         std::fs::create_dir_all(&temp_dir).map_err(|error| {
             format!(
@@ -156,17 +155,17 @@ pub(super) fn prepare_showfile_session(
     source_dir: &std::path::Path,
     showfile_name: Option<&str>,
 ) -> Result<ShowfileSnapshot, String> {
-    if super::history::managed(source_dir) {
+    if super::saved_show::managed(source_dir) {
         // Opening the save before an unreadable newest one is the operator's choice, made by
         // loading that save or the draft. A load of the show itself fails, also when none of
         // the show's saves can be read.
-        let history = super::history::open(source_dir)?;
-        if let Some(unreadable) = super::history::unreadable_latest(&history) {
+        let storage = super::saved_show::open(source_dir)?;
+        if let Some(unreadable) = super::saved_show::unreadable_latest(&storage) {
             tracing::warn!(
                 "The newest save {unreadable} of {} cannot be read. The show was not opened",
                 source_dir.display()
             );
-            return Err(if history.newer(unreadable).is_some() {
+            return Err(if storage.newer(unreadable).is_some() {
                 "A newer version of Nightfall made the newest save of this show. Open an earlier save, or update Nightfall."
                     .to_owned()
             } else {
@@ -175,14 +174,14 @@ pub(super) fn prepare_showfile_session(
         }
         // A show that has never been saved exists only as its draft.
         let unsaved_draft = super::paths::draft_dir_in_show(source_dir);
-        if history.newest().is_none() && showfile_snapshot_path_in_dir(&unsaved_draft).is_file() {
+        if storage.newest().is_none() && showfile_snapshot_path_in_dir(&unsaved_draft).is_file() {
             return prepare_showfile_session(&unsaved_draft, showfile_name);
         }
     }
-    let selected = super::history::selected(source_dir)?;
-    let (snapshot, checkout) = if let Some((history, id)) = selected {
-        let (snapshot, manifest) = history.decode(&id)?;
-        (snapshot, Some((history, manifest, id)))
+    let selected = super::saved_show::selected(source_dir)?;
+    let (snapshot, checkout) = if let Some((storage, id)) = selected {
+        let (snapshot, manifest) = storage.decode(&id)?;
+        (snapshot, Some((storage, manifest, id)))
     } else {
         (read_showfile_snapshot_from_path(source_dir)?, None)
     };
@@ -190,20 +189,20 @@ pub(super) fn prepare_showfile_session(
     super::paths::select_show_storage_for_source(source_dir);
     let draft_dir = showfile_draft_dir_path(showfile_name)?;
     if paths_refer_to_same_file(source_dir, &draft_dir) {
-        if let Err(error) = super::history::remove_unused_media(&snapshot, &draft_dir) {
-            tracing::warn!("Failed to remove unused media from the draft: {error}");
+        if let Err(error) = super::saved_show::remove_unused_assets(&snapshot, &draft_dir) {
+            tracing::warn!("Failed to remove unused assets from the draft: {error}");
         }
         nightfall::set_active_show_data_dir(draft_dir);
         return Ok(snapshot);
     }
     let source_hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata)?;
     let saved_dir = super::paths::showfile_dir_path(showfile_name)?;
-    if let Some((history, manifest, id)) = checkout {
+    if let Some((storage, manifest, id)) = checkout {
         let owns_draft = paths_refer_to_same_file(source_dir, &saved_dir)
             || source_dir.starts_with(saved_dir.join(REVISIONS));
         std::fs::create_dir_all(&saved_dir).map_err(|error| error.to_string())?;
         let temp = temporary_showfile_dir(&saved_dir, super::paths::SHOWFILE_DRAFT_DIR);
-        super::history::checkout(&history, &manifest, owns_draft, &temp)
+        super::saved_show::checkout(&storage, &manifest, owns_draft, &temp)
             .map_err(|error| format!("Cannot prepare the working draft: {error}"))?;
         write_showfile_snapshot_with_manifest_to_dir(
             &snapshot,
@@ -278,7 +277,7 @@ fn replace_working_draft_from_source(
             EARLIER_SHOWFILE_MANIFEST_FILENAME,
         ],
     )?;
-    super::history::materialize(source_dir, &temp_dir)?;
+    super::saved_show::materialize(source_dir, &temp_dir)?;
     write_showfile_snapshot_with_manifest_to_dir(
         source_snapshot,
         &temp_dir,
@@ -362,7 +361,7 @@ pub(super) fn replace_working_draft_with_saved_snapshot(
     draft_dir: &std::path::Path,
     snapshot_hash: u64,
 ) -> Result<(), String> {
-    super::storage::write_encoded_snapshot_to_dir(
+    super::snapshot_files::write_encoded_snapshot_to_dir(
         encoded,
         draft_dir,
         snapshot_hash,
@@ -464,7 +463,7 @@ fn save_draft_showfile_snapshot(
                         EARLIER_SHOWFILE_MANIFEST_FILENAME,
                     ],
                 )?;
-                super::history::materialize(&active_dir, &temp_dir)?;
+                super::saved_show::materialize(&active_dir, &temp_dir)?;
             } else {
                 std::fs::create_dir_all(&temp_dir).map_err(|error| {
                     format!(
@@ -598,11 +597,11 @@ pub(super) fn remove_draft_showfile(showfile_name: Option<&str>) -> Result<(), S
         )
     })?;
     let show_dir = super::paths::library_showfile_dir_path(showfile_name)?;
-    let unsaved = super::history::managed(&show_dir)
-        && super::history::open(&show_dir).is_ok_and(|history| {
-            history.newest().is_none()
-                && history.skipped().is_empty()
-                && history.damaged().is_empty()
+    let unsaved = super::saved_show::managed(&show_dir)
+        && super::saved_show::open(&show_dir).is_ok_and(|storage| {
+            storage.newest().is_none()
+                && storage.skipped().is_empty()
+                && storage.damaged().is_empty()
         });
     if unsaved {
         std::fs::remove_dir_all(&show_dir).map_err(|error| {

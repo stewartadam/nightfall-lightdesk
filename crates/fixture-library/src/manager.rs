@@ -53,7 +53,7 @@ pub struct FixtureProfile {
     /// Path of the file holding the definition, empty for built-ins.
     pub file_path: PathBuf,
     /// File name the open show lists the definition under, for definitions that belong to the
-    /// show. The show can keep the contents under another name in its stored media.
+    /// show. The show can keep the contents under another name in its stored assets.
     pub package_file: Option<String>,
     /// Content fingerprint identifying this revision of the definition.
     pub revision: String,
@@ -707,7 +707,7 @@ fn scan_package(directory: &Path) -> Result<crate::scanner::LibraryScan> {
 
 /// Removes one fixture definition file from disk.
 ///
-/// A file in the stored media of the open show at `package` stays on disk, because earlier
+/// A file in the stored assets of the open show at `package` stays on disk, because earlier
 /// saves still use it. The show's draft stops listing it instead, so the next save leaves it
 /// out. Files that are already gone are not an error.
 fn remove_definition_file(package: Option<&Path>, path: &Path) -> std::io::Result<bool> {
@@ -1093,11 +1093,11 @@ mod revision_tests {
         assert!(manager.find_fixture("Rev Test", "Fixture").is_none());
     }
 
-    /// Verifies a working draft's fixture definitions are found in its show's stored media and
+    /// Verifies a working draft's fixture definitions are found in its show's stored assets and
     /// listed under the name the show knows them by, and that deleting one keeps the stored
     /// file for the show's earlier saves.
     #[test]
-    fn package_definitions_load_from_stored_media() {
+    fn package_definitions_load_from_stored_assets() {
         use nightfall::draft_assets::{Binding, write_bindings};
         let (_dir, mut manager) = library(&[]);
         let show = tempfile::tempdir().unwrap();

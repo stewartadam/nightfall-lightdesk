@@ -15,7 +15,7 @@ pub(super) struct SavedShowfile {
     /// Clean baseline matching the save exactly.
     pub(super) baseline: ShowfileCleanSnapshotHash,
     /// Show-relative names of files the draft no longer holds, because the save stores them.
-    pub(super) stored_media: Vec<String>,
+    pub(super) stored_assets: Vec<String>,
     /// Show-relative names of files the save left out, because a show cannot store their names.
     pub(super) left_out: Vec<String>,
 }
@@ -45,14 +45,14 @@ pub(super) fn save_showfile(
         nightfall_showfile::DEFAULT_SHOWFILE_BACKUP_RETENTION,
         |settings| settings.backup_retention,
     );
-    let history::Saved { revision, left_out } = history::save(
+    let saved_show::Saved { revision, left_out } = saved_show::save(
         &saved_dir, &draft_dir, &encoded, saved_hash, based_on, retention,
     )?;
     if let Err(error) = manifest::set_draft_base_revision(&draft_dir, &revision) {
         tracing::warn!("The draft does not record the save it belongs to: {error}");
     }
-    let stored_media = history::bind_saved(&saved_dir, &draft_dir).unwrap_or_else(|error| {
-        tracing::warn!("Show saved with local draft media: {error}");
+    let stored_assets = saved_show::bind_saved(&saved_dir, &draft_dir).unwrap_or_else(|error| {
+        tracing::warn!("Show saved with local draft assets: {error}");
         vec![]
     });
     tracing::debug!("Saved {} as {revision}", saved_dir.display());
@@ -61,7 +61,7 @@ pub(super) fn save_showfile(
             hash: Some(saved_hash),
             metadata: showfile_snapshot.metadata,
         },
-        stored_media,
+        stored_assets,
         left_out,
     })
 }
@@ -144,7 +144,7 @@ pub(crate) fn refresh_clean_snapshot_hash_after_showfile_bootstrap(
     // A copy received from a primary sits inside the show's folder in the failover folder. It is
     // the saved state of that show until this computer saves the show itself.
     let received_copy = nightfall::show_storage_is_failover()
-        && !history::managed(&saved_dir)
+        && !saved_show::managed(&saved_dir)
         && source != showfile_draft_dir_path(showfile_name)?
         && source
             .parent()

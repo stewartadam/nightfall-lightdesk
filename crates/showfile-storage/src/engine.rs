@@ -23,9 +23,9 @@ const LIMIT: u64 = 1024 * 1024 * 1024;
 
 /// List the timeline audio and board images that a show refers to but `assets` lacks.
 ///
-/// A show can lose media before it reaches the show's storage, for example when it comes from an export
-/// without media. Callers report these instead of refusing to save.
-pub fn missing_media(snapshot: &ShowfileSnapshot, assets: &Assets) -> Vec<String> {
+/// A show can lose assets before it reaches the show's storage, for example when it comes from an export
+/// without assets. Callers report these instead of refusing to save.
+pub fn missing_assets(snapshot: &ShowfileSnapshot, assets: &Assets) -> Vec<String> {
     let audio = snapshot
         .timelines
         .iter()
@@ -77,7 +77,7 @@ impl<'a> EncodedSnapshot<'a> {
 }
 
 impl ShowStorageWriter {
-    /// Save an encoded snapshot together with the media it uses, and return the revision's ID.
+    /// Save an encoded snapshot together with the assets it uses, and return the revision's ID.
     ///
     /// The save is parsed back from disk before it is published, and earlier saves beyond
     /// `retention` expire only after that.
@@ -128,7 +128,7 @@ fn parse(bytes: &[u8], source: &str) -> Result<ShowfileSnapshot, String> {
 }
 
 impl ShowStorage {
-    /// Parse and migrate a revision the same way as a standalone show. Its media is not checked.
+    /// Parse and migrate a revision the same way as a standalone show. Its assets are not checked.
     pub fn decode(&self, id: &str) -> Result<(ShowfileSnapshot, Manifest), String> {
         let manifest = self.manifest(id).map_err(|e| e.to_string())?.clone();
         let bytes = self.snapshot(id).map_err(|e| e.to_string())?;

@@ -106,7 +106,7 @@ test("script-written saves follow the show folder layout", () => {
   }
 });
 
-/** Verifies a sanitized seed show keeps its media and can only open with transports off. */
+/** Verifies a sanitized seed show keeps its assets and can only open with transports off. */
 test("sanitized seed shows keep one save with transports off", () => {
   const show = mkdtempSync(join(tmpdir(), "nightfall-seed-show-"));
   try {

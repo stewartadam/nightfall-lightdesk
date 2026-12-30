@@ -6,12 +6,18 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-//! Connects the working draft to the saved show's revision history.
+//! Moves a show between its working draft and its saves.
 //!
-//! The show owns immutable media files in its `assets` folder. The draft is the `draft` folder
-//! inside the show. Its private binding file names the media it still shares with the show's
-//! saves, so opening a show copies only the packages that need real files. New uploads are
-//! written to the draft and take precedence over a binding.
+//! The `nightfall-showfile-storage` crate reads and writes a show's folder on disk: the saves in
+//! `revisions` and the files they use in `assets`. This module is the engine's use of that crate.
+//! It saves the draft as a new revision, opens a revision into the draft, copies a draft out as a
+//! folder that needs nothing from the show, and lists a show's saves.
+//!
+//! An asset is a file the show uses: timeline audio, a board image, a 3D object, a fixture file or
+//! an FX module. Assets in the show's `assets` folder never change. The draft's manifest has an
+//! `assets` entry that lists the assets the draft shares with the show's saves, so opening a show
+//! copies only the packages that need real files. A file uploaded to the draft takes precedence
+//! over the entry of the same name.
 
 use std::{
     fs, io,
@@ -24,7 +30,7 @@ use nightfall::{
 };
 use nightfall_showfile_storage::{
     Asset, Assets, BasedOn, EncodedSnapshot, Manifest, REVISIONS, ShowStorage, ShowStorageWriter,
-    missing_media,
+    missing_assets,
 };
 
 use super::{
@@ -37,7 +43,7 @@ pub(super) fn managed(path: &Path) -> bool {
     ShowStorage::is_show(path)
 }
 
-/// Turn a draft's reference to stored media into the form a save's manifest uses.
+/// Turn a draft's reference to a stored asset into the form a save's manifest uses.
 fn asset(binding: &Binding) -> Asset {
     Asset {
         file: binding.file.clone(),
@@ -45,7 +51,7 @@ fn asset(binding: &Binding) -> Asset {
     }
 }
 
-/// Turn a save's stored media into the form a draft refers to it by.
+/// Turn a save's stored asset into the form a draft refers to it by.
 fn binding(asset: &Asset) -> Binding {
     Binding {
         file: asset.file.clone(),
@@ -55,23 +61,23 @@ fn binding(asset: &Asset) -> Binding {
 
 /// Open a show's saves for reading and report the folders that were left out.
 pub(super) fn open(root: &Path) -> Result<ShowStorage, String> {
-    let history = ShowStorage::open(root)
+    let storage = ShowStorage::open(root)
         .map_err(|error| format!("Cannot read the saves of {}: {error}", root.display()))?;
-    if !history.skipped().is_empty() {
+    if !storage.skipped().is_empty() {
         tracing::warn!(
             "Skipped saves of {} without a manifest: {}",
             root.display(),
-            history.skipped().join(", ")
+            storage.skipped().join(", ")
         );
     }
-    if !history.damaged().is_empty() {
+    if !storage.damaged().is_empty() {
         tracing::warn!(
             "Skipped saves of {} with an unreadable manifest: {}",
             root.display(),
-            history.damaged().join(", ")
+            storage.damaged().join(", ")
         );
     }
-    Ok(history)
+    Ok(storage)
 }
 
 /// Collect the show-relative names of the files in a draft that belong in a revision.
@@ -173,12 +179,12 @@ fn referenced(snapshot: &ShowfileSnapshot, models: &[String], name: &str) -> boo
 }
 
 /// Return the show-relative names of the audio and 3D object bundles that `snapshot` uses and
-/// `assets` does not hold. A save leaves media out when its file is gone.
-pub(super) fn media_without_a_stored_file(
+/// `assets` does not hold. A save leaves out an asset whose file is gone.
+pub(super) fn assets_without_a_stored_file(
     snapshot: &ShowfileSnapshot,
     assets: &Assets,
 ) -> Vec<String> {
-    let mut missing = missing_media(snapshot, assets);
+    let mut missing = missing_assets(snapshot, assets);
     let models = model_bundles(snapshot);
     missing.extend(models.into_iter().filter(|name| !assets.contains_key(name)));
     missing
@@ -195,9 +201,9 @@ pub(super) struct Saved {
 /// Save the draft as the show's newest revision. `based_on` is the save the draft was made from,
 /// read before the draft was rewritten for this save.
 ///
-/// Media the show refers to but no longer has is reported and left out, so it never keeps an
-/// operator from saving. Earlier saves beyond `retention` and media nothing uses any more are
-/// removed only after the new save has been read back from disk.
+/// Assets that the show refers to but no longer has are reported and left out of the save, so a
+/// missing file never keeps an operator from saving. Earlier saves beyond `retention` and assets
+/// that no save uses any more are removed only after the new save has been read back from disk.
 pub(super) fn save(
     root: &Path,
     draft: &Path,
@@ -207,7 +213,7 @@ pub(super) fn save(
     retention: u32,
 ) -> Result<Saved, String> {
     let snapshot = encoded.snapshot();
-    let mut history = ShowStorageWriter::open(root)
+    let mut storage = ShowStorageWriter::open(root)
         .map_err(|error| format!("Cannot open the show for saving: {error}"))?;
 
     let models = model_bundles(snapshot);
@@ -233,32 +239,32 @@ pub(super) fn save(
             left_out.push(name);
             continue;
         }
-        let stored = history
+        let stored = storage
             .intern_file(&name, &draft.join(&name))
             .map_err(|error| format!("Cannot store {name}: {error}"))?;
         assets.insert(name, stored);
     }
-    assets.retain(|_, asset| history.asset_path(asset).is_ok());
-    let missing = media_without_a_stored_file(snapshot, &assets);
+    assets.retain(|_, asset| storage.asset_path(asset).is_ok());
+    let missing = assets_without_a_stored_file(snapshot, &assets);
     if !missing.is_empty() {
         tracing::warn!(
-            "Saved the show without missing media: {}",
+            "Saved the show without missing assets: {}",
             missing.join(", ")
         );
     }
 
     let based_on = based_on.map(|revision| BasedOn { revision });
-    let id = history.publish_snapshot(
+    let id = storage.publish_snapshot(
         encoded,
         &snapshot_hash_label(hash),
         assets,
         based_on,
         retention,
     )?;
-    // Undo can bring back media that only the draft still refers to.
+    // Undo can bring back assets that only the draft still refers to.
     let pinned = bindings.into_values().map(|binding| binding.file).collect();
-    if let Err(error) = history.collect(pinned) {
-        tracing::warn!("Kept unused show media: {error}");
+    if let Err(error) = storage.collect(pinned) {
+        tracing::warn!("Kept unused show assets: {error}");
     }
     Ok(Saved {
         revision: id,
@@ -281,25 +287,25 @@ pub(super) fn selected(path: &Path) -> Result<Option<(ShowStorage, String)>, Str
     } else {
         return Ok(None);
     };
-    let history = open(root)?;
+    let storage = open(root)?;
     let id = id
-        .or_else(|| history.newest().map(|(id, _)| id))
+        .or_else(|| storage.newest().map(|(id, _)| id))
         .map(str::to_owned)
         .ok_or("This show has not been saved yet")?;
-    if history.manifest(&id).is_err() {
+    if storage.manifest(&id).is_err() {
         return Err("This save is no longer available".into());
     }
-    Ok(Some((history, id)))
+    Ok(Some((storage, id)))
 }
 
 /// Prepare a draft folder from a revision.
 ///
-/// Media stays in the saved show when `owns_draft` says that the revision belongs to the draft's
+/// Assets stay in the saved show when `owns_draft` says that the revision belongs to the draft's
 /// own show. Everything else is copied, because packages are found by scanning folders and another
-/// show's media can disappear.
+/// show's assets can disappear.
 /// Missing files are reported and left out, so the rest of the show still opens.
 pub(super) fn checkout(
-    history: &ShowStorage,
+    storage: &ShowStorage,
     manifest: &Manifest,
     owns_draft: bool,
     draft: &Path,
@@ -307,14 +313,14 @@ pub(super) fn checkout(
     fs::create_dir(draft)?;
     let mut bindings = Bindings::new();
     for (name, stored) in &manifest.assets {
-        let object = match history.asset_path(stored) {
+        let object = match storage.asset_path(stored) {
             Ok(object) => object,
             Err(error) => {
                 tracing::warn!("Opened the show without {name}: {error}");
                 continue;
             }
         };
-        if owns_draft && draft_assets::media(name) {
+        if owns_draft && draft_assets::is_asset_name(name) {
             bindings.insert(name.clone(), binding(stored));
         } else {
             let path = draft.join(name);
@@ -325,20 +331,20 @@ pub(super) fn checkout(
     draft_assets::write_bindings(draft, &bindings)
 }
 
-/// Bind the draft to the media of the revision just saved and drop its own copies.
+/// Bind the draft to the assets of the revision just saved and drop its own copies.
 ///
 /// Returns the show-relative names of the copies that were removed, which loaders that remember
 /// file paths have to look up again.
 pub(super) fn bind_saved(root: &Path, draft: &Path) -> io::Result<Vec<String>> {
-    let history = ShowStorage::open(root)?;
-    let (_, manifest) = history
+    let storage = ShowStorage::open(root)?;
+    let (_, manifest) = storage
         .newest()
         .ok_or_else(|| io::Error::other("Missing saved revision"))?;
     let mut bindings = draft_assets::bindings(draft)?;
     let saved: Bindings = manifest
         .assets
         .iter()
-        .filter(|(name, _)| draft_assets::media(name))
+        .filter(|(name, _)| draft_assets::is_asset_name(name))
         .map(|(name, stored)| (name.clone(), binding(stored)))
         .collect();
     bindings.extend(saved.clone());
@@ -354,9 +360,12 @@ pub(super) fn bind_saved(root: &Path, draft: &Path) -> io::Result<Vec<String>> {
     Ok(removed)
 }
 
-/// Forget media that a resumed draft no longer uses. Undo starts empty, so nothing can bring it
+/// Forget assets that a resumed draft no longer uses. Undo starts empty, so nothing can bring it
 /// back.
-pub(super) fn remove_unused_media(snapshot: &ShowfileSnapshot, draft: &Path) -> Result<(), String> {
+pub(super) fn remove_unused_assets(
+    snapshot: &ShowfileSnapshot,
+    draft: &Path,
+) -> Result<(), String> {
     let models = model_bundles(snapshot);
     let mut names = vec![];
     files(draft, draft, &mut names)?;
@@ -378,8 +387,8 @@ pub(super) fn remove_unused_media(snapshot: &ShowfileSnapshot, draft: &Path) -> 
 
 /// Turn a copy of a draft into a folder that needs nothing from the saved show.
 ///
-/// `source` is the draft that was copied to `dest`. Media the saved show no longer has is
-/// reported and left out.
+/// `source` is the draft that was copied to `dest`. Assets that the saved show no longer has
+/// are reported and left out of the copy.
 pub(super) fn materialize(source: &Path, dest: &Path) -> Result<(), String> {
     let expand = || -> io::Result<()> {
         // A manifest that cannot be read names no stored files, and the copy must still happen.
@@ -406,23 +415,23 @@ pub(super) fn materialize(source: &Path, dest: &Path) -> Result<(), String> {
         // The copy holds its files itself, so its manifest lists none.
         draft_assets::write_bindings(dest, &Default::default())
     };
-    expand().map_err(|error| format!("Cannot copy show media: {error}"))
+    expand().map_err(|error| format!("Cannot copy show assets: {error}"))
 }
 
-/// Expand the show at `source` into `staging` when its media is not stored under its own names.
+/// Expand the show at `source` into `staging` when its assets are not stored under their own names.
 /// Returns the folder to read the show's files from.
 ///
-/// Only the media of a saved show that `wanted` accepts by name is copied and checked, so a
+/// Only the assets of a saved show that `wanted` accepts by name are copied and checked, so a
 /// caller that needs part of a show neither waits for the rest nor fails on its damage.
-pub(super) fn plain_media_dir(
+pub(super) fn plain_asset_dir(
     source: &Path,
     staging: &Path,
     wanted: impl Fn(&str) -> bool,
 ) -> Result<PathBuf, String> {
     let expanded = staging.join("show");
-    if let Some((history, id)) = selected(source)? {
-        let manifest = history.manifest(&id).map_err(|error| error.to_string())?;
-        history
+    if let Some((storage, id)) = selected(source)? {
+        let manifest = storage.manifest(&id).map_err(|error| error.to_string())?;
+        storage
             .extract_matching(manifest, &expanded, wanted)
             .map_err(|error| error.to_string())?;
         return Ok(expanded);
@@ -449,9 +458,9 @@ pub(super) fn save_time(id: &str) -> &str {
 /// name decides: it starts with the save time. A save from the same second as the newest
 /// readable one counts as later, because an unneeded message costs less than a save that is
 /// skipped without one.
-pub(super) fn unreadable_latest(history: &ShowStorage) -> Option<&str> {
-    let newest = history.newest().map_or("", |(id, _)| save_time(id));
-    history
+pub(super) fn unreadable_latest(storage: &ShowStorage) -> Option<&str> {
+    let newest = storage.newest().map_or("", |(id, _)| save_time(id));
+    storage
         .damaged()
         .iter()
         .rfind(|damaged| save_time(damaged) >= newest)
@@ -484,11 +493,11 @@ pub(super) fn revisions(root: &Path) -> Result<Vec<(String, PathBuf, u64)>, Stri
         return Ok(vec![]);
     }
     let name = showfile_name_from_dir(root)?;
-    let history = open(root)?;
+    let storage = open(root)?;
     let mut revisions = vec![];
-    let latest_is_listed = usize::from(unreadable_latest(&history).is_none());
-    for id in history.saved().rev().skip(latest_is_listed) {
-        let manifest = history.manifest(id).map_err(|error| error.to_string())?;
+    let latest_is_listed = usize::from(unreadable_latest(&storage).is_none());
+    for id in storage.saved().rev().skip(latest_is_listed) {
+        let manifest = storage.manifest(id).map_err(|error| error.to_string())?;
         revisions.push((
             revision_name(&name, manifest),
             root.join(REVISIONS).join(id),

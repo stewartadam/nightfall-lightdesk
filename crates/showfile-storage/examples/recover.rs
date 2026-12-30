@@ -6,7 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-//! List retained saves or extract an original snapshot plus its media.
+//! List retained saves or extract an original snapshot plus its assets.
 //! cargo run -p nightfall-showfile-storage --example recover -- SHOW [ID NEW_SHOW]
 use std::{env, io, path::Path};
 
@@ -18,12 +18,12 @@ fn main() -> io::Result<()> {
     if args.len() != 1 && args.len() != 3 {
         return Err(io::Error::other("expected SHOW [ID NEW_SHOW]"));
     }
-    let history = ShowStorage::open(Path::new(&args[0]))?;
+    let storage = ShowStorage::open(Path::new(&args[0]))?;
     if args.len() == 3 {
-        return history.recover(&args[1], Path::new(&args[2]));
+        return storage.recover(&args[1], Path::new(&args[2]));
     }
-    for id in history.saved().rev() {
-        let m = history.manifest(id)?;
+    for id in storage.saved().rev() {
+        let m = storage.manifest(id)?;
         println!(
             "{id}  #{}  schema {}  Nightfall {}  {} assets",
             m.sequence,

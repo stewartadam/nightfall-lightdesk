@@ -47,7 +47,6 @@ mod draft;
 mod draft_status;
 pub mod export;
 mod feedback;
-mod history;
 mod http_routes;
 mod import;
 mod listing;
@@ -56,8 +55,9 @@ mod manifest;
 mod paths;
 mod revision;
 mod save;
+mod saved_show;
+mod snapshot_files;
 mod state;
-mod storage;
 mod trash;
 
 #[cfg(all(test, feature = "object-library"))]
@@ -117,11 +117,13 @@ pub(crate) use save::{
     persist_new_showfile_draft_from_world, refresh_clean_snapshot_hash_after_showfile_bootstrap,
     refresh_clean_snapshot_hash_from_world, serialize_showfile_snapshot_json_from_world,
 };
-pub use state::{CurrentShowfile, ShowfileCleanSnapshotHash};
-use storage::{hash_showfile_snapshot_with_metadata, read_showfile_snapshot};
-pub(crate) use storage::{live_showfile_revision, read_showfile_snapshot_from_path};
+use snapshot_files::{hash_showfile_snapshot_with_metadata, read_showfile_snapshot};
+pub(crate) use snapshot_files::{live_showfile_revision, read_showfile_snapshot_from_path};
 #[cfg(test)]
-use storage::{replace_showfile_dir_with_temp, write_showfile_snapshot_with_manifest_to_dir};
+use snapshot_files::{
+    replace_showfile_dir_with_temp, write_showfile_snapshot_with_manifest_to_dir,
+};
+pub use state::{CurrentShowfile, ShowfileCleanSnapshotHash};
 use trash::{
     empty_showfile_trash_in_root, restore_trashed_showfile_in_root, trash_showfile_in_root,
 };

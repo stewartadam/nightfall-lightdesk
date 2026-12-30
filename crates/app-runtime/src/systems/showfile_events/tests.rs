@@ -167,9 +167,9 @@ fn legacy_master_snapshot_value(snapshot: &ShowfileSnapshot) -> serde_json::Valu
 /// Add a save holding raw bytes to a show folder, the way a conversion stores an old save, and
 /// return the save's ID.
 fn store_raw_test_revision(show_dir: &std::path::Path, bytes: &[u8], state_hash: &str) -> String {
-    let mut history =
+    let mut storage =
         nightfall_showfile_storage::ShowStorageWriter::open(show_dir).expect("open test show");
-    history
+    storage
         .publish(
             nightfall_showfile_storage::NewRevision {
                 snapshot: bytes,
@@ -799,13 +799,13 @@ fn saved_baseline_matches_draft_revision_and_discovery() {
             })
             .unwrap()
             .unwrap();
-        let (history, head) = history::selected(&saved).unwrap().unwrap();
-        let (snapshot, _) = history.decode(&head).unwrap();
+        let (storage, head) = saved_show::selected(&saved).unwrap().unwrap();
+        let (snapshot, _) = storage.decode(&head).unwrap();
         assert_eq!(snapshot.cues.len(), id as usize);
         let mut expected = ShowfileCleanSnapshotHash::default();
         update_clean_snapshot_hash(&mut expected, &snapshot).unwrap();
         assert_eq!(baseline, expected);
-        let bytes = history.snapshot(&head).unwrap();
+        let bytes = storage.snapshot(&head).unwrap();
         assert_eq!(
             std::fs::read(draft.join(SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME)).unwrap(),
             bytes
@@ -842,15 +842,15 @@ fn save_managed_show(name: &str, snapshot: &ShowfileSnapshot) -> std::path::Path
     let encoded = nightfall_showfile_storage::EncodedSnapshot::new(snapshot).unwrap();
     let based_on = manifest::draft_base_revision(&draft);
     replace_working_draft_with_saved_snapshot(&encoded, &draft, hash).unwrap();
-    history::save(&saved, &draft, &encoded, hash, based_on, 5).unwrap();
-    history::bind_saved(&saved, &draft).unwrap();
+    saved_show::save(&saved, &draft, &encoded, hash, based_on, 5).unwrap();
+    saved_show::bind_saved(&saved, &draft).unwrap();
     saved
 }
 
-/// A save moves fixture files and FX modules out of the draft into the show's stored media,
+/// A save moves fixture files and FX modules out of the draft into the show's stored assets,
 /// and opening the show again lists them without copying them back.
 #[test]
-fn fixture_files_and_fx_modules_stay_in_stored_media() {
+fn fixture_files_and_fx_modules_stay_in_stored_assets() {
     let (_guard, _root) = managed_show_fixture();
     let snapshot = collect_snapshot(&mut setup_world());
     let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
@@ -914,10 +914,10 @@ fn file_with_an_unstorable_name_is_left_out_and_reported() {
     let hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata).unwrap();
     let encoded = nightfall_showfile_storage::EncodedSnapshot::new(&snapshot).unwrap();
 
-    let result = history::save(&saved, &draft, &encoded, hash, None, 5).unwrap();
+    let result = saved_show::save(&saved, &draft, &encoded, hash, None, 5).unwrap();
     assert_eq!(result.left_out, ["fixtures/spot: v2.gdtf"]);
-    let history = history::open(&saved).unwrap();
-    let (_, manifest) = history.newest().unwrap();
+    let storage = saved_show::open(&saved).unwrap();
+    let (_, manifest) = storage.newest().unwrap();
     assert_eq!(
         manifest.assets.keys().collect::<Vec<_>>(),
         ["fixtures/spot.gdtf"]
@@ -1004,8 +1004,8 @@ fn save_records_the_save_it_is_based_on() {
     /// Save the show and return the new save's ID and the ID of the save it is based on.
     fn save(snapshot: &ShowfileSnapshot, draft: &std::path::Path) -> (String, Option<String>) {
         let saved = save_managed_show("Tour", snapshot);
-        let history = history::open(&saved).unwrap();
-        let (id, manifest) = history.newest().unwrap();
+        let storage = saved_show::open(&saved).unwrap();
+        let (id, manifest) = storage.newest().unwrap();
         manifest::set_draft_base_revision(draft, id).unwrap();
         let based_on = manifest.based_on.as_ref().map(|base| base.revision.clone());
         (id.to_owned(), based_on)
@@ -1036,7 +1036,7 @@ fn unreadable_newest_save_fails_the_load() {
     let (_guard, _root) = managed_show_fixture();
     let mut snapshot = collect_snapshot(&mut setup_world());
     let saved = save_managed_show("Tour", &snapshot);
-    let earlier = history::open(&saved)
+    let earlier = saved_show::open(&saved)
         .unwrap()
         .newest()
         .unwrap()
@@ -1044,7 +1044,7 @@ fn unreadable_newest_save_fails_the_load() {
         .to_owned();
     snapshot.metadata.last_saved_unix_sec += 1;
     save_managed_show("Tour", &snapshot);
-    let newest = history::open(&saved)
+    let newest = saved_show::open(&saved)
         .unwrap()
         .newest()
         .unwrap()
@@ -1166,9 +1166,9 @@ fn missing_audio_does_not_block_saving_or_opening() {
 }
 
 /// An import that takes no timelines, boards or scene objects does not read the source show's
-/// media, so a missing track only fails an import that needs it.
+/// assets, so a missing track only fails an import that needs it.
 #[test]
-fn import_reads_only_the_media_it_takes() {
+fn import_reads_only_the_assets_it_takes() {
     let (_guard, root) = managed_show_fixture();
     let audio = "timeline-audio/track.wav";
     let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
@@ -1180,7 +1180,7 @@ fn import_reads_only_the_media_it_takes() {
     std::fs::create_dir(saved.join("assets")).unwrap();
     let current = collect_snapshot(&mut setup_world());
     let destination = root.path().join("destination");
-    let without_media = ShowfileImportOptions {
+    let without_assets = ShowfileImportOptions {
         timelines: ShowfileImportPolicy::Skip,
         boards: ShowfileImportPolicy::Skip,
         scene_objects: ShowfileImportPolicy::Skip,
@@ -1188,7 +1188,7 @@ fn import_reads_only_the_media_it_takes() {
     };
     let with_timelines = ShowfileImportOptions {
         timelines: ShowfileImportPolicy::Overwrite,
-        ..without_media.clone()
+        ..without_assets.clone()
     };
 
     let prepare = |options: &ShowfileImportOptions| {
@@ -1200,7 +1200,7 @@ fn import_reads_only_the_media_it_takes() {
             &destination,
         )
     };
-    assert_eq!(prepare(&without_media), Ok(()));
+    assert_eq!(prepare(&without_assets), Ok(()));
     assert!(prepare(&with_timelines).is_err());
 
     nightfall::clear_active_show_data_dir();
@@ -1210,7 +1210,7 @@ fn import_reads_only_the_media_it_takes() {
 /// A draft made from another show's folder gets its own audio, so it keeps working when that
 /// folder is removed. The same holds for an import from a draft that shares its show's audio.
 #[test]
-fn media_from_another_show_is_copied() {
+fn assets_from_another_show_is_copied() {
     let (_guard, root) = managed_show_fixture();
     let audio = "timeline-audio/track.wav";
     let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
@@ -1221,7 +1221,7 @@ fn media_from_another_show_is_copied() {
 
     for source in [&saved, &draft] {
         let staging = tempfile::tempdir().unwrap();
-        let plain = history::plain_media_dir(source, staging.path(), |_| true).unwrap();
+        let plain = saved_show::plain_asset_dir(source, staging.path(), |_| true).unwrap();
         assert_eq!(std::fs::read(plain.join(audio)).unwrap(), b"audio");
     }
 
@@ -1236,7 +1236,7 @@ fn media_from_another_show_is_copied() {
 
 /// Resuming a draft drops audio and board images nothing uses, and leaves other files alone.
 #[test]
-fn resumed_draft_forgets_unused_media() {
+fn resumed_draft_forgets_unused_assets() {
     let draft = tempfile::tempdir().unwrap();
     let audio = "timeline-audio/used.wav";
     let unused_image = format!("board-images/{}.png", "a".repeat(64));
@@ -1250,14 +1250,14 @@ fn resumed_draft_forgets_unused_media() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, name).unwrap();
     }
-    history::remove_unused_media(&snapshot_with_audio(audio), draft.path()).unwrap();
+    saved_show::remove_unused_assets(&snapshot_with_audio(audio), draft.path()).unwrap();
     assert!(draft.path().join(audio).is_file());
     assert!(draft.path().join("board-images/notes.txt").is_file());
     assert!(!draft.path().join("timeline-audio/unused.wav").exists());
     assert!(!draft.path().join(unused_image).exists());
 }
 
-/// Editing a cue must leave media untouched. Restoring selects the historical
+/// Editing a cue must leave assets untouched. Restoring selects the historical
 /// contents even if the import reused the same relative filename.
 #[test]
 fn history_reuses_audio_and_restores_the_selected_asset() {
@@ -1285,8 +1285,8 @@ fn history_reuses_audio_and_restores_the_selected_asset() {
         let hash = hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata).unwrap();
         let encoded = nightfall_showfile_storage::EncodedSnapshot::new(snapshot).unwrap();
         replace_working_draft_with_saved_snapshot(&encoded, &draft, hash).unwrap();
-        history::save(&saved, &draft, &encoded, hash, None, 2).unwrap();
-        history::bind_saved(&saved, &draft).unwrap();
+        saved_show::save(&saved, &draft, &encoded, hash, None, 2).unwrap();
+        saved_show::bind_saved(&saved, &draft).unwrap();
         assert!(!draft.join(audio).exists());
     };
     save(&snapshot);
@@ -1316,7 +1316,7 @@ fn history_reuses_audio_and_restores_the_selected_asset() {
         eprintln!("Draft and save wrote {} bytes", end - start);
         assert!(
             end - start < 1024 * 1024,
-            "small edits must not rewrite media"
+            "small edits must not rewrite assets"
         );
     }
     assert_eq!(std::fs::read_dir(saved.join("assets")).unwrap().count(), 1);
@@ -1348,7 +1348,7 @@ fn history_reuses_audio_and_restores_the_selected_asset() {
         b"new"
     );
     let exported = root.path().join("export");
-    history::materialize(&draft, &exported).unwrap();
+    saved_show::materialize(&draft, &exported).unwrap();
     assert_eq!(std::fs::read(exported.join(audio)).unwrap(), b"new");
     assert!(
         nightfall::draft_assets::bindings(&exported)
@@ -1379,7 +1379,7 @@ fn opening_an_earlier_save_keeps_all_saves() {
     let damaged_id = store_raw_test_revision(&show_dir, b"truncated save", "damaged");
     let earlier_id = store_test_revision(&show_dir, &earlier);
     let newest_id = store_raw_test_revision(&show_dir, b"broken newest save", "newest");
-    let listed = history::revisions(&show_dir).expect("list earlier saves");
+    let listed = saved_show::revisions(&show_dir).expect("list earlier saves");
     assert_eq!(listed.len(), 2);
 
     let selection = ShowfileRevisionSelection::from_revision_name(listed[0].0.clone())
@@ -1394,7 +1394,7 @@ fn opening_an_earlier_save_keeps_all_saves() {
         matches!(loaded.variables.get("selected"), Some(VariableValue::String(value)) if value == "earlier")
     );
     assert_eq!(nightfall::active_show_data_dir(), Some(draft_dir.clone()));
-    let saves = history::open(&show_dir).expect("reopen saves");
+    let saves = saved_show::open(&show_dir).expect("reopen saves");
     assert_eq!(
         saves.saved().collect::<Vec<_>>(),
         [damaged_id.as_str(), earlier_id.as_str(), newest_id.as_str()]
@@ -2577,7 +2577,7 @@ fn load_showfile_event_emits_success_result_after_direct_load() {
         "expected load showfile success command result"
     );
     assert_eq!(
-        history::open(&tour_dir)
+        saved_show::open(&tour_dir)
             .unwrap()
             .saved()
             .collect::<Vec<_>>(),
@@ -2618,7 +2618,7 @@ fn load_showfile_revision_event_preserves_saved_showfile_until_save() {
     );
     store_test_revision(&default_dir, &revision_snapshot);
     let saved_id = store_test_revision(&default_dir, &saved_snapshot);
-    let earlier = history::revisions(&default_dir).expect("list earlier saves");
+    let earlier = saved_show::revisions(&default_dir).expect("list earlier saves");
 
     let mut world = setup_world();
     world.insert_resource(Messages::<CommandEnvelope<ShowfileCommand>>::default());
@@ -2646,7 +2646,7 @@ fn load_showfile_revision_event_preserves_saved_showfile_until_save() {
         "expected backup revision load success command result"
     );
     assert_eq!(
-        history::open(&default_dir)
+        saved_show::open(&default_dir)
             .unwrap()
             .newest()
             .map(|(id, _)| id.to_owned()),

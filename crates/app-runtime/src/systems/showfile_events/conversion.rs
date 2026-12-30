@@ -34,7 +34,6 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     backup::copy_directory_recursive,
-    history,
     manifest::read_current_showfile_manifest_from_dir,
     paths::{
         SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME, SHOWFILE_FOLDER_EXTENSION,
@@ -42,7 +41,7 @@ use super::{
         free_showfile_name_in_root, showfile_folder_name, showfile_name_stem,
         showfile_snapshot_path_in_dir,
     },
-    trash,
+    saved_show, trash,
 };
 
 /// Folder that held working drafts in the earlier layout.
@@ -301,7 +300,7 @@ pub(super) fn pending_conversion(data_dir: &Path, shows_root: &Path) -> Option<P
 /// `shows` can need.
 ///
 /// A conversion copies, so it needs at most the size of the shows it converts. Earlier saves
-/// usually share their media with the saved show and shared media is stored once, so most
+/// usually share their assets with the saved show and a shared asset is stored once, so most
 /// conversions use less. A disk whose free space cannot be read does not stop the conversion.
 fn check_free_space(data_dir: &Path, shows: &[OldShow]) -> Result<(), String> {
     let needed: u64 = shows
@@ -419,7 +418,7 @@ fn store_old_save(writer: &mut ShowStorageWriter, folder: &Path) -> Result<(), S
     let snapshot = compressed_snapshot(folder)?;
     let metadata = peek_metadata(&snapshot);
     let mut names = vec![];
-    history::files(folder, folder, &mut names)?;
+    saved_show::files(folder, folder, &mut names)?;
     let mut assets = Assets::new();
     for name in names {
         if name.contains([':', '\\', '\0']) {

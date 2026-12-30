@@ -9,10 +9,10 @@
 //! A show folder that keeps its own saves.
 //!
 //! Each save adds one folder to `revisions/`, named by its save time so that the folders sort in
-//! save order. It holds the compressed snapshot and a manifest naming the media the snapshot
-//! uses. Media is stored once per content in `assets/`, under its original name followed by the
-//! start of its SHA-256 digest, so saving a cue edit leaves the audio where it is. Revisions and
-//! media never change.
+//! save order. It holds the compressed snapshot and a manifest naming the assets the snapshot
+//! uses. An asset is a file the show uses, such as timeline audio or a fixture file. Each asset is
+//! stored once per content in `assets/`, named by its SHA-256 digest, so saving a cue edit leaves
+//! the audio where it is. Revisions and assets never change.
 //!
 //! The revision folders are the list of saves. A save is published by renaming a finished
 //! temporary folder, so a folder with a manifest is always complete. A revision without a
@@ -38,11 +38,11 @@ use tempfile::NamedTempFile;
 #[cfg(feature = "engine")]
 mod engine;
 #[cfg(feature = "engine")]
-pub use engine::{EncodedSnapshot, missing_media};
+pub use engine::{EncodedSnapshot, missing_assets};
 
 /// Container format written by this build, separate from the showfile schema version.
 pub const VERSION: u32 = 2;
-/// Folder of media objects, named by original name and digest.
+/// Folder of assets, named by original name and digest.
 pub const ASSETS: &str = "assets";
 /// Folder of revisions, each a folder named by save time and digest.
 pub const REVISIONS: &str = "revisions";
@@ -55,7 +55,7 @@ const DIGEST_PREFIX_LEN: usize = 8;
 /// Empty file that carries the writer lock.
 const LOCK: &str = ".writer";
 
-/// One stored media file of a revision.
+/// One stored asset of a revision.
 ///
 /// Fields that this build doesn't know are ignored, so a later build can add an optional one
 /// without raising the container version.
@@ -67,7 +67,7 @@ pub struct Asset {
     pub sha256: String,
 }
 
-/// Portable show-relative filenames mapped to the stored media they refer to.
+/// Portable show-relative filenames mapped to the stored assets they refer to.
 pub type Assets = BTreeMap<String, Asset>;
 
 /// One saved state of the show. Its ID combines the save time and a digest of its serialized bytes.
@@ -119,7 +119,7 @@ pub struct NewRevision<'a> {
     pub nightfall_version: &'a str,
     /// Label of the show state the snapshot holds.
     pub state_hash: &'a str,
-    /// Stored media the snapshot uses.
+    /// Stored assets the snapshot uses.
     pub assets: Assets,
     /// The save this one is made from, if any.
     pub based_on: Option<BasedOn>,
@@ -248,7 +248,7 @@ const ASSET_FOLDERS: [(&str, &str); 3] = [
     ("scene-objects", "objects"),
 ];
 
-/// Name a media file after the digest of its contents, inside a folder for its kind, for example
+/// Name an asset after the digest of its contents, inside a folder for its kind, for example
 /// `audio/<digest>.mp3` for a file the show calls `timeline-audio/<timeline>/Opening Track.mp3`.
 /// Two files with the same contents share one stored file whatever the show calls them, and two
 /// different files never share a name. A first folder that [`ASSET_FOLDERS`] doesn't list, such
@@ -267,7 +267,7 @@ pub fn asset_file_name(name: &str, sha256: &str) -> String {
     }
 }
 
-/// Name a media file without the folder it is stored in: its digest, followed by the extension
+/// Name an asset without the folder it is stored in: its digest, followed by the extension
 /// of the name the show uses, in lowercase, so that other programs still know the file's type.
 fn asset_base_name(name: &str, sha256: &str) -> String {
     let original = Path::new(name.rsplit('/').next().unwrap_or(name));
@@ -334,7 +334,7 @@ fn regular(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Reject media names that could lead outside the folder they are extracted into, and stored
+/// Reject asset names that could lead outside the folder they are extracted into, and stored
 /// names that could lead outside the assets folder.
 fn check_names(assets: &Assets) -> io::Result<()> {
     if assets.keys().any(|name| {
@@ -504,7 +504,7 @@ impl ShowStorage {
     }
 
     /// Read a revision's compressed snapshot and check it against the digest in its manifest. Its
-    /// media is not touched, so a missing or damaged track never keeps a show from opening.
+    /// assets are not read, so a missing or damaged track never keeps a show from opening.
     pub fn snapshot(&self, id: &str) -> io::Result<Vec<u8>> {
         let manifest = self.manifest(id)?;
         let folder = self.root.join(REVISIONS).join(id);
@@ -518,7 +518,7 @@ impl ShowStorage {
         Ok(bytes)
     }
 
-    /// Resolve a stored media file that is present, without checking its contents.
+    /// Resolve a stored asset that is present, without checking its contents.
     pub fn asset_path(&self, asset: &Asset) -> io::Result<PathBuf> {
         if !valid_asset_file(&asset.file) {
             return Err(invalid("invalid stored asset"));
@@ -534,7 +534,7 @@ impl ShowStorage {
         Ok(path)
     }
 
-    /// Read a whole stored media file and check it against its digest.
+    /// Read a whole stored asset and check it against its digest.
     pub fn verify_asset(&self, asset: &Asset) -> io::Result<()> {
         if file_digest(&self.asset_path(asset)?)? != asset.sha256 {
             return Err(invalid("asset checksum mismatch"));
@@ -542,13 +542,13 @@ impl ShowStorage {
         Ok(())
     }
 
-    /// Expand a revision's media into a fresh directory under the names the show uses.
+    /// Expand a revision's assets into a fresh directory under the names the show uses.
     pub fn extract(&self, manifest: &Manifest, destination: &Path) -> io::Result<()> {
         self.extract_matching(manifest, destination, |_| true)
     }
 
-    /// Expand the media of a revision that `wanted` accepts by name into a fresh directory.
-    /// Media it rejects is neither read nor checked, so its damage does not fail the call.
+    /// Expand the assets of a revision that `wanted` accepts by name into a fresh directory.
+    /// Assets it rejects are neither read nor checked, so their damage does not fail the call.
     pub fn extract_matching(
         &self,
         manifest: &Manifest,
@@ -608,7 +608,7 @@ impl ShowStorageWriter {
         })
     }
 
-    /// Store a stream as the media file the show calls `name`, and return where it is kept.
+    /// Store a stream as the asset the show calls `name`, and return where it is kept.
     pub fn import(&mut self, name: &str, input: impl Read) -> io::Result<Asset> {
         let parent = self.root.join(ASSETS);
         directory(&parent)?;
@@ -637,7 +637,7 @@ impl ShowStorageWriter {
         Ok(asset)
     }
 
-    /// Store a file as the media file the show calls `name`, writing nothing when the show
+    /// Store a file as the asset the show calls `name`, writing nothing when the show
     /// already holds its contents under that name.
     pub fn intern_file(&mut self, name: &str, path: &Path) -> io::Result<Asset> {
         regular(path)?;
@@ -740,7 +740,7 @@ impl ShowStorageWriter {
         }
     }
 
-    /// Delete stored media that no kept revision and no file name in `pinned` uses, along with
+    /// Delete stored assets that no kept revision and no file name in `pinned` uses, along with
     /// leftovers of interrupted saves.
     ///
     /// Does nothing while a manifest in the show cannot be read, because nothing says what that

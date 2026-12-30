@@ -24,9 +24,9 @@ pub(super) fn effective_save_showfile_name(
 
 /// Have the fixture library look up the show's fixture files again after a save moved them out
 /// of the draft, since it remembers the path of each file it loaded.
-fn refresh_fixture_files(commands: &mut Commands, stored_media: &[String]) {
+fn refresh_fixture_files(commands: &mut Commands, stored_assets: &[String]) {
     #[cfg(feature = "fixture-library")]
-    if let Some(name) = stored_media
+    if let Some(name) = stored_assets
         .iter()
         .find(|name| name.starts_with("fixtures/"))
     {
@@ -39,7 +39,7 @@ fn refresh_fixture_files(commands: &mut Commands, stored_media: &[String]) {
         });
     }
     #[cfg(not(feature = "fixture-library"))]
-    let _ = (commands, stored_media);
+    let _ = (commands, stored_assets);
 }
 
 /// Routes showfile save/load commands and emits their terminal command results.
@@ -109,10 +109,10 @@ pub fn handle_events(
                     }
                     Ok(SavedShowfile {
                         baseline,
-                        stored_media,
+                        stored_assets,
                         left_out,
                     }) => {
-                        refresh_fixture_files(&mut commands, &stored_media);
+                        refresh_fixture_files(&mut commands, &stored_assets);
                         if matches!(&event.command, ShowfileCommand::SaveNamedShowfile(_)) {
                             ui_notifications.write(UiNotification::current_showfile_renamed(
                                 showfile_name.clone(),

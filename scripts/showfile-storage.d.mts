@@ -6,7 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-/** A stored media file, as a save's manifest lists it. */
+/** A stored assets file, as a save's manifest lists it. */
 export interface ShowfileAsset {
   /** Name of the file inside the show's assets folder. */
   file: string;
@@ -69,7 +69,7 @@ export function keepOnlyShowfileRevisionSync(
   keepId: string,
 ): void;
 
-/** Return the path of the stored file behind one media name of a show's newest save. */
+/** Return the path of the stored file behind one asset name of a show's newest save. */
 export function savedShowfileAssetPathSync(
   showfileDir: string,
   name: string,

@@ -13,12 +13,12 @@ use std::io::Write;
 use flate2::{Compression, write::GzEncoder};
 use nightfall_showfile::{CURRENT_SHOWFILE_VERSION, current_showfile_metadata};
 use nightfall_showfile_storage::{
-    Assets, EncodedSnapshot, NewRevision, ShowStorageWriter, missing_media,
+    Assets, EncodedSnapshot, NewRevision, ShowStorageWriter, missing_assets,
 };
 
 /// Store bytes as a revision without parsing them, the way a conversion copies an old save.
-fn save_raw(history: &mut ShowStorageWriter, bytes: &[u8], schema: u32, assets: Assets) -> String {
-    history
+fn save_raw(storage: &mut ShowStorageWriter, bytes: &[u8], schema: u32, assets: Assets) -> String {
+    storage
         .publish(
             NewRevision {
                 snapshot: bytes,
@@ -40,12 +40,12 @@ fn save_raw(history: &mut ShowStorageWriter, bytes: &[u8], schema: u32, assets: 
 #[test]
 fn migrate_the_real_schema_19_demo_and_preserve_original_bytes() {
     let dir = tempfile::tempdir().unwrap();
-    let mut history = ShowStorageWriter::open(&dir.path().join("show")).unwrap();
+    let mut storage = ShowStorageWriter::open(&dir.path().join("show")).unwrap();
     let demo =
         include_bytes!("../../../webui/public/nightfall-demo.nightfall-show/showfile.json.gz");
-    let incomplete = save_raw(&mut history, demo, 19, Assets::new());
-    let (snapshot, manifest) = history.decode(&incomplete).unwrap();
-    assert_eq!(missing_media(&snapshot, &manifest.assets).len(), 2);
+    let incomplete = save_raw(&mut storage, demo, 19, Assets::new());
+    let (snapshot, manifest) = storage.decode(&incomplete).unwrap();
+    assert_eq!(missing_assets(&snapshot, &manifest.assets).len(), 2);
     let mut assets = Assets::new();
     for (timeline, name) in [
         ("098145c1934b4ed6b20078df6c6da180", "lofi.mp3"),
@@ -55,24 +55,24 @@ fn migrate_the_real_schema_19_demo_and_preserve_original_bytes() {
             .join("../app-runtime/assets/sample-audio")
             .join(name);
         let logical = format!("timeline-audio/{timeline}/{name}");
-        let asset = history.intern_file(&logical, &path).unwrap();
+        let asset = storage.intern_file(&logical, &path).unwrap();
         assets.insert(logical, asset);
     }
-    let id = save_raw(&mut history, demo, 19, assets.clone());
-    let (mut restored, manifest) = history.decode(&id).unwrap();
-    assert!(missing_media(&restored, &manifest.assets).is_empty());
+    let id = save_raw(&mut storage, demo, 19, assets.clone());
+    let (mut restored, manifest) = storage.decode(&id).unwrap();
+    assert!(missing_assets(&restored, &manifest.assets).is_empty());
     assert_eq!(restored.metadata.showfile_version, CURRENT_SHOWFILE_VERSION);
     restored.metadata = current_showfile_metadata();
     let encoded = EncodedSnapshot::new(&restored).unwrap();
-    let saved = history
+    let saved = storage
         .publish_snapshot(&encoded, "state", assets, None, 0)
         .unwrap();
-    assert_eq!(history.saved().len(), 3);
+    assert_eq!(storage.saved().len(), 3);
     assert_eq!(
-        history.manifest(&saved).unwrap().showfile_version,
+        storage.manifest(&saved).unwrap().showfile_version,
         CURRENT_SHOWFILE_VERSION
     );
-    assert_eq!(history.snapshot(&id).unwrap(), &demo[..]);
+    assert_eq!(storage.snapshot(&id).unwrap(), &demo[..]);
 }
 
 /// A revision this build cannot read can still be recovered as a standalone folder.

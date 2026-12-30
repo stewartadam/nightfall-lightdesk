@@ -17,7 +17,7 @@ use crate::systems::showfile_events::trash::{
 const NOW_MS: u64 = 1_800_000_000_000;
 
 /// Write an old show folder at `folder` whose show data carries `label` and the save time
-/// `saved_sec`, with one media file.
+/// `saved_sec`, with one asset.
 fn write_old_folder(folder: &Path, label: &str, saved_sec: u64) {
     std::fs::create_dir_all(folder.join("timeline-audio")).unwrap();
     let json = serde_json::json!({
@@ -53,12 +53,12 @@ fn write_old_show(root: &Path, name: &str) {
 
 /// Return the label in the show data of every save of the show at `show_dir`, oldest first.
 fn saved_labels(show_dir: &Path) -> Vec<String> {
-    let history = ShowStorage::open(show_dir).unwrap();
-    history
+    let storage = ShowStorage::open(show_dir).unwrap();
+    storage
         .saved()
         .map(|id| {
             let mut json = String::new();
-            flate2::read::GzDecoder::new(&history.snapshot(id).unwrap()[..])
+            flate2::read::GzDecoder::new(&storage.snapshot(id).unwrap()[..])
                 .read_to_string(&mut json)
                 .unwrap();
             let value: serde_json::Value = serde_json::from_str(&json).unwrap();
@@ -86,7 +86,7 @@ fn backup_names_split_into_show_and_time() {
 }
 
 /// A conversion turns the earlier saves and the saved show into saves in their old order,
-/// keeps the draft, stores shared media once, and moves the originals to Recently deleted.
+/// keeps the draft, stores shared assets once, and moves the originals to Recently deleted.
 #[test]
 fn conversion_keeps_saves_draft_and_originals() {
     let data = tempfile::tempdir().unwrap();
@@ -106,8 +106,8 @@ fn conversion_keeps_saves_draft_and_originals() {
     assert_eq!(report.problems(), None);
     let show = show_dir(&shows_root, "Tour");
     assert_eq!(saved_labels(&show), ["first", "second", "saved"]);
-    let history = ShowStorage::open(&show).unwrap();
-    let (_, newest) = history.newest().unwrap();
+    let storage = ShowStorage::open(&show).unwrap();
+    let (_, newest) = storage.newest().unwrap();
     assert_eq!(newest.timestamp_ms, 300_000);
     assert_eq!(newest.showfile_version, 30);
     assert_eq!(newest.nightfall_version, "0.9.0");

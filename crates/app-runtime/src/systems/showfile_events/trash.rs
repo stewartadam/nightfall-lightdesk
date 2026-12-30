@@ -146,7 +146,7 @@ fn next_trash_entry_id(trash_root: &Path, showfile_name: &str) -> Result<String,
         .ok_or_else(|| format!("failed to allocate a trash entry for {showfile_name}"))
 }
 
-/// Move a show's folder, with its saves, media and draft, into a new trash entry.
+/// Move a show's folder, with its saves, assets and draft, into a new trash entry.
 ///
 /// Returns the trash entry id. Fails without changing anything when the show has no stored
 /// folders.

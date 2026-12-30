@@ -22,7 +22,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 const CONTAINER_VERSION = 2;
 /** Folder of a show that holds one folder per save. */
 const REVISIONS_DIR = "revisions";
-/** Folder of a show that holds the media its saves use. */
+/** Folder of a show that holds the assets its saves use. */
 const ASSETS_DIR = "assets";
 /** Folder of a show that holds its working draft. */
 export const DRAFT_DIR = "draft";
@@ -93,7 +93,7 @@ export function readDraftShowfileJsonSync(showfileDir) {
 
 /**
  * Add a save holding `json` to a show folder, creating the folder when needed, and return the
- * new save's folder name. `assets` maps the names the show uses for its media to the stored
+ * new save's folder name. `assets` maps the names the show uses for its assets to the stored
  * files, as a save's manifest lists them.
  */
 export function writeShowfileRevisionSync(showfileDir, json, assets = {}) {
@@ -137,7 +137,7 @@ export function writeShowfileRevisionSync(showfileDir, json, assets = {}) {
 
 /**
  * Add a save to a show folder that holds the show's newest saved data after `edit` changed it,
- * with the media that save uses, and return the new save's folder name. `edit` receives the
+ * with the assets that save uses, and return the new save's folder name. `edit` receives the
  * parsed show data and changes it in place. Returns `null` for a folder without a save.
  */
 export function saveEditedShowfileSync(showfileDir, edit) {
@@ -154,7 +154,7 @@ export function saveEditedShowfileSync(showfileDir, edit) {
 
 /**
  * Remove everything from a show folder that Nightfall could open instead of the save `keepId`:
- * the other saves and the working draft. Stored media stays.
+ * the other saves and the working draft. Stored assets stay.
  */
 export function keepOnlyShowfileRevisionSync(showfileDir, keepId) {
   for (const { id, dir } of showfileRevisionsSync(showfileDir)) {
@@ -164,7 +164,7 @@ export function keepOnlyShowfileRevisionSync(showfileDir, keepId) {
 }
 
 /**
- * Return the path of the stored file behind one media name of a show's newest save, such as
+ * Return the path of the stored file behind one asset name of a show's newest save, such as
  * `timeline-audio/<id>/track.mp3`.
  */
 export function savedShowfileAssetPathSync(showfileDir, name) {

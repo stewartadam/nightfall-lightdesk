@@ -238,7 +238,7 @@ test("new show optionally includes standalone sample data", async ({
     }),
   );
   expect(saveResult.outcome.type).toBe("Succeeded");
-  // The open draft reads its media from the saved show's stored files.
+  // The open draft reads its assets from the saved show's stored files.
   const savedShow = join(
     backendSlot.dataDir,
     "shows",

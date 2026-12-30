@@ -101,7 +101,7 @@ The engine writes the snapshot gzip-compressed. It also reads a plain `showfile.
 
 Files that a show refers to live inside its folder, and the snapshot refers to them by relative path. A timeline stores the path of its audio file, such as `timeline-audio/<timeline-uid>/<timestamp>-track.wav`. A save lists only the audio files, scene object copies, and board images that its snapshot refers to, plus any other files in the draft. The draft keeps unused ones so that undo can bring them back, until the next load of that draft starts a new undo history and removes them.
 
-A show can refer to a file that is missing, for example after an import without its media. The engine still saves the show. Opening such a show logs the missing files.
+A show can refer to a file that is missing, for example after an import without its assets. The engine still saves the show. Opening such a show logs the missing files.
 
 ### Data directories
 
@@ -348,17 +348,17 @@ A migration upgrades a showfile by one schema version, working on the raw JSON b
 | Settings sections and how the showfile saves them | `crates/engine/src/settings.rs`, `crates/showfile/src/contributors/desk_state.rs` |
 | Showfile commands, such as save, load, delete, and import | `crates/app-runtime/src/systems/showfile_events/commands.rs` |
 | Folder names and paths | `crates/app-runtime/src/systems/showfile_events/paths.rs` |
-| Reading and writing snapshots and manifests | `crates/app-runtime/src/systems/showfile_events/storage.rs`, `crates/app-runtime/src/systems/showfile_events/manifest.rs` |
-| Saving to and opening from revisions | `crates/app-runtime/src/systems/showfile_events/history.rs` |
+| Reading and writing snapshots and manifests | `crates/app-runtime/src/systems/showfile_events/snapshot_files.rs`, `crates/app-runtime/src/systems/showfile_events/manifest.rs` |
+| Saving to and opening from revisions | `crates/app-runtime/src/systems/showfile_events/saved_show.rs` |
 | Finding a draft's files in the saved show | `crates/common/src/draft_assets.rs` |
 | Saves, stored files, and the writer lock | `crates/showfile-storage/src/lib.rs` |
 | The draft's map of stored files | `crates/common/src/draft_assets.rs` |
 | Converting shows from earlier versions | `crates/app-runtime/src/systems/showfile_events/conversion.rs` |
-| Saving, drafts, and trash | `crates/app-runtime/src/systems/showfile_events/save.rs`, `history.rs`, `draft.rs`, `trash.rs` in the same folder |
+| Saving, drafts, and trash | `crates/app-runtime/src/systems/showfile_events/save.rs`, `saved_show.rs`, `draft.rs`, `trash.rs` in the same folder |
 | Board image uploads, import copies, and cleanup | `crates/app-runtime/src/systems/showfile_events/board_images.rs` |
 | Periodic and last-client draft saves | `crates/app-runtime/src/composition.rs` |
 | Draft save status sent to clients | `crates/app-runtime/src/systems/showfile_events/draft_status.rs` |
-| Snapshot hashing for unsaved-change checks | `crates/app-runtime/src/systems/showfile_events/storage.rs` |
+| Snapshot hashing for unsaved-change checks | `crates/app-runtime/src/systems/showfile_events/snapshot_files.rs` |
 | Data directory, failover folder, and active show folder | `crates/common/src/lib.rs` |
 | Move from the data directory of earlier versions | `crates/app-runtime/src/data_dir_move.rs` |
 | World factory and bootstrap sources | `crates/app-runtime/src/world_factory.rs` |

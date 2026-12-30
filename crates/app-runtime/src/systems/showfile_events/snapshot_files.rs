@@ -6,6 +6,13 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+//! Reads and writes a show's snapshot file, `showfile.json` or `showfile.json.gz`.
+//!
+//! Writing serializes a snapshot, writes it with its manifest into a temporary folder, and then
+//! replaces the target folder, so an interrupted write leaves the earlier files in place. Reading
+//! decompresses a snapshot, refuses one larger than the size limit, and parses it. The module
+//! also hashes a snapshot for the unsaved-changes check.
+
 use std::{
     hash::{Hash, Hasher},
     io::{Read, Write},
@@ -217,14 +224,14 @@ pub(super) fn read_showfile_snapshot(name: Option<&str>) -> Result<ShowfileSnaps
 
 /// Read and deserialize a showfile snapshot from an explicit path.
 pub(crate) fn read_showfile_snapshot_from_path(path: &Path) -> Result<ShowfileSnapshot, String> {
-    // Never combine a stale discovery snapshot with a newer set of media.
+    // Never combine a stale discovery snapshot with a newer set of assets.
     let root = if path.is_file() && path.ends_with(SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME) {
         path.parent().unwrap_or(path)
     } else {
         path
     };
-    if let Some((history, id)) = super::history::selected(root)? {
-        return history.decode(&id).map(|(snapshot, _)| snapshot);
+    if let Some((storage, id)) = super::saved_show::selected(root)? {
+        return storage.decode(&id).map(|(snapshot, _)| snapshot);
     }
     let path = showfile_snapshot_path_from_path(path);
     let filename = path.display().to_string();

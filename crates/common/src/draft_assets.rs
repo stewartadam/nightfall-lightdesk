@@ -6,11 +6,11 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-//! Draft writers always use local paths. Readers may use the show's stored media.
+//! Draft writers always use local paths. Readers may use the show's stored assets.
 //!
-//! A draft lives in the `draft` folder of its show. The `assets` entry of its manifest names the
-//! media it shares with the show's saves, which stays in the show's `assets` folder instead of
-//! being copied.
+//! A draft lives in the `draft` folder of its show. The `assets` entry of its manifest lists the
+//! assets it shares with the show's saves. Those assets stay in the show's `assets` folder instead
+//! of being copied.
 
 use std::{
     collections::BTreeMap,
@@ -74,10 +74,10 @@ pub fn update_manifest(root: &Path, edit: impl FnOnce(&mut ManifestFields)) -> i
 }
 /// Name of a show's working draft folder.
 pub const DRAFT_DIR: &str = "draft";
-/// Name of a show's folder of stored media.
+/// Name of a show's folder of stored assets.
 pub const ASSETS_DIR: &str = "assets";
 
-/// A stored media file that a draft uses without holding a copy.
+/// A stored asset that a draft uses without holding a copy.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Binding {
@@ -87,11 +87,11 @@ pub struct Binding {
     pub sha256: String,
 }
 
-/// Logical media paths and the stored files they refer to.
+/// Logical asset paths and the stored files they refer to.
 pub type Bindings = BTreeMap<String, Binding>;
 
 /// Folders of a show whose files can stay in the show's assets folder while a draft uses them.
-const MEDIA_DIRS: [&str; 5] = [
+const ASSET_DIRS: [&str; 5] = [
     "timeline-audio",
     "board-images",
     "scene-objects",
@@ -99,13 +99,13 @@ const MEDIA_DIRS: [&str; 5] = [
     "fx-modules",
 ];
 
-/// Only portable names in the folders of [`MEDIA_DIRS`] are eligible for indirection.
-pub fn media(name: &str) -> bool {
+/// Only portable names in the folders of [`ASSET_DIRS`] are eligible for indirection.
+pub fn is_asset_name(name: &str) -> bool {
     !name.contains([':', '\\', '\0'])
         && !name.split('/').any(|part| matches!(part, "" | "." | ".."))
         && name
             .split_once('/')
-            .is_some_and(|(directory, _)| MEDIA_DIRS.contains(&directory))
+            .is_some_and(|(directory, _)| ASSET_DIRS.contains(&directory))
 }
 
 /// Return whether a stored file name stays inside the assets folder: a plain file name, or one
@@ -130,7 +130,7 @@ pub fn bindings(root: &Path) -> io::Result<Bindings> {
     };
     let map: Bindings = serde_json::from_value(assets)?;
     for (name, binding) in &map {
-        if !media(name)
+        if !is_asset_name(name)
             || !stored_file(&binding.file)
             || binding.sha256.len() != 64
             || !binding
@@ -138,7 +138,7 @@ pub fn bindings(root: &Path) -> io::Result<Bindings> {
                 .bytes()
                 .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
         {
-            return Err(io::Error::other("Invalid media reference"));
+            return Err(io::Error::other("Invalid asset reference"));
         }
     }
     Ok(map)
@@ -147,10 +147,10 @@ pub fn bindings(root: &Path) -> io::Result<Bindings> {
 /// Return the folder a file of the draft is served from and the file itself.
 ///
 /// The backing location is derived from the mounted draft, never from a path in metadata. A file
-/// in the draft wins over a binding, so a new upload replaces the saved media right away.
+/// in the draft wins over a binding, so a new upload replaces the saved asset right away.
 pub fn resolve(root: &Path, name: &str) -> io::Result<(PathBuf, PathBuf)> {
     let local = root.join(name);
-    if media(name)
+    if is_asset_name(name)
         && !local.try_exists()?
         && let Some(binding) = bindings(root)?.get(name)
     {
@@ -185,7 +185,7 @@ pub fn write_bindings(root: &Path, bindings: &Bindings) -> io::Result<()> {
 
 /// List the files directly inside one folder of a draft, as file name and readable path.
 ///
-/// Files the draft holds come first and hide stored media of the same name. Stored media that
+/// Files the draft holds come first and hide stored assets of the same name. A stored asset that
 /// is no longer in the assets folder is left out. The result is sorted by file name.
 pub fn list(root: &Path, directory: &str) -> io::Result<Vec<(String, PathBuf)>> {
     let mut files = BTreeMap::new();
@@ -219,7 +219,7 @@ pub fn list(root: &Path, directory: &str) -> io::Result<Vec<(String, PathBuf)>> 
     Ok(files.into_iter().collect())
 }
 
-/// Stop a draft from using stored media kept in `object`, a file of the show's assets folder.
+/// Stop a draft from using the stored asset kept in `object`, a file of the show's assets folder.
 ///
 /// Returns whether a reference was removed. The stored file itself stays, because earlier saves
 /// still use it.

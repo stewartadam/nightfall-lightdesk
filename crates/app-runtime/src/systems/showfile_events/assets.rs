@@ -57,7 +57,7 @@ pub(super) fn prepare_imported_showfile_assets(
     };
     let staging = tempfile::tempdir().map_err(|error| error.to_string())?;
     let source_show_data_dir =
-        super::history::plain_media_dir(source_show_data_dir, staging.path(), wanted)?;
+        super::saved_show::plain_asset_dir(source_show_data_dir, staging.path(), wanted)?;
     let source_show_data_dir = source_show_data_dir.as_path();
 
     copy_imported_timeline_audio_assets(

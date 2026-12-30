@@ -83,7 +83,7 @@ const INCOMING_DIR_NAME: &str = ".incoming";
 /// Suffix of a show folder.
 const SHOW_FOLDER_SUFFIX: &str = ".nightfall-show";
 /// Folder inside a failover show that holds the newest copy received from the primary. The
-/// show's own draft, saves and media sit beside it and are not replaced by a newer copy.
+/// show's own draft, saves and assets sit beside it and are not replaced by a newer copy.
 pub(crate) const MIRROR_DIR_NAME: &str = "mirror";
 
 /// Name of the primary's pairing cookie, which carries its port.

@@ -331,7 +331,7 @@ async fn serve_current_showfile_resource(
 
     if is_snapshot {
         return match tokio::task::spawn_blocking(move || {
-            super::storage::read_showfile_json_from_path(&canonical_resource_path)
+            super::snapshot_files::read_showfile_json_from_path(&canonical_resource_path)
         })
         .await
         {
