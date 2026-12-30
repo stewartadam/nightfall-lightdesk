@@ -131,8 +131,8 @@ pub(super) fn save(
         .map_err(|error| format!("Cannot open the show for saving: {error}"))?;
 
     let models = model_bundles(snapshot);
-    let bindings = shared_assets(draft).map_err(|error| error.to_string())?;
-    let mut assets: Assets = bindings
+    let shared = shared_assets(draft).map_err(|error| error.to_string())?;
+    let mut assets: Assets = shared
         .iter()
         .filter(|(name, _)| referenced(snapshot, &models, name))
         .map(|(name, shared)| (name.clone(), shared.clone()))
@@ -177,7 +177,7 @@ pub(super) fn save(
         retention,
     )?;
     // Undo can bring back assets that only the draft still refers to.
-    let pinned = bindings.into_values().map(|binding| binding.file).collect();
+    let pinned = shared.into_values().map(|asset| asset.file).collect();
     if let Err(error) = storage.collect(pinned) {
         tracing::warn!("Kept unused show assets: {error}");
     }
@@ -226,7 +226,7 @@ pub(super) fn checkout(
     draft: &Path,
 ) -> io::Result<()> {
     fs::create_dir(draft)?;
-    let mut bindings = Assets::new();
+    let mut shared = Assets::new();
     for (name, stored) in &manifest.assets {
         let object = match storage.asset_path(stored) {
             Ok(object) => object,
@@ -236,14 +236,14 @@ pub(super) fn checkout(
             }
         };
         if owns_draft && is_asset_name(name) {
-            bindings.insert(name.clone(), stored.clone());
+            shared.insert(name.clone(), stored.clone());
         } else {
             let path = draft.join(name);
             fs::create_dir_all(path.parent().unwrap_or(draft))?;
             fs::copy(object, path)?;
         }
     }
-    write_shared_assets(draft, &bindings)
+    write_shared_assets(draft, &shared)
 }
 
 /// Return the part of a save's folder name that gives its save time, such as `20261224T100947Z`.

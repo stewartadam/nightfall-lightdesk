@@ -51,10 +51,11 @@ pub(super) fn save_showfile(
     if let Err(error) = manifest::set_draft_base_revision(&draft_dir, &revision) {
         tracing::warn!("The draft does not record the save it belongs to: {error}");
     }
-    let stored_assets = assets::bind_saved(&saved_dir, &draft_dir).unwrap_or_else(|error| {
-        tracing::warn!("Show saved with local draft assets: {error}");
-        vec![]
-    });
+    let stored_assets =
+        assets::share_saved_assets(&saved_dir, &draft_dir).unwrap_or_else(|error| {
+            tracing::warn!("Show saved with local draft assets: {error}");
+            vec![]
+        });
     tracing::debug!("Saved {} as {revision}", saved_dir.display());
     Ok(SavedShowfile {
         baseline: ShowfileCleanSnapshotHash {

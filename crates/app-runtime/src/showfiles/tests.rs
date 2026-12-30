@@ -843,7 +843,7 @@ fn save_managed_show(name: &str, snapshot: &ShowfileSnapshot) -> std::path::Path
     let based_on = manifest::draft_base_revision(&draft);
     replace_working_draft_with_saved_snapshot(&encoded, &draft, hash).unwrap();
     revisions::save(&saved, &draft, &encoded, hash, based_on, 5).unwrap();
-    assets::bind_saved(&saved, &draft).unwrap();
+    assets::share_saved_assets(&saved, &draft).unwrap();
     saved
 }
 
@@ -1294,7 +1294,7 @@ fn history_reuses_audio_and_restores_the_selected_asset() {
         let encoded = super::snapshot::EncodedSnapshot::new(snapshot).unwrap();
         replace_working_draft_with_saved_snapshot(&encoded, &draft, hash).unwrap();
         revisions::save(&saved, &draft, &encoded, hash, None, 2).unwrap();
-        assets::bind_saved(&saved, &draft).unwrap();
+        assets::share_saved_assets(&saved, &draft).unwrap();
         assert!(!draft.join(audio).exists());
     };
     save(&snapshot);

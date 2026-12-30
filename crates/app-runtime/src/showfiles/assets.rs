@@ -441,24 +441,24 @@ pub(super) fn assets_without_a_stored_file(
     missing
 }
 
-/// Bind the draft to the assets of the revision just saved and drop its own copies.
+/// Make the draft share the assets of the revision just saved and drop its own copies.
 ///
 /// Returns the show-relative names of the copies that were removed, which loaders that remember
 /// file paths have to look up again.
-pub(super) fn bind_saved(root: &Path, draft: &Path) -> io::Result<Vec<String>> {
+pub(super) fn share_saved_assets(root: &Path, draft: &Path) -> io::Result<Vec<String>> {
     let storage = ShowStorage::open(root)?;
     let (_, manifest) = storage
         .newest()
         .ok_or_else(|| io::Error::other("Missing saved revision"))?;
-    let mut bindings = shared_assets(draft)?;
+    let mut shared = shared_assets(draft)?;
     let saved: Assets = manifest
         .assets
         .iter()
         .filter(|(name, _)| is_asset_name(name))
         .map(|(name, stored)| (name.clone(), stored.clone()))
         .collect();
-    bindings.extend(saved.clone());
-    write_shared_assets(draft, &bindings)?;
+    shared.extend(saved.clone());
+    write_shared_assets(draft, &shared)?;
     let mut removed = vec![];
     for name in saved.into_keys() {
         match fs::remove_file(draft.join(&name)) {
@@ -509,11 +509,11 @@ pub(super) fn remove_unreferenced_assets(
             let _ = fs::remove_dir(parent);
         }
     }
-    let mut bindings = shared_assets(folder).map_err(|error| error.to_string())?;
-    let before = bindings.len();
-    bindings.retain(|name, _| !unreferenced(name));
-    if bindings.len() != before {
-        write_shared_assets(folder, &bindings).map_err(|error| error.to_string())?;
+    let mut shared = shared_assets(folder).map_err(|error| error.to_string())?;
+    let before = shared.len();
+    shared.retain(|name, _| !unreferenced(name));
+    if shared.len() != before {
+        write_shared_assets(folder, &shared).map_err(|error| error.to_string())?;
     }
     Ok(())
 }
@@ -525,14 +525,14 @@ pub(super) fn remove_unreferenced_assets(
 pub(super) fn materialize(source: &Path, dest: &Path) -> Result<(), String> {
     let expand = || -> io::Result<()> {
         // A manifest that cannot be read names no stored files, and the copy must still happen.
-        let bindings = shared_assets(source).unwrap_or_else(|error| {
+        let shared = shared_assets(source).unwrap_or_else(|error| {
             tracing::warn!(
                 "Cannot read the manifest of {}: {error}. Copied the show without its stored files",
                 source.display()
             );
             Default::default()
         });
-        for name in bindings.keys() {
+        for name in shared.keys() {
             let target = dest.join(name);
             if target.try_exists()? {
                 continue;
