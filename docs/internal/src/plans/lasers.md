@@ -6,7 +6,7 @@ The [laser requirements and design](../requirements/lasers.md) describe the oper
 
 ## Delivery order
 
-Build from virtual playback through controlled hardware commissioning. Research device constraints immediately so they inform the scan model. Keep physical transmission disabled through phase 4. A missing device can delay its own commissioning without blocking virtual development.
+Build from virtual playback through controlled hardware commissioning. Research device constraints immediately so they inform the scan model. Allow read-only status queries in phase 0. Keep point transmission and emission disabled through phase 4. A missing device can delay its own commissioning without blocking virtual development.
 
 ### Phase 0 — Architecture and feasibility
 
@@ -14,14 +14,16 @@ Build from virtual playback through controlled hardware commissioning. Research 
 2. Agree on the coordinate conventions, timing contract and frame ownership below. Prototype a known fan, a closed circle and two disconnected strokes. Record expected path order, winding, blanking and frame boundaries for native and WASM tests.
 3. Build the device evidence table described under [hardware qualification](#hardware-qualification). Check existing Rust crates, vendor SDKs, target platforms, licensing and redistribution before choosing adapters. Investigate FB4 access early.
 4. Record baseline engine tick time, memory, preview bandwidth, CPU and GPU frame times for one and four virtual projectors. Select representative native and browser machines and set regression thresholds from those measurements. Document which faults require independent hardware protection.
+5. Decide how the desk records multiple layers and pattern references. Fixture parameter metadata has numeric DMX bounds. Prototype stable layer IDs with typed pattern references and numeric controls per layer. Avoid encoding asset identity as a fader value. Compare a fixture element per layer with a separate layer record linked to the fixture. Exercise two layers using the same pattern, independent FX, reorder, cue tracking, programmer release, deletion, undo and save/reload. Record the chosen ownership, merge and serialization rules before phase 1.
+6. With emission physically inhibited, identify each available LaserCube MK2 over Ethernet using only audited discovery and status requests. Record identity, firmware, connection type, free and maximum buffer points and reported output state where available. Capture a sanitized response for parser tests. Verify no enable, rate change or sample packets were sent. If the units are unreachable, record this as an outstanding physical check before commissioning. Idle capacity cannot establish stop latency under load.
 
-**Exit when** the examples can be evaluated deterministically, the clock and coordinate conventions are documented, and each hardware unknown has a verification method. Leave unavailable measurements explicitly open.
+**Exit when** the examples can be evaluated deterministically, the layer model, clock and coordinate conventions are documented, and each hardware unknown has a verification method. Leave unavailable measurements explicitly open.
 
 ### Phase 1 — Virtual projector and aerial preview
 
 1. Patch an addressless RGB projector, position its aperture in the scene and bind it to a virtual DAC. Add a default virtual zone. Persist fixture, pattern and layer references.
 2. Generate a line, fan, circle, tunnel and wave. Implement color, intensity, size, position and rotation. Produce timed points, explicit blanked moves and basic point accounting before building the preview.
-3. Add the full-workspace Designer, animated pool and 2D path view. Feed the same processed frame to the virtual DAC and 3D renderer. Start with a single sheet and cone in haze, then render several projectors.
+3. Add the full-workspace Designer, animated pool and 2D path view. Feed the same versioned layer state to the virtual output worker and the Visualizer worker. Compare their independently generated scans. Start with a single sheet and cone in haze, then render several projectors.
 
 **Exit when** a designer can create, edit, undo, save and reopen a four-projector look in native and embedded browser builds. Check the aperture origin, fan spread, hollow cone and gaps between strokes from several cameras. Verify that switching layouts restores the previous workspace.
 
@@ -35,8 +37,8 @@ Build from virtual playback through controlled hardware commissioning. Research 
 
 ### Phase 3 — Designer and scan fidelity
 
-1. Add vector editing, additional generators and animation controls. Prioritize paths useful for aerial effects. Evaluate ILDA and SVG import against representative files.
-2. Implement path optimization, device-specific timing compensation, per-layer cost reporting and the scan inspector. Add budgeted crossfades and compatible path morphs after transition validation is in place.
+1. Implement path optimization, device-specific timing compensation, per-layer cost reporting and the scan inspector on procedural test cases. Prove optimization preserves blanking, color boundaries and intentional order before adding new path sources.
+2. Build the vector editor, additional generators and animation controls on the tested path pipeline. Evaluate ILDA and SVG imports against the same cases. Add budgeted crossfades and compatible morphs after transition validation.
 3. Add scene intersections, occlusion, persistence and quality controls. Compare idealized geometry with processed scans. Limit surface rendering to what helps aim and understand aerial beams.
 
 **Exit when** designers can identify an expensive path, edit it and see the change in refresh and dwell. Check that optimization preserves blanked gaps, color boundaries and intentional drawing order. Compare the reference show with phase 0 performance baselines.
@@ -47,7 +49,7 @@ Build from virtual playback through controlled hardware commissioning. Research 
 2. Implement the output lifecycle against a simulated transport. Inject stale data, repeated points, malformed scans, slow consumers, queue saturation, disconnects and delayed acknowledgements.
 3. Exercise blackout while every queue is full. Replace the show, change calibration, restart a worker and reconnect a device during playback. Verify that old frames cannot return after recovery.
 
-**Exit when** the virtual fault matrix passes, the monitor explains every inhibition and the required independent protections and controlled test procedure have been reviewed. This gate permits controlled hardware testing only.
+**Exit when** the virtual fault matrix, client authorization and backup takeover tests pass, the monitor explains every inhibition and the required independent protections and controlled test procedure have been reviewed. This gate permits controlled hardware testing only.
 
 ### Phase 5 — LaserCube MK2 commissioning
 
@@ -59,7 +61,7 @@ Build from virtual playback through controlled hardware commissioning. Research 
 
 ### Phase 6 — Additional devices and touring workflows
 
-Apply the same adapter contract and tests to Ether Dream, then Helios, then individual USB DACs as available. Decide FB4 scope from the phase 0 evidence. Extend synchronization tests to mixed devices. Rebind the reference show at a second virtual venue and verify that programming survives while installation approval resets.
+Apply the same adapter contract and tests to IDN using a software receiver first, then Ether Dream, Helios, then individual USB DACs as available. Decide FB4 scope from the phase 0 evidence. Extend synchronization tests to mixed devices. Rebind the reference show at a second virtual venue and verify that programming survives while installation approval resets.
 
 **Exit per adapter** requires results on real hardware. Simulated coverage can ship for development with the physical path disabled. Revisit shared canvases, advanced mapping and projected graphics separately if aerial design needs justify them.
 
@@ -71,8 +73,8 @@ Proposed paths under `crates/` group work by responsibility. Start with modules 
 | --- | --- | --- |
 | `laser-model` | `pattern`, `layer`, `projector`, `zone`, `frame`, `capabilities` | Serializable asset definitions, stable references, typed coordinate spaces, point and frame metadata, device limits and diagnostic reason codes. No ECS or I/O. |
 | `laser-processing` | `generators`, `mapping`, `paths`, `sampling`, `validation`, `budget` | Pure evaluation from model inputs and prior scan state to validated samples or an explained rejection. Include a portable virtual DAC with an injected clock for tests and the browser. |
-| `laser-playback` | `plugin`, `parameters`, `layers`, `transitions`, `schedule`, `preview` | Bevy integration, merged fixture values, show-time evaluation, per-projector work and publication of preview and output frames. Use SystemParams to group ECS dependencies. |
-| `output_laser` | `service`, `binding`, `queue`, `health`, `adapters` | Native workers, device claims, transport clocks, authorization, cancellation and device feedback. Keep vendor libraries behind their adapters. |
+| `laser-playback` | `plugin`, `parameters`, `layers`, `transitions`, `schedule`, `preview` | Bevy integration, merged fixture values, show-time evaluation, publication of immutable per-projector layer snapshots to native and preview workers. Use SystemParams to group ECS dependencies. |
+| `output_laser` | `service`, `binding`, `queue`, `health`, `adapters` | Native scan generation through shared processing, transport workers, device claims, transport clocks, authorization, cancellation and device feedback. Keep vendor libraries behind their adapters. |
 
 Keep model and processing portable. Follow the shared `fixture-model` approach for native and WASM evaluation. Compose playback and native services in the runtime so processing never depends on transport or the UI. The embedded demo uses the virtual sink only.
 
@@ -81,9 +83,20 @@ Keep model and processing portable. Follow the shared `fixture-model` approach f
 | `fixtures`, `fixture-model`, `programming`, `selection` | Reuse fixture identity, grouping, attributes, presets and targeted intensity scaling. Avoid allocating DMX slots for scan samples. |
 | `cues`, `clips`, `composition`, `fx`, `timeline`, `tempo`, `timecode` | Resolve active sources and transitions on the existing show clock. Feed merged controls to playback once per evaluation. |
 | `showfile`, `references`, `undo` | Persist creative definitions and logical mappings, track dependents and restore references atomically on undo. Exclude physical authorization and transient queues. |
-| `wasm-bridge`, `browser-runtime`, `websocket` | Share model types, expose commands and publish bounded preview snapshots and diagnostics to subscribed clients. |
+| `wasm-bridge`, `browser-runtime`, `websocket` | Share model types, expose commands and publish layer snapshots, versioned asset changes and diagnostics to subscribed clients. |
 | `scene-objects`, `webui/features/visualizer` | Resolve aperture pose and intersections, reuse scene geometry, preview scheduling, quality profiles and GPU timing. |
 | `service_host`, `io` | Reuse worker lifecycle primitives. Evaluate the shared tick grid for host scheduling. Measure device clocks separately. |
+
+### State, scan and preview contracts
+
+The [engine frame loop](../engine/frame-loop.md) follows the configured DMX cadence, usually 44 Hz. It can miss a delivery deadline during expensive work. Measure publication gaps during large patches and saves in phase 0. Keep tessellation, scan validation and DAC refill off the engine thread.
+
+1. After merging the desk controls, `laser-playback` publishes an immutable snapshot with layer IDs, resolved parameters, pattern revisions, transition timing, show-time anchor, deterministic seeds, projector profile, zone revision, generation, sequence and producer timestamp. Publish fresh state even for a held cue. Publish asset revisions once and switch references atomically.
+2. A native output worker takes the latest complete snapshot and evaluates `laser-processing` for each presentation time. Keep expensive path preparation outside the refill callback. Bound scan work and queue depth per device. An independent expiry and blackout path must still run if generation stalls.
+3. Send layer state and referenced asset changes to the Visualizer worker. Run the same processing in WASM at the preview time. Drop obsolete snapshots, request missing revisions and flag incomplete or incompatible previews. Keep physical authority entirely native. Send actual output status separately so a simulated look cannot obscure a blackout.
+4. Only the scan inspector can request full point frames over the client connection. Serve bounded, rate-limited captures with state sequence, prior boundary context, processing version and timing. Distinguish locally reconstructed samples from captured native commands and device feedback. No subscriber can block refill.
+
+Compare workers with identical inputs, evaluation time and preceding scan state. Check numeric tolerances, exact blanking and ordering, then test dropped updates, slow browsers and version changes. Measure bandwidth and client CPU cost with several viewers. A client that skipped history cannot claim exact dwell or transition parity.
 
 ### Frame contract
 
@@ -92,6 +105,10 @@ Keep editable paths in normalized pattern coordinates. Define the origin, positi
 Each frame carries projector and binding identity, calibration revision, playback generation, sequence number, intended presentation time, expiry, point rate and ordered samples. Each sample contains X, Y, RGB and explicit blanking. Derive sample time from its index and point rate. Keep source layer and path ranges for inspection without duplicating the whole drawing per sample.
 
 Use show time for animation and a monotonic clock for delivery deadlines. A seek changes the show-time mapping and invalidates queued work. Validate the boundary from the actual preceding output state. If the predecessor is unknown or a frame is skipped, inhibit continuation until a validated blanked restart is possible. Reject stale generations even if a late worker finishes successfully.
+
+**Stale state means blackout.** Set a monotonic expiry from the engine publication time and a maximum age determined during qualification. Each scan expires at the earlier of its own deadline and the source expiry. Reject late work and budget queued playback, cancellation latency and uncertainty against that deadline. Recomputing, retrying or receiving a heartbeat cannot renew stale input. Never loop the last scan or hold a lit sample to bridge a gap.
+
+On expiry, latch blackout for the affected output and dependent groups, discard pending work and request device blanking and cancellation. Report unknown physical state if unconfirmed. Fresh input alone cannot restart output. Require clearance and explicit rearming. Test just before, at and after expiry with a moving scan, a stalled save, a large patch, a full device queue and a live worker processing frozen state. If measured device behavior cannot satisfy the approved bound, keep live output disabled. Invalidate affected output before applying a patch that changes a binding or safety constraint. The expiry window applies only while the prior configuration remains valid.
 
 ## Authoring and live operation
 
@@ -195,10 +212,14 @@ Use `service_host::WorkerSlot` for native worker lifetime. Keep device traffic o
 
 Start disarmed. Discovery permits inspection. A verified binding, current calibration, valid scan and healthy service permit an explicit arm request. Only an authorized stream can emit. Clearing a fault or a blackout returns to disarmed. A cue, saved show, reconnect or worker restart cannot authorize output.
 
+**Proposed client policy.** Permit arming and clearing inhibition only through a trusted local operator surface on the active output host with explicit human confirmation. Enforce authorization in the native service. Localhost, screen size and a client-supplied role do not prove operator presence. Deny phones, ordinary web sessions, AI agents, remote control APIs, MIDI, OSC, macros and scheduled actions. If a trusted confirmation path is unavailable, leave arming disabled. Allow authenticated control clients to request blackout without granting permission to clear it.
+
+**Backup takeover.** Replicate creative state and preserve blackout across handoff. Never replicate arm permission. Bind authorization and device claims to the active host, takeover epoch and session. On demotion or loss of authority revoke the old session and stop output. A promoted backup always starts disarmed. Require proof the prior sender can no longer drive the device, revalidate local bindings and calibration, then require fresh local confirmation. A newer epoch alone cannot stop an isolated primary. Inhibit both sides where ownership is uncertain. Test graceful handoff, partition, stale arm messages, replayed confirmations, remote attempts and takeover during blackout.
+
 | Injected event | Expected result |
 | --- | --- |
 | Stationary lit command, abnormal dwell or invalid motion | Reject the scan, inhibit the affected stream and identify the offending samples. Test across frame boundaries. |
-| Producer stalls while connection remains healthy | Expire work against monotonic time and request blanking. Verify independent hardware timeout if the host itself stops. |
+| Producer stalls while connection remains healthy | Latch blackout at source expiry even if the worker is still generating moving scans. Verify independent hardware timeout if the host itself stops. |
 | Link loss with buffered data | Mark physical state unknown, discard host work and measure residual playback independently. Never infer darkness from a closed socket. |
 | Device reports a scanner fault | Inhibit output and surface the fault. Commanded positions cannot detect a mechanically stuck mirror without feedback. |
 | Blackout races with enqueue, retry or reconnect | Reject prior generations on every path. Verify all devices receive the stop request where reachable and no retry can resume output. |
@@ -215,7 +236,7 @@ Expose a compact per-projector summary during performance and a detailed output 
 | --- | --- | --- |
 | Designer | Target and estimated refresh, points used and remaining, blanked share, travel, compensation and per-layer costs | Compare a pattern alone with the peak transition cost. Jump to the most expensive path. |
 | Scan inspector | Point index, time, dwell, path order, clipping, invalid motion and rejection reason | Freeze the affected frame and inspect its boundary with the previous scan. |
-| Output monitor | Binding, firmware, connection, claim, configured and reported point rate, last accepted sequence and feedback age | Distinguish missing device, stale engine and device rejection. |
+| Output monitor | Binding, firmware, connection, claim, configured and reported point rate, source age, remaining validity, active host and epoch, last accepted sequence and feedback age | Distinguish missing device, stale engine and device rejection. |
 | Queue and timing | Host and DAC occupancy in points and milliseconds, submission latency, estimated presentation latency, drops, underruns, jitter, skew and drift | Correlate an underrun with producer delay or transport backlog. Separate preview drops from output faults. |
 | Safety status | Current zone, calibration revision, active restrictions, authorization, blackout latch, pending stop and fault history | Explain why output is inhibited, which checks must pass and whether device state is known. |
 
@@ -223,13 +244,18 @@ For example, if the preview is smooth but one projector flickers, compare its pr
 
 ## Hardware qualification
 
+Evaluate [laser-dac 0.14.3](https://docs.rs/crate/laser-dac/0.14.3) (MIT) before writing adapters. Its [Frame API](https://docs.rs/crate/laser-dac/0.14.3/source/README.md) adds automatic looping and transition blanking. Exclude that behavior from the validated output path. LaserCube Network, IDN and Ether Dream expose FIFO streaming. Helios USB uses frame swaps and has no Streaming API in this version.
+
+Audit the [stream producer](https://docs.rs/crate/laser-dac/0.14.3/source/src/stream/chunk_producer.rs) for startup blanking, idle output, color delay and chunk boundaries. Disable automatic repeat and reconnect-to-emission. Compare decoded packets with expected quantized samples through startup, steady playback, starvation, cancellation and shutdown. Require validated blanking and motion on every path. If streaming cannot preserve the contract, evaluate lower-level protocol code. For Helios investigate direct frame submission and device-side repetition and stop behavior before permitting output.
+
 Maintain one evidence record per model, firmware and transport. Record source documentation, SDK version and license, platform support, discovery and identity, timing limits, queue semantics, cancellation, fault feedback, watchdog tests, measured stop latency and unresolved limitations. Distinguish documented claims, simulator results and physical measurements. Set acceptance limits before commissioning with qualified review.
 
 | Target | First evidence to collect | Scope |
 | --- | --- | --- |
 | Virtual DAC | Deterministic clock, variable queue capacity, delayed feedback and fault injection | Reference for native and WASM tests. |
 | LaserCube MK2 Ethernet | Verify protocol and firmware on each available unit, then measure single-device and paired behavior | First physical adapter. |
-| Ether Dream | Verify discovery, streaming, acknowledgements and buffer behavior against protocol examples | Next network adapter. Physical testing awaits hardware. |
+| IDN (ILDA Digital Network) | Use the upstream IDN simulator on an isolated test network for discovery, packet decoding, ordering, blanking and stream termination. Compare against independent protocol fixtures. | Proposed second adapter. Software tests establish interoperability only. Require device tests for timing and physical stop behavior. |
+| Ether Dream | Verify discovery, streaming, acknowledgements and buffer behavior against protocol examples | After IDN. Physical testing awaits hardware. |
 | Helios | Check vendor SDK and USB access, platform drivers and frame submission semantics | Next USB adapter. Physical testing awaits hardware. |
 | Other ILDA USB DACs | Identify each vendor protocol and evaluate existing `nusb` support | Qualify models individually. The projector connector does not define USB communication. |
 | FB4 | Verify supported SDK access, redistribution terms and whether arbitrary real-time points are supported | Separate onboard content triggering over DMX or Art-Net from direct point streaming. |

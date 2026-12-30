@@ -40,11 +40,11 @@ For unrelated shapes, start with cuts using blanked travel and fades through bla
 
 ## From pattern to scanner
 
-1. Evaluate the show clock, active layers and merged fixture parameters for each projector.
+1. The engine publishes immutable layer state, asset revisions, merged controls and timing per projector. The native output worker builds scans independently of engine cadence.
 2. Generate colored paths in normalized pattern coordinates. Apply layer transforms, zone mapping and calibrated geometric correction into projector coordinates.
 3. Split paths at exclusion boundaries. Order paths, tessellate curves and insert blanked travel between disconnected sections. Account for scanner motion limits, corner dwell and color timing.
 4. Validate the final timed positions, colors and blanking, including motion from the previous frame. Reject invalid scans before submission. No adapter may silently alter geometry or timing outside the validated limits.
-5. Feed the processed scan to the inspector and 3D Visualizer. Only the authorized native output service may forward it to a device. Keep preview rendering independent of transport timing.
+5. The Visualizer worker regenerates the preview from the same state using shared WASM processing. Only the scan inspector requests full point captures. Only the authorized native output service may transmit physical scans.
 
 The point budget includes travel and compensation. At 30,000 points per second and 30 refreshes per second, a frame has 1,000 points total. This is a capacity example. Actual limits depend on the projector, scan angle and motion. Show the estimated refresh rate, points used, travel share and reasons for rejection. Never remove safety blanking to fit a budget.
 
@@ -63,10 +63,13 @@ Give each projector named zones with orientation, axis inversion, geometric corr
 | Condition | Required behavior |
 | --- | --- |
 | Stationary illuminated command, excessive dwell or invalid coordinates | Reject the affected scan, request blanking and report the offending location and reason. Check accumulated dwell across frames. |
-| Stale frames, engine stalls, underruns or lost connection | Stop accepting stale data, request blanking where reachable and inhibit restart. Verify independent device watchdog behavior. |
+| Stale engine state or expired scans | Latch blackout on expiry, discard pending samples, request device blanking and inhibit restart. Never loop stale scans, even during a patch or save. |
+| Underrun or lost connection | Inhibit output and request blanking where reachable. Verify independent device watchdog behavior. |
 | Scanner fault | Act on available hardware feedback. Commanded motion cannot prove actual mirror motion. Require independent physical scan-fail protection. |
 | Software laser blackout | Prioritize blanking over playback, discard pending frames and cancel buffered device output where supported. Latch until explicitly cleared. Clearing alone must never restart emission. |
-| Startup, show load, reconnect, device replacement or calibration change | Keep affected outputs disarmed until the operator verifies configuration and explicitly authorizes output. |
+| Startup, backup takeover, show load, reconnect, device replacement or calibration change | Keep affected outputs disarmed until the operator verifies configuration and explicitly authorizes output. |
+
+The proposed arming policy requires explicit human confirmation on a trusted local surface of the active output host. Phones, ordinary web clients, AI agents and automation cannot arm or clear a blackout. Backup takeover never inherits authorization. Uncertain ownership inhibits output.
 
 Measure how long queued samples can continue after blackout or link failure for each device and firmware. Display uncertain output state when confirmation is unavailable. Keep devices with unverified failure behavior out of live service. Physical emergency stops, interlocks, beam termination and qualified installation review remain independent of Nightfall. Software blackout is an operator convenience and cannot guarantee a stop after a network or host failure.
 
@@ -78,13 +81,13 @@ Follow the shared Rust and WASM approach used by [fixture-model](../domains/fixt
 | --- | --- |
 | `laser-model` | Portable pattern, layer, projector, zone and timed sample types. |
 | `laser-processing` | Deterministic geometry, optimization, scan validation and diagnostics in native and WASM builds. |
-| `laser-playback` | Bevy integration, cue and FX evaluation, show timing and per-projector frame production. |
-| `output_laser` | Native device discovery, exclusive ownership, bounded queues, synchronization, authorization, fault handling and adapters. |
+| `laser-playback` | Bevy integration, cue and FX evaluation, show timing and publication of per-projector layer state. |
+| `output_laser` | Native scan generation through shared processing, device discovery, exclusive ownership, bounded queues, synchronization, authorization, fault handling and adapters. |
 
 Keep point streams separate from DMX universes. Use the existing service lifecycle and expose device identity, buffer depth, latency, refresh rate, dropped frames, synchronization drift and inhibition reasons to the desk. A virtual DAC should simulate queue timing, faults and cancellation without physical communication.
 
 ## Hardware scope
 
-Ether Dream and Helios hardware is currently unavailable for testing. ILDA projector connections do not imply a common USB protocol. For FB4, verify whether the supported interface permits arbitrary point streaming or only control of onboard content.
+After LaserCube MK2, prioritize IDN for software interoperability testing. Live use still requires physical qualification. Ether Dream and Helios hardware is currently unavailable for testing. ILDA projector connections do not imply a common USB protocol. For FB4, verify whether the supported interface permits arbitrary point streaming or only control of onboard content.
 
 **DMX-controlled pattern visualization is optional follow-up work.** The current GDTF repair path converts laser geometry to plain geometry and drops protocols. Revisit it only if supplied metadata or existing libraries make useful visualization straightforward. Verify that actual pattern data is available before drawing a scan. Otherwise retain ordinary fixture control and omit the pattern preview. Do not build or maintain custom per-model pattern profiles.
