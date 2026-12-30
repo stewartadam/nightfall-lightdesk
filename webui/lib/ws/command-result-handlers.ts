@@ -22,6 +22,7 @@ import { consumeCommandFailurePresented } from "../command-failure-toasts";
 import { decodeCorrelationId } from "../console-scrollback";
 import { getLogger } from "../logger";
 import { persistCurrentShowfileName } from "../showfile-loading";
+import { requestShowfileOverwrite } from "../showfile-overwrite";
 import type { WsMessageHandlerRegistry } from "./message-registry";
 import type { AnyWsMessage } from "./types";
 
@@ -68,6 +69,30 @@ function handleCommandResult(result: types.CommandResult) {
     ? settleCommandCorrelation(correlationKey)
     : {};
   const hadWaiter = Boolean(settledCommand.waiter);
+  const overwrite = requestShowfileOverwrite(result);
+  if (overwrite) {
+    // The retry has its own ID. Keep the original console entry and command queue pending.
+    void overwrite.then(
+      (final) => {
+        if (correlationKey)
+          applyConsoleCommandResult(
+            takeCommandResultDisplayKey(correlationKey),
+            final.outcome,
+          );
+        settledCommand.waiter?.resolve(final);
+      },
+      (error: Error) => {
+        if (correlationKey)
+          applyConsoleCommandResult(
+            takeCommandResultDisplayKey(correlationKey),
+            result.outcome,
+          );
+        settledCommand.waiter?.reject(error);
+        pushToast("error", error.message);
+      },
+    );
+    return;
+  }
   settledCommand.waiter?.resolve(result);
 
   const flattenRetry = selectionFlattenRetryFromResult(result);

@@ -207,6 +207,33 @@ impl ShowStorage {
 }
 
 impl ShowStorageWriter {
+    /// Hold an existing writer lock during a folder move. A draft that has never been saved
+    /// has no lock file. Do not change the folder just to find out whether it is busy.
+    pub fn lock_for_move(root: &Path) -> io::Result<Option<File>> {
+        directory(root)?;
+        match Self::lock(root, false) {
+            Ok(lock) => Ok(Some(lock)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Take the show's exclusive lock without waiting for another writer.
+    fn lock(root: &Path, create: bool) -> io::Result<File> {
+        let path = root.join(LOCK);
+        match regular(&path) {
+            Err(error) if create && error.kind() == io::ErrorKind::NotFound => {}
+            result => result?,
+        }
+        let lock = File::options()
+            .read(true)
+            .append(true)
+            .create(create)
+            .open(path)?;
+        lock.try_lock()?;
+        Ok(lock)
+    }
+
     /// Take the show's writer lock, then read its current revisions. Creates the show folder and
     /// its parts when they are missing. Fails without waiting when another writer holds the lock.
     pub fn open(root: &Path) -> io::Result<Self> {
@@ -219,16 +246,7 @@ impl ShowStorageWriter {
             }
             directory(&path)?;
         }
-        let path = root.join(LOCK);
-        if path.try_exists()? {
-            regular(&path)?;
-        }
-        let lock = File::options()
-            .read(true)
-            .append(true)
-            .create(true)
-            .open(path)?;
-        lock.try_lock()?;
+        let lock = Self::lock(root, true)?;
         Ok(Self {
             storage: ShowStorage::open(root)?,
             _lock: lock,

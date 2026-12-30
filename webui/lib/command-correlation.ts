@@ -124,6 +124,7 @@ function currentShowfileNameFromCommand(
     case "LoadShowfile":
       return { name: "default" };
     case "NewNamedShowfile":
+    case "OverwriteShowfile":
       return command.data &&
         typeof command.data === "object" &&
         "name" in command.data &&

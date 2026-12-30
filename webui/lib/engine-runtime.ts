@@ -17,6 +17,7 @@ import { setStoreAction } from "./nanostore-action";
 import { measurePerformanceScope } from "./performance-marks";
 import { recordExternalPerformanceMeasure } from "./performance-measure-collector";
 import { currentShowfileName } from "./showfile-loading";
+import { cancelShowfileOverwrite } from "./showfile-overwrite";
 import {
   configureActiveShowfileUrl,
   resolveCurrentNativeShowfileUrl,
@@ -597,6 +598,7 @@ export const engineRuntime = {
    * replaces its world behind an existing connection.
    */
   requestBackendSessionState() {
+    cancelShowfileOverwrite();
     if (this.scope) {
       // A scoped window has no show resync to wait for, so a world replacement settles at once.
       endShowfileTransition();
@@ -701,6 +703,7 @@ export const engineRuntime = {
             parameterStateDecoder.reset();
           }
           if (msg.status === EngineRuntimeStatus.Disconnected) {
+            cancelShowfileOverwrite();
             rejectPendingCommandWaiters(
               new EngineRuntimeCommandDisconnectedError(),
             );
@@ -858,6 +861,7 @@ export const engineRuntime = {
 
   /** Stops the active adapter and rejects all pending command waiters. */
   stop() {
+    cancelShowfileOverwrite();
     log.trace("Stopping engine runtime");
     this.isRunning = false;
     configureActiveShowfileUrl(null);

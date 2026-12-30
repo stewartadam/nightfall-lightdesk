@@ -93,7 +93,10 @@ export default function DeleteConfirmModal(props: DeleteConfirmModalProps) {
           <div class="text-neutral-200">{props.message}</div>
         </DialogBody>
         <DialogFooter>
-          <DialogCancelButton ref={cancelButtonRef} />
+          <DialogCancelButton
+            ref={cancelButtonRef}
+            autofocus={props.focusCancel}
+          />
           <Button variant="danger" ref={confirmButtonRef} type="submit">
             {props.confirmLabel ?? "Delete"}
           </Button>

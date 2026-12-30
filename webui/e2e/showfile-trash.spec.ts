@@ -29,6 +29,76 @@ async function confirmPrompt(page: Page, title: string, label: string) {
   await expect(prompt).toBeHidden();
 }
 
+/** Cancel keeps the current show, and replacing another show leaves a restorable copy. */
+test("named save asks before replacing another show", async ({
+  backendSlot,
+  page,
+}) => {
+  const source = await prepareFreshBackendShowfile(backendSlot.backendPort);
+  await page.addInitScript((name) => {
+    window.localStorage.setItem("nightfall.currentShowfileName", name);
+  }, source);
+  await page.goto("/?startup:draftRecovery=false");
+  await waitForDockviewApp(page);
+  const input = page.getByRole("textbox", {
+    name: "Command input",
+    exact: true,
+  });
+  const prompt = page.getByRole("dialog", { name: 'Replace "sample"?' });
+  for (const action of ["Cancel", "Replace"]) {
+    await input.fill("save sample");
+    await input.press("Enter");
+    await expect(prompt).toBeVisible();
+    await expect(prompt).toContainText("Recently deleted");
+    await expect(prompt.getByRole("document")).toHaveCSS("opacity", "1", {
+      timeout: 20_000,
+    });
+    await expect(prompt.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await page.screenshot({
+      path: test.info().outputPath("confirm-replace.png"),
+    });
+    await prompt.getByRole("button", { name: action, exact: true }).click();
+    await expect(prompt).toBeHidden();
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          localStorage.getItem("nightfall.currentShowfileName"),
+        ),
+      )
+      .toBe(action === "Cancel" ? source : "sample");
+    const dialog = await openShowfileDialog(page);
+    const trash = dialog.getByRole("region", { name: "Recently deleted" });
+    if (action === "Cancel") {
+      await expect(trash).toBeHidden();
+      await dialog
+        .getByRole("button", { name: "Close open showfile dialog" })
+        .click();
+      continue;
+    }
+    const restore = trash.getByRole("button", {
+      name: "Restore showfile sample",
+    });
+    await expect(restore).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath("replaced-show-in-trash.png"),
+    });
+    await restore.click();
+    await page.getByRole("button", { name: "Restore with new name" }).click();
+    await expect(trash).toBeHidden();
+    for (const name of [source, "sample", "sample (2)"]) {
+      await expect(
+        dialog.getByRole("button", {
+          name: `Show revisions for ${name}`,
+          exact: true,
+        }),
+      ).toBeVisible();
+    }
+    await page.screenshot({
+      path: test.info().outputPath("recovered-show.png"),
+    });
+  }
+});
+
 /** Verifies deleting, restoring, and emptying the trash against a real backend. */
 test("deletes, restores, and empties showfile trash", async ({
   backendSlot,

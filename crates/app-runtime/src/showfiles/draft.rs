@@ -79,6 +79,7 @@ impl OpenShowDraft<'_, '_> {
         let result = save_draft_showfile_if_dirty(
             &self.save_state,
             self.app_state.get(),
+            &self.current_showfile,
             self.current_showfile.name(),
             &self.saver.clean_snapshot_hash,
         );
@@ -123,8 +124,36 @@ pub(super) fn working_draft_is_active(showfile_name: Option<&str>) -> bool {
 enum DraftAssetSource<'a> {
     /// Copy the currently mounted show data directory so referenced assets are preserved.
     ActiveShowDataDir,
+    /// Create a separate draft without switching the open show's media directory.
+    DraftCopy,
     /// Start with a fresh directory and install only the supplied bundled files.
     InitialAssets(&'a [InitialShowfileAsset]),
+}
+
+/// Give a staged draft its own copies of both local files and files bound to stored assets.
+pub(super) fn copy_active_draft_to(destination: &std::path::Path) -> Result<(), String> {
+    let active_dir = show_data_dir_path()?;
+    if !active_dir.try_exists().map_err(|error| error.to_string())? {
+        return std::fs::create_dir_all(destination).map_err(|error| error.to_string());
+    }
+    copy_directory_recursive_excluding_names(
+        &active_dir,
+        destination,
+        &[
+            LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME,
+            SHOWFILE_MANIFEST_FILENAME,
+            EARLIER_SHOWFILE_MANIFEST_FILENAME,
+        ],
+    )?;
+    let mut warnings = Vec::new();
+    super::folders::remove_staged_links(destination, &mut warnings)?;
+    if !warnings.is_empty() {
+        return Err(format!(
+            "Cannot copy the draft with symbolic links. {}",
+            warnings.join(", ")
+        ));
+    }
+    super::assets::materialize(&active_dir, destination)
 }
 
 /// Copy the active show root into the target draft folder when saving under a new name.
@@ -340,13 +369,22 @@ fn replace_working_draft_from_source(
 pub(super) fn save_draft_showfile_if_dirty(
     showfile_save_state: &ShowfileSaveState,
     app_state: &AppState,
+    current: &CurrentShowfile,
     showfile_name: Option<&str>,
     clean_snapshot_hash: &ShowfileCleanSnapshotHash,
 ) -> DraftSaveResult {
     if *app_state != AppState::Ready {
         return Ok((DraftSaveOutcome::NoShowOpen, clean_snapshot_hash.clone()));
     }
-    DraftSaveJob::new(showfile_save_state, showfile_name, clean_snapshot_hash).run()
+    let job = DraftSaveJob::new(showfile_save_state, showfile_name, clean_snapshot_hash);
+    if current.name() == showfile_name {
+        return job.run();
+    }
+    super::paths::validate_new_showfile_name_in_root(
+        &super::paths::showfile_root_dir_path()?,
+        showfile_name,
+    )?;
+    job.write(DraftAssetSource::DraftCopy)
 }
 
 /// Saves the working draft from its own copy of the show, so it can run on another thread.
@@ -372,6 +410,11 @@ impl DraftSaveJob {
 
     /// Writes the draft unless the show and its draft already match the clean baseline.
     pub(super) fn run(self) -> DraftSaveResult {
+        self.write(DraftAssetSource::ActiveShowDataDir)
+    }
+
+    /// A separate draft copy uses the same snapshot, but reserves a new folder.
+    fn write(self, source: DraftAssetSource<'_>) -> DraftSaveResult {
         let Self {
             mut snapshot,
             showfile_name,
@@ -393,7 +436,7 @@ impl DraftSaveJob {
                 showfile_name,
                 clean_hash,
                 clean_hash,
-                DraftAssetSource::ActiveShowDataDir,
+                source,
             )?;
             return Ok((DraftSaveOutcome::NormalizedCleanDraft, clean));
         }
@@ -404,7 +447,7 @@ impl DraftSaveJob {
             showfile_name,
             clean.hash.unwrap_or(current_hash),
             current_hash,
-            DraftAssetSource::ActiveShowDataDir,
+            source,
         )?;
         Ok((DraftSaveOutcome::SavedDirtyDraft, clean))
     }
@@ -488,7 +531,8 @@ fn save_draft_showfile_snapshot(
         .parent()
         .ok_or_else(|| format!("invalid showfile draft path {}", draft_dir.display()))?;
     // A new show is staged beside the other shows, so its folder appears only once it is complete.
-    let draft_parent = if matches!(asset_source, DraftAssetSource::InitialAssets(_)) {
+    let new_show = !matches!(asset_source, DraftAssetSource::ActiveShowDataDir);
+    let draft_parent = if new_show {
         show_dir
             .parent()
             .ok_or_else(|| format!("invalid showfile path {}", show_dir.display()))?
@@ -522,28 +566,8 @@ fn save_draft_showfile_snapshot(
         })?;
     }
     match asset_source {
-        DraftAssetSource::ActiveShowDataDir => {
-            let active_dir = show_data_dir_path()?;
-            if active_dir.exists() {
-                copy_directory_recursive_excluding_names(
-                    &active_dir,
-                    &temp_dir,
-                    &[
-                        LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME,
-                        SHOWFILE_MANIFEST_FILENAME,
-                        EARLIER_SHOWFILE_MANIFEST_FILENAME,
-                    ],
-                )?;
-                super::assets::materialize(&active_dir, &temp_dir)?;
-            } else {
-                std::fs::create_dir_all(&temp_dir).map_err(|error| {
-                    format!(
-                        "failed to create showfile draft directory {}: {}",
-                        temp_dir.display(),
-                        error
-                    )
-                })?;
-            }
+        DraftAssetSource::ActiveShowDataDir | DraftAssetSource::DraftCopy => {
+            copy_active_draft_to(&temp_dir)?;
         }
         DraftAssetSource::InitialAssets(_) => {
             std::fs::create_dir_all(&temp_dir).map_err(|error| {
@@ -597,11 +621,11 @@ fn save_draft_showfile_snapshot(
         tracing::warn!("Failed to remove unreferenced assets from the draft: {error}");
     }
 
-    if matches!(asset_source, DraftAssetSource::InitialAssets(_)) {
+    if new_show {
         // Reserve the destination exclusively; never remove another show's directory.
         let mut reserved_destination = false;
         let publish = (|| -> Result<(), String> {
-            super::paths::validate_new_showfile_name(showfile_name)?;
+            super::paths::validate_new_showfile_name_in_root(draft_parent, showfile_name)?;
             std::fs::create_dir(show_dir)
                 .map_err(|error| format!("Cannot create new show: {error}"))?;
             reserved_destination = true;
@@ -623,7 +647,9 @@ fn save_draft_showfile_snapshot(
     } else {
         replace_showfile_dir_with_temp(&temp_dir, &draft_dir)?;
     }
-    nightfall::set_active_show_data_dir(draft_dir.clone());
+    if !matches!(asset_source, DraftAssetSource::DraftCopy) {
+        nightfall::set_active_show_data_dir(draft_dir.clone());
+    }
 
     tracing::debug!("Wrote draft showfile to {}", draft_dir.display());
     Ok(())

@@ -57,6 +57,7 @@ mod manifest;
 mod paths;
 mod revisions;
 mod save;
+mod save_as;
 mod snapshot;
 mod state;
 mod trash;
