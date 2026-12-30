@@ -32,6 +32,7 @@
 
 # Feature requirements
 
+- [Laser support plan](requirements/lasers.md)
 - [Launch quantize](requirements/launch-quantize.md)
 - [Macros](requirements/macros.md)
 - [MVR rig import](requirements/mvr-import.md)
