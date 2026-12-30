@@ -58,6 +58,7 @@ mod paths;
 mod revisions;
 mod save;
 mod snapshot;
+mod staging;
 mod state;
 mod trash;
 mod validation;
@@ -120,6 +121,7 @@ use save::{update_clean_snapshot_hash, update_clean_snapshot_hash_from_saved_sho
 use snapshot::write_showfile_snapshot_with_manifest_to_dir;
 use snapshot::{hash_showfile_snapshot_with_metadata, read_showfile_snapshot};
 pub(crate) use snapshot::{live_showfile_revision, read_showfile_snapshot_from_path};
+pub(crate) use staging::CandidateShowStorage;
 pub use state::{CurrentShowfile, ShowfileCleanSnapshotHash};
 use trash::{
     empty_showfile_trash_in_root, restore_trashed_showfile_in_root, trash_showfile_in_root,

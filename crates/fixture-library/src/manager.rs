@@ -186,6 +186,33 @@ impl FixtureLibraryManager {
         self.showfile_directory.as_deref()
     }
 
+    /// Follows a staged package when its directory is renamed into place. Installed profiles
+    /// and immutable files in the show's assets folder keep their original paths.
+    pub fn relocate_showfile_directory(&mut self, directory: PathBuf) {
+        let Some(previous) = self.showfile_directory.as_ref() else {
+            return;
+        };
+        if previous == &directory {
+            return;
+        }
+        for profile in self.fixtures.values_mut() {
+            if let Ok(relative) = profile.file_path.strip_prefix(previous) {
+                profile.file_path = directory.join(relative);
+                if let FixtureSource::Gdtf(metadata) = &mut profile.source {
+                    metadata.file_path = profile.file_path.clone();
+                }
+            }
+        }
+        for path in self.copies.values_mut().flatten() {
+            if let Ok(relative) = path.strip_prefix(previous) {
+                *path = directory.join(relative);
+            }
+        }
+        // Converted geometry can include the archive path for its meshes.
+        self.conversions = ProfileConversions::default();
+        self.showfile_directory = Some(directory);
+    }
+
     /// Get the platform-specific library path
     pub fn get_library_path() -> Result<PathBuf> {
         let data_dir = nightfall::nightfall_data_dir().ok_or_else(|| {
@@ -1318,6 +1345,28 @@ mod revision_tests {
             .mode(ModeSpec::new("Mode", "Body").channel(ChannelSpec::new("Body", "Dimmer", &[1])))
             .write_to(&show.path().join("fixtures").join(format!("{model}.gdtf")));
         show
+    }
+
+    /// A package rename moves both the indexed file and all copies remembered for deletion.
+    #[test]
+    fn staged_package_rename_preserves_fixture_paths() {
+        let (_dir, mut manager) = library(&[]);
+        let staged = package("Spot");
+        let show = tempfile::tempdir().unwrap();
+        let draft = show.path().join("draft");
+        manager
+            .set_showfile_directory(Some(staged.path().to_owned()))
+            .unwrap();
+        std::fs::rename(staged.path(), &draft).unwrap();
+        manager.relocate_showfile_directory(draft.clone());
+        let profile = manager.find_fixture("Rev Test", "Spot").unwrap();
+        assert_eq!(profile.file_path, draft.join("fixtures/Spot.gdtf"));
+        let (_, geometry) = manager
+            .create_fixture("Rev Test", "Spot", "Mode", 1)
+            .unwrap();
+        assert!(geometry.is_some());
+        manager.delete_fixture("Rev Test", "Spot").unwrap();
+        assert!(!draft.join("fixtures/Spot.gdtf").exists());
     }
 
     /// Returns the sorted make/model/revision keys the manager indexes.

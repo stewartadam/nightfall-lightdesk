@@ -21,6 +21,7 @@ use nightfall_websocket::prelude::SharedWebUiAssets;
 use crate::{
     composition::{ClientTransport, init_bevy_with_transport_policy},
     sample_data,
+    showfiles::CandidateShowStorage,
 };
 
 /// Marks an in-memory sample world whose draft and bundled media must be installed before runtime starts.
@@ -131,25 +132,27 @@ impl WorldFactory {
 
     /// Create a fresh Bevy app and bootstrap it from empty, sample, or showfile data.
     pub fn build(&self, bootstrap: WorldBootstrap) -> Result<App, String> {
-        let mut bevy_app = init_bevy_with_transport_policy(
-            self.log_config.clone(),
-            self.transport_policy,
-            &self.runtime_config,
-            &self.client_transport,
-        );
-        if let Some(host) = &self.telemetry {
-            bevy_app.add_plugins(crate::telemetry::TelemetryPlugin { host: host.clone() });
-        }
+        let mut app = self.build_candidate(bootstrap)?;
+        CandidateShowStorage::promote(&mut app)?;
+        Ok(app)
+    }
 
-        // A world that fails to build leaves the open show where it is stored.
-        let storage_was_failover = nightfall::show_storage_is_failover();
-        let built = self.bootstrap_world(&mut bevy_app, bootstrap);
-        if built.is_err() {
-            nightfall::set_show_storage_failover(storage_was_failover);
-        }
-        built?;
+    /// Keeps a replacement world's assets private until the orchestrator commits it.
+    pub(super) fn build_candidate(&self, bootstrap: WorldBootstrap) -> Result<App, String> {
+        CandidateShowStorage::stage(|| {
+            let mut bevy_app = init_bevy_with_transport_policy(
+                self.log_config.clone(),
+                self.transport_policy,
+                &self.runtime_config,
+                &self.client_transport,
+            );
+            if let Some(host) = &self.telemetry {
+                bevy_app.add_plugins(crate::telemetry::TelemetryPlugin { host: host.clone() });
+            }
 
-        Ok(bevy_app)
+            self.bootstrap_world(&mut bevy_app, bootstrap)?;
+            Ok(bevy_app)
+        })
     }
 
     /// Fills a freshly built app from empty, sample, or showfile data.
@@ -189,9 +192,11 @@ impl WorldFactory {
 
     /// Run a fixed number of update ticks to warm staged systems/resources.
     pub fn warm_up(&self, bevy_app: &mut App, update_ticks: usize) {
-        for _ in 0..update_ticks {
-            bevy_app.update();
-        }
+        CandidateShowStorage::warm_up(bevy_app, |bevy_app| {
+            for _ in 0..update_ticks {
+                bevy_app.update();
+            }
+        });
     }
 }
 
@@ -305,7 +310,7 @@ fn finalize_new_world(
 pub(super) fn persist_pending_sample_draft(app: &mut App) -> Result<(), String> {
     if let Some(pending) = app.world().get_resource::<PendingSampleDraft>() {
         let assets = sample_data::sample_audio_assets(&pending.0)?;
-        crate::showfiles::persist_new_showfile_draft_from_world(app.world_mut(), None, &assets)?;
+        CandidateShowStorage::install_sample(app, &assets)?;
         app.world_mut().remove_resource::<PendingSampleDraft>();
     }
     Ok(())
