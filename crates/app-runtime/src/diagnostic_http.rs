@@ -29,7 +29,6 @@ pub(crate) fn register_routes(registry: &mut HttpRouteRegistry) {
 
 /// Browser collection includes system information and optional show content; native logs are desktop-only.
 #[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
 struct BrowserBundleOptions {
     system_info: String,
     showfile_mode: ShowfileMode,

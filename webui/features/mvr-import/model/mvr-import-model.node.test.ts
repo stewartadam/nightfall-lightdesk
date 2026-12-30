@@ -57,11 +57,11 @@ test("numbering option clamps the number", () => {
 /** Patches show one address, or each break when there are several. */
 test("patch formatting", () => {
   assert.equal(formatPatch([]), "Unpatched");
-  assert.equal(formatPatch([{ dmxBreak: 1, universe: 2, address: 1 }]), "2.1");
+  assert.equal(formatPatch([{ dmx_break: 1, universe: 2, address: 1 }]), "2.1");
   assert.equal(
     formatPatch([
-      { dmxBreak: 1, universe: 1, address: 1 },
-      { dmxBreak: 2, universe: 1, address: 40 },
+      { dmx_break: 1, universe: 1, address: 1 },
+      { dmx_break: 2, universe: 1, address: 40 },
     ]),
     "1.1 (break 1), 1.40 (break 2)",
   );
@@ -112,9 +112,9 @@ test("import blocked reason", () => {
     newFixtures = 0,
     sceneryChanges = 0,
   ) => ({
-    newFixtures,
-    updatedFixtures: 0,
-    sceneryChanges,
+    new_fixtures: newFixtures,
+    updated_fixtures: 0,
+    scenery_changes: sceneryChanges,
     removed: 0,
     groups: [],
     fixtures: statuses.map((status) => ({ status })),
@@ -156,33 +156,33 @@ test("import blocked reason", () => {
 /** The import toast names what changed and the file it came from, then what it removed. */
 test("import done message", () => {
   const base = {
-    fileName: "rig.mvr",
+    file_name: "rig.mvr",
     groups: [],
-    sceneryChanges: 0,
+    scenery_changes: 0,
     removed: 0,
   };
   assert.equal(
-    importDoneMessage({ ...base, newFixtures: 2, updatedFixtures: 1 }),
+    importDoneMessage({ ...base, new_fixtures: 2, updated_fixtures: 1 }),
     "Added 2 fixtures and updated 1 fixture from rig.mvr",
   );
   assert.equal(
     importDoneMessage({
       ...base,
-      newFixtures: 1,
-      updatedFixtures: 0,
-      sceneryChanges: 17,
+      new_fixtures: 1,
+      updated_fixtures: 0,
+      scenery_changes: 17,
     }),
     "Added 1 fixture and imported 17 scenery objects from rig.mvr",
   );
   assert.equal(
-    importDoneMessage({ ...base, newFixtures: 0, updatedFixtures: 0 }),
+    importDoneMessage({ ...base, new_fixtures: 0, updated_fixtures: 0 }),
     "Refreshed the groups from rig.mvr",
   );
   assert.equal(
     importDoneMessage({
       ...base,
-      newFixtures: 1,
-      updatedFixtures: 0,
+      new_fixtures: 1,
+      updated_fixtures: 0,
       removed: 3,
     }),
     "Added 1 fixture from rig.mvr and removed 3 imported objects it no longer has",
@@ -190,8 +190,8 @@ test("import done message", () => {
   assert.equal(
     importDoneMessage({
       ...base,
-      newFixtures: 0,
-      updatedFixtures: 0,
+      new_fixtures: 0,
+      updated_fixtures: 0,
       removed: 1,
     }),
     "Removed 1 imported object that rig.mvr no longer has",
@@ -208,7 +208,7 @@ test("removal picks", () => {
 /** Groups, scenery and Not in file tabs appear only when the preview has rows for them, and counts follow the rows. */
 test("review tabs follow the preview", () => {
   const preview = {
-    fixtureTypes: [{}, {}],
+    fixture_types: [{}, {}],
     groups: [],
     scenery: [{}],
     fixtures: [{}, {}, {}],
@@ -244,7 +244,7 @@ test("missing type names", () => {
     model?: string,
   ) => ({ spec, status: { type: status }, make, model });
   const preview = {
-    fixtureTypes: [
+    fixture_types: [
       type("Acme@Wash.gdtf", "Missing", "Acme", "Wash"),
       type("Wash.gdtf", "Missing"),
       type("Acme@Spot.gdtf", "FoundInLibrary", "Acme", "Spot"),

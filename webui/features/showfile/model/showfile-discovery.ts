@@ -10,50 +10,38 @@ export interface AvailableShowfile {
   name: string;
   path: string;
   has_saved_snapshot?: boolean;
-  hasSavedSnapshot?: boolean;
   modified_ms?: number | null;
-  modifiedMs?: number | null;
   validation_status?: "unchecked";
-  validationStatus?: "unchecked";
   load_error?: string | null;
-  loadError?: string | null;
   draft?: AvailableShowfileDraft | null;
   revisions?: AvailableShowfileRevision[];
 }
 
 export interface AvailableShowfileDraft {
   showfile_name?: string;
-  showfileName?: string;
   name: string;
   path: string;
   modified_ms?: number | null;
-  modifiedMs?: number | null;
   saved_modified_ms?: number | null;
-  savedModifiedMs?: number | null;
   validation_status?: "unchecked";
-  validationStatus?: "unchecked";
   load_error?: string | null;
-  loadError?: string | null;
 }
 
 export interface AvailableShowfileRevision {
   name: string;
   path: string;
   modified_ms?: number | null;
-  modifiedMs?: number | null;
   validation_status?: "unchecked";
-  validationStatus?: "unchecked";
   load_error?: string | null;
-  loadError?: string | null;
 }
 
 export interface DeletedShowfile {
   /** Trash entry id passed back to restore the show. */
   id: string;
   name: string;
-  deletedAtMs: number;
+  deleted_at_ms: number;
   /** Time after which the backend purges the entry. */
-  expiresAtMs: number;
+  expires_at_ms: number;
 }
 
 export interface AvailableShowfilesResponse {
@@ -70,7 +58,7 @@ export function newestDeletedShowfile(
     .filter((entry) => entry.name === name)
     .reduce<DeletedShowfile | undefined>(
       (newest, entry) =>
-        !newest || entry.deletedAtMs > newest.deletedAtMs ? entry : newest,
+        !newest || entry.deleted_at_ms > newest.deleted_at_ms ? entry : newest,
       undefined,
     );
 }
@@ -92,11 +80,11 @@ type TimestampedShowfileItem =
 
 type LoadableShowfileItem = TimestampedShowfileItem;
 
-/** Reads the backend load error while tolerating snake-case response mocks. */
+/** Reads why the backend could not load an item, if it could not. */
 export function showfileLoadError(
   item: LoadableShowfileItem,
 ): string | null | undefined {
-  return item.loadError ?? item.load_error;
+  return item.load_error;
 }
 
 /** Formats a showfile modified timestamp for operator-facing display. */
@@ -108,11 +96,11 @@ export function formatModifiedTime(modifiedMs?: number | null): string {
   }).format(new Date(modifiedMs));
 }
 
-/** Reads the backend timestamp while tolerating legacy camelCase mocks. */
+/** Reads when an available showfile item was last changed, in Unix milliseconds. */
 export function modifiedTimeMs(
   item: TimestampedShowfileItem,
 ): number | null | undefined {
-  return item.modified_ms ?? item.modifiedMs;
+  return item.modified_ms;
 }
 
 /** Returns a finite timestamp from an available showfile item. */
@@ -160,7 +148,7 @@ export function draftShowfileName(
   draft: AvailableShowfileDraft,
   fallback: string,
 ): string {
-  return draft.showfile_name ?? draft.showfileName ?? fallback;
+  return draft.showfile_name ?? fallback;
 }
 
 /** Returns the saved showfile folder name used as the visible revision label. */
@@ -188,8 +176,8 @@ export function showfileRevisionPathLabel(
 
 /** Returns whether a showfile has a saved snapshot row to display. */
 export function hasSavedShowfileRevision(showfile: AvailableShowfile): boolean {
-  const hasSavedSnapshot =
-    showfile.has_saved_snapshot ?? showfile.hasSavedSnapshot;
-  if (typeof hasSavedSnapshot === "boolean") return hasSavedSnapshot;
+  if (typeof showfile.has_saved_snapshot === "boolean") {
+    return showfile.has_saved_snapshot;
+  }
   return modifiedTimeMs(showfile) != null;
 }

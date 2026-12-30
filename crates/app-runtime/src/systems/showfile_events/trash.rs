@@ -37,17 +37,17 @@ const SHOWFILE_TRASH_ENTRY_FILENAME: &str = "trash-entry.json";
 
 /// Persisted description of one deleted show.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
 struct ShowfileTrashEntryMetadata {
     /// Logical showfile name the entry restores to.
+    #[serde(alias = "showfileName")]
     showfile_name: String,
     /// Wall-clock deletion time in milliseconds since the Unix epoch.
+    #[serde(alias = "deletedAtMs")]
     deleted_at_ms: u64,
 }
 
 /// A recoverable deleted show as presented by the showfile listing endpoint.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
 pub(super) struct DeletedShowfile {
     /// Trash entry folder name used to restore this show.
     pub(super) id: String,
@@ -501,6 +501,17 @@ mod tests {
             "backup"
         );
         assert!(!root.path().join("trash").join(&id).exists());
+    }
+
+    /// Verify that a show deleted by a build that named the entry's fields in camelCase can still
+    /// be restored.
+    #[test]
+    fn metadata_reads_camel_case_names() {
+        let metadata: ShowfileTrashEntryMetadata =
+            serde_json::from_str(r#"{"showfileName": "tour", "deletedAtMs": 10}"#)
+                .expect("entry should parse");
+        assert_eq!(metadata.showfile_name, "tour");
+        assert_eq!(metadata.deleted_at_ms, 10);
     }
 
     /// Restoring refuses to overwrite a show that reused the deleted name.

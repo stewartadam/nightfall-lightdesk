@@ -30,7 +30,7 @@ mod tests;
 
 /// Selects how much supporting data accompanies a captured showfile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum ShowfileExportPolicy {
     /// Write the captured snapshot and matching manifest only.
     ShowfileOnly,

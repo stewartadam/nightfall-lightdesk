@@ -36,10 +36,10 @@ test("desktop diagnostics invoke native export with selections and no log conten
   });
   try {
     const options = {
-      systemInfo: '{"application":"Nightfall"}',
-      logMode: "all",
-      logLength: 400000,
-      showfileMode: "allReferences",
+      system_info: '{"application":"Nightfall"}',
+      log_mode: "all",
+      log_length: 400000,
+      showfile_mode: "all_references",
     } as const;
     assert.equal(
       await exportDiagnostics(options),

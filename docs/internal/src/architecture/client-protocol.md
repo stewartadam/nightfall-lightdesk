@@ -309,6 +309,8 @@ The types that cross the boundary between the engine and the web UI are defined 
 
 Most message enums use serde's adjacent tagging, `#[serde(tag = "type", content = "data")]`, which typeshare turns into a TypeScript union of `{ type, data }` objects. Byte buffers, such as the parameter stream's packed values, carry a `serialized_as` annotation so they appear as `Uint8Array` in TypeScript.
 
+Field names and lowercase choices are snake_case in Rust, in JSON, and in the generated TypeScript. Don't put `rename_all = "camelCase"` on a type that the engine sends or receives. A web UI test fails if a generated type has a camelCase name. Types that read another project's format, such as Open Fixture Library definitions, keep that format's names.
+
 When you change a message or payload in Rust, run `pnpm run typeshare` and fix what `pnpm run typecheck` reports. Don't write TypeScript types by hand for messages or payloads that Rust defines. The generated types aren't checked at runtime, so a Rust change that you don't regenerate shows up as a UI bug rather than a type error.
 
 ## What the UI receives in the running example

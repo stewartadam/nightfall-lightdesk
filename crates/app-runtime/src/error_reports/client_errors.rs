@@ -47,7 +47,6 @@ pub(crate) fn register_routes(registry: &mut HttpRouteRegistry) {
 
 /// An uncaught failure as the web UI describes it.
 #[derive(Debug, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
 struct ClientError {
     /// Where the failure happened: the page itself or a named worker.
     source: String,

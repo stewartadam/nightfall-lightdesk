@@ -11,10 +11,10 @@ import type { DiagnosticLogMode, DiagnosticShowfileMode } from "./diagnostics";
 import { isTauriRuntime } from "./tauri";
 
 export interface DiagnosticBundleOptions {
-  systemInfo: string;
-  logMode: Exclude<DiagnosticLogMode, "none"> | null;
-  logLength: number | null;
-  showfileMode: DiagnosticShowfileMode;
+  system_info: string;
+  log_mode: Exclude<DiagnosticLogMode, "none"> | null;
+  log_length: number | null;
+  showfile_mode: DiagnosticShowfileMode;
 }
 
 /** Saves diagnostics through the native picker or downloads a ZIP from the connected backend. */
@@ -26,8 +26,8 @@ export async function exportDiagnostics(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        systemInfo: options.systemInfo,
-        showfileMode: options.showfileMode,
+        system_info: options.system_info,
+        showfile_mode: options.showfile_mode,
       }),
     });
     if (!response.ok)

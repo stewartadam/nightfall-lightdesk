@@ -47,7 +47,7 @@ async function seedIdenticalControllers(page: Page): Promise<void> {
         number,
         saved,
         connected,
-        hasOutput: connected,
+        has_output: connected,
         feedback: true,
       });
       stores.midiDevices.set([

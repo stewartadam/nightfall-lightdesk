@@ -46,9 +46,9 @@ const logModes = [
 ] as const;
 const showfileModes = [
   { value: "none", label: "None" },
-  { value: "showfileOnly", label: "Without references" },
-  { value: "showfileReferences", label: "Local references" },
-  { value: "allReferences", label: "All references" },
+  { value: "showfile_only", label: "Without references" },
+  { value: "showfile_references", label: "Local references" },
+  { value: "all_references", label: "All references" },
 ] as const;
 const logDescriptions: Record<DiagnosticLogMode, string> = {
   all: "Includes all backend and browser console logs stored for this application session.",
@@ -102,7 +102,7 @@ export function DiagnosticsDialog() {
 
   /** Loads a bounded page on demand, preserving the original file boundary while scrolling. */
   const readLogs = async (append = false) => {
-    if (append && (collecting() || page()?.nextOffset == null)) return;
+    if (append && (collecting() || page()?.next_offset == null)) return;
     const id = append ? collectionId : ++collectionId;
     const mode = logMode();
     const previous = append ? page() : undefined;
@@ -127,8 +127,8 @@ export function DiagnosticsDialog() {
         "collect_diagnostic_logs",
         {
           mode,
-          offset: previous?.nextOffset ?? null,
-          fileLength: previous?.fileLength ?? null,
+          offset: previous?.next_offset ?? null,
+          fileLength: previous?.file_length ?? null,
         },
       );
       if (id !== collectionId) return;
@@ -181,10 +181,10 @@ export function DiagnosticsDialog() {
     try {
       setStatus(
         await exportDiagnostics({
-          systemInfo: systemInfo(),
-          logMode: mode === "none" ? null : mode,
-          logLength: page()?.fileLength ?? null,
-          showfileMode: showfileMode(),
+          system_info: systemInfo(),
+          log_mode: mode === "none" ? null : mode,
+          log_length: page()?.file_length ?? null,
+          showfile_mode: showfileMode(),
         }),
       );
     } catch (error) {
@@ -393,7 +393,7 @@ export function DiagnosticsDialog() {
               )}
             </For>
           </ScrollArea>
-          <Show when={page()?.nextOffset != null}>
+          <Show when={page()?.next_offset != null}>
             <p class="text-xs text-neutral-400">
               {collecting()
                 ? "Reading more log messages…"

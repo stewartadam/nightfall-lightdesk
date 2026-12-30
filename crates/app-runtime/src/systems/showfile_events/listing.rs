@@ -23,7 +23,7 @@ use super::{
 
 /// Validation state reported by metadata-only showfile discovery.
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub(super) enum AvailableShowfileValidationStatus {
     /// Snapshot contents have not been parsed during discovery.
     Unchecked,
@@ -31,7 +31,6 @@ pub(super) enum AvailableShowfileValidationStatus {
 
 /// Metadata for a showfile available in the app data directory.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
 pub(super) struct AvailableShowfile {
     pub(super) name: String,
     pub(super) path: String,
@@ -44,7 +43,6 @@ pub(super) struct AvailableShowfile {
 
 /// Metadata for a single recoverable draft available for a showfile.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
 pub(super) struct AvailableShowfileDraft {
     pub(super) showfile_name: String,
     pub(super) name: String,
@@ -56,7 +54,6 @@ pub(super) struct AvailableShowfileDraft {
 
 /// Metadata for a restorable showfile backup revision.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
 pub(super) struct AvailableShowfileRevision {
     pub(super) name: String,
     pub(super) path: String,
@@ -66,7 +63,6 @@ pub(super) struct AvailableShowfileRevision {
 
 /// Response returned by the available showfiles HTTP endpoint.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
 pub(super) struct AvailableShowfilesResponse {
     pub(super) showfiles: Vec<AvailableShowfile>,
     /// Recently deleted shows that can still be restored.
@@ -75,7 +71,6 @@ pub(super) struct AvailableShowfilesResponse {
 
 /// Response returned by the targeted available-draft endpoint.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
 pub(super) struct AvailableShowfileDraftResponse {
     pub(super) draft: Option<AvailableShowfileDraft>,
 }

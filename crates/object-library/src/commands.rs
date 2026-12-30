@@ -76,7 +76,6 @@ impl IngressCommand for ObjectLibraryCommand {}
 /// Information about an available object
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
 pub struct AvailableObjectInfo {
     /// Object name
     pub name: String,

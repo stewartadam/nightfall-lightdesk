@@ -35,7 +35,7 @@ impl ActionId {
 /// Surface that invoked a registered action, retained for provenance and diagnostics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum ActionSurface {
     /// A timeline event invoked the action.
     Timeline,
@@ -90,7 +90,7 @@ impl ActionSurface {
 /// and faders or knobs produce absolute values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum ActionInputKind {
     /// A discrete edge; press-style inputs fire once and releases are ignored.
     Trigger,

@@ -25,7 +25,7 @@ const ALL_SURFACES = [
   "timeline",
   "midi",
   "osc",
-  "commandPalette",
+  "command_palette",
   "keyboard",
   "websocket",
   "board",
@@ -155,7 +155,7 @@ test("actionsAccepting hides actions restricted to other surfaces", () => {
     ).map((candidate) => candidate.descriptor.id);
 
   assert.ok(offered("timeline").includes("timeline.fire-cue"));
-  for (const surface of ["midi", "osc", "keyboard", "commandPalette"]) {
+  for (const surface of ["midi", "osc", "keyboard", "command_palette"]) {
     assert.ok(!offered(surface).includes("timeline.fire-cue"), surface);
     assert.ok(offered(surface).includes("clip.go"), surface);
   }

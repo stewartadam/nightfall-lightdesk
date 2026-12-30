@@ -80,7 +80,6 @@ pub(crate) fn read_diagnostic_logs_until(
 
 /// A small formatted log page with a stable file boundary reused by the archive export.
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct DiagnosticLogPage {
     entries: Vec<DiagnosticLogEntry>,
     next_offset: Option<u64>,

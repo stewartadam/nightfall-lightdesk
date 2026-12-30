@@ -97,8 +97,8 @@ test("hasSceneObjectLibraryVersionWarning is true when library version differs",
       description: "",
       scale: 1,
       tags: [],
-      modelPath: "lib-token",
-      assetVersion: "v2",
+      model_path: "lib-token",
+      asset_version: "v2",
     },
   ]);
 
@@ -135,8 +135,8 @@ test("hasSceneObjectLibraryVersionWarning is true when object has no stored vers
       description: "",
       scale: 1,
       tags: [],
-      modelPath: "lib-token",
-      assetVersion: "v2",
+      model_path: "lib-token",
+      asset_version: "v2",
     },
   ]);
 

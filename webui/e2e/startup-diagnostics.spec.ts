@@ -142,7 +142,7 @@ test("collects native diagnostics before the backend connects", async ({
   ).toBeEnabled();
   await expect(dialog.getByRole("status")).toHaveCount(0);
   expect(
-    await page.evaluate(() => (window as any).exportedOptions.showfileMode),
+    await page.evaluate(() => (window as any).exportedOptions.showfile_mode),
   ).toBe("none");
   await page.screenshot({
     path: testInfo.outputPath("startup-diagnostics.png"),

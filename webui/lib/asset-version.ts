@@ -13,7 +13,7 @@ export function objectLibraryVersionMap(
 ): Map<string, string> {
   const versionsByName = new Map<string, string>();
   for (const object of objects) {
-    versionsByName.set(object.name, object.assetVersion);
+    versionsByName.set(object.name, object.asset_version);
   }
   return versionsByName;
 }

@@ -24,8 +24,8 @@ export interface DiagnosticLogEntry {
 /** One formatted page from a fixed boundary in the stored application log. */
 export interface DiagnosticLogPage {
   entries: DiagnosticLogEntry[];
-  nextOffset: number | null;
-  fileLength: number;
+  next_offset: number | null;
+  file_length: number;
 }
 
 /** A structured event read from the persisted tracing JSON log. */

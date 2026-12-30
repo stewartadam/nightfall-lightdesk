@@ -48,16 +48,20 @@ pub(crate) const FAILOVER_TIMEOUT: Duration = Duration::from_secs(3);
 pub(crate) const PEER_CHECK_INTERVAL: Duration = Duration::from_secs(2);
 
 /// A host's role as other hosts see it.
+///
+/// The aliases are the names earlier builds send. Two hosts updated one at a time must still read
+/// each other's status, or both could end up transmitting after a takeover.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct HostStatus {
     /// Whether the host follows a primary as its backup.
     pub following: bool,
     /// The host's takeover epoch, which every takeover raises.
     pub epoch: u64,
     /// CID the host transmits sACN under, if it transmits sACN.
+    #[serde(alias = "sacnCid")]
     pub sacn_cid: Option<[u8; 16]>,
     /// Whether the host has a show open, rather than waiting at startup for one to be picked.
+    #[serde(alias = "showOpen")]
     pub show_open: bool,
 }
 
@@ -492,6 +496,17 @@ mod tests {
         assert_eq!(takeover_epoch(0, None), 1);
         assert_eq!(takeover_epoch(2, Some(5)), 6);
         assert_eq!(takeover_epoch(7, Some(5)), 8);
+    }
+
+    /// A host reads the status an earlier build sends, so it can still rejoin that peer.
+    #[test]
+    fn reads_the_status_of_an_earlier_build() {
+        let status: HostStatus = serde_json::from_str(
+            r#"{"following": false, "epoch": 2, "sacnCid": null, "showOpen": true}"#,
+        )
+        .expect("status should parse");
+        assert!(status.show_open);
+        assert!(should_rejoin(1, &status));
     }
 
     /// A primary rejoins only a peer that runs as a primary with a newer epoch.

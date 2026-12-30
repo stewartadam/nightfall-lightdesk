@@ -38,7 +38,6 @@ pub enum FixtureNumbering {
 
 /// A library fixture to use for a fixture type the file does not include.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 #[typeshare::typeshare]
 pub struct FixtureTypeMapping {
     /// `GDTFSpec` of the fixture type in the file.
@@ -72,7 +71,7 @@ pub enum RigGroupSource {
 
 /// Choices that shape an import.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(default, deny_unknown_fields)]
 #[typeshare::typeshare]
 pub struct RigImportOptions {
     /// How fixture IDs are chosen.
@@ -138,7 +137,6 @@ pub enum FixtureTypeStatus {
 
 /// A fixture type in the file and how the import resolves it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 #[typeshare::typeshare]
 pub struct FixtureTypePreview {
     /// `GDTFSpec` naming the type in the file.
@@ -181,7 +179,6 @@ pub enum FixtureImportStatus {
 
 /// One break of a fixture's patch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 #[typeshare::typeshare]
 pub struct PatchPreview {
     /// DMX break, starting at 1.
@@ -194,7 +191,6 @@ pub struct PatchPreview {
 
 /// A fixture in the file and what the import does with it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 #[typeshare::typeshare]
 pub struct FixturePreview {
     /// MVR UUID, used as the fixture's UID.
@@ -234,7 +230,6 @@ pub struct FixturePreview {
 
 /// A group the import makes or refreshes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 #[typeshare::typeshare]
 pub struct GroupPreview {
     /// Group name: the hanging position, layer or class.
@@ -268,7 +263,6 @@ pub enum SceneryImportStatus {
 
 /// A truss, support or layer of scenery in the file and what the import does with it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 #[typeshare::typeshare]
 pub struct SceneryPreview {
     /// MVR UUID of the object, or of the layer for merged scenery.
@@ -297,7 +291,6 @@ pub struct SceneryPreview {
 
 /// Everything an import would do, shown before it is applied.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 #[typeshare::typeshare]
 pub struct RigImportPreview {
     /// Session holding the read file until it is imported or discarded.
@@ -353,7 +346,6 @@ pub enum DroppedKind {
 /// A fixture, scene object or group imported from a rig file that this file no longer has or
 /// makes, such as one taken out of the plot in a newer revision.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 #[typeshare::typeshare]
 pub struct DroppedPreview {
     /// UID, which is the UUID the earlier file gave it.
@@ -374,7 +366,6 @@ pub struct DroppedPreview {
 
 /// Reply to a finished upload: the session to preview and import from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 #[typeshare::typeshare]
 pub struct RigUploadResponse {
     /// Session holding the read file.

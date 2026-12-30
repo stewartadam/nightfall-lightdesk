@@ -250,7 +250,7 @@ function midiDevice(
     number: 1,
     saved: true,
     connected,
-    hasOutput: false,
+    has_output: false,
     feedback: false,
   };
 }

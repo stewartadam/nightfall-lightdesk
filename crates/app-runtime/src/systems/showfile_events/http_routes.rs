@@ -70,7 +70,6 @@ async fn validate_new_name(Query(query): Query<NewShowNameQuery>) -> Response {
 
 /// Requests a named live showfile copy without saving or changing the current show.
 #[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
 struct ShowfileExportRequest {
     name: String,
     policy: super::export::ShowfileExportPolicy,

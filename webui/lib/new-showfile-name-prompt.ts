@@ -65,7 +65,9 @@ export function submitNewShowfileNamePrompt(
   const trimmed = name.trim();
   resolvePromptRequest(
     requestId,
-    trimmed.length > 0 ? { name: trimmed, includeSampleData } : null,
+    trimmed.length > 0
+      ? { name: trimmed, include_sample_data: includeSampleData }
+      : null,
   );
 }
 

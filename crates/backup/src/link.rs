@@ -1281,7 +1281,7 @@ async fn download_show(
     // folder travel with it.
     let body = serde_json::json!({
         "name": showfile_name.unwrap_or("default"),
-        "policy": "allReferences",
+        "policy": "all_references",
     });
     let mut request = client
         .post(format!("{base}{SHOWFILE_EXPORT_PATH}"))

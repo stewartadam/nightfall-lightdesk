@@ -98,7 +98,6 @@ pub const PARAMETER_STATE_BROADCAST_MS: DiagnosticPath =
 
 /// Beam properties for visualization, derived from FixturePhysical.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 #[typeshare::typeshare]
 pub struct BeamSpec {
     /// Inner cone angle in degrees (GDTF BeamAngle)

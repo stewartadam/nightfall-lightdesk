@@ -143,10 +143,10 @@ function currentShowfileNameFromCommand(
     case "LoadShowfileRevision":
       return command.data &&
         typeof command.data === "object" &&
-        "showfileName" in command.data &&
-        typeof command.data.showfileName === "string"
+        "showfile_name" in command.data &&
+        typeof command.data.showfile_name === "string"
         ? {
-            name: normalizedShowfileName(command.data.showfileName),
+            name: normalizedShowfileName(command.data.showfile_name),
           }
         : null;
     default:

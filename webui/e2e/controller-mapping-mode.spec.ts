@@ -814,7 +814,7 @@ test("loading a show ends controller mapping mode", async ({
   await page.evaluate(async () => {
     const name = `e2e-mapping-${Date.now()}`;
     await window.__nightfallTest.showfiles.swapWorld(
-      { type: "NewNamedShowfile", data: { name, includeSampleData: false } },
+      { type: "NewNamedShowfile", data: { name, include_sample_data: false } },
       name,
     );
   });

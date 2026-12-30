@@ -438,8 +438,8 @@ test("object wizard reports a failed library object as an alert", async ({
         description: "Library entry the backend cannot find",
         scale: 1,
         tags: [],
-        modelPath: "e2e-missing-object",
-        assetVersion: "e2e",
+        model_path: "e2e-missing-object",
+        asset_version: "e2e",
       },
     ]);
     stores.dockApi.get().addPanel({

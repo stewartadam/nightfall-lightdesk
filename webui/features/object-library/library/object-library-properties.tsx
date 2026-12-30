@@ -185,7 +185,7 @@ const ObjectLibraryProperties: Component<ObjectLibraryPropertiesProps> = (
       return {
         selected,
         profile,
-        modelPath: profile.info.modelPath,
+        modelPath: profile.info.model_path,
         scale: profile.metadata.scale,
       };
     },
@@ -193,7 +193,7 @@ const ObjectLibraryProperties: Component<ObjectLibraryPropertiesProps> = (
       if (!match) return;
       const { selected, profile } = match;
 
-      const modelPath = profile.info.modelPath;
+      const modelPath = profile.info.model_path;
       if (!modelPath) {
         previewLoadToken += 1;
         clearCurrentModel();

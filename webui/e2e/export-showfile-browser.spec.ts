@@ -28,7 +28,7 @@ test("downloads a live showfile ZIP from the browser footer menu", async ({
       module: "ShowfileCommand",
       command: {
         type: "NewNamedShowfile",
-        data: { name: "browser-export-test", includeSampleData: false },
+        data: { name: "browser-export-test", include_sample_data: false },
       },
     }),
   );
@@ -68,9 +68,9 @@ test("downloads a live showfile ZIP from the browser footer menu", async ({
     dialog.getByText("Download a ZIP", { exact: false }),
   ).toBeVisible();
   for (const [label, policy] of [
-    ["Showfile only", "showfileOnly"],
-    ["Showfile references", "showfileReferences"],
-    ["All references", "allReferences"],
+    ["Showfile only", "showfile_only"],
+    ["Showfile references", "showfile_references"],
+    ["All references", "all_references"],
   ]) {
     await dialog.getByRole("radio", { name: label, exact: true }).check();
     const downloaded = page.waitForEvent("download");
@@ -100,7 +100,7 @@ test("downloads a live showfile ZIP from the browser footer menu", async ({
       `${exportName}.nightfall-show/showfile-manifest.json`,
     );
     expect(entries.includes(`${exportName}.nightfall-show/extra.txt`)).toBe(
-      policy !== "showfileOnly",
+      policy !== "showfile_only",
     );
     expect(entries).not.toContain("export-warnings.json");
     await expect(dialog.getByRole("status")).toContainText(
@@ -151,7 +151,7 @@ test("browser export reports backend failures and can retry", async ({
   const invalid = await request.post(
     `http://127.0.0.1:${backendSlot.backendPort}/api/showfiles/current/export`,
     {
-      data: { name: "../outside", policy: "showfileOnly" },
+      data: { name: "../outside", policy: "showfile_only" },
     },
   );
   expect(invalid.status()).toBe(400);

@@ -601,8 +601,8 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
                         {entry.name}
                       </span>
                       <span class="truncate text-xs text-gray-500">
-                        Deleted {formatModifiedTime(entry.deletedAtMs)} ·
-                        Expires {formatModifiedTime(entry.expiresAtMs)}
+                        Deleted {formatModifiedTime(entry.deleted_at_ms)} ·
+                        Expires {formatModifiedTime(entry.expires_at_ms)}
                       </span>
                     </span>
                     <Button

@@ -52,7 +52,7 @@ function installBackend({
       const request = JSON.parse(payload);
       const command = request.command.type;
       if (command === "NewNamedShowfile") {
-        assert.equal(request.command.data.includeSampleData, false);
+        assert.equal(request.command.data.include_sample_data, false);
         showNames.push(request.command.data.name);
       }
       commands.push(command);

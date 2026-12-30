@@ -81,7 +81,6 @@ pub const EXPORT_SOURCE_STORED: &str = "stored";
 
 /// The live show a primary has open, identified by a hash of its contents.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct ShowfileRevision {
     /// Name of the open showfile, or `None` for the default showfile.
     pub showfile_name: Option<String>,

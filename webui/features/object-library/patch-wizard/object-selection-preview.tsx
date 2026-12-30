@@ -20,7 +20,7 @@ const log = getLogger(import.meta.url);
 const loader = new GLTFLoader();
 
 type PreviewableSelectionSource =
-  | { type: "library"; object: Pick<AvailableObjectInfo, "modelPath"> }
+  | { type: "library"; object: Pick<AvailableObjectInfo, "model_path"> }
   | { type: "default"; objectType: SceneObjectType };
 
 interface PreviewableObjectSelection {
@@ -274,7 +274,7 @@ const ObjectSelectionPreview: Component<ObjectSelectionPreviewProps> = (
         return;
       }
 
-      const modelPath = selected.source.object.modelPath;
+      const modelPath = selected.source.object.model_path;
       if (!modelPath) {
         const previewObject = createDefaultPreview(
           SceneObjectType.Custom,

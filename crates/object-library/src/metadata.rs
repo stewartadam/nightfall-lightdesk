@@ -15,7 +15,6 @@ use serde::{Deserialize, Serialize};
 /// This is stored in `object.json` within the .robj bundle.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
 pub struct ObjectMetadata {
     /// Name of the object (e.g., "Road Case", "Drum Riser")
     pub name: String,

@@ -73,8 +73,8 @@ export const createEmbeddedRuntime: EmbeddedRuntimeFactory = ({
     self.postMessage({
       type: "runtimeInfo",
       data: {
-        ...(embeddedEngine.runtime_info() as object),
         adapter: "embedded-demo",
+        engine: embeddedEngine.runtime_info(),
         initMs: embeddedInitMs,
         tickRateHz: embeddedTickRateHz,
         tickAverageMs:
