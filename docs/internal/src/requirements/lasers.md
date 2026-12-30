@@ -1,8 +1,10 @@
-# Laser support plan
+# Laser requirements and design
 
 {{#include ../includes/human-review-disclaimer.md}}
 
-This plan covers direct control of scanning laser projectors for concert aerial effects. The first release target is a complete virtual workflow in Nightfall, including the browser demo. The first physical target is a pair of LaserCube MK2 projectors with built-in Ethernet DACs.
+Nightfall will support direct control of scanning laser projectors for concert aerial effects. The first release target is a complete virtual workflow in Nightfall, including the browser demo. The first physical target is a pair of LaserCube MK2 projectors with built-in Ethernet DACs.
+
+See the [laser implementation plan](../plans/lasers.md) for phase order, subsystem responsibilities, failure handling and acceptance tests.
 
 ## Reference show
 
@@ -81,16 +83,7 @@ Follow the shared Rust and WASM approach used by [fixture-model](../domains/fixt
 
 Keep point streams separate from DMX universes. Use the existing service lifecycle and expose device identity, buffer depth, latency, refresh rate, dropped frames, synchronization drift and inhibition reasons to the desk. A virtual DAC should simulate queue timing, faults and cancellation without physical communication.
 
-## Delivery and acceptance
-
-| Phase | Deliverable | Evidence to advance |
-| --- | --- | --- |
-| 0. Feasibility | Define coordinates, timing, sample format and fault behavior. Verify LaserCube MK2 protocol access, firmware differences, SDK licensing, queue controls and watchdog capabilities. | Document the device capabilities and unknowns. Establish deterministic scan examples and performance baselines. |
-| 1. Virtual aerials | Virtual patch, generators, full-workspace Designer, animated pool, scan processing, haze rendering and showfile persistence. | Compare a fan and tunnel in native and browser playback. Verify blanked gaps, layout restoration, undo and save/reload. |
-| 2. Desk playback | Selection, masters, presets, cues, FX, clips, beat sync and timelines. | Run the four-projector reference show, including transitions, timeline seeks and simultaneous layers. |
-| 3. Calibration and safeguards | Zone editor, scan inspector, complexity limits, blackout, monitoring and fault injection. | Exercise boundary crossings, dwell, stale data, disconnection, queued frames and recovery on the virtual DAC. Verify no automatic restart. |
-| 4. LaserCube MK2 | Commission one Ethernet device, then both available units under controlled conditions with independent physical safeguards. | Verify identity, routing, timing, blackout latency, link loss and reconnection. Measure drift and isolate a single-device fault. Require qualified review before live use. |
-| 5. Expansion | Prioritize Ether Dream, then Helios, then other USB DACs by demand. Investigate FB4 interface and licensing separately. | Record simulated and physical results separately for each adapter. Require hardware verification before claiming live support. |
+## Hardware scope
 
 Ether Dream and Helios hardware is currently unavailable for testing. ILDA projector connections do not imply a common USB protocol. For FB4, verify whether the supported interface permits arbitrary point streaming or only control of onboard content.
 
