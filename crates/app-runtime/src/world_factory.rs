@@ -171,12 +171,12 @@ impl WorldFactory {
                 )
             }
             WorldBootstrap::Showfile { name, source } => {
-                crate::systems::showfile_events::load_showfile_into_world(
+                crate::showfiles::load_showfile_into_world(
                     bevy_app.world_mut(),
                     name.as_deref(),
                     source.clone(),
                 )?;
-                crate::systems::showfile_events::refresh_clean_snapshot_hash_after_showfile_bootstrap(
+                crate::showfiles::refresh_clean_snapshot_hash_after_showfile_bootstrap(
                     bevy_app.world_mut(),
                     name.as_deref(),
                     &source,
@@ -267,11 +267,11 @@ fn finalize_new_world(
     seeded: bool,
     resource_dir: Option<&std::path::Path>,
 ) -> Result<(), String> {
-    crate::systems::showfile_events::select_library_show_storage();
+    crate::showfiles::select_library_show_storage();
     add_default_show_masters(&mut app.world_mut().resource_mut::<DataProvider<Master>>())
         .map_err(|error| format!("failed to add default show masters: {error}"))?;
     app.world_mut()
-        .resource_mut::<crate::systems::showfile_events::CurrentShowfile>()
+        .resource_mut::<crate::showfiles::CurrentShowfile>()
         .set_name(showfile_name)?;
     let audio_directory = if seeded {
         Some(sample_data::sample_audio_directory(resource_dir)?)
@@ -284,7 +284,7 @@ fn finalize_new_world(
             .map(sample_data::sample_audio_assets)
             .transpose()?
             .unwrap_or_default();
-        crate::systems::showfile_events::persist_new_showfile_draft_from_world(
+        crate::showfiles::persist_new_showfile_draft_from_world(
             app.world_mut(),
             showfile_name,
             &assets,
@@ -293,7 +293,7 @@ fn finalize_new_world(
         if let Some(directory) = audio_directory {
             app.insert_resource(PendingSampleDraft(directory));
         }
-        crate::systems::showfile_events::refresh_clean_snapshot_hash_from_world(app.world_mut())?;
+        crate::showfiles::refresh_clean_snapshot_hash_from_world(app.world_mut())?;
     }
     if seeded || showfile_name.is_some() {
         app.insert_state(AppState::Ready);
@@ -305,11 +305,7 @@ fn finalize_new_world(
 pub(super) fn persist_pending_sample_draft(app: &mut App) -> Result<(), String> {
     if let Some(pending) = app.world().get_resource::<PendingSampleDraft>() {
         let assets = sample_data::sample_audio_assets(&pending.0)?;
-        crate::systems::showfile_events::persist_new_showfile_draft_from_world(
-            app.world_mut(),
-            None,
-            &assets,
-        )?;
+        crate::showfiles::persist_new_showfile_draft_from_world(app.world_mut(), None, &assets)?;
         app.world_mut().remove_resource::<PendingSampleDraft>();
     }
     Ok(())

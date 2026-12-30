@@ -1080,7 +1080,7 @@ pub fn fx_module_path_in(
         }
         // A working draft can list a module that its show's saves store without holding a copy.
         let name = format!("fx-modules/{file_name}");
-        if let Ok((folder, stored)) = nightfall::draft_assets::resolve(root, &name)
+        if let Ok((folder, stored)) = nightfall_showfile_storage::draft::resolve(root, &name)
             && folder != root
         {
             return Ok(stored);
@@ -2645,7 +2645,7 @@ mod showfile_path_tests {
     /// copy in the draft takes precedence over it.
     #[test]
     fn stored_modules_resolve_through_the_draft() {
-        use nightfall::draft_assets::{Binding, write_bindings};
+        use nightfall_showfile_storage::{Asset, draft::write_shared_assets};
         let directory = tempfile::tempdir().unwrap();
         let draft = directory.path().join("draft");
         let assets = directory.path().join("assets");
@@ -2653,15 +2653,11 @@ mod showfile_path_tests {
         std::fs::create_dir_all(draft.join("fx-modules")).unwrap();
         std::fs::create_dir_all(&assets).unwrap();
         std::fs::write(assets.join("sparkle-0a1b2c3d.wasm"), b"stored").unwrap();
-        let binding = Binding {
+        let shared = Asset {
             file: "sparkle-0a1b2c3d.wasm".into(),
             sha256: "0".repeat(64),
         };
-        write_bindings(
-            &draft,
-            &[("fx-modules/sparkle.wasm".into(), binding)].into(),
-        )
-        .unwrap();
+        write_shared_assets(&draft, &[("fx-modules/sparkle.wasm".into(), shared)].into()).unwrap();
 
         let resolved = fx_module_path_in("sparkle", Some(&draft), &data).unwrap();
         assert_eq!(std::fs::read(resolved).unwrap(), b"stored");

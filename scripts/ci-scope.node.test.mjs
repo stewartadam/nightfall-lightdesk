@@ -46,7 +46,7 @@ function selectScope(options) {
 /** Preserve the intended separation between runtime, shell, and distribution validation. */
 test("PR selection follows distribution ownership", () => {
   for (const [path, expected] of [
-    ["crates/app-runtime/src/systems/showfile_events/save.rs", none],
+    ["crates/app-runtime/src/showfiles/save.rs", none],
     ["crates/app-runtime/src/tests.rs", none],
     ["crates/app-runtime/src/sample_data/fixtures.rs", none],
     ["webui/components/example.tsx", none],

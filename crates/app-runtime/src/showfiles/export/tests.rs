@@ -72,7 +72,7 @@ fn zip_exports_preserve_named_show_contents_and_warning_details() {
     let destination = tempfile::tempdir().unwrap();
     zip.extract(destination.path()).unwrap();
     let show = destination.path().join("Tour.nightfall-show");
-    let loaded = super::super::snapshot_files::read_showfile_snapshot_from_path(&show).unwrap();
+    let loaded = super::super::snapshot::read_showfile_snapshot_from_path(&show).unwrap();
     assert_eq!(unsaved_marker(&loaded), Some(UNSAVED_MARKER));
     assert_eq!(
         std::fs::read(show.join("asset.bin")).unwrap(),
@@ -108,7 +108,7 @@ fn published_showfiles_survive_staging_and_have_current_manifests() {
     assert_eq!(path, destination.path().join("Tour.nightfall-show"));
     assert!(path.join("showfile.json.gz").is_file());
     assert!(!path.join("showfile.json").exists());
-    let loaded = super::super::snapshot_files::read_showfile_snapshot_from_path(&path).unwrap();
+    let loaded = super::super::snapshot::read_showfile_snapshot_from_path(&path).unwrap();
     assert_eq!(unsaved_marker(&loaded), Some(UNSAVED_MARKER));
     super::super::manifest::read_current_showfile_manifest_from_dir(&path).unwrap();
     assert_eq!(

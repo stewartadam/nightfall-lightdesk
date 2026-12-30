@@ -98,7 +98,7 @@ pub(crate) fn leave_backup_role_for_show_loads(
 /// stored.
 pub(crate) fn remember_failover_show(
     mut remembered: Local<Option<(Option<String>, bool)>>,
-    current_showfile: Res<crate::systems::showfile_events::CurrentShowfile>,
+    current_showfile: Res<crate::showfiles::CurrentShowfile>,
     state: Option<ResMut<BackupState>>,
 ) {
     let in_failover_folder = nightfall::show_storage_is_failover();
@@ -414,7 +414,7 @@ async fn current_showfile_revision() -> Response {
     };
     let showfile_name = capture.showfile_name;
     let revision = tokio::task::spawn_blocking(move || {
-        crate::systems::showfile_events::live_showfile_revision(capture.snapshot)
+        crate::showfiles::live_showfile_revision(capture.snapshot)
     })
     .await;
     match revision {

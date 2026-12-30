@@ -26,7 +26,7 @@ use nightfall_engine::prelude::*;
 use nightfall_fixtures::prelude::*;
 use nightfall_fx_module::prelude::*;
 use nightfall_programming::prelude::*;
-use nightfall_showfile::{ShowfileCommand, ShowfileRevisionSelection};
+use nightfall_showfile::ShowfileCommand;
 use nightfall_undo::prelude::*;
 
 /// External resource staged with a newly created show before its draft is published.
@@ -39,7 +39,6 @@ pub(crate) struct InitialShowfileAsset {
 }
 
 mod assets;
-mod backup;
 mod board_images;
 mod commands;
 mod conversion;
@@ -47,28 +46,24 @@ mod draft;
 mod draft_status;
 pub mod export;
 mod feedback;
+mod folders;
 mod http_routes;
 mod import;
 mod listing;
 mod load;
 mod manifest;
 mod paths;
-mod revision;
+mod revisions;
 mod save;
-mod saved_show;
-mod snapshot_files;
+mod snapshot;
 mod state;
 mod trash;
 
 #[cfg(all(test, feature = "object-library"))]
 use assets::copy_imported_scene_object_assets;
-#[cfg(all(test, feature = "object-library"))]
-use assets::remove_orphaned_showfile_object_snapshots;
 #[cfg(test)]
-use assets::remove_orphaned_timeline_audio_assets;
+use assets::{Unreferenced, remove_unreferenced_assets};
 use assets::{normalize_scene_object_model_paths_for_showfile, prepare_imported_showfile_assets};
-#[cfg(test)]
-use backup::{copy_directory_recursive, copy_directory_recursive_excluding_names};
 #[cfg(test)]
 use commands::effective_save_showfile_name;
 pub use commands::handle_events;
@@ -86,6 +81,11 @@ pub use draft_status::draft_save_failure;
 pub(crate) use draft_status::mirror_draft_save_status;
 pub(crate) use draft_status::record_draft_save_result;
 use feedback::*;
+#[cfg(test)]
+use folders::{
+    copy_directory_recursive, copy_directory_recursive_excluding_names,
+    replace_showfile_dir_with_temp,
+};
 pub(crate) use http_routes::register_showfile_http_routes;
 #[cfg(test)]
 use import::resolve_import_showfile_path;
@@ -117,12 +117,10 @@ pub(crate) use save::{
     persist_new_showfile_draft_from_world, refresh_clean_snapshot_hash_after_showfile_bootstrap,
     refresh_clean_snapshot_hash_from_world, serialize_showfile_snapshot_json_from_world,
 };
-use snapshot_files::{hash_showfile_snapshot_with_metadata, read_showfile_snapshot};
-pub(crate) use snapshot_files::{live_showfile_revision, read_showfile_snapshot_from_path};
 #[cfg(test)]
-use snapshot_files::{
-    replace_showfile_dir_with_temp, write_showfile_snapshot_with_manifest_to_dir,
-};
+use snapshot::write_showfile_snapshot_with_manifest_to_dir;
+use snapshot::{hash_showfile_snapshot_with_metadata, read_showfile_snapshot};
+pub(crate) use snapshot::{live_showfile_revision, read_showfile_snapshot_from_path};
 pub use state::{CurrentShowfile, ShowfileCleanSnapshotHash};
 use trash::{
     empty_showfile_trash_in_root, restore_trashed_showfile_in_root, trash_showfile_in_root,

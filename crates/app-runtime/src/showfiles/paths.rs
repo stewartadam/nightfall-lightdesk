@@ -10,12 +10,12 @@ use std::path::{Component, Path, PathBuf};
 
 pub(super) const SHOWFILE_TIMELINE_AUDIO_DIR: &str = "timeline-audio";
 /// Working draft folder inside a show folder.
-pub(super) const SHOWFILE_DRAFT_DIR: &str = nightfall::draft_assets::DRAFT_DIR;
+pub(super) const SHOWFILE_DRAFT_DIR: &str = nightfall_showfile_storage::draft::DRAFT_DIR;
 pub(super) const SHOWFILE_TRASH_DIR: &str = "trash";
 pub(super) const SHOWFILE_FOLDER_EXTENSION: &str = "nightfall-show";
 pub(super) const SHOWFILE_SNAPSHOT_FILENAME: &str = "showfile.json";
 pub(super) const SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME: &str = "showfile.json.gz";
-pub(super) const SHOWFILE_MANIFEST_FILENAME: &str = nightfall::draft_assets::FILE;
+pub(super) const SHOWFILE_MANIFEST_FILENAME: &str = nightfall_showfile_storage::MANIFEST;
 /// Manifest file name that earlier versions wrote beside the show data.
 pub(super) const EARLIER_SHOWFILE_MANIFEST_FILENAME: &str = "showfile-manifest.json";
 pub(super) const LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME: &str = "metadata.json";

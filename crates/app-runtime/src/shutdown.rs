@@ -17,8 +17,6 @@ use nightfall_engine::prelude::{
     process_shutdown_reason, request_process_shutdown, subscribe_process_shutdown,
 };
 
-use crate::systems;
-
 /// Install the process-wide panic hook that initiates a graceful backend shutdown.
 pub fn install_panic_shutdown_hook(config: &ShutdownConfig) {
     static INSTALL: Once = Once::new();
@@ -102,7 +100,7 @@ pub(super) async fn handle_bevy_task_result(result: Result<(), tokio::task::Join
 /// Covers both a fatal process shutdown and a graceful exit requested by the desktop shell
 /// or a termination signal, so unsaved work reaches the draft however the backend closes.
 pub(super) fn handle_process_shutdown_request(
-    mut draft: systems::showfile_events::OpenShowDraft,
+    mut draft: crate::showfiles::OpenShowDraft,
     mut quit_event: MessageWriter<AppExit>,
     mut sent: Local<bool>,
 ) {

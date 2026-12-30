@@ -6,15 +6,14 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-#![cfg(feature = "engine")]
-
 use std::io::Write;
 
 use flate2::{Compression, write::GzEncoder};
 use nightfall_showfile::{CURRENT_SHOWFILE_VERSION, current_showfile_metadata};
-use nightfall_showfile_storage::{
-    Assets, EncodedSnapshot, NewRevision, ShowStorageWriter, missing_assets,
-};
+use nightfall_showfile_storage::{Assets, NewRevision, ShowStorageWriter};
+
+use super::{decode, publish_snapshot};
+use crate::showfiles::{assets::missing_assets, snapshot::EncodedSnapshot};
 
 /// Store bytes as a revision without parsing them, the way a conversion copies an old save.
 fn save_raw(storage: &mut ShowStorageWriter, bytes: &[u8], schema: u32, assets: Assets) -> String {
@@ -41,10 +40,11 @@ fn save_raw(storage: &mut ShowStorageWriter, bytes: &[u8], schema: u32, assets: 
 fn migrate_the_real_schema_19_demo_and_preserve_original_bytes() {
     let dir = tempfile::tempdir().unwrap();
     let mut storage = ShowStorageWriter::open(&dir.path().join("show")).unwrap();
-    let demo =
-        include_bytes!("../../../webui/public/nightfall-demo.nightfall-show/showfile.json.gz");
+    let demo = include_bytes!(
+        "../../../../../webui/public/nightfall-demo.nightfall-show/showfile.json.gz"
+    );
     let incomplete = save_raw(&mut storage, demo, 19, Assets::new());
-    let (snapshot, manifest) = storage.decode(&incomplete).unwrap();
+    let (snapshot, manifest) = decode(&storage, &incomplete).unwrap();
     assert_eq!(missing_assets(&snapshot, &manifest.assets).len(), 2);
     let mut assets = Assets::new();
     for (timeline, name) in [
@@ -52,21 +52,19 @@ fn migrate_the_real_schema_19_demo_and_preserve_original_bytes() {
         ("87db6c536c244243894b725cef5e6301", "rap.mp3"),
     ] {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../app-runtime/assets/sample-audio")
+            .join("assets/sample-audio")
             .join(name);
         let logical = format!("timeline-audio/{timeline}/{name}");
         let asset = storage.intern_file(&logical, &path).unwrap();
         assets.insert(logical, asset);
     }
     let id = save_raw(&mut storage, demo, 19, assets.clone());
-    let (mut restored, manifest) = storage.decode(&id).unwrap();
+    let (mut restored, manifest) = decode(&storage, &id).unwrap();
     assert!(missing_assets(&restored, &manifest.assets).is_empty());
     assert_eq!(restored.metadata.showfile_version, CURRENT_SHOWFILE_VERSION);
     restored.metadata = current_showfile_metadata();
     let encoded = EncodedSnapshot::new(&restored).unwrap();
-    let saved = storage
-        .publish_snapshot(&encoded, "state", assets, None, 0)
-        .unwrap();
+    let saved = publish_snapshot(&mut storage, &encoded, "state", assets, None, 0).unwrap();
     assert_eq!(storage.saved().len(), 3);
     assert_eq!(
         storage.manifest(&saved).unwrap().showfile_version,
@@ -86,7 +84,7 @@ fn unsupported_schema_is_recoverable() {
     let bytes = gzip.finish().unwrap();
     let old = save_raw(&mut h, &bytes, 1, Assets::new());
     assert!(
-        h.decode(&old)
+        decode(&h, &old)
             .err()
             .unwrap()
             .contains("unsupported showfile version")

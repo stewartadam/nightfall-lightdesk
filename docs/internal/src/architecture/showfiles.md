@@ -311,8 +311,8 @@ A new field passes through the snapshot, the domain's contributor, and the app c
 | Contributor | Fill the field on save. On load, read plain data in the import phase and create entities only in the materialize phase. | `showfile/src/contributors/<domain>.rs` |
 | Contributor wiring | Copy the field between the domain's slice and the snapshot. | `showfile/src/contributors/mod.rs` |
 | Resources | Add any resource the domain needs that the showfile code doesn't reach yet to the save and apply state. | `showfile/src/world.rs` and `apply.rs` |
-| Reset | Clear the resource so an import starts from an empty store. The build fails until reset handles the new resource. | `app-runtime`, `showfile_events/load/reset.rs` |
-| Import | Decide how importing one show into another merges the field. | `app-runtime`, `showfile_events/import.rs` |
+| Reset | Clear the resource so an import starts from an empty store. The build fails until reset handles the new resource. | `app-runtime`, `showfiles/load/reset.rs` |
+| Import | Decide how importing one show into another merges the field. | `app-runtime`, `showfiles/import.rs` |
 | Load order | For a new load domain only, register the domain and the domains it depends on. | `showfile/src/apply.rs` |
 | Round-trip test | Save a world, serialize and parse it, and load it into a fresh world. | The domain's contributor tests |
 
@@ -346,19 +346,22 @@ A migration upgrades a showfile by one schema version, working on the raw JSON b
 | Save and load contributors for each domain | `crates/showfile/src/contributors/` |
 | Snapshot of a world | `crates/showfile/src/world.rs` |
 | Settings sections and how the showfile saves them | `crates/engine/src/settings.rs`, `crates/showfile/src/contributors/desk_state.rs` |
-| Showfile commands, such as save, load, delete, and import | `crates/app-runtime/src/systems/showfile_events/commands.rs` |
-| Folder names and paths | `crates/app-runtime/src/systems/showfile_events/paths.rs` |
-| Reading and writing snapshots and manifests | `crates/app-runtime/src/systems/showfile_events/snapshot_files.rs`, `crates/app-runtime/src/systems/showfile_events/manifest.rs` |
-| Saving to and opening from revisions | `crates/app-runtime/src/systems/showfile_events/saved_show.rs` |
-| Finding a draft's files in the saved show | `crates/common/src/draft_assets.rs` |
-| Saves, stored files, and the writer lock | `crates/showfile-storage/src/lib.rs` |
-| The draft's map of stored files | `crates/common/src/draft_assets.rs` |
-| Converting shows from earlier versions | `crates/app-runtime/src/systems/showfile_events/conversion.rs` |
-| Saving, drafts, and trash | `crates/app-runtime/src/systems/showfile_events/save.rs`, `saved_show.rs`, `draft.rs`, `trash.rs` in the same folder |
-| Board image uploads, import copies, and cleanup | `crates/app-runtime/src/systems/showfile_events/board_images.rs` |
+| Showfile commands, such as save, load, delete, and import | `crates/app-runtime/src/showfiles/commands.rs` |
+| Folder names and paths | `crates/app-runtime/src/showfiles/paths.rs` |
+| Reading and writing snapshots and manifests | `crates/app-runtime/src/showfiles/snapshot.rs`, `crates/app-runtime/src/showfiles/manifest.rs` |
+| Saving to and opening from revisions | `crates/app-runtime/src/showfiles/revisions.rs` |
+| Assets of a show folder: references, removal, sharing with saves, import and export copies | `crates/app-runtime/src/showfiles/assets.rs` |
+| Copying, staging and replacing whole folders | `crates/app-runtime/src/showfiles/folders.rs` |
+| Saves and the writer lock | `crates/showfile-storage/src/revisions.rs` |
+| Stored assets, their names and digests | `crates/showfile-storage/src/assets.rs` |
+| Manifests of saves and of plain show folders | `crates/showfile-storage/src/manifest.rs` |
+| The assets a draft shares with the saves, and finding a draft's files | `crates/showfile-storage/src/draft.rs` |
+| Converting shows from earlier versions | `crates/app-runtime/src/showfiles/conversion.rs` |
+| Saving, drafts, and trash | `crates/app-runtime/src/showfiles/save.rs`, `revisions.rs`, `draft.rs`, `trash.rs` in the same folder |
+| Board image uploads, import copies, and cleanup | `crates/app-runtime/src/showfiles/board_images.rs` |
 | Periodic and last-client draft saves | `crates/app-runtime/src/composition.rs` |
-| Draft save status sent to clients | `crates/app-runtime/src/systems/showfile_events/draft_status.rs` |
-| Snapshot hashing for unsaved-change checks | `crates/app-runtime/src/systems/showfile_events/snapshot_files.rs` |
+| Draft save status sent to clients | `crates/app-runtime/src/showfiles/draft_status.rs` |
+| Snapshot hashing for unsaved-change checks | `crates/app-runtime/src/showfiles/snapshot.rs` |
 | Data directory, failover folder, and active show folder | `crates/common/src/lib.rs` |
 | Move from the data directory of earlier versions | `crates/app-runtime/src/data_dir_move.rs` |
 | World factory and bootstrap sources | `crates/app-runtime/src/world_factory.rs` |

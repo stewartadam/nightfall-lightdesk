@@ -67,7 +67,7 @@ The following items are deliberately left out:
 | Armed launches and which origins wait | `crates/clips/src/launch_quantize.rs` |
 | Arming, firing, and **Launch armed clips now** | `crates/clips/src/playback/clip_events.rs` |
 | Messages to clients | `crates/clips/src/websocket.rs` |
-| Dropping armed launches on show load | `crates/app-runtime/src/systems/showfile_events/load.rs` |
+| Dropping armed launches on show load | `crates/app-runtime/src/showfiles/load.rs` |
 | Macro statement origin | `crates/macros/src/runner.rs` |
 
 ## Related topics

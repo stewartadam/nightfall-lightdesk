@@ -339,7 +339,7 @@ pub fn showfile_object_bundle_path(bundle_filename: &str) -> Result<PathBuf> {
     let folder = showfile_object_snapshot_dir()?;
     let held = folder.parent().and_then(|draft| {
         let name = format!("{SHOWFILE_OBJECT_SNAPSHOTS_DIR}/{bundle_filename}");
-        nightfall::draft_assets::resolve(draft, &name).ok()
+        nightfall_showfile_storage::draft::resolve(draft, &name).ok()
     });
     Ok(held.map_or_else(|| folder.join(bundle_filename), |(_, path)| path))
 }

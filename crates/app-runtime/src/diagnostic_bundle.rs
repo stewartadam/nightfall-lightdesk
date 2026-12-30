@@ -82,7 +82,7 @@ impl Archive<'_> {
     /// Streams a prepared directory using relative names, preserving empty subdirectories.
     fn directory(&mut self, source: &Path, name: &str) -> Result<(), String> {
         self.files
-            .extend(crate::systems::showfile_events::export::archive_directory(
+            .extend(crate::showfiles::export::archive_directory(
                 &mut self.zip,
                 source,
                 name,

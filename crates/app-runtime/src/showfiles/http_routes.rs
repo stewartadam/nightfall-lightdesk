@@ -283,10 +283,12 @@ async fn serve_current_showfile_resource(
                 show_data_dir.clone(),
                 super::paths::showfile_snapshot_path_in_dir(&show_data_dir),
             ),
-            Ok(_) => match nightfall::draft_assets::resolve(&show_data_dir, &resource_path) {
-                Ok(result) => result,
-                Err(_) => return StatusCode::NOT_FOUND.into_response(),
-            },
+            Ok(_) => {
+                match nightfall_showfile_storage::draft::resolve(&show_data_dir, &resource_path) {
+                    Ok(result) => result,
+                    Err(_) => return StatusCode::NOT_FOUND.into_response(),
+                }
+            }
             Err(error) => return showfile_resource_error(StatusCode::BAD_REQUEST, error),
         };
 
@@ -331,7 +333,7 @@ async fn serve_current_showfile_resource(
 
     if is_snapshot {
         return match tokio::task::spawn_blocking(move || {
-            super::snapshot_files::read_showfile_json_from_path(&canonical_resource_path)
+            super::snapshot::read_showfile_json_from_path(&canonical_resource_path)
         })
         .await
         {

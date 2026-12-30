@@ -11,6 +11,7 @@ bevy_ecs.workspace = true
 base64.workspace = true
 gdtf.workspace = true
 jiff.workspace = true
+nightfall-showfile-storage = { path = "../showfile-storage" }
 notify.workspace = true
 open-fixture-library = { path = "../open-fixture-library" }
 quick-xml = { version = "0.43", features = ["serialize", "overlapped-lists"] }

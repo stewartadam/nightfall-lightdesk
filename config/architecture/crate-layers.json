@@ -17,6 +17,7 @@
       "nightfall-instances",
       "nightfall-playback-planner",
       "nightfall-selection",
+      "nightfall-showfile-storage",
       "nightfall-waveform",
       "nightfall-workspace-hack"
     ],
@@ -69,7 +70,6 @@
       "nightfall-references",
       "nightfall-mvr-import",
       "nightfall-showfile",
-      "nightfall-showfile-storage",
       "nightfall-wasm-bridge"
     ],
     "hosts": [

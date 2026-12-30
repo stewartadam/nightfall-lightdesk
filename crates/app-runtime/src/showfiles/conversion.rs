@@ -33,7 +33,7 @@ use nightfall_showfile_storage::{Assets, NewRevision, ShowStorage, ShowStorageWr
 use serde::{Deserialize, Serialize};
 
 use super::{
-    backup::copy_directory_recursive,
+    folders::copy_directory_recursive,
     manifest::read_current_showfile_manifest_from_dir,
     paths::{
         SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME, SHOWFILE_FOLDER_EXTENSION,
@@ -41,7 +41,7 @@ use super::{
         free_showfile_name_in_root, showfile_folder_name, showfile_name_stem,
         showfile_snapshot_path_in_dir,
     },
-    saved_show, trash,
+    trash,
 };
 
 /// Folder that held working drafts in the earlier layout.
@@ -418,7 +418,7 @@ fn store_old_save(writer: &mut ShowStorageWriter, folder: &Path) -> Result<(), S
     let snapshot = compressed_snapshot(folder)?;
     let metadata = peek_metadata(&snapshot);
     let mut names = vec![];
-    saved_show::files(folder, folder, &mut names)?;
+    super::assets::files(folder, folder, &mut names)?;
     let mut assets = Assets::new();
     for name in names {
         if name.contains([':', '\\', '\0']) {

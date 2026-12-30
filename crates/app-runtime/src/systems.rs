@@ -9,4 +9,3 @@
 pub mod backup_mirror;
 pub mod deleted_object_instances;
 pub mod quit_event;
-pub mod showfile_events;

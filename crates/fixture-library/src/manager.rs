@@ -262,7 +262,7 @@ impl FixtureLibraryManager {
             let package = package
                 .ok_or_else(|| FixtureLibraryError::UnloadableNotFound(file.file_name.clone()))?;
             let name = format!("{PACKAGE_FIXTURES_DIR}/{}", file.file_name);
-            nightfall::draft_assets::resolve(package, &name)
+            nightfall_showfile_storage::draft::resolve(package, &name)
                 .map_or_else(|_| package.join(&name), |(_, path)| path)
         } else {
             self.library_path.join(&file.file_name)
@@ -690,7 +690,7 @@ const PACKAGE_FIXTURES_DIR: &str = "fixtures";
 /// the files are taken from the draft's file list instead of from its `fixtures` folder alone.
 fn scan_package(directory: &Path) -> Result<crate::scanner::LibraryScan> {
     let folder = directory.join(PACKAGE_FIXTURES_DIR);
-    let files = nightfall::draft_assets::list(directory, PACKAGE_FIXTURES_DIR)?;
+    let files = nightfall_showfile_storage::draft::list(directory, PACKAGE_FIXTURES_DIR)?;
     let names: HashMap<PathBuf, String> = files
         .iter()
         .map(|(name, path)| (path.clone(), name.clone()))
@@ -713,7 +713,7 @@ fn scan_package(directory: &Path) -> Result<crate::scanner::LibraryScan> {
 fn remove_definition_file(package: Option<&Path>, path: &Path) -> std::io::Result<bool> {
     if let Some(package) = package
         && !path.starts_with(package)
-        && nightfall::draft_assets::unbind_object(package, path)?
+        && nightfall_showfile_storage::draft::unshare_asset(package, path)?
     {
         return Ok(true);
     }
@@ -1098,7 +1098,7 @@ mod revision_tests {
     /// file for the show's earlier saves.
     #[test]
     fn package_definitions_load_from_stored_assets() {
-        use nightfall::draft_assets::{Binding, write_bindings};
+        use nightfall_showfile_storage::{Asset, draft::write_shared_assets};
         let (_dir, mut manager) = library(&[]);
         let show = tempfile::tempdir().unwrap();
         let draft = show.path().join("draft");
@@ -1107,11 +1107,11 @@ mod revision_tests {
         std::fs::create_dir_all(&assets).unwrap();
         let stored = assets.join("spot-0a1b2c3d.gdtf");
         revision("Body", 0.0, "Dimmer").write_to(&stored);
-        let binding = Binding {
+        let shared = Asset {
             file: "spot-0a1b2c3d.gdtf".into(),
             sha256: "0".repeat(64),
         };
-        write_bindings(&draft, &[("fixtures/spot.gdtf".into(), binding)].into()).unwrap();
+        write_shared_assets(&draft, &[("fixtures/spot.gdtf".into(), shared)].into()).unwrap();
 
         manager.set_showfile_directory(Some(draft.clone())).unwrap();
         let profile = manager.find_fixture("Rev Test", "Fixture").unwrap();

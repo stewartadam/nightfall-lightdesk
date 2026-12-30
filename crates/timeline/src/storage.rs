@@ -119,7 +119,7 @@ fn resolve_timeline_audio_path_from(
 pub(crate) fn resolve_timeline_audio_path(audio_path: &str) -> Result<PathBuf, String> {
     let root = show_data_dir_path()?;
     resolve_timeline_audio_path_from(&root, audio_path)?;
-    nightfall::draft_assets::resolve(&root, audio_path)
+    nightfall_showfile_storage::draft::resolve(&root, audio_path)
         .map(|(_, path)| path)
         .map_err(|e| e.to_string())
 }

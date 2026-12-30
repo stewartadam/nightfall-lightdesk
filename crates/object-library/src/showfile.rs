@@ -13,7 +13,7 @@
 //! changes or disappears. These helpers snapshot library bundles into a show, locate the
 //! bundles an imported show carries, and prune copies that no scene object references.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use nightfall_scene_objects::prelude::*;
@@ -89,7 +89,7 @@ pub fn snapshot_library_model_path(
     let snapshot_name = format!("{version}-{}", object_model_path.bundle_filename);
     let snapshot_path = snapshot_dir.join(&snapshot_name);
     // The show's saves can already store this revision without a copy in the working draft.
-    let stored = nightfall::draft_assets::resolve(
+    let stored = nightfall_showfile_storage::draft::resolve(
         show_data_dir,
         &format!("{SHOWFILE_OBJECT_SNAPSHOTS_DIR}/{snapshot_name}"),
     )
@@ -173,58 +173,6 @@ pub fn imported_model_bundle(
     })
 }
 
-/// Deletes `.robj` snapshots in the show that no scene object references.
-pub fn remove_orphaned_model_snapshots(
-    scene_objects: &[SceneObject],
-    show_data_dir: &Path,
-) -> Result<()> {
-    let snapshot_dir = show_data_dir.join(SHOWFILE_OBJECT_SNAPSHOTS_DIR);
-    let read_dir = match std::fs::read_dir(&snapshot_dir) {
-        Ok(read_dir) => read_dir,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => {
-            return Err(bundle_error(
-                "read object snapshot directory",
-                &snapshot_dir,
-            )(error));
-        }
-    };
-
-    let referenced_bundle_filenames: HashSet<String> = scene_objects
-        .iter()
-        .filter_map(scene_object_model_path)
-        .filter_map(|model_path| decode_object_path(model_path).ok())
-        .filter(|path| path.scope == ObjectModelPathScope::ShowfileData)
-        .map(|path| path.bundle_filename)
-        .collect();
-
-    for entry in read_dir {
-        let entry = entry.map_err(bundle_error(
-            "read object snapshot directory",
-            &snapshot_dir,
-        ))?;
-        let path = entry.path();
-        let file_type = entry
-            .file_type()
-            .map_err(bundle_error("read file type of object snapshot", &path))?;
-        if !file_type.is_file() {
-            continue;
-        }
-        let file_name = entry.file_name();
-        let file_name = file_name.to_string_lossy();
-        let is_bundle = Path::new(file_name.as_ref())
-            .extension()
-            .and_then(|extension| extension.to_str())
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("robj"));
-        if is_bundle && !referenced_bundle_filenames.contains(file_name.as_ref()) {
-            std::fs::remove_file(&path)
-                .map_err(bundle_error("remove orphaned object snapshot", &path))?;
-        }
-    }
-
-    Ok(())
-}
-
 /// Builds an error mapper that records which showfile bundle operation failed and on what path.
 fn bundle_error(
     action: &'static str,
@@ -278,7 +226,7 @@ mod tests {
     /// made in a working draft whose show already stores the bundle.
     #[test]
     fn snapshot_library_model_path_keeps_one_copy_per_revision() {
-        use nightfall::draft_assets::{Binding, write_bindings};
+        use nightfall_showfile_storage::{Asset, draft::write_shared_assets};
         let temp_root = tempfile::tempdir().expect("create temp root");
         let library_path = temp_root.path().join("objects");
         let draft = temp_root.path().join("draft");
@@ -302,12 +250,12 @@ mod tests {
 
         let name = decode_object_path(&first).unwrap().bundle_filename;
         std::fs::rename(snapshots.join(&name), assets.join("object-a-0a1b2c3d.robj")).unwrap();
-        let binding = Binding {
+        let shared = Asset {
             file: "object-a-0a1b2c3d.robj".into(),
             sha256: "0".repeat(64),
         };
         let bound = format!("{SHOWFILE_OBJECT_SNAPSHOTS_DIR}/{name}");
-        write_bindings(&draft, &[(bound, binding)].into()).unwrap();
+        write_shared_assets(&draft, &[(bound, shared)].into()).unwrap();
         assert_eq!(snapshot(), first);
         assert_eq!(std::fs::read_dir(&snapshots).unwrap().count(), 0);
     }

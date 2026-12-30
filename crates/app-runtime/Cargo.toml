@@ -72,7 +72,7 @@ nightfall-selection-runtime = { path = "../selection-runtime" }
 nightfall-references = { path = "../references", features = ["fx-module-host"] }
 nightfall-scene-objects = { path = "../scene-objects" }
 nightfall-showfile = { path = "../showfile" }
-nightfall-showfile-storage = { path = "../showfile-storage", features = ["engine"] }
+nightfall-showfile-storage = { path = "../showfile-storage" }
 nightfall-timecode = { path = "../timecode" }
 nightfall-timeline = { path = "../timeline", default-features = false, features = ["http"] }
 nightfall-undo = { path = "../undo" }
