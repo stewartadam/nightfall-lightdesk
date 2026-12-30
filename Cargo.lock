@@ -5776,6 +5776,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "nightfall-showfile-storage"
+version = "0.1.0-beta.2"
+dependencies = [
+ "flate2",
+ "jiff 1.1.1",
+ "nightfall-showfile",
+ "nightfall-workspace-hack",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+]
+
+[[package]]
 name = "nightfall-tempo"
 version = "0.1.0-beta.2"
 dependencies = [
@@ -6008,6 +6022,7 @@ dependencies = [
  "proc-macro2",
  "pulley-interpreter",
  "quick-xml 0.43.0",
+ "quote",
  "rand 0.10.5",
  "regex",
  "regex-automata",
