@@ -58,9 +58,9 @@ function node(
 ): GeometryNode {
   return {
     name,
-    geometryType,
+    geometry_type: geometryType,
     transform: transform(),
-    parentIndex: -1,
+    parent_index: -1,
     children: [],
     ...options,
   };
@@ -70,11 +70,11 @@ function node(
 function tree(entries: Array<[GeometryNode, number]>): FixtureGeometry {
   const nodes = entries.map(([entry, parentIndex]) => ({
     ...entry,
-    parentIndex,
+    parent_index: parentIndex,
     children: [] as number[],
   }));
   nodes.forEach((entry, index) => {
-    if (entry.parentIndex >= 0) nodes[entry.parentIndex].children.push(index);
+    if (entry.parent_index >= 0) nodes[entry.parent_index].children.push(index);
   });
   return { nodes, roots: [0] };
 }
@@ -89,7 +89,7 @@ function movingHead(headRestTiltDeg = 0): FixtureGeometry {
     [
       node("Yoke", GeometryType.Axis, {
         axes: [AxisType.Pan],
-        controlledElement: "Head",
+        controlled_element: "Head",
         transform: transform([0, 0, -0.1]),
       }),
       0,
@@ -97,14 +97,14 @@ function movingHead(headRestTiltDeg = 0): FixtureGeometry {
     [
       node("Head", GeometryType.Axis, {
         axes: [AxisType.Tilt],
-        controlledElement: "Head",
+        controlled_element: "Head",
         transform: transform([0, 0, -0.2], headRestTiltDeg),
       }),
       1,
     ],
     [
       node("Beam", GeometryType.Beam, {
-        controlledElement: "Head",
+        controlled_element: "Head",
         transform: transform([0, 0, -0.05]),
       }),
       2,
@@ -118,7 +118,7 @@ function twoHeads(): FixtureGeometry {
     [
       node(`Head ${index}`, GeometryType.Axis, {
         axes: [AxisType.Tilt],
-        controlledElement: `Head ${index}`,
+        controlled_element: `Head ${index}`,
         transform: transform([x, 0, -0.1]),
       }),
       0,
@@ -130,11 +130,11 @@ function twoHeads(): FixtureGeometry {
     ...head(2, 0.2),
   ];
   entries.push([
-    node("Head 1/Lens", GeometryType.Beam, { controlledElement: "Head 1" }),
+    node("Head 1/Lens", GeometryType.Beam, { controlled_element: "Head 1" }),
     1,
   ]);
   entries.push([
-    node("Head 2/Lens", GeometryType.Beam, { controlledElement: "Head 2" }),
+    node("Head 2/Lens", GeometryType.Beam, { controlled_element: "Head 2" }),
     2,
   ]);
   return tree(entries);
@@ -450,12 +450,12 @@ test("one node can carry both pan and tilt", () => {
     [
       node("Head", GeometryType.Axis, {
         axes: [AxisType.Pan, AxisType.Tilt],
-        controlledElement: "Head",
+        controlled_element: "Head",
         transform: transform([0, 0, -0.2]),
       }),
       0,
     ],
-    [node("Beam", GeometryType.Beam, { controlledElement: "Head" }), 1],
+    [node("Beam", GeometryType.Beam, { controlled_element: "Head" }), 1],
   ]);
   const instance = pose(geometry, { Head: { pan: pan(90), tilt: tilt(90) } });
   assertVector(

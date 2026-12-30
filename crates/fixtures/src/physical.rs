@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 /// Beam rendering style, determines which shader is used for visualization.
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum BeamType {
     /// Hard-edged beam with sharp cutoff (e.g., profile spots, followspots)
     #[default]
@@ -43,7 +43,6 @@ fn default_lumens() -> f32 {
 /// Optical properties of one emitting aperture, independent of fixture layout.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
 pub struct BeamOptics {
     /// Distribution, flux and color temperature of this emitter alone.
     pub physical: FixturePhysical,
@@ -58,7 +57,6 @@ pub struct BeamOptics {
 /// Physical fixture characteristics from GDTF/OFL profiles.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
 pub struct FixturePhysical {
     /// Inner beam angle in degrees (GDTF: BeamAngle, OFL: degreesMinMax[0])
     pub beam_angle: f32,

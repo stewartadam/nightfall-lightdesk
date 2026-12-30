@@ -109,8 +109,8 @@ function beamTypes(page: Page, uid: string): Promise<Record<string, number>> {
     const geometry = (window as any).appStores.fixtureGeometries.get()[uid];
     const types: Record<string, number> = {};
     for (const node of geometry?.nodes ?? []) {
-      if (node.geometryType !== "beam") continue;
-      const type = node.beam?.physical?.beamType ?? "none";
+      if (node.geometry_type !== "beam") continue;
+      const type = node.beam?.physical?.beam_type ?? "none";
       types[type] = (types[type] ?? 0) + 1;
     }
     return types;

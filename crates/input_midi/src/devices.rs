@@ -34,7 +34,6 @@ use crate::service::{MidiPortInfo, is_session_key};
 
 /// One controller the show saves, which mappings refer to by ID.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 #[typeshare::typeshare]
 pub struct MidiDeviceSetting {
     /// Stable identity mappings store.

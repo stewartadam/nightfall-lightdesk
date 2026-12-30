@@ -35,7 +35,7 @@ const lessonLayoutId = bestEffortPersistentAtom<string | null>(
 /** Finds the visible layout the guide created for lessons, if this showfile still has it. */
 export function findLessonLayoutId(): string | undefined {
   const id = lessonLayoutId.get();
-  return id && getStoredLayout(id)?.shownInSwitcher ? id : undefined;
+  return id && getStoredLayout(id)?.shown_in_switcher ? id : undefined;
 }
 
 /** Picks a layout name for lessons that doesn't collide with an existing layout. */
@@ -85,7 +85,7 @@ export async function enterLessonLayout(
  */
 export function fallbackReturnLayoutId(): string | undefined {
   return getShowfilePanelLayouts().find(
-    (layout) => layout.shownInSwitcher && !layout.transient,
+    (layout) => layout.shown_in_switcher && !layout.transient,
   )?.id;
 }
 

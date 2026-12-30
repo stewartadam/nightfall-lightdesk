@@ -47,7 +47,7 @@ function sceneObject(
     label: "Object",
     position: { x: 0, y: 0, z: 0 },
     rotation: { x: 0, y: 0, z: 0 },
-    properties: { type: "Custom", data: { modelPath: "", scale: 1 } },
+    properties: { type: "Custom", data: { model_path: "", scale: 1 } },
   };
 }
 

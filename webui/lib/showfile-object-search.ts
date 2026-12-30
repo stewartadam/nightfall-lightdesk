@@ -395,7 +395,7 @@ export function buildShowfileObjectSearchEntries(
         "sceneObject",
         sceneObject.identifiers,
         [
-          formatSceneObjectType(sceneObject.objectType),
+          formatSceneObjectType(sceneObject.object_type),
           sceneObjectLibraryName(sceneObject),
         ],
         {
@@ -476,13 +476,13 @@ export function showfileObjectResultLabel(
 }
 
 /** Formats scene-object variants for operator-facing search metadata. */
-function formatSceneObjectType(type: SceneObject["objectType"]): string {
+function formatSceneObjectType(type: SceneObject["object_type"]): string {
   switch (type) {
     case "truss":
       return "Truss";
     case "audience":
       return "Audience";
-    case "stageElement":
+    case "stage_element":
       return "Stage Element";
     case "custom":
       return "Custom";
@@ -493,12 +493,9 @@ function formatSceneObjectType(type: SceneObject["objectType"]): string {
 
 /** Returns the linked object-library name when a scene object has one. */
 function sceneObjectLibraryName(sceneObject: SceneObject): string | undefined {
-  const data = sceneObject.properties.data;
-  if (!("libraryObjectName" in data)) {
-    return undefined;
-  }
-  return typeof data.libraryObjectName === "string"
-    ? data.libraryObjectName
+  const { properties } = sceneObject;
+  return properties.type === "Custom"
+    ? properties.data.library_object_name
     : undefined;
 }
 

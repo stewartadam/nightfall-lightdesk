@@ -24,10 +24,10 @@ function slope(degrees: number): number {
 /** Verifies a profile-stated zoom angle replaces the aperture's native spread. */
 test("emitter zoom scale follows a stated zoom angle", () => {
   const physical = {
-    beamType: BeamType.Spot,
+    beam_type: BeamType.Spot,
     lumens: 1000,
-    beamAngle: 8,
-    fieldAngle: 40,
+    beam_angle: 8,
+    field_angle: 40,
   };
   assert.ok(
     Math.abs(emitterZoomScale(physical, 12) - slope(12) / slope(8)) < 1e-12,
@@ -37,10 +37,10 @@ test("emitter zoom scale follows a stated zoom angle", () => {
 /** Verifies zero or negative stated zoom angles still render a visible cone instead of the native one. */
 test("emitter zoom scale floors nonpositive zoom angles", () => {
   const physical = {
-    beamType: BeamType.Spot,
+    beam_type: BeamType.Spot,
     lumens: 1000,
-    beamAngle: 8,
-    fieldAngle: 40,
+    beam_angle: 8,
+    field_angle: 40,
   };
   const floor = slope(MIN_CONE_ANGLE_DEGREES) / slope(8);
   for (const zoom of [0, -5, 0.1])
@@ -51,12 +51,17 @@ test("emitter zoom scale floors nonpositive zoom angles", () => {
 /** Degree-valued zoom travel must not double as a broad field contour at the focused endpoint. */
 test("linear aperture arrays stay thin at full zoom and spread at wide zoom", () => {
   const physical = {
-    beamType: BeamType.Wash,
+    beam_type: BeamType.Wash,
     lumens: 1000,
-    beamAngle: 1,
-    fieldAngle: 1.2,
+    beam_angle: 1,
+    field_angle: 1.2,
   };
-  const optics = { physical, radius: 0.034, throwRatio: 1, rectangleRatio: 1 };
+  const optics = {
+    physical,
+    radius: 0.034,
+    throw_ratio: 1,
+    rectangle_ratio: 1,
+  };
   const focused = resolveEmitterOptics(optics, 1)!;
   const wide = resolveEmitterOptics(optics, 34)!;
   assert.ok(2 * (focused.radius + 10 * focused.slopeY) < 0.3);
@@ -70,7 +75,7 @@ function fieldEdgeDegrees(
   zoomDegrees: number | undefined,
   zoom: number | undefined,
 ): number {
-  const optics = { physical, radius: 0, throwRatio: 1, rectangleRatio: 1 };
+  const optics = { physical, radius: 0, throw_ratio: 1, rectangle_ratio: 1 };
   const zoomed = zoomedBeamAngleDegrees(physical, zoomDegrees, zoom);
   const resolved = resolveEmitterOptics(optics, zoomed)!;
   return (360 / Math.PI) * Math.atan(resolved.slopeX);
@@ -82,10 +87,10 @@ function fieldEdgeDegrees(
  */
 test("normalized zoom sweeps the field edge across the native range", () => {
   const head = {
-    beamType: BeamType.Spot,
+    beam_type: BeamType.Spot,
     lumens: 1000,
-    beamAngle: 15,
-    fieldAngle: 30,
+    beam_angle: 15,
+    field_angle: 30,
   };
   const near = (actual: number, expected: number) =>
     assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} ≉ ${expected}`);
@@ -100,10 +105,10 @@ test("normalized zoom sweeps the field edge across the native range", () => {
 /** An aperture without a zoom channel keeps its native optics instead of a mid-zoom guess. */
 test("missing or non-finite zoom keeps native optics", () => {
   const head = {
-    beamType: BeamType.Spot,
+    beam_type: BeamType.Spot,
     lumens: 1000,
-    beamAngle: 15,
-    fieldAngle: 30,
+    beam_angle: 15,
+    field_angle: 30,
   };
   for (const zoom of [undefined, NaN, Infinity, -Infinity])
     assert.equal(zoomedBeamAngleDegrees(head, undefined, zoom), undefined);
@@ -113,10 +118,10 @@ test("missing or non-finite zoom keeps native optics", () => {
 /** A stated zoom angle is the beam angle itself and wins over the normalized position. */
 test("stated zoom degrees take precedence over normalized zoom", () => {
   const head = {
-    beamType: BeamType.Spot,
+    beam_type: BeamType.Spot,
     lumens: 1000,
-    beamAngle: 15,
-    fieldAngle: 30,
+    beam_angle: 15,
+    field_angle: 30,
   };
   assert.equal(zoomedBeamAngleDegrees(head, 34, 0.25), 34);
   assert.equal(zoomedBeamAngleDegrees(head, 0, 0.25), 0);
@@ -125,10 +130,10 @@ test("stated zoom degrees take precedence over normalized zoom", () => {
 /** Zoom slopes stay finite for degenerate, missing and out-of-range angles. */
 test("emitter zoom scale clamps angles and ignores non-finite zoom", () => {
   const physical = {
-    beamType: BeamType.Spot,
+    beam_type: BeamType.Spot,
     lumens: 1000,
-    beamAngle: 10,
-    fieldAngle: 20,
+    beam_angle: 10,
+    field_angle: 20,
   };
   assert.equal(emitterZoomScale(physical, undefined), 1);
   assert.equal(emitterZoomScale(physical, NaN), 1);
@@ -138,5 +143,5 @@ test("emitter zoom scale clamps angles and ignores non-finite zoom", () => {
     emitterZoomScale(physical, 500),
     emitterZoomScale(physical, 170),
   );
-  assert.equal(emitterZoomScale({ ...physical, beamAngle: 0 }, 30), 1);
+  assert.equal(emitterZoomScale({ ...physical, beam_angle: 0 }, 30), 1);
 });

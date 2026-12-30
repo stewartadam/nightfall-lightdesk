@@ -482,19 +482,19 @@ function panTiltJoints(element: string | null = "Head") {
     nodes: [
       {
         name: "PanAxis",
-        geometryType: GeometryType.Axis,
+        geometry_type: GeometryType.Axis,
         transform: identityTransform(),
         axes: [AxisType.Pan],
-        controlledElement,
-        parentIndex: -1,
+        controlled_element: controlledElement,
+        parent_index: -1,
       },
       {
         name: "TiltAxis",
-        geometryType: GeometryType.Axis,
+        geometry_type: GeometryType.Axis,
         transform: identityTransform(),
         axes: [AxisType.Tilt],
-        controlledElement,
-        parentIndex: 0,
+        controlled_element: controlledElement,
+        parent_index: 0,
       },
     ],
     roots: [0],
@@ -563,9 +563,9 @@ test("GDTF pan/tilt values rotate axis nodes from the zero reference", () => {
 test("fixture manager draws fixtures from geometry and rebuilds on photometry changes", () => {
   const manager = new FixtureManager(new Scene());
   const physical: FixturePhysical = {
-    beamType: BeamType.Spot,
-    beamAngle: 8,
-    fieldAngle: 12,
+    beam_type: BeamType.Spot,
+    beam_angle: 8,
+    field_angle: 12,
     lumens: 4200,
   };
   const fixture: RenderableFixture = {
@@ -590,7 +590,7 @@ test("fixture manager draws fixtures from geometry and rebuilds on photometry ch
   manager.syncFixtures([withGeometry]);
   assert.equal(manager.getFixtureInstance(fixture.uid), initial);
 
-  const updatedPhysical = { ...physical, beamAngle: 4 };
+  const updatedPhysical = { ...physical, beam_angle: 4 };
   manager.syncFixtures([
     {
       ...withGeometry,

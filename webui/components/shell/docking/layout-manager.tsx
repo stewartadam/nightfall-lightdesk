@@ -216,7 +216,8 @@ export default function LayoutManager(props: LayoutManagerProps) {
 
                     /** Identifies the layout devices open when they have no arrangement of their own. */
                     const isDefault = () =>
-                      settings().panelLayouts.default_layout_id === layout().id;
+                      settings().panel_layouts.default_layout_id ===
+                      layout().id;
 
                     return (
                       <div
@@ -263,7 +264,7 @@ export default function LayoutManager(props: LayoutManagerProps) {
                                   </Show>
                                 </div>
                                 <div class="mt-1 text-xs text-neutral-500">
-                                  Updated {formatUpdatedAt(layout().updatedAt)}
+                                  Updated {formatUpdatedAt(layout().updated_at)}
                                 </div>
                               </>
                             }
@@ -284,7 +285,7 @@ export default function LayoutManager(props: LayoutManagerProps) {
                           <label class="mr-2 flex items-center gap-2 text-xs">
                             <Checkbox
                               aria-label={`Show ${layout().name} in switcher`}
-                              checked={layout().shownInSwitcher}
+                              checked={layout().shown_in_switcher}
                               disabled={
                                 busy().includes(layout().id) || isActive()
                               }

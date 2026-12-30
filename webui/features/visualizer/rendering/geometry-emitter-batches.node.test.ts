@@ -39,11 +39,11 @@ function node(
 ): GeometryNode {
   return {
     name,
-    geometryType,
+    geometry_type: geometryType,
     transform: {
       elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, -0.05, 1],
     },
-    parentIndex: -1,
+    parent_index: -1,
     children: [],
     ...options,
   };
@@ -53,11 +53,11 @@ function node(
 function tree(entries: Array<[GeometryNode, number]>): FixtureGeometry {
   const nodes = entries.map(([entry, parentIndex]) => ({
     ...entry,
-    parentIndex,
+    parent_index: parentIndex,
     children: [] as number[],
   }));
   nodes.forEach((entry, index) => {
-    if (entry.parentIndex >= 0) nodes[entry.parentIndex].children.push(index);
+    if (entry.parent_index >= 0) nodes[entry.parent_index].children.push(index);
   });
   return { nodes, roots: [0] };
 }
@@ -68,7 +68,7 @@ function pixelBar(count: number): FixtureGeometry {
     [node("Body", GeometryType.Generic, 0), -1],
     ...Array.from({ length: count }, (_, index): [GeometryNode, number] => [
       node(`Pixel ${index + 1}`, GeometryType.Beam, index * 0.1, {
-        controlledElement: `Pixel ${index + 1}`,
+        controlled_element: `Pixel ${index + 1}`,
       }),
       0,
     ]),
@@ -124,10 +124,10 @@ test("pixel colors reach the batch at emitter radiance", () => {
 function boxPixelBar(count: number): FixtureGeometry {
   const geometry = pixelBar(count);
   for (const entry of geometry.nodes) {
-    if (entry.geometryType !== GeometryType.Beam) continue;
+    if (entry.geometry_type !== GeometryType.Beam) continue;
     entry.model = {
       name: "Cell",
-      primitiveType: PrimitiveType.Cube,
+      primitive_type: PrimitiveType.Cube,
       length: 0.05,
       width: 0.02,
       height: 0.03,
@@ -170,23 +170,23 @@ test("pixels on separate joints are not batched", () => {
       [
         node("Head 1", GeometryType.Axis, -0.2, {
           axes: [AxisType.Tilt],
-          controlledElement: "Head 1",
+          controlled_element: "Head 1",
         }),
         0,
       ],
       [
         node("Head 2", GeometryType.Axis, 0.2, {
           axes: [AxisType.Tilt],
-          controlledElement: "Head 2",
+          controlled_element: "Head 2",
         }),
         0,
       ],
       [
-        node("Lens 1", GeometryType.Beam, 0, { controlledElement: "Head 1" }),
+        node("Lens 1", GeometryType.Beam, 0, { controlled_element: "Head 1" }),
         1,
       ],
       [
-        node("Lens 2", GeometryType.Beam, 0, { controlledElement: "Head 2" }),
+        node("Lens 2", GeometryType.Beam, 0, { controlled_element: "Head 2" }),
         2,
       ],
     ]),

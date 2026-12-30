@@ -585,7 +585,6 @@ pub enum FaderAssignment {
 
 /// Persisted configuration of one fader, independent of playback and hardware state.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct FaderConfig {
     /// Target assigned to the fader and its button, if any.
     pub assignment: Option<FaderAssignment>,

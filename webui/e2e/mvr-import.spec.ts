@@ -601,7 +601,7 @@ async function sceneObjectSummaries(page: Page): Promise<
     return Object.values(objects).map((object: any) => ({
       label: object?.identifiers?.label as string,
       y: Math.round((object?.placement?.position?.y ?? 0) * 100) / 100,
-      keepModelOrigin: object?.properties?.data?.keepModelOrigin as
+      keepModelOrigin: object?.properties?.data?.keep_model_origin as
         | boolean
         | undefined,
     }));

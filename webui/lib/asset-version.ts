@@ -30,9 +30,10 @@ export function findSceneObjectVersionConflictIds(
 
   for (const sceneObject of Object.values(sceneObjectMap)) {
     if (sceneObject.properties.type !== "Custom") continue;
-    if (sceneObject.properties.data.libraryObjectName !== objectName) continue;
+    if (sceneObject.properties.data.library_object_name !== objectName)
+      continue;
 
-    const currentVersion = sceneObject.properties.data.libraryObjectVersion;
+    const currentVersion = sceneObject.properties.data.library_object_version;
     if (!currentVersion || currentVersion !== objectVersion) {
       conflicts.push(sceneObject.identifiers.id);
     }
@@ -50,8 +51,8 @@ export function hasSceneObjectLibraryVersionWarning(
     return false;
   }
 
-  const objectName = sceneObject.properties.data.libraryObjectName;
-  const objectVersion = sceneObject.properties.data.libraryObjectVersion;
+  const objectName = sceneObject.properties.data.library_object_name;
+  const objectVersion = sceneObject.properties.data.library_object_version;
   if (!objectName) {
     return false;
   }

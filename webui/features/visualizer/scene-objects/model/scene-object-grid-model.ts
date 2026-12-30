@@ -47,7 +47,7 @@ export const columns: FilterableGridColumn<
     width: 120,
     filter: {
       kind: "enum",
-      value: (sceneObject) => formatSceneObjectType(sceneObject.objectType),
+      value: (sceneObject) => formatSceneObjectType(sceneObject.object_type),
       options: [
         { value: "Truss", label: "Truss" },
         { value: "Audience", label: "Audience" },
@@ -120,7 +120,7 @@ export function formatSceneObjectType(type: SceneObjectType): string {
       return "Truss";
     case "audience":
       return "Audience";
-    case "stageElement":
+    case "stage_element":
       return "Stage Element";
     case "custom":
       return "Custom";
@@ -255,11 +255,8 @@ export function buildPlacementUpdate(
 export function sceneObjectLibraryName(
   sceneObject: SceneObject,
 ): string | undefined {
-  const data = sceneObject.properties.data;
-  if (!("libraryObjectName" in data)) {
-    return undefined;
-  }
-  return typeof data.libraryObjectName === "string"
-    ? data.libraryObjectName
+  const { properties } = sceneObject;
+  return properties.type === "Custom"
+    ? properties.data.library_object_name
     : undefined;
 }

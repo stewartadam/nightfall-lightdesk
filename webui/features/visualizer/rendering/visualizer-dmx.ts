@@ -538,7 +538,7 @@ function geometryScopes(
       const node: GeometryNode = geometry.nodes[index];
       const owner = elementByLabel.get(node.name);
       if (owner !== undefined) scope.add(owner);
-      index = node.parentIndex;
+      index = node.parent_index;
     }
     return scope;
   });

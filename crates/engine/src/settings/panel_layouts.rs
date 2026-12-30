@@ -25,7 +25,6 @@ use crate::protocol::engine_command::EngineIngressMeta;
 /// Serialized Dockview panel metadata stored alongside a named panel layout.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
 pub struct StoredPanelLayoutPanel {
     /// Stable panel id inside the serialized Dockview layout.
     pub id: String,
@@ -39,7 +38,6 @@ pub struct StoredPanelLayoutPanel {
 /// Panel arrangement a device saves into one named layout from its working copy.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
 pub struct PanelLayoutArrangement {
     /// Named layout receiving the arrangement.
     pub id: String,
@@ -55,7 +53,6 @@ pub struct PanelLayoutArrangement {
 /// New user-visible name for one named layout.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
 pub struct PanelLayoutRename {
     /// Named layout to rename.
     pub id: String,
@@ -66,7 +63,6 @@ pub struct PanelLayoutRename {
 /// Whether one named layout appears in the layout switcher.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
 pub struct PanelLayoutVisibility {
     /// Named layout to show or hide.
     pub id: String,
@@ -77,7 +73,6 @@ pub struct PanelLayoutVisibility {
 /// Serialized Dockview panel layout that is named and saved with the showfile.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[typeshare::typeshare]
-#[serde(rename_all = "camelCase")]
 pub struct StoredPanelLayout {
     /// Whether this layout is shown in the switcher; list order defines its position.
     #[serde(default = "default_layout_shown_in_switcher")]
@@ -122,7 +117,7 @@ pub struct PanelLayouts {
 impl PanelLayouts {
     /// Section the layouts are saved and sent under; saves leave out transient layouts.
     pub const SECTION: SettingsSection<Self> =
-        SettingsSection::new("panelLayouts").saved_as(Self::for_showfile);
+        SettingsSection::new("panel_layouts").saved_as(Self::for_showfile);
 
     /// Returns the layouts as a showfile stores them: without transient layouts, and without a
     /// default layout that is one, so the show reopens in a layout it keeps.
@@ -554,7 +549,7 @@ mod tests {
         let value = json!({
             "id": "saved", "name": "Saved layout", "version": 2,
             "layout": { "panels": {}, "grid": {} }, "panels": [],
-            "createdAt": 1, "updatedAt": 1
+            "created_at": 1, "updated_at": 1
         });
         let mut layout: StoredPanelLayout = serde_json::from_value(value).unwrap();
         assert!(layout.shown_in_switcher);

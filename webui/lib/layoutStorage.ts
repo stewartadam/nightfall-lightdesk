@@ -37,11 +37,11 @@ export function isLayoutShortcutSlot(value: unknown): value is number {
 export interface StoredPanelLayout extends SerializedLayout {
   id: string;
   name: string;
-  shownInSwitcher: boolean;
+  shown_in_switcher: boolean;
   /** Whether the layout lives only for this session and is left out of saved showfiles. */
   transient?: boolean;
-  createdAt: number;
-  updatedAt: number;
+  created_at: number;
+  updated_at: number;
 }
 
 export interface LayoutStorageState {
@@ -84,10 +84,10 @@ function cloneStoredPanelLayout(layout: StoredPanelLayout): StoredPanelLayout {
     ...cloneSerializedLayout(cloned),
     id: cloned.id,
     name: cloned.name,
-    shownInSwitcher: cloned.shownInSwitcher !== false,
+    shown_in_switcher: cloned.shown_in_switcher !== false,
     ...(cloned.transient ? { transient: true } : {}),
-    createdAt: cloned.createdAt,
-    updatedAt: cloned.updatedAt,
+    created_at: cloned.created_at,
+    updated_at: cloned.updated_at,
   };
 }
 
@@ -118,8 +118,8 @@ function isStoredPanelLayout(value: unknown): value is StoredPanelLayout {
   return (
     typeof candidate.id === "string" &&
     typeof candidate.name === "string" &&
-    typeof candidate.createdAt === "number" &&
-    typeof candidate.updatedAt === "number"
+    typeof candidate.created_at === "number" &&
+    typeof candidate.updated_at === "number"
   );
 }
 
@@ -321,9 +321,9 @@ export function createBlankStoredLayout(
     ...createBlankSerializedLayout(dockApi),
     id: createLayoutId(),
     name,
-    shownInSwitcher: true,
-    createdAt: timestamp,
-    updatedAt: timestamp,
+    shown_in_switcher: true,
+    created_at: timestamp,
+    updated_at: timestamp,
   };
 }
 
@@ -342,9 +342,9 @@ export function storeCurrentLayout(
     ...serialized,
     id: createLayoutId(),
     name: normalizedName,
-    shownInSwitcher: true,
-    createdAt: timestamp,
-    updatedAt: timestamp,
+    shown_in_switcher: true,
+    created_at: timestamp,
+    updated_at: timestamp,
   };
 
   const state = loadState();

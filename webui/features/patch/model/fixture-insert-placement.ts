@@ -27,7 +27,7 @@ function computeFixtureModelHeight(
 
   for (const node of geometry.nodes) {
     const model = node.model;
-    if (!model || node.geometryType === "beam") {
+    if (!model || node.geometry_type === "beam") {
       continue;
     }
 

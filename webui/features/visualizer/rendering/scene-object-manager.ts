@@ -157,7 +157,7 @@ export class SceneObjectManager {
           sceneObject.properties.data as AudienceProperties,
         );
         break;
-      case "stageElement":
+      case "stage_element":
         group = this.buildStageElement(
           sceneObject.properties.data as StageElementProperties,
         );
@@ -257,7 +257,7 @@ export class SceneObjectManager {
    */
   private buildTruss(props: TrussProperties): Group {
     const group = new Group();
-    const { length, trussType, diameter } = props;
+    const { length, truss_type: trussType, diameter } = props;
 
     // Truss is built along the X axis
     const halfLength = length / 2;
@@ -391,7 +391,7 @@ export class SceneObjectManager {
    */
   private buildAudience(props: AudienceProperties): Group {
     const group = new Group();
-    const { width, depth, density, heightVariation } = props;
+    const { width, depth, density, height_variation: heightVariation } = props;
 
     // Create a simple representation of audience as a grid of cylinders
     const personRadius = 0.2;
@@ -459,7 +459,12 @@ export class SceneObjectManager {
    */
   private buildCustomObject(props: CustomProperties, uid?: string): Group {
     const group = new Group();
-    const { scale, colorOverride, modelPath, keepModelOrigin } = props;
+    const {
+      scale,
+      color_override: colorOverride,
+      model_path: modelPath,
+      keep_model_origin: keepModelOrigin,
+    } = props;
 
     // Create material with color override if specified
     let material = CUSTOM_MATERIAL;

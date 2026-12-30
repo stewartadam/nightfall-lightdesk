@@ -28,7 +28,7 @@ pub use apply::{
     apply_showfile_snapshot_to_world, initialize_showfile_resources, ordered_showfile_load_domains,
 };
 /// Current schema version written into newly saved showfile metadata.
-pub const CURRENT_SHOWFILE_VERSION: u32 = 37;
+pub const CURRENT_SHOWFILE_VERSION: u32 = 38;
 pub use ast_conv::ShowfileAstConverter;
 pub use command::{
     NewShowfileOptions, ShowfileCommand, ShowfileImportOptions, ShowfileImportPolicy,
@@ -75,9 +75,17 @@ pub use world::{ShowfileSaveState, snapshot_from_save_state, snapshot_from_world
 ///
 /// Current-version showfiles are deserialized without transforming their persisted data.
 pub fn parse_showfile_snapshot_json(json: &str, source: &str) -> Result<ShowfileSnapshot, String> {
+    /// Schema version of a showfile, under the name schemas before 38 or later ones gave it.
+    #[derive(serde::Deserialize)]
+    struct SchemaVersion {
+        #[serde(default, alias = "showfileVersion")]
+        showfile_version: u32,
+    }
+
+    /// The part of a showfile that says how to read the rest.
     #[derive(serde::Deserialize)]
     struct VersionedShowfile {
-        metadata: ShowfileMetadata,
+        metadata: SchemaVersion,
     }
 
     let header: VersionedShowfile =

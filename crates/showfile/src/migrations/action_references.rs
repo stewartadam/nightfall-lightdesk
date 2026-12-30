@@ -390,7 +390,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            showfile["metadata"]["showfileVersion"],
+            showfile["metadata"]["showfile_version"],
             json!(crate::CURRENT_SHOWFILE_VERSION)
         );
     }

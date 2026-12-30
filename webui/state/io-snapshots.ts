@@ -66,8 +66,8 @@ export function applySettingsSnapshot(update: types.SettingsUpdate): void {
     ...sections,
   });
   $settingsSnapshotRevision.set($settingsSnapshotRevision.get() + 1);
-  if (sections.panelLayouts) {
-    const layouts = sections.panelLayouts.layouts as StoredPanelLayout[];
+  if (sections.panel_layouts) {
+    const layouts = sections.panel_layouts.layouts as StoredPanelLayout[];
     replaceStoredLayoutsFromShowfile(layouts);
     reconcileLayoutSessions(layouts.map((layout) => layout.id));
   }

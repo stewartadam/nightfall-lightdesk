@@ -315,19 +315,43 @@ test("filters blueprint entries when scoped by bp alias", () => {
   );
 });
 
+/** A scene object placed from the object library is found by the library object's name. */
+test("finds a scene object by its library name", () => {
+  const entries = buildShowfileObjectSearchEntries(
+    createSnapshot({
+      sceneObjects: {
+        object1: withIdentifiers(31, "FOH 1", {
+          object_type: "custom",
+          properties: {
+            type: "Custom",
+            data: { model_path: "case.glb", library_object_name: "Road Case" },
+          },
+        }) as unknown as SceneObject,
+      },
+    }),
+  );
+  const [found, ...others] = filterShowfileObjectSearchEntries(
+    entries,
+    "road case",
+  );
+  assert.equal(others.length, 0);
+  assert.equal(found?.id, 31);
+  assert.equal(found?.description, "Road Case");
+});
+
 test("searches all object families without an active type", () => {
   const entries = buildShowfileObjectSearchEntries(
     createSnapshot({
       sceneObjects: {
         object1: withIdentifiers(31, "Stage Left Truss", {
-          objectType: "truss",
+          object_type: "truss",
           placement: {
             position: { x: 0, y: 0, z: 0 },
             rotation: { x: 0, y: 0, z: 0 },
           },
           properties: {
             type: "Truss",
-            data: { length: 2, trussType: "Box", diameter: 0.3 },
+            data: { length: 2, truss_type: "box", diameter: 0.3 },
           },
         }) as unknown as SceneObject,
       },

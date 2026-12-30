@@ -19,6 +19,7 @@ use serde_json::Value;
 
 use self::builtin_fixups::normalize_fixture_profile;
 use super::legacy_layouts::LegacyLayout;
+use super::snake_case_names::rename_fixture_fields;
 
 mod builtin_fixups;
 
@@ -37,6 +38,7 @@ pub(super) fn migrate_v34_to_v35(showfile: &mut Value) -> Result<(), String> {
     let mut parsed = Vec::with_capacity(entries.len());
     for mut entry in entries {
         let layout = LegacyLayout::take(&mut entry);
+        rename_fixture_fields(&mut entry);
         let mut fixture: Fixture = serde_json::from_value(entry)
             .map_err(|error| format!("could not read a saved fixture: {error}"))?;
         normalize_fixture_profile(&mut fixture, layout);

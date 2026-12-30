@@ -520,12 +520,12 @@ test("resolved rectangular emitter renders a volumetric distribution", async ({
     camera.lookAt(0, 0, -8);
     const optics = resolveEmitterOptics({
       radius: 0.02,
-      throwRatio: 2,
-      rectangleRatio: 8,
+      throw_ratio: 2,
+      rectangle_ratio: 8,
       physical: {
-        beamType: BeamType.Rectangle,
-        beamAngle: 4,
-        fieldAngle: 8,
+        beam_type: BeamType.Rectangle,
+        beam_angle: 4,
+        field_angle: 8,
         lumens: 1000,
       },
     })!;

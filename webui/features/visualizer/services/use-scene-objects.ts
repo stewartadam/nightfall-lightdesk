@@ -39,7 +39,7 @@ export function useSceneObjects(): Accessor<readonly RenderableSceneObject[]> {
       result.push({
         uid,
         sceneObjectId: sceneObject.identifiers.id,
-        objectType: sceneObject.objectType,
+        objectType: sceneObject.object_type,
         label: sceneObject.identifiers.label,
         position: {
           x: placement.position.x,

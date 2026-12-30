@@ -103,7 +103,7 @@ async function persistLayoutEdit(
   const active = activeLayoutId.get();
   if (
     active &&
-    !layouts.some((layout) => layout.id === active && layout.shownInSwitcher)
+    !layouts.some((layout) => layout.id === active && layout.shown_in_switcher)
   )
     return false;
   try {
@@ -198,7 +198,7 @@ export async function saveNamedLayout(
       apply: updateLayout(id, (layout) => ({
         ...layout,
         ...fields,
-        updatedAt: Date.now(),
+        updated_at: Date.now(),
       })),
     },
     [id],
@@ -232,11 +232,11 @@ export function setLayoutShown(id: string, shown: boolean): Promise<boolean> {
     {
       command: {
         type: "SetVisibility",
-        data: { id, shownInSwitcher: shown },
+        data: { id, shown_in_switcher: shown },
       },
       apply: updateLayout(id, (layout) => ({
         ...layout,
-        shownInSwitcher: shown,
+        shown_in_switcher: shown,
       })),
     },
     [id],
@@ -267,7 +267,7 @@ export function renameNamedLayout(id: string, name: string): Promise<boolean> {
       apply: updateLayout(id, (layout) => ({
         ...layout,
         name: trimmed,
-        updatedAt: Date.now(),
+        updated_at: Date.now(),
       })),
     },
     [id],
@@ -302,10 +302,10 @@ export function duplicateNamedLayout(
     ...source,
     id: uuidv4(),
     name,
-    shownInSwitcher: true,
+    shown_in_switcher: true,
     transient: false,
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
+    created_at: Date.now(),
+    updated_at: Date.now(),
   };
   return addStoredLayout(copy, [id]);
 }
@@ -315,7 +315,7 @@ export function reorderLayouts(ids: string[]): Promise<boolean> {
   return editLayouts({
     command: { type: "Reorder", data: ids },
     apply: (layouts) => {
-      const visible = layouts.filter((layout) => layout.shownInSwitcher);
+      const visible = layouts.filter((layout) => layout.shown_in_switcher);
       if (
         ids.length !== visible.length ||
         new Set(ids).size !== ids.length ||
@@ -326,7 +326,7 @@ export function reorderLayouts(ids: string[]): Promise<boolean> {
         (id) => visible.find((layout) => layout.id === id)!,
       );
       return layouts.map((layout) =>
-        layout.shownInSwitcher ? ordered.shift()! : layout,
+        layout.shown_in_switcher ? ordered.shift()! : layout,
       );
     },
   });
@@ -342,7 +342,7 @@ export async function initializeNamedLayout(
   const preferred = layouts.find((layout) => layout.id === preferredId);
   if (preferred) {
     if (
-      !preferred.shownInSwitcher &&
+      !preferred.shown_in_switcher &&
       !(await setLayoutShown(preferred.id, true))
     )
       return false;
@@ -351,8 +351,9 @@ export async function initializeNamedLayout(
     });
   }
   if (layouts.length) {
-    const next = layouts.find((layout) => layout.shownInSwitcher) ?? layouts[0];
-    if (!next.shownInSwitcher && !(await setLayoutShown(next.id, true)))
+    const next =
+      layouts.find((layout) => layout.shown_in_switcher) ?? layouts[0];
+    if (!next.shown_in_switcher && !(await setLayoutShown(next.id, true)))
       return false;
     return activateStoredLayout(api, next.id, {
       adoptCurrent: hasRestoredArrangement,

@@ -68,10 +68,10 @@ function buildGeometrySignature(fixture: RenderableFixture): string {
     return "";
   }
 
-  const meshResourceCount = geometry.meshResources
-    ? Object.keys(geometry.meshResources).length
+  const meshResourceCount = geometry.mesh_resources
+    ? Object.keys(geometry.mesh_resources).length
     : 0;
-  return `${geometry.gdtfPath ?? ""}|n:${geometry.nodes.length}|r:${geometry.roots.length}|m:${meshResourceCount}`;
+  return `${geometry.gdtf_path ?? ""}|n:${geometry.nodes.length}|r:${geometry.roots.length}|m:${meshResourceCount}`;
 }
 
 function toFixtureSyncSnapshot(

@@ -193,12 +193,12 @@ test("edge group migration preserves existing stored edge group state", async ()
       activeLayoutId: "stored-layout",
       layouts: [
         {
-          createdAt: 1,
+          created_at: 1,
           id: "stored-layout",
           layout: partialEdgeLayout,
           name: "Stored",
           panels: [],
-          updatedAt: 2,
+          updated_at: 2,
           version: 2,
         },
       ],

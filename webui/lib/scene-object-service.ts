@@ -44,7 +44,7 @@ function getDefaultProperties(
         type: "Truss",
         data: {
           length: 2.0,
-          trussType: TrussType.Box,
+          truss_type: TrussType.Box,
           diameter: 0.3,
         } satisfies TrussProperties,
       };
@@ -55,14 +55,14 @@ function getDefaultProperties(
           width: 10.0,
           depth: 10.0,
           density: 1.0,
-          heightVariation: 0.1,
+          height_variation: 0.1,
         } satisfies AudienceProperties,
       };
     case SceneObjectType.StageElement:
       return {
         type: "StageElement",
         data: {
-          modelPath: "",
+          model_path: "",
           scale: 1.0,
         } satisfies StageElementProperties,
       };
@@ -70,7 +70,7 @@ function getDefaultProperties(
       return {
         type: "Custom",
         data: {
-          modelPath: "",
+          model_path: "",
           scale: 1.0,
         } satisfies CustomProperties,
       };
@@ -97,7 +97,7 @@ export function createSceneObject(
       uid: uuidv4(),
       label,
     },
-    objectType,
+    object_type: objectType,
     placement: {
       position: { x: 0, y: 0, z: 0 },
       rotation: { x: 0, y: 0, z: 0 },

@@ -62,9 +62,9 @@ test("sixty GDTF apertures overlap continuously while retaining independent cont
       {
         nodes: elements.map((element, i) => ({
           name: `Aperture ${i}`,
-          geometryType: GeometryType.Beam,
-          controlledElement: element.label,
-          parentIndex: -1,
+          geometry_type: GeometryType.Beam,
+          controlled_element: element.label,
+          parent_index: -1,
           transform: {
             elements: new T.Matrix4()
               .makeTranslation((i + 0.5) / 60 - 0.5, 0, 0)
@@ -72,12 +72,12 @@ test("sixty GDTF apertures overlap continuously while retaining independent cont
           },
           beam: {
             radius: 0.005,
-            throwRatio: 1,
-            rectangleRatio: 1,
+            throw_ratio: 1,
+            rectangle_ratio: 1,
             physical: {
-              beamType: BeamType.Wash,
-              beamAngle: 2,
-              fieldAngle: 4,
+              beam_type: BeamType.Wash,
+              beam_angle: 2,
+              field_angle: 4,
               lumens: 200,
             },
           },

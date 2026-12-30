@@ -58,7 +58,7 @@ test("new show optionally includes standalone sample data", async ({
     ),
   );
   expect(snapshot.fixtures.patch).toHaveLength(56);
-  expect(snapshot.sceneObjects).toHaveLength(3);
+  expect(snapshot.scene_objects).toHaveLength(3);
   expect(snapshot.routes.output).toHaveLength(15);
   expect(
     snapshot.routes.output.every(
@@ -67,10 +67,10 @@ test("new show optionally includes standalone sample data", async ({
   ).toBe(true);
   expect(snapshot.routes.disabled).toEqual([]);
   expect(
-    snapshot.sceneObjects.every(
+    snapshot.scene_objects.every(
       (object: any) =>
         object.properties.type === "StageElement" &&
-        !object.properties.data.modelPath,
+        !object.properties.data.model_path,
     ),
   ).toBe(true);
   expect(snapshot.timelines.length).toBeGreaterThan(0);
@@ -101,7 +101,7 @@ test("new show optionally includes standalone sample data", async ({
       (fixtureType: any) => !fixtureType.library_asset_etag,
     ),
   ).toBe(true);
-  expect(snapshot.fxModule).toEqual([]);
+  expect(snapshot.fx_module).toEqual([]);
   for (const id of [4, 5, 29]) {
     expect(snapshot.clips.some((clip: any) => clip.identifiers.id === id)).toBe(
       false,

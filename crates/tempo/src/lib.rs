@@ -172,7 +172,7 @@ impl LaunchQuantize {
 
 /// Tempo settings saved in a show, restored when it opens.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, SmartDefault)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(default)]
 pub struct TempoSettings {
     /// Tempo in beats per minute.
     #[default(engine::DEFAULT_BPM)]

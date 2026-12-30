@@ -43,21 +43,21 @@ function buildGeometryWithModelHeight(height: number): FixtureGeometry {
     nodes: [
       {
         name: "Body",
-        geometryType: GeometryType.Generic,
+        geometry_type: GeometryType.Generic,
         transform: IDENTITY_TRANSFORM,
         model: {
           name: "Body",
-          primitiveType: PrimitiveType.Cube,
+          primitive_type: PrimitiveType.Cube,
           width: 0.4,
           length: 0.6,
           height,
         },
-        parentIndex: -1,
+        parent_index: -1,
         children: [],
       },
     ],
     roots: [0],
-    meshResources: {},
+    mesh_resources: {},
   };
 }
 
@@ -66,23 +66,23 @@ function buildGeometryOffsetBelowOrigin(): FixtureGeometry {
     nodes: [
       {
         name: "Body",
-        geometryType: GeometryType.Generic,
+        geometry_type: GeometryType.Generic,
         transform: {
           elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -0.8, 1],
         },
         model: {
           name: "Body",
-          primitiveType: PrimitiveType.Cube,
+          primitive_type: PrimitiveType.Cube,
           width: 0.4,
           length: 0.4,
           height: 0.6,
         },
-        parentIndex: -1,
+        parent_index: -1,
         children: [],
       },
     ],
     roots: [0],
-    meshResources: {},
+    mesh_resources: {},
   };
 }
 

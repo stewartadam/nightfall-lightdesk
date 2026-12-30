@@ -139,7 +139,7 @@ mod tests {
             respond_to_requests(&receiver, &mut world);
             let snapshot = response.try_recv().unwrap().unwrap();
             assert_eq!(
-                snapshot.snapshot.settings["panelLayouts"]["default_layout_id"],
+                snapshot.snapshot.settings["panel_layouts"]["default_layout_id"],
                 device
             );
             assert_eq!(snapshot.source, "current engine state");

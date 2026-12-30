@@ -35,9 +35,9 @@ function fixture() {
   const source = {
     id: "saved",
     name: "Saved",
-    shownInSwitcher: true,
-    createdAt: 1,
-    updatedAt: 1,
+    shown_in_switcher: true,
+    created_at: 1,
+    updated_at: 1,
     version: 2,
     panels: [],
     layout: {
