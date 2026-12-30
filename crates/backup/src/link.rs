@@ -626,7 +626,7 @@ async fn watch_backup_peer(shared: &Mutex<LinkShared>) {
             let answer = fetch_host_status(&client, &base, "this host's backup").await;
             if let Ok(status) = &answer {
                 latency = Some(sent_at.elapsed());
-                incompatible = failover::incompatibility(status, &peer);
+                incompatible = failover::incompatibility(status, failover::PeerLabel::Paired);
             }
             // The role and epoch read the same in every build, so a takeover by a backup that
             // speaks another protocol still makes this host step down rather than send over it.
@@ -782,7 +782,7 @@ async fn probe_primary(address: &str, pin: Option<&str>) -> Result<Option<String
                 "{message} Check the address, and that External control is on at {address}."
             ),
         })?;
-    if let Some(reason) = failover::incompatibility(&status, address) {
+    if let Some(reason) = failover::incompatibility(&status, failover::PeerLabel::Other) {
         return Err(reason);
     }
     if status.following {
@@ -879,7 +879,7 @@ async fn follow_heartbeat(address: &str, base: &str, shared: &Mutex<LinkShared>)
         let sent_at = Instant::now();
         match fetch_host_status(&client, base, "the primary").await {
             Ok(status) => {
-                let incompatible = failover::incompatibility(&status, address);
+                let incompatible = failover::incompatibility(&status, failover::PeerLabel::Paired);
                 if let Ok(mut shared) = shared.lock()
                     && shared.following.as_deref() == Some(address)
                 {

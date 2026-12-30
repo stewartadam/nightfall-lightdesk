@@ -800,10 +800,13 @@ test("a primary running an earlier version is not followed", async ({
     const address = `127.0.0.1:${earlier.port}`;
     await section.getByTestId("backup-primary-address").fill(address);
     await section.getByTestId("backup-follow").click();
-    await expect(section.getByTestId("backup-follow-error")).toHaveText(
-      `${address} runs an earlier Nightfall, which cannot pair with the one on this computer. Update Nightfall on ${address}.`,
+    // The stand-in reports no machine name, and the message never falls back to its address.
+    const error = section.getByTestId("backup-follow-error");
+    await expect(error).toHaveText(
+      /^The other machine runs an earlier Nightfall version, which cannot pair with Nightfall \S+ on this machine\. Update Nightfall on the other machine\.$/,
       { timeout: 20_000 },
     );
+    await expect(error).not.toContainText(address);
     await expect(dialog).toBeVisible();
     await expect(page.getByTestId("backup-banner")).toHaveCount(0);
     await section.scrollIntoViewIfNeeded();
@@ -856,7 +859,9 @@ test("a pair whose versions differ says so and does not take over", async ({
       "incompatible version, no automatic takeover",
       { timeout: 15_000 },
     );
-    await expect(banner).toContainText("Update Nightfall on this computer.");
+    await expect(banner).toContainText(
+      /The paired machine runs a later build of Nightfall \S+ than this machine, and the two builds cannot pair\. Update Nightfall on this machine\./,
+    );
     await openPanel(page, "I/O Transports");
     const settings = page.getByTestId("backup-server-settings");
     await expect(settings.getByTestId("backup-link-status")).toContainText(
@@ -875,9 +880,13 @@ test("a pair whose versions differ says so and does not take over", async ({
       { timeout: 15_000 },
     );
     const primarySettings = primaryPage.getByTestId("backup-server-settings");
-    await expect(primarySettings.getByRole("alert")).toContainText(
-      `Update Nightfall on 127.0.0.1:${toBackup.port}.`,
+    // Both hosts run on this computer and share its name, so the backup is called the paired
+    // machine. It is never called by its address.
+    const reason = primarySettings.getByRole("alert");
+    await expect(reason).toHaveText(
+      /^The paired machine runs an earlier Nightfall version, which cannot pair with Nightfall \S+ on this machine\. Update Nightfall on the paired machine\.$/,
     );
+    await expect(reason).not.toContainText("127.0.0.1");
     await primarySettings.scrollIntoViewIfNeeded();
     await primaryPage.screenshot({
       path: testInfo.outputPath("26-primary-of-an-earlier-version.png"),

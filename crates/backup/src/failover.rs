@@ -94,35 +94,67 @@ impl PairProtocol {
         }
     }
 
-    /// Tells the operator why this host cannot pair with the host called `peer`, which speaks
-    /// `peer_protocol`, and which of the two to update. Returns `None` when they can pair.
+    /// Tells the operator why this host cannot pair with a host that speaks `peer_protocol`, and
+    /// which of the two to update. Returns `None` when they can pair.
     ///
-    /// Both Nightfall versions are named when they are known and differ. Two builds of one version
-    /// can still differ, and then the message only says which is earlier.
-    pub(crate) fn incompatibility_with(&self, peer_protocol: &Self, peer: &str) -> Option<String> {
+    /// The other host goes by its machine name when `peer_name` gives one, never by its network
+    /// address, and otherwise by `fallback`. Both Nightfall versions are named when the other
+    /// host reports its own. Two builds of one version can still differ, and then the message
+    /// says which build is earlier.
+    pub(crate) fn incompatibility_with(
+        &self,
+        peer_protocol: &Self,
+        peer_name: Option<&str>,
+        fallback: PeerLabel,
+    ) -> Option<String> {
         let outdated = self.outdated_against(peer_protocol)?;
-        let versions = self
-            .nightfall_version
-            .as_deref()
-            .zip(peer_protocol.nightfall_version.as_deref())
-            .filter(|(own, theirs)| own != theirs);
-        let problem = match (versions, outdated) {
-            (Some((own, theirs)), _) => format!(
-                "{peer} runs Nightfall {theirs}, which cannot pair with Nightfall {own} on this \
-                 computer."
+        let (subject, object) = match peer_name {
+            Some(name) => (name, name),
+            None => fallback.words(),
+        };
+        let own = self.nightfall_version.as_deref().unwrap_or("unknown");
+        let age = match outdated {
+            Outdated::Peer => "an earlier",
+            Outdated::ThisHost => "a later",
+        };
+        let problem = match peer_protocol.nightfall_version.as_deref() {
+            Some(theirs) if theirs != own => format!(
+                "{subject} runs Nightfall {theirs}, which cannot pair with Nightfall {own} on \
+                 this machine."
             ),
-            (None, Outdated::Peer) => format!(
-                "{peer} runs an earlier Nightfall, which cannot pair with the one on this computer."
+            Some(theirs) => format!(
+                "{subject} runs {age} build of Nightfall {theirs} than this machine, and the \
+                 two builds cannot pair."
             ),
-            (None, Outdated::ThisHost) => format!(
-                "{peer} runs a later Nightfall, which cannot pair with the one on this computer."
+            None => format!(
+                "{subject} runs {age} Nightfall version, which cannot pair with Nightfall {own} \
+                 on this machine."
             ),
         };
         let fix = match outdated {
-            Outdated::Peer => format!("Update Nightfall on {peer}."),
-            Outdated::ThisHost => "Update Nightfall on this computer.".to_string(),
+            Outdated::Peer => format!("Update Nightfall on {object}."),
+            Outdated::ThisHost => "Update Nightfall on this machine.".to_string(),
         };
         Some(format!("{problem} {fix}"))
+    }
+}
+
+/// What to call the other host in a message when it reports no machine name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PeerLabel {
+    /// The other host of this host's pair.
+    Paired,
+    /// A host this one is not paired with yet, as while it checks a primary before following.
+    Other,
+}
+
+impl PeerLabel {
+    /// Returns the words that start a sentence and the words that follow a preposition.
+    fn words(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Paired => ("The paired machine", "the paired machine"),
+            Self::Other => ("The other machine", "the other machine"),
+        }
     }
 }
 
@@ -163,10 +195,41 @@ pub fn own_protocol() -> PairProtocol {
     }
 }
 
-/// Returns why this host cannot pair with the host called `peer` that answered `status`, in
-/// words for the operator, or `None` when the two can pair.
-pub(crate) fn incompatibility(status: &HostStatus, peer: &str) -> Option<String> {
-    own_protocol().incompatibility_with(&status.protocol, peer)
+/// Returns why this host cannot pair with the host that answered `status`, in words for the
+/// operator, or `None` when the two can pair. The message calls that host by the machine name in
+/// its status, or by `fallback` when it reports none.
+pub(crate) fn incompatibility(status: &HostStatus, fallback: PeerLabel) -> Option<String> {
+    let name = distinct_peer_name(status.name.as_deref(), machine_name().as_deref());
+    own_protocol().incompatibility_with(&status.protocol, name, fallback)
+}
+
+/// Returns the other host's machine name when it tells that host apart from this one, whose name
+/// is `own`. A name both share, as on computers set up from one image, or a placeholder such as
+/// `localhost` would point the operator at the wrong computer.
+fn distinct_peer_name<'a>(peer: Option<&'a str>, own: Option<&str>) -> Option<&'a str> {
+    peer.filter(|peer| is_real_machine_name(peer))
+        .filter(|peer| own.is_none_or(|own| !own.eq_ignore_ascii_case(peer)))
+}
+
+/// Returns whether `name` names a particular computer, rather than being empty or the
+/// `localhost` placeholder some systems report.
+fn is_real_machine_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.eq_ignore_ascii_case("localhost")
+        && !name.eq_ignore_ascii_case("localhost.localdomain")
+}
+
+/// Returns this computer's name as its operating system reports it, without a `.local` suffix,
+/// so messages on the other host of a pair can say which machine they mean.
+fn machine_name() -> Option<String> {
+    static NAME: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    NAME.get_or_init(|| {
+        let name = hostname::get().ok()?;
+        let name = name.to_string_lossy();
+        let name = name.trim().trim_end_matches(".local");
+        is_real_machine_name(name).then(|| name.to_string())
+    })
+    .clone()
 }
 
 /// A host's role as other hosts see it.
@@ -192,6 +255,9 @@ pub struct HostStatus {
     /// The protocol the host speaks. A build that sends none cannot pair with this one.
     #[serde(default)]
     pub protocol: PairProtocol,
+    /// The computer's name, which messages on the other host use in place of its address.
+    #[serde(default)]
+    pub name: Option<String>,
 }
 
 /// This host's role, as the world last published it. [`host_status`] adds the protocol.
@@ -317,6 +383,7 @@ pub fn host_status() -> HostStatus {
         sacn_cid: role.sacn_cid,
         show_open: role.show_open,
         protocol: own_protocol(),
+        name: machine_name(),
     }
 }
 
@@ -668,12 +735,21 @@ mod tests {
         assert!(status.show_open);
         assert!(should_rejoin(1, &status));
         assert_eq!(status.protocol, PairProtocol::default());
+        assert_eq!(status.name, None);
+        let own = env!("CARGO_PKG_VERSION");
         assert_eq!(
-            incompatibility(&status, "192.0.2.11:3000").as_deref(),
-            Some(
-                "192.0.2.11:3000 runs an earlier Nightfall, which cannot pair with the one on \
-                 this computer. Update Nightfall on 192.0.2.11:3000."
-            )
+            incompatibility(&status, PeerLabel::Other),
+            Some(format!(
+                "The other machine runs an earlier Nightfall version, which cannot pair with \
+                 Nightfall {own} on this machine. Update Nightfall on the other machine."
+            ))
+        );
+        assert_eq!(
+            incompatibility(&status, PeerLabel::Paired),
+            Some(format!(
+                "The paired machine runs an earlier Nightfall version, which cannot pair with \
+                 Nightfall {own} on this machine. Update Nightfall on the paired machine."
+            ))
         );
     }
 
@@ -709,6 +785,7 @@ mod tests {
                 showfile_schema: 38,
                 nightfall_version: Some("1.2.3".into()),
             },
+            name: Some("Booth Mac".into()),
         };
         assert_eq!(
             serde_json::to_value(&status).unwrap(),
@@ -722,13 +799,15 @@ mod tests {
                     "showfile_schema": 38,
                     "nightfall_version": "1.2.3",
                 },
+                "name": "Booth Mac",
             })
         );
         assert_eq!(host_status().protocol.version, PAIR_PROTOCOL_VERSION);
     }
 
     /// Hosts pair only when their message version and showfile schema both match. The message
-    /// names the computer that is behind, and both Nightfall versions when they differ.
+    /// calls the other host by its machine name, never its address, names both Nightfall versions
+    /// and says which machine to update.
     #[test]
     fn pairs_only_with_the_same_protocol() {
         let protocol = |version, showfile_schema, nightfall: &str| PairProtocol {
@@ -738,7 +817,10 @@ mod tests {
         };
         let own = protocol(2, 38, "1.1.0");
         assert_eq!(own.outdated_against(&protocol(2, 38, "1.1.1")), None);
-        assert_eq!(own.incompatibility_with(&own, "desk:3000"), None);
+        let named = |peer: &PairProtocol| {
+            own.incompatibility_with(peer, Some("Booth Mac"), PeerLabel::Paired)
+        };
+        assert_eq!(named(&own), None);
         assert_eq!(
             own.outdated_against(&protocol(1, 38, "1.0.0")),
             Some(Outdated::Peer)
@@ -757,28 +839,49 @@ mod tests {
             Some(Outdated::ThisHost)
         );
         assert_eq!(
-            own.incompatibility_with(&protocol(1, 38, "1.0.0"), "desk:3000")
-                .as_deref(),
+            named(&protocol(1, 38, "1.0.0")).as_deref(),
             Some(
-                "desk:3000 runs Nightfall 1.0.0, which cannot pair with Nightfall 1.1.0 on this \
-                 computer. Update Nightfall on desk:3000."
+                "Booth Mac runs Nightfall 1.0.0, which cannot pair with Nightfall 1.1.0 on this \
+                 machine. Update Nightfall on Booth Mac."
             )
         );
         assert_eq!(
-            own.incompatibility_with(&protocol(3, 38, "1.2.0"), "desk:3000")
-                .as_deref(),
+            named(&protocol(3, 38, "1.2.0")).as_deref(),
             Some(
-                "desk:3000 runs Nightfall 1.2.0, which cannot pair with Nightfall 1.1.0 on this \
-                 computer. Update Nightfall on this computer."
+                "Booth Mac runs Nightfall 1.2.0, which cannot pair with Nightfall 1.1.0 on this \
+                 machine. Update Nightfall on this machine."
             )
         );
-        // Two builds of one version can differ too, and then no version tells them apart.
+        // Two builds of one version can differ too, and then the message says which is earlier.
         assert_eq!(
-            own.incompatibility_with(&protocol(3, 38, "1.1.0"), "desk:3000")
+            named(&protocol(3, 38, "1.1.0")).as_deref(),
+            Some(
+                "Booth Mac runs a later build of Nightfall 1.1.0 than this machine, and the two \
+                 builds cannot pair. Update Nightfall on this machine."
+            )
+        );
+        // A name that does not tell the two machines apart is not used.
+        assert_eq!(
+            distinct_peer_name(Some("Booth Mac"), Some("FOH Mac")),
+            Some("Booth Mac")
+        );
+        assert_eq!(
+            distinct_peer_name(Some("Booth Mac"), None),
+            Some("Booth Mac")
+        );
+        assert_eq!(
+            distinct_peer_name(Some("booth mac"), Some("Booth Mac")),
+            None
+        );
+        assert_eq!(distinct_peer_name(Some("localhost"), Some("FOH Mac")), None);
+        assert_eq!(distinct_peer_name(None, Some("FOH Mac")), None);
+        // A machine that reports no name is never called by its address.
+        assert_eq!(
+            own.incompatibility_with(&protocol(1, 38, "1.0.0"), None, PeerLabel::Paired)
                 .as_deref(),
             Some(
-                "desk:3000 runs a later Nightfall, which cannot pair with the one on this \
-                 computer. Update Nightfall on this computer."
+                "The paired machine runs Nightfall 1.0.0, which cannot pair with Nightfall 1.1.0 \
+                 on this machine. Update Nightfall on the paired machine."
             )
         );
     }
