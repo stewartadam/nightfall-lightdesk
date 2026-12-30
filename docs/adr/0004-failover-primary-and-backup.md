@@ -62,7 +62,7 @@ Hosts pair only when the message version and the schema both match. The host wit
 - **Before following.** The backup reads the primary's status first and refuses to follow a primary that speaks another protocol.
 - **With every copy.** The backup names its protocol when it asks for the show revision or a checkpoint, and the primary refuses a backup that names another, or none. A primary that comes back on another build is therefore never copied from, even before the backup's next heartbeat notices.
 - **In a running pair.** The protocols can come to differ when only one computer is updated. The backup then reports the primary as incompatible, copies nothing more from it, and does not take over on its own, even once the primary stops answering. The primary reports its backup as incompatible. Both say which computer to update.
-- **The status format is frozen.** The role and the epoch read the same in every build, and fields are only ever added. A host can then always tell an incompatible answer from silence, and a primary still steps down for a backup that took over, whatever protocol that backup speaks.
+- **Any build can read any other build's status.** The status always says whether the host follows a primary and gives its takeover epoch, under the same field names. Later builds can add fields to the status, but never rename or remove one. Two builds that cannot pair can therefore still read each other's role. The backup sees that its primary is running and does not mistake it for one that stopped. A primary sees that its backup took over and steps down.
 
 A build from before this check sends no protocol and counts as the earlier one.
 
