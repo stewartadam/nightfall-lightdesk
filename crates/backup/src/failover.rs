@@ -344,9 +344,26 @@ pub(crate) enum PeerCheck {
     Idle,
     /// The backup did not answer.
     Unreachable,
-    /// The backup answered and sends nothing as a primary, but speaks another protocol, so it
-    /// cannot follow this host.
-    Incompatible,
+}
+
+/// Why this host last left its pair on its own, because the other host speaks another protocol.
+/// Kept for the process, since the world that closes a copied show starts its state over.
+static PAIR_ENDED_REASON: Mutex<Option<String>> = Mutex::new(None);
+
+/// Records why this host left its pair on its own, or clears it with `None` once the host's role
+/// changes again.
+pub(crate) fn set_pair_ended_reason(reason: Option<String>) {
+    *PAIR_ENDED_REASON
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = reason;
+}
+
+/// Returns why this host last left its pair on its own, if it has not changed role since.
+pub(crate) fn pair_ended_reason() -> Option<String> {
+    PAIR_ENDED_REASON
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
 }
 
 /// Whether this host left its pair since it last issued a pair key, so the backup that still
@@ -678,7 +695,6 @@ fn peer_state(check: Option<PeerCheck>, since_request: Option<Duration>) -> Back
     match check {
         None => BackupPeerState::Checking,
         Some(PeerCheck::Unreachable) => BackupPeerState::Unreachable,
-        Some(PeerCheck::Incompatible) => BackupPeerState::Incompatible,
         Some(PeerCheck::Primary) => BackupPeerState::AlsoPrimary,
         Some(PeerCheck::Idle) => BackupPeerState::NotInStep,
         Some(PeerCheck::Following)
@@ -1050,10 +1066,6 @@ mod tests {
         assert_eq!(
             peer_state(Some(PeerCheck::Primary), recent),
             BackupPeerState::AlsoPrimary
-        );
-        assert_eq!(
-            peer_state(Some(PeerCheck::Incompatible), recent),
-            BackupPeerState::Incompatible
         );
         // A backup that runs on its own without a show sends nothing, so it is not a second
         // primary.

@@ -158,9 +158,9 @@ struct LinkShared {
     following: Option<String>,
     /// When the primary last answered a heartbeat, and with what.
     heartbeat: Option<(Instant, HostStatus)>,
-    /// Why this host cannot pair with its primary, from the primary's last heartbeat answer. It
-    /// stays through a silence that follows, so a primary last heard speaking another protocol
-    /// is never taken over from automatically.
+    /// Why this host cannot pair with its primary, from the primary's last heartbeat answer.
+    /// Nothing is copied from such a primary, and the world leaves the pair as soon as it reads
+    /// this.
     incompatible: Option<String>,
     /// How long the primary's last heartbeat answer took.
     primary_latency: Option<Duration>,
@@ -175,8 +175,9 @@ struct LinkShared {
     /// The machine name the backup last checked gave when it last answered, kept while it is
     /// silent.
     peer_name: Option<String>,
-    /// Why the backup last checked cannot pair with this host, if it cannot.
-    peer_incompatible: Option<String>,
+    /// The backup whose last check found that it cannot pair with this host, and why. The world
+    /// leaves the pair as soon as it reads this.
+    peer_incompatible: Option<(String, String)>,
     /// How long the backup last checked took to answer, if it answered.
     peer_latency: Option<Duration>,
     /// Number of the newest probe of a primary before following it; a probe whose number is no
@@ -282,18 +283,12 @@ impl BackupLink {
     /// Returns the latest link progress.
     ///
     /// While a copied show is still loading, a link in step reports [`BackupLinkStatus::Loading`]
-    /// instead, so the backup is not called in step before it holds the show. A primary that
-    /// speaks another protocol reports [`BackupLinkStatus::Incompatible`] whatever else holds.
+    /// instead, so the backup is not called in step before it holds the show.
     pub(crate) fn report(&self) -> LinkReport {
         let Ok(shared) = self.shared.lock() else {
             return LinkReport::default();
         };
         let mut report = shared.report.clone();
-        if let Some(reason) = &shared.incompatible {
-            report.status = BackupLinkStatus::Incompatible;
-            report.error = Some(reason.clone());
-            return report;
-        }
         let loading = shared
             .loading_since
             .is_some_and(|since| since.elapsed() < MIRROR_LOAD_TIMEOUT);
@@ -348,8 +343,8 @@ impl BackupLink {
 
     /// Returns how long the primary has been silent, once the link heard from it and holds a
     /// loaded copy of its show; before that a takeover would have nothing to output. A primary
-    /// last heard speaking another protocol never counts as silent: this host stopped copying
-    /// from it, so its copy may be old, and the operator decides whether to take over.
+    /// last heard speaking another protocol never counts as silent, because this host is about
+    /// to leave the pair.
     pub(crate) fn primary_silence(&self) -> Option<PrimarySilence> {
         let shared = self.shared.lock().ok()?;
         if shared.incompatible.is_some() {
@@ -406,15 +401,21 @@ impl BackupLink {
         failover::peer_name(status)
     }
 
-    /// Returns why the backup at `address` cannot pair with this host, when its last check found
-    /// that it speaks another protocol.
-    pub(crate) fn peer_incompatibility(&self, address: &str) -> Option<String> {
-        let shared = self.shared.lock().ok()?;
+    /// Takes why the backup at `address` cannot pair with this host, when its last check found
+    /// that it speaks another protocol. Taking it keeps a finding about this backup from ending
+    /// a pair the two form again later.
+    pub(crate) fn take_peer_incompatibility(&self, address: &str) -> Option<String> {
+        let mut shared = self.shared.lock().ok()?;
         shared
-            .peer_check
-            .as_ref()
-            .filter(|(checked, _)| checked == address)
-            .and(shared.peer_incompatible.clone())
+            .peer_incompatible
+            .take_if(|(checked, _)| checked == address)
+            .map(|(_, reason)| reason)
+    }
+
+    /// Returns why this host cannot pair with the primary it follows, when the primary's last
+    /// heartbeat answer said that it speaks another protocol.
+    pub(crate) fn primary_incompatibility(&self) -> Option<String> {
+        self.shared.lock().ok()?.incompatible.clone()
     }
 
     /// Takes whether the primary answered that it left the pair.
@@ -622,6 +623,9 @@ fn host_client(timeout: Duration) -> reqwest::Result<reqwest::Client> {
 /// Checks the backup that last followed this host, while this host runs as a primary, and
 /// queues a rejoin when the backup took over since. Never returns.
 ///
+/// A backup that speaks another protocol is reported as such and nothing else is asked of it,
+/// since the world then leaves the pair.
+///
 /// Each check counts as done whether or not the backup answered, so a host whose backup is
 /// switched off is not held back.
 async fn watch_backup_peer(shared: &Mutex<LinkShared>) {
@@ -635,7 +639,6 @@ async fn watch_backup_peer(shared: &Mutex<LinkShared>) {
             return std::future::pending().await;
         }
     };
-    let mut logged_incompatibility: Option<String> = None;
     loop {
         let own = failover::host_status();
         let mut rejoin = None;
@@ -649,12 +652,17 @@ async fn watch_backup_peer(shared: &Mutex<LinkShared>) {
             let answer = fetch_host_status(&client, &base, "this host's backup").await;
             if let Ok(status) = &answer {
                 latency = Some(sent_at.elapsed());
-                incompatible = failover::incompatibility(status, failover::PeerLabel::Paired);
+                incompatible = failover::incompatibility(status, failover::PeerLabel::Paired)
+                    .map(|reason| (peer.clone(), reason));
                 answered_name = Some(failover::peer_name(status));
             }
-            // The role and epoch read the same in every build, so a takeover by a backup that
-            // speaks another protocol still makes this host step down rather than send over it.
             let found = match answer {
+                Ok(_) if incompatible.is_some() => {
+                    tracing::warn!(%peer, "This host's backup speaks another protocol; leaving the pair");
+                    // The check found a backup that answers. What it does is not this host's
+                    // concern once the two are no longer a pair.
+                    failover::PeerCheck::Idle
+                }
                 Ok(status) if failover::should_rejoin(own.epoch, &status) => {
                     tracing::warn!(
                         %peer,
@@ -680,22 +688,7 @@ async fn watch_backup_peer(shared: &Mutex<LinkShared>) {
                     failover::PeerCheck::Unreachable
                 }
             };
-            // A backup that also sends output is the more urgent finding, so it keeps its name.
-            let found = match found {
-                failover::PeerCheck::Following | failover::PeerCheck::Idle
-                    if incompatible.is_some() =>
-                {
-                    failover::PeerCheck::Incompatible
-                }
-                found => found,
-            };
             check = Some((peer, found));
-        }
-        if incompatible != logged_incompatibility {
-            if let Some(reason) = &incompatible {
-                tracing::warn!(%reason, "This host's backup cannot follow it; running without a backup");
-            }
-            logged_incompatibility = incompatible.clone();
         }
         // One lock, so the world never sees the check done without the rejoin it found.
         if let Ok(mut shared) = shared.lock() {
@@ -923,7 +916,7 @@ async fn follow_heartbeat(address: &str, base: &str, shared: &Mutex<LinkShared>)
                     {
                         tracing::warn!(
                             %reason,
-                            "The primary speaks another protocol; not copying its show or taking over automatically"
+                            "The primary speaks another protocol; leaving the pair without copying its show"
                         );
                     }
                     shared.heartbeat = Some((Instant::now(), status));
@@ -1053,27 +1046,9 @@ async fn follow_show_and_checkpoints(
 ) {
     let mut loaded_revision: Option<String> = None;
     let mut next_revision_check = Instant::now();
-    let mut next_leave_check = Instant::now();
     loop {
-        let (heard, incompatible) = shared.lock().map_or((false, false), |shared| {
-            (shared.heartbeat.is_some(), shared.incompatible.is_some())
-        });
-        if !heard {
+        if !shared.lock().is_ok_and(|shared| shared.may_sync()) {
             tokio::time::sleep(CURSOR_START_POLL).await;
-            continue;
-        }
-        if incompatible {
-            // Nothing is copied from this primary, but a checkpoint request is also how a backup
-            // learns that its primary left the pair, so it still asks and drops any other answer.
-            if Instant::now() >= next_leave_check {
-                next_leave_check = Instant::now() + POLL_INTERVAL;
-                if let Ok(LiveStateAnswer::LeftPair) = fetch_live_state(client, base, cookie).await
-                    && let Ok(mut shared) = shared.lock()
-                {
-                    shared.primary_left = true;
-                }
-            }
-            tokio::time::sleep(CHECKPOINT_INTERVAL).await;
             continue;
         }
         if Instant::now() >= next_revision_check {
@@ -1639,9 +1614,9 @@ mod tests {
         }
     }
 
-    /// A primary that speaks another protocol reads as incompatible with the reason, is not
-    /// copied from, and never counts as silent, even after it stops answering. Once it speaks
-    /// this host's protocol again, the link carries on as before.
+    /// A primary that speaks another protocol is not copied from and never counts as silent, and
+    /// the link hands the reason to the world, which leaves the pair. Following another primary
+    /// starts without that reason.
     #[test]
     fn an_incompatible_primary_is_neither_copied_nor_taken_over_from() {
         let link = BackupLink {
@@ -1668,17 +1643,36 @@ mod tests {
             shared.incompatible = Some("Update Nightfall on the primary.".into());
             assert!(!shared.may_sync());
         }
-        let report = link.report();
-        assert_eq!(report.status, BackupLinkStatus::Incompatible);
         assert_eq!(
-            report.error.as_deref(),
+            link.primary_incompatibility().as_deref(),
             Some("Update Nightfall on the primary.")
         );
         assert_eq!(link.primary_silence(), None);
 
         link.shared.lock().unwrap().incompatible = None;
-        assert_eq!(link.report().status, BackupLinkStatus::Synced);
+        assert_eq!(link.primary_incompatibility(), None);
         assert!(link.primary_silence().is_some());
+    }
+
+    /// A backup found speaking another protocol is reported once, with the reason, and for its
+    /// own address only, so the world never leaves a pair over a backup it has since replaced.
+    #[test]
+    fn an_incompatible_backup_is_reported_for_its_address() {
+        let link = BackupLink {
+            target: watch::channel(None).0,
+            shared: Arc::new(Mutex::new(LinkShared::default())),
+        };
+        assert_eq!(link.take_peer_incompatibility("192.0.2.10:3000"), None);
+        link.shared.lock().unwrap().peer_incompatible = Some((
+            "192.0.2.10:3000".into(),
+            "Update Nightfall on the backup.".into(),
+        ));
+        assert_eq!(link.take_peer_incompatibility("192.0.2.11:3000"), None);
+        assert_eq!(
+            link.take_peer_incompatibility("192.0.2.10:3000").as_deref(),
+            Some("Update Nightfall on the backup.")
+        );
+        assert_eq!(link.take_peer_incompatibility("192.0.2.10:3000"), None);
     }
 
     /// Restating the stored primary keeps the connection, while a new pairing token or another

@@ -103,10 +103,9 @@ The top of **Failover** lists the pair, one row per role, with **this machine** 
 - **Waiting for a show**: the primary has no show open yet.
 - **Unreachable**: the other computer does not answer.
 - **Also sending as primary**: both computers send output. On the one that should stop, open the **Showfiles** dialog and follow the other as its primary.
-- **Incompatible version**: the two computers run Nightfall versions that cannot pair. **Failover** says which computer to update.
 - **Standalone**: no backup follows this computer.
 
-Update Nightfall on both computers of a pair together. Most updates change what the two exchange, and versions that cannot pair say so instead of working with data they might misread. While the versions differ, the backup copies nothing from the primary and does not take over on its own, even if the primary then stops. **Take over** still works and sends the last show the backup copied. Once both computers run the same version, the backup follows the primary again without a PIN.
+Update Nightfall on both computers of a pair together, and not during a show. Most updates change what the two exchange, so two versions that cannot pair end the pair instead of working with data they might misread. Both computers leave the pair as soon as they find the mismatch. The backup closes its copy of the show and returns to the welcome screen, and the primary keeps running its show without a backup. Each says which computer to update. Once both run versions that pair, follow the primary from the backup again with the PIN.
 
 A takeover, and an old primary stepping down, also show a message on every connected device. If a device loses its connection to the primary, the connection message offers **Open the backup**, which opens the backup's address.
 

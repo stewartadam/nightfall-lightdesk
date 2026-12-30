@@ -107,9 +107,6 @@ pub enum BackupLinkStatus {
     PairingRequired,
     /// The primary could not be reached; the host keeps the last show it copied.
     Unreachable,
-    /// The primary answers but speaks another protocol, as after only one computer of the pair
-    /// was updated. The host copies nothing from it and does not take over on its own.
-    Incompatible,
 }
 
 /// How the backup of a host running as a primary is doing.
@@ -128,9 +125,6 @@ pub enum BackupPeerState {
     Unreachable,
     /// Runs as a primary too, so both computers send output.
     AlsoPrimary,
-    /// Answers but speaks another protocol, as after only one computer of the pair was updated,
-    /// so it cannot follow this host.
-    Incompatible,
 }
 
 /// The backup of a host running as a primary.
@@ -932,6 +926,52 @@ fn leave_when_primary_left(
     ));
 }
 
+/// Leaves the pair when the other host speaks another protocol, as after only one of the two
+/// computers was updated, and tells every client why.
+///
+/// A backup closes the copied show without ever sending it. A primary keeps its show and
+/// answers its former backup that it left the pair. Neither tells the other, because each one
+/// finds the same mismatch in the other's status.
+fn leave_incompatible_pair(
+    mut state: ResMut<BackupState>,
+    mut role_error: ResMut<RoleError>,
+    mut closing: ResMut<ClosingCopiedShow>,
+    mut close: MessageWriter<CopiedShowClosing>,
+    mut notifications: MessageWriter<UiNotification>,
+) {
+    let link = link::process_backup_link();
+    let (reason, (stored, save_error)) = if state.is_backup() {
+        let Some(reason) = link.primary_incompatibility() else {
+            return;
+        };
+        let change = leave_pair_closing_copied_show(&mut closing, &mut close);
+        (reason, change)
+    } else {
+        let Some(reason) =
+            failover::backup_peer().and_then(|address| link.take_peer_incompatibility(&address))
+        else {
+            return;
+        };
+        failover::note_left_pair();
+        (reason, leave_pair(LeftShow::Kept))
+    };
+    state.apply_preferences(&stored);
+    failover::set_took_over_automatically_at(None);
+    state.took_over_automatically_at_ms = None;
+    role_error.0 = save_error;
+    let message = pair_ended_message(&reason);
+    tracing::warn!(%reason, "The other host of the pair speaks another protocol; left the pair");
+    record_backup_event(message.clone());
+    failover::set_pair_ended_reason(Some(message.clone()));
+    notifications.write(UiNotification::toast(ToastLevel::Warning, message));
+}
+
+/// Words the notice for a pair that ended because the two builds cannot pair, from `reason`,
+/// which names both Nightfall versions and the computer to update.
+fn pair_ended_message(reason: &str) -> String {
+    format!("This Nightfall instance left the failover pair. {reason}")
+}
+
 /// Forgets this primary's backup once that backup said it left the pair, and tells every client.
 fn forget_backup_that_left(
     mut state: ResMut<BackupState>,
@@ -1029,18 +1069,16 @@ fn sync_backup_link(
         }
         epoch = stored.epoch.max(primary_epoch);
     }
-    // A primary says here why its backup cannot follow it, which the backup's state cannot carry.
-    let peer_incompatibility = if state.is_backup() {
-        None
-    } else {
-        failover::backup_peer().and_then(|address| link.peer_incompatibility(&address))
-    };
+    // Why this host left its pair stays on screen until it belongs to a pair again.
+    if state.is_backup() || failover::backup_peer().is_some() {
+        failover::set_pair_ended_reason(None);
+    }
     let next = BackupState {
         link: report.status,
         error: report
             .error
-            .or(peer_incompatibility)
-            .or_else(|| role_error.0.clone()),
+            .or_else(|| role_error.0.clone())
+            .or_else(failover::pair_ended_reason),
         primary_name: if state.is_backup() {
             link.primary_name()
         } else {
@@ -1259,6 +1297,7 @@ impl Plugin for BackupPlugin {
                 handle_backup_commands,
                 finish_pending_follow,
                 take_over_when_primary_is_lost,
+                leave_incompatible_pair,
                 rejoin_when_backup_took_over,
                 leave_when_primary_left,
                 forget_backup_that_left,

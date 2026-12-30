@@ -828,11 +828,12 @@ test("a primary running an earlier version is not followed", async ({
 });
 
 /**
- * When the two computers of a running pair come to run builds that cannot pair, as after only
- * one was updated, each names the computer to update. The backup does not take over on its own,
- * even once the primary stops answering, and follows again once the builds match.
+ * When the two computers of a pair come to run builds that cannot pair, as after only one was
+ * updated, both leave the pair and each names the computer to update. The backup closes the
+ * copied show and the primary keeps its show. Once the builds match, the backup follows the
+ * primary again.
  */
-test("a pair whose versions differ says so and does not take over", async ({
+test("a pair whose versions differ ends on both computers", async ({
   page,
   browser,
   backendSlot,
@@ -874,56 +875,55 @@ test("a pair whose versions differ says so and does not take over", async ({
       timeout: 15_000,
     });
 
+    // Each computer finds the other on a build that it cannot pair with, as after an update of
+    // only one of them.
     toPrimary.build = "later";
-    await expect(banner).toContainText(
-      "incompatible version, no automatic takeover",
-      { timeout: 15_000 },
+    toBackup.build = "earlier";
+
+    // The backup leaves the pair, closes the copied show and says which computer to update.
+    const welcome = page.getByRole("dialog", { name: "Open Showfile" });
+    await expect(welcome).toBeVisible({ timeout: 30_000 });
+    await expect(banner).toBeHidden();
+    const follow = welcome.getByTestId("showfiles-follow-primary");
+    const backupReason = follow.getByTestId("backup-follow-error");
+    await expect(backupReason).toHaveText(
+      /^This Nightfall instance left the failover pair\. FOH Mac runs a later build of Nightfall \S+ than this machine, and the two builds cannot pair\. Update Nightfall on this machine\.$/,
     );
-    await expect(banner).toContainText(
-      /FOH Mac runs a later build of Nightfall \S+ than this machine, and the two builds cannot pair\. Update Nightfall on this machine\./,
-    );
-    await openPanel(page, "I/O Transports");
-    const settings = page.getByTestId("backup-server-settings");
-    await expect(settings.getByTestId("backup-link-status")).toContainText(
-      "FOH Mac: incompatible version",
-    );
-    await settings.scrollIntoViewIfNeeded();
-    // Move off the toolbar, whose tooltip would cover the banner.
-    await settings.hover();
+    await follow.scrollIntoViewIfNeeded();
     await page.screenshot({
-      path: testInfo.outputPath("25-backup-of-a-later-version.png"),
+      path: testInfo.outputPath("25-backup-left-the-pair.png"),
     });
 
-    toBackup.build = "earlier";
-    await expect(peer).toContainText(
-      "Booth Mac: incompatible version, not following",
-      { timeout: 15_000 },
-    );
+    // The primary leaves the pair too and keeps its show. It calls the backup by its machine
+    // name, never by its address.
     const primarySettings = primaryPage.getByTestId("backup-server-settings");
-    // The backup is called by its machine name, never by its address.
-    const reason = primarySettings.getByRole("alert");
-    await expect(reason).toHaveText(
-      /^Booth Mac runs an earlier Nightfall version, which cannot pair with Nightfall \S+ on this machine\. Update Nightfall on Booth Mac\.$/,
+    await expect(
+      primarySettings.getByTestId("backup-this-machine"),
+    ).toContainText("this machine, not paired", { timeout: 15_000 });
+    await expect(peer).toHaveCount(0);
+    const primaryReason = primarySettings.getByRole("alert");
+    await expect(primaryReason).toHaveText(
+      /^This Nightfall instance left the failover pair\. Booth Mac runs an earlier Nightfall version, which cannot pair with Nightfall \S+ on this machine\. Update Nightfall on Booth Mac\.$/,
     );
-    await expect(reason).not.toContainText("127.0.0.1");
+    await expect(primaryReason).not.toContainText("127.0.0.1");
+    await expect(
+      primaryPage.getByRole("dialog", { name: "Open Showfile" }),
+    ).toBeHidden();
     await primarySettings.scrollIntoViewIfNeeded();
     await primaryPage.screenshot({
-      path: testInfo.outputPath("26-primary-of-an-earlier-version.png"),
+      path: testInfo.outputPath("26-primary-left-the-pair.png"),
     });
 
-    // A primary that goes quiet after it was heard as incompatible is not taken over from.
-    toPrimary.silent = true;
-    await page.waitForTimeout(8_000);
-    await expect(banner).toContainText("incompatible version");
-    await expect(
-      page.getByTestId("backup-took-over-automatically"),
-    ).toHaveCount(0);
-
-    toPrimary.silent = false;
+    // Once both run builds that pair, the backup follows the primary again.
     toPrimary.build = "same";
     toBackup.build = "same";
-    await expect(banner).toContainText("synchronized", { timeout: 30_000 });
+    await follow
+      .getByTestId("backup-primary-address")
+      .fill(`127.0.0.1:${toPrimary.port}`);
+    await follow.getByTestId("backup-follow").click();
+    await expect(banner).toContainText("synchronized", { timeout: 60_000 });
     await expect(peer).toContainText("synchronized", { timeout: 30_000 });
+    await expect(primarySettings.getByRole("alert")).toHaveCount(0);
     await primaryPage.context().close();
   } finally {
     await toPrimary.close();

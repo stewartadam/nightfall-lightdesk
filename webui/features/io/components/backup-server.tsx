@@ -83,8 +83,6 @@ export function describeBackupLink(state: BackupState): string {
       return "needs its PIN";
     case BackupLinkStatus.Unreachable:
       return "unreachable, holding the last copied show";
-    case BackupLinkStatus.Incompatible:
-      return "incompatible version, no automatic takeover";
     default:
       return "not connected";
   }
@@ -197,16 +195,8 @@ export function BackupBanner() {
         >
           <span>
             Backup of {primaryLabel(state()) ?? address()}:{" "}
-            {describeBackupLink(state())}.{" "}
-            <Show
-              when={
-                state().link === BackupLinkStatus.Incompatible && state().error
-              }
-            >
-              {(reason) => <>{reason()} </>}
-            </Show>
-            Changes are off on this instance, and its sACN runs one priority
-            below the primary.
+            {describeBackupLink(state())}. Changes are off on this instance, and
+            its sACN runs one priority below the primary.
           </span>
           <span class="flex gap-2">
             <LeavePairButton />
@@ -233,8 +223,6 @@ function describeBackupPeer(peer: BackupPeer): string {
       return since ? `unreachable since ${since}` : "unreachable";
     case BackupPeerState.AlsoPrimary:
       return withLatency("also sending as primary", peer.latency_ms);
-    case BackupPeerState.Incompatible:
-      return "incompatible version, not following";
     default:
       return "checking";
   }
@@ -242,13 +230,12 @@ function describeBackupPeer(peer: BackupPeer): string {
 
 /**
  * Badge tone for the backup tag of this primary's backup: yellow like every backup tag, or red
- * when it cannot be reached, sends output too or runs a version that cannot pair.
+ * when it cannot be reached or sends output too.
  */
 function peerTone(state: BackupPeerState): BadgeTone {
   switch (state) {
     case BackupPeerState.Unreachable:
     case BackupPeerState.AlsoPrimary:
-    case BackupPeerState.Incompatible:
       return "danger";
     default:
       return "warning";
@@ -257,14 +244,12 @@ function peerTone(state: BackupPeerState): BadgeTone {
 
 /**
  * Badge tone for the primary tag of the primary this backup follows: grey, since this machine
- * is not the primary, or red when it cannot be reached, asks for its PIN again or runs a version
- * that cannot pair.
+ * is not the primary, or red when it cannot be reached or asks for its PIN again.
  */
 function linkTone(link: BackupLinkStatus): BadgeTone {
   switch (link) {
     case BackupLinkStatus.PairingRequired:
     case BackupLinkStatus.Unreachable:
-    case BackupLinkStatus.Incompatible:
       return "danger";
     default:
       return "neutral";
