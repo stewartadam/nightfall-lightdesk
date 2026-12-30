@@ -12,7 +12,7 @@ use std::{collections::HashMap, fmt};
 
 use nightfall_dmx::prelude::Attribute;
 use serde::{Deserialize, Serialize};
-use serde_with::{DisplayFromStr, serde_as};
+use serde_with::serde_as;
 use typeshare::typeshare;
 use uuid::Uuid;
 
@@ -115,7 +115,7 @@ pub struct ColorPathTiming {
     /// Optional midpoint brightness scale for the interior of the fade.
     pub brightness_percent: Option<f32>,
     /// Optional timing overrides keyed by color attribute.
-    #[serde_as(as = "HashMap<DisplayFromStr, _>")]
+    #[serde_as(as = "HashMap<nightfall_dmx::AttributeAsKey, _>")]
     #[typeshare(serialized_as = "Record<string, ColorAttributeTiming>")]
     pub attributes: HashMap<Attribute, ColorAttributeTiming>,
 }

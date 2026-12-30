@@ -1,0 +1,64 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+.nf-laser-workspace {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: clamp(206px, 20vw, 272px) minmax(280px, 1fr) clamp(
+      240px,
+      23vw,
+      320px
+    );
+  grid-template-rows: minmax(340px, 1fr);
+  background: #191b1d;
+}
+
+.nf-laser-pattern {
+  padding: 8px 4px;
+  background: #081116;
+  border: 1px solid #3b4043;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.nf-laser-pattern:hover {
+  border-color: #788a92;
+}
+
+.nf-laser-pattern[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.nf-laser-metrics {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.nf-laser-metrics dt {
+  color: #a9b0b5;
+}
+
+.nf-laser-metrics dd {
+  text-align: right;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nf-laser-highlight {
+    animation: nf-laser-sweep 2s linear infinite;
+  }
+}
+
+@keyframes nf-laser-sweep {
+  to {
+    stroke-dashoffset: -1;
+  }
+}

@@ -8,8 +8,23 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { laserReferenceScan } from "./laser-reference-scan";
+import { laserPatternAt, laserReferenceScan } from "./laser-reference-scan";
 import { loadWasmBridge } from "./wasm-module";
+
+/** Match the virtual RGB profile at both ends of each selector range. */
+test("virtual laser shape selection follows its named sets", () => {
+  for (const [name, from, to] of [
+    ["fan", 0, 25],
+    ["line", 26, 76],
+    ["wave", 77, 114],
+    ["circle", 115, 152],
+    ["tunnel", 153, 216],
+    ["disconnected", 217, 255],
+  ] as const) {
+    assert.equal(laserPatternAt(from / 255), name);
+    assert.equal(laserPatternAt(to / 255), name);
+  }
+});
 
 /** Verifies native sample order and explicit blanked moves survive WASM packing. */
 test("virtual scans preserve orientation, closure and blanking", async () => {

@@ -78,7 +78,7 @@ import {
   visualizerEditSelection,
   visualizerSceneObjectSelection,
 } from "../../../state/appStores";
-import { activeBoardWorkspace } from "../../../state/layout-switcher";
+import { workspaceOverlay } from "../../../state/layout-switcher";
 import { openBoardPanel } from "../../boards";
 import SequenceWrapTag from "../../sequences";
 
@@ -404,7 +404,7 @@ export const ShowfileObjectPaletteUI: Component<ShowfileObjectPaletteProps> = (
   /** Opens the editor for editable object types, or falls back to panel highlight. */
   const openObjectEditor = (entry: ShowfileObjectSearchEntry) => {
     // Editors open beside the layout's panels, so a board filling the workspace makes way.
-    activeBoardWorkspace.set(null);
+    workspaceOverlay.set(null);
     switch (entry.type) {
       case "cue":
         openCueEditor(entry);

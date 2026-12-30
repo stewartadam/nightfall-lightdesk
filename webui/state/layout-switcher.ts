@@ -17,11 +17,17 @@ import { layoutStorageStore } from "../lib/layoutStorage";
 /** The named layout owning the mounted workspace. */
 export const activeLayoutId = atom<string | null>(null);
 /**
- * Board picked from the layout switcher, shown filling the workspace in place of the active
+ * Tool picked from the layout switcher, shown filling the workspace in place of the active
  * layout. It is per device and session, like the working panel arrangement, so it is never
  * saved; picking a layout or opening a panel returns to the layout underneath.
  */
-export const activeBoardWorkspace = atom<string | null>(null);
+export const workspaceOverlay = atom<
+  { kind: "board"; uid: string } | { kind: "laser-designer" } | null
+>(null);
+/** Identifies a board only when it owns the whole workspace. */
+export const activeBoardWorkspace = computed(workspaceOverlay, (overlay) =>
+  overlay?.kind === "board" ? overlay.uid : null,
+);
 /**
  * True from the start of a layout switch until the incoming workspace has finished its entrance
  * animation, so overlays aimed at panels can wait for them to stop moving.
@@ -96,6 +102,7 @@ export function reconcileLayoutSessions(ids: string[]): void {
 
 /** Clears local working arrangements when the showfile context changes. */
 export function clearLayoutSessions(): void {
+  workspaceOverlay.set(null);
   sessionLayouts.clear();
   restoredBaselines.clear();
   resizeEdits.clear();

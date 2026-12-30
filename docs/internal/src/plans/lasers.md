@@ -4,6 +4,16 @@
 
 The [laser requirements and design](../requirements/lasers.md) describe the operator experience and the four-projector reference show. This plan defines the build order, interfaces and tests. The crate names, module boundaries and failure policies below are proposals. Hardware capabilities remain unverified until measured on the relevant device and firmware.
 
+## Implementation status
+
+The virtual projector is addressless and starts dark. Its six procedural patterns use a discrete selector. The programmer also exposes RGB, intensity, zoom, ScanX, ScanY and ScanRotation. Virtual snap selectors cut after the delay, including when a fade is interrupted. The selector identifies a built-in shape only. Show-owned pattern IDs and independent layer stacks still need integration with the desk.
+
+The full-workspace Designer and the Visualizer use the same Rust scan processor through the WASM bridge. The Designer inspects a local draft. Only **Apply pattern** writes to the programmer. The Visualizer caches the six shapes as needed at 30,000 points/s and 30 Hz. It applies zoom and aim to the resulting geometry. Inspection rates and the example exclusion never change the projected look.
+
+Processing currently handles ordered monochrome paths. The optimizer removes redundant collinear vertices, retains explicit blanking and dwell, and uses 64 intervals per normalized unit lit and 16 blanked. More than two identical consecutive lit samples or a stationary stroke cause rejection. These constants exercise the virtual model and carry no physical safety claim. The [original feasibility traces](laser-feasibility.md) describe generator inputs before resampling.
+
+The engineering prototype clips paths against rectangular exclusions before resampling. The simulated DAC holds one pending cycle, accounts for remaining playback time and latches faults including publication expiry. It runs in tests with an injected clock. It has no connection to an output service. Named zones, calibration, host authorization, hardware communication and feedback remain outside this prototype. The phase exit criteria below still apply.
+
 ## Delivery order
 
 Build from virtual playback through controlled hardware commissioning. Research device constraints immediately so they inform the scan model. Allow read-only status queries in phase 0. Keep point transmission and emission disabled through phase 4. A missing device can delay its own commissioning without blocking virtual development.

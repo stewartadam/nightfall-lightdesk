@@ -104,7 +104,7 @@ pub struct Blueprint {
     /// Identifiers for the blueprint
     pub identifiers: Identifiers,
     /// Logical values captured without fixture or selection identity.
-    #[serde_as(as = "HashMap<serde_with::DisplayFromStr, _>")]
+    #[serde_as(as = "HashMap<nightfall_dmx::AttributeAsKey, _>")]
     #[typeshare(serialized_as = "Record<String, ValueSource>")]
     pub values: HashMap<Attribute, ValueSource>,
     /// Settings for including/excluding attributes

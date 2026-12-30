@@ -19,7 +19,6 @@ use nightfall_selection::{
 };
 use nightfall_waveform::prelude::*;
 use serde::{Deserialize, Serialize};
-use serde_with::DisplayFromStr;
 
 /// Definition of an procedural effect (fx)
 #[serde_with::serde_as]
@@ -32,7 +31,7 @@ pub struct Fx {
     pub selection: SpatialSelection,
     /// Map of attributes to animate with which waveform
     #[typeshare(serialized_as = "Record<String, FxWaveform>")]
-    #[serde_as(as = "HashMap<DisplayFromStr, _>")]
+    #[serde_as(as = "HashMap<nightfall_dmx::AttributeAsKey, _>")]
     pub attributes: HashMap<Attribute, FxWaveform>,
     /// Whether waveform cycle lengths are seconds or beats of the show tempo.
     #[serde(default)]

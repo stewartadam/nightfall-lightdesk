@@ -21,7 +21,6 @@ use nightfall_selection::{
 };
 use partially::Partial;
 use serde::{Deserialize, Serialize};
-use serde_with::DisplayFromStr;
 
 /// Attribute values and transitions asserted on fixtures, without a selection.
 ///
@@ -31,14 +30,14 @@ use serde_with::DisplayFromStr;
 #[typeshare::typeshare]
 pub struct AssertionSet {
     /// The values for each attribute
-    #[serde_as(as = "HashMap<DisplayFromStr, _>")]
+    #[serde_as(as = "HashMap<nightfall_dmx::AttributeAsKey, _>")]
     #[typeshare(serialized_as = "Record<String, ValueSource>")]
     pub values: HashMap<Attribute, ValueSource>,
     /// Optional live Blueprint operation occupying this set's authoring position.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blueprint_application: Option<BlueprintApplication>,
     /// Per-attribute transitions that override the set-wide transitions
-    #[serde_as(as = "HashMap<DisplayFromStr, _>")]
+    #[serde_as(as = "HashMap<nightfall_dmx::AttributeAsKey, _>")]
     #[typeshare(serialized_as = "Record<String, PartialTransition>")]
     pub transitions_by_attribute: AttributeTransitions,
     /// Per-fixture, per-attribute transitions that override set-wide and
@@ -60,7 +59,7 @@ pub struct FixtureAttributeTransition {
     /// Fixture or fixture element this override applies to.
     pub fixture: FixtureRef,
     /// Attribute-specific transition overrides for this fixture ref.
-    #[serde_as(as = "HashMap<DisplayFromStr, _>")]
+    #[serde_as(as = "HashMap<nightfall_dmx::AttributeAsKey, _>")]
     #[typeshare(serialized_as = "Record<String, PartialTransition>")]
     pub transitions_by_attribute: AttributeTransitions,
 }
@@ -135,5 +134,49 @@ impl SelectionValidatedEntity for BoundAssertionSet {
         resolver: &dyn SpatialSelectionResolution,
     ) -> Vec<String> {
         selection_validation_warnings(&self.selection, resolver)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use nightfall_dmx::prelude::ParameterValue;
+
+    use super::*;
+
+    /// Programmer and cue payloads retain all custom controls alongside standard ones.
+    #[test]
+    fn virtual_laser_controls_round_trip_with_independent_transitions() {
+        let mut assertions = AssertionSet::default();
+        for (name, value) in [
+            ("Pattern", 179.0),
+            ("ScanX", 150.0),
+            ("ScanY", 90.0),
+            ("ScanRotation", 36.0),
+        ] {
+            let attribute = Attribute::Custom {
+                label: name.to_owned(),
+            };
+            assertions.values.insert(
+                attribute.clone(),
+                ValueSource::Inline(ParameterValue::Absolute { value }),
+            );
+            assertions
+                .transitions_by_attribute
+                .insert(attribute, PartialTransition::default());
+        }
+        assertions
+            .values
+            .insert(Attribute::Intensity, ValueSource::Release);
+        let payload = serde_json::to_value(&assertions).unwrap();
+        assert_eq!(payload["values"]["Intensity"]["type"], "Release");
+        assert_eq!(payload["values"]["Pattern"]["data"]["data"]["value"], 179.0);
+        for key in ["Pattern", "ScanX", "ScanY", "ScanRotation"] {
+            assert!(payload["values"].get(key).is_some());
+            assert!(payload["transitions_by_attribute"].get(key).is_some());
+        }
+        assert_eq!(
+            serde_json::from_value::<AssertionSet>(payload).unwrap(),
+            assertions
+        );
     }
 }

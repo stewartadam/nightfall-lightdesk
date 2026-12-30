@@ -53,20 +53,28 @@ mod board_placement;
 mod color_path;
 mod fan;
 mod fixture_evaluation;
+mod laser_inspector;
 
 pub use fixture_evaluation::{fixture_reading_stride, FixtureChannelEvaluator};
+
+/// Decode the same shape names for the inspector and the 3D preview.
+pub(crate) fn reference_pattern(pattern: &str) -> Result<ReferencePattern, JsError> {
+    Ok(match pattern {
+        "fan" => ReferencePattern::Fan,
+        "line" => ReferencePattern::Line,
+        "wave" => ReferencePattern::Wave,
+        "circle" => ReferencePattern::Circle,
+        "tunnel" => ReferencePattern::Tunnel,
+        "disconnected" => ReferencePattern::Disconnected,
+        _ => return Err(JsError::new("Unknown laser reference pattern")),
+    })
+}
 
 /// Packs one virtual reference cycle into X, Y and blanking (1 for blanked)
 /// triples, preserving the processor's order and blanked return travel.
 #[wasm_bindgen]
 pub fn laser_reference_scan(pattern: &str) -> Result<Vec<f32>, JsError> {
-    let pattern = match pattern {
-        "fan" => ReferencePattern::Fan,
-        "circle" => ReferencePattern::Circle,
-        "disconnected" => ReferencePattern::Disconnected,
-        _ => return Err(JsError::new("Unknown laser reference pattern")),
-    };
-    let samples = pattern
+    let samples = reference_pattern(pattern)?
         .scan(usize::MAX)
         .map_err(|_| JsError::new("Laser reference scan exceeded the point budget"))?;
     Ok(samples

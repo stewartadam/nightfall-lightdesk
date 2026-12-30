@@ -120,6 +120,7 @@ pub enum ProgrammerCommand {
         /// Instruction-wide timing applied to each generated ordered row.
         transitions: PartialTransition,
         /// Per-attribute timing retained on generated rows.
+        #[serde(with = "nightfall_dmx::AttributeMapAsStrings")]
         transitions_by_attribute: AttributeTransitions,
     },
 
@@ -303,5 +304,38 @@ impl ProgrammerCommand {
             | ProgrammerCommand::AddProgrammerSelection(_)
             | ProgrammerCommand::RemoveProgrammerSelection(_) => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A client can time a custom operation using the same label a cue will store.
+    #[test]
+    fn operation_attribute_transitions_round_trip() {
+        let timing = AttributeTransitions::from([(
+            Attribute::Custom {
+                label: "ScanY".to_owned(),
+            },
+            PartialTransition::default(),
+        )]);
+        let command = ProgrammerCommand::ApplyAttributeOperations {
+            selection: None,
+            operations: Vec::new(),
+            transitions: PartialTransition::default(),
+            transitions_by_attribute: timing.clone(),
+        };
+        let payload = serde_json::to_value(command).unwrap();
+        assert!(payload["data"]["transitions_by_attribute"]["ScanY"].is_object());
+        let restored: ProgrammerCommand = serde_json::from_value(payload).unwrap();
+        let ProgrammerCommand::ApplyAttributeOperations {
+            transitions_by_attribute,
+            ..
+        } = restored
+        else {
+            panic!("expected attribute operations");
+        };
+        assert_eq!(transitions_by_attribute, timing);
     }
 }

@@ -143,6 +143,7 @@ pub struct CuePart {
     /// Default transition that applies to all attributes in this part
     pub transitions: PartialTransition,
     /// Per-transition attribute that override the part default transitions
+    #[serde(with = "nightfall_dmx::AttributeMapAsStrings")]
     pub transitions_by_attribute: AttributeTransitions,
     /// Instructions for the part. Transitions on an instruction override part-wide transitions.
     pub instructions: Vec<BoundAssertionSet>,
@@ -211,6 +212,7 @@ pub struct Cue {
     /// Default transition that applies to all attributes
     pub transitions: PartialTransition,
     /// Per-transition attribute that override the default transitions
+    #[serde(with = "nightfall_dmx::AttributeMapAsStrings")]
     pub transitions_by_attribute: AttributeTransitions,
     /// Instructions for the cue. Transitions on an instruction override the cue-wide transitions.
     pub instructions: Vec<BoundAssertionSet>,
@@ -491,10 +493,41 @@ impl ReferenceSource for Sequence {
 
 #[cfg(test)]
 mod tests {
-    use nightfall_dmx::prelude::AttributeCategory;
+    use nightfall_dmx::prelude::{Attribute, AttributeCategory};
     use nightfall_engine::prelude::AssertionSet;
 
     use super::*;
+
+    /// Both cue timing scopes must retain custom keys in a saved show.
+    #[test]
+    fn cue_and_part_attribute_transitions_round_trip() {
+        let timing = AttributeTransitions::from([
+            (Attribute::Intensity, PartialTransition::default()),
+            (
+                Attribute::Custom {
+                    label: "ScanRotation".to_owned(),
+                },
+                PartialTransition {
+                    fade_in: Some(TransitionMode::Fixed(Duration::from_millis(500))),
+                    ..Default::default()
+                },
+            ),
+        ]);
+        let cue = Cue {
+            transitions_by_attribute: timing.clone(),
+            parts: vec![CuePart {
+                transitions_by_attribute: timing.clone(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let payload = serde_json::to_value(&cue).unwrap();
+        assert!(payload["transitions_by_attribute"]["Intensity"].is_object());
+        assert!(payload["parts"][0]["transitions_by_attribute"]["ScanRotation"].is_object());
+        let restored: Cue = serde_json::from_value(payload).unwrap();
+        assert_eq!(restored.transitions_by_attribute, timing);
+        assert_eq!(restored.parts[0].transitions_by_attribute, timing);
+    }
 
     /// Verifies cue duration helpers read timing even when no values materialize.
     #[test]

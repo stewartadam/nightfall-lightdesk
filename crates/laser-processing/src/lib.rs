@@ -10,6 +10,9 @@
 //! calibration, color timing and safety validation. Never send them to a device.
 
 pub mod freshness;
+pub mod optimizer;
+pub mod virtual_dac;
+pub mod zoning;
 
 #[cfg(not(target_arch = "wasm32"))]
 use nightfall_workspace_hack as _;
@@ -28,8 +31,14 @@ pub struct Sample {
 pub enum ReferencePattern {
     /// A horizontal sheet, scanned left to right.
     Fan,
+    /// A vertical sheet from bottom to top.
+    Line,
+    /// Two complete sine periods traced from left to right.
+    Wave,
     /// A unit circle starting on positive X and traveling counterclockwise.
     Circle,
+    /// A square tunnel starting in the bottom-left corner.
+    Tunnel,
     /// Two horizontal strokes separated by a gap from -0.25 to +0.25.
     Disconnected,
 }
@@ -54,30 +63,67 @@ impl ReferencePattern {
     /// Generate a complete virtual cycle with blanked boundaries at the starting
     /// position. Reject over-budget cycles as a whole, including the return move.
     pub fn scan(self, point_budget: usize) -> Result<Vec<Sample>, BudgetExceeded> {
-        let mut points = Vec::with_capacity(69);
+        let mut points = Vec::with_capacity(match self {
+            Self::Wave => 99,
+            Self::Tunnel => 131,
+            _ => 69,
+        });
         match self {
-            Self::Fan | Self::Disconnected => {
+            Self::Fan | Self::Line | Self::Wave | Self::Disconnected => {
                 points.extend(horizontal(-16, -16, true));
-                if self == Self::Fan {
-                    points.extend(horizontal(-16, 16, false));
-                } else {
+                if self == Self::Disconnected {
                     points.extend(horizontal(-16, -4, false));
                     points.extend(horizontal(-4, 4, true));
                     points.extend(horizontal(4, 16, false));
+                } else if self == Self::Wave {
+                    points.extend((-32..=32).map(|i| {
+                        let x = i as f32 / 32.0;
+                        // Pin zero crossings exactly, including both blanking boundaries.
+                        let y = if i % 16 == 0 {
+                            0.0
+                        } else {
+                            0.5 * (std::f32::consts::TAU * x).sin()
+                        };
+                        Sample {
+                            position: [x, y],
+                            blanked: false,
+                        }
+                    }));
+                } else {
+                    points.extend(horizontal(-16, 16, false));
                 }
                 points.extend(horizontal(16, -16, true));
+                if self == Self::Line {
+                    for sample in &mut points {
+                        sample.position.swap(0, 1);
+                    }
+                }
             }
-            Self::Circle => {
+            Self::Tunnel | Self::Circle => {
+                let tunnel = self == Self::Tunnel;
                 let boundary = Sample {
-                    position: [1.0, 0.0],
+                    position: if tunnel { [-1.0, -1.0] } else { [1.0, 0.0] },
                     blanked: true,
                 };
                 points.push(boundary);
-                for i in 0..64 {
-                    let angle = std::f32::consts::TAU * i as f32 / 64.0;
-                    let (y, x) = angle.sin_cos();
+                let count = if tunnel { 128 } else { 64 };
+                for i in 0..count {
+                    let position = if tunnel {
+                        // Each corner belongs only to the next edge to avoid a dwell.
+                        let t = (i % 32) as f32 / 16.0 - 1.0;
+                        match i / 32 {
+                            0 => [t, -1.0],
+                            1 => [1.0, t],
+                            2 => [-t, 1.0],
+                            _ => [-1.0, -t],
+                        }
+                    } else {
+                        let angle = std::f32::consts::TAU * i as f32 / count as f32;
+                        let (y, x) = angle.sin_cos();
+                        [x, y]
+                    };
                     points.push(Sample {
-                        position: [x, y],
+                        position,
                         blanked: false,
                     });
                 }
@@ -146,12 +192,46 @@ mod tests {
         assert_eq!(points[22].position, points[23].position);
     }
 
+    /// Open paths return dark and keep both endpoints at their blanking positions.
+    #[test]
+    fn line_and_wave_preserve_their_blank_returns() {
+        let line = ReferencePattern::Line.scan(67).unwrap();
+        assert_eq!(line[1].position, [0.0, -1.0]);
+        assert_eq!(line[33].position, [0.0, 1.0]);
+        assert!(line[34..].iter().all(|p| p.blanked));
+        let wave = ReferencePattern::Wave.scan(99).unwrap();
+        assert_eq!(wave[0].position, wave[1].position);
+        assert_eq!(wave[65].position, wave[66].position);
+        assert!(wave[66..].iter().all(|p| p.blanked));
+        for i in [9, 41] {
+            assert_eq!(wave[i].position[1], 0.5);
+            assert_eq!(wave[i + 16].position[1], -0.5);
+        }
+    }
+
+    /// Verify the perimeter closes without duplicate samples at the corners.
+    #[test]
+    fn tunnel_traces_four_straight_sides() {
+        let points = ReferencePattern::Tunnel.scan(131).unwrap();
+        assert_eq!(points[1], points[129]);
+        for pair in points[1..=129].windows(2) {
+            let [x, y] = pair[0].position;
+            let [u, v] = pair[1].position;
+            assert!(!pair[0].blanked && !pair[1].blanked);
+            assert_eq!(x.abs().max(y.abs()), 1.0);
+            assert_eq!(x * v - y * u, 1.0 / 16.0);
+        }
+    }
+
     /// Repeated evaluations are stable and cannot drop a return move to fit.
     #[test]
     fn budget_counts_the_entire_cycle() {
         for (pattern, required) in [
             (ReferencePattern::Fan, 67),
+            (ReferencePattern::Line, 67),
+            (ReferencePattern::Wave, 99),
             (ReferencePattern::Circle, 67),
+            (ReferencePattern::Tunnel, 131),
             (ReferencePattern::Disconnected, 69),
         ] {
             let samples = pattern.scan(required).unwrap();

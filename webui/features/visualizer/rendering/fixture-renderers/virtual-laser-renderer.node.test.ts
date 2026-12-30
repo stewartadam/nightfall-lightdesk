@@ -33,13 +33,16 @@ function projector() {
 }
 
 /** Each visible pair forms a sheet triangle, while gaps and return moves stay dark. */
-test("laser sweeps follow the WASM reference paths without bridging blanked travel", async () => {
+test("laser sweeps follow optimized WASM paths without bridging blanked travel", async () => {
   await loadWasmBridge();
   const { instance, data } = projector();
   for (const [pattern, Pattern, segments] of [
-    ["fan", 0, 32],
-    ["circle", 0.5, 64],
-    ["disconnected", 1, 24],
+    ["fan", 0, 128],
+    ["line", 0.2, 128],
+    ["wave", 0.4, 328],
+    ["circle", 0.5, 448],
+    ["tunnel", 0.7, 512],
+    ["disconnected", 1, 96],
   ] as const) {
     updateFixtureColors(
       instance,
@@ -64,6 +67,35 @@ test("laser sweeps follow the WASM reference paths without bridging blanked trav
       }
     }
   }
+  disposeFixtureWithRenderer(instance);
+});
+
+/** The optical axes move around a fixed lens, independently of the housing. */
+test("laser position and rotation preserve the aperture origin", async () => {
+  await loadWasmBridge();
+  const { instance, data } = projector();
+  const origin = data.sweep.position.clone();
+  const control = {
+    red: 1,
+    green: 1,
+    blue: 1,
+    intensity: 1,
+    ScanX: 128 / 255,
+    ScanY: 0.5,
+    ScanRotation: 0,
+  };
+  const colors = new Map([["0", control]]);
+  updateFixtureColors(instance, colors);
+  assert.equal(data.sweep.quaternion.w, 1);
+  control.ScanX = 1;
+  control.ScanY = 0;
+  control.ScanRotation = 0.25;
+  updateFixtureColors(instance, colors);
+  assert.equal(data.sweep.rotation.x, Math.PI / 9);
+  assert.equal(data.sweep.rotation.y, -Math.PI / 9);
+  assert.equal(data.sweep.rotation.z, -Math.PI / 2);
+  assert.ok(data.sweep.position.equals(origin));
+  assert.equal(instance.group.quaternion.w, 1);
   disposeFixtureWithRenderer(instance);
 });
 

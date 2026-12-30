@@ -8,6 +8,7 @@
 
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import { BoardWorkspace } from "../../../../features/boards";
+import { LaserDesigner } from "../../../../features/laser-designer";
 import {
   createSerializedLayout,
   type SerializedLayout,
@@ -26,17 +27,18 @@ import { setStoreAction } from "../../../../lib/nanostore-action";
 import { currentShowfileRevision } from "../../../../lib/showfile-loading";
 import { createEffect } from "../../../../lib/solid-compat";
 import { useStore } from "../../../../lib/use-nanostore";
+import { useShallowStore } from "../../../../lib/use-shallow-store";
 import { WorkspaceActivityContext } from "../../../../lib/workspace-activity";
 import { appLifecycle } from "../../../../state/app-lifecycle";
 import { dockApi } from "../../../../state/appStores";
 import {
-  activeBoardWorkspace,
   activeLayoutId,
   getLayoutSession,
   layoutEditPending,
   layoutTransitioning,
   onLayoutSessionInvalidated,
   rememberLayoutSession,
+  workspaceOverlay,
 } from "../../../../state/layout-switcher";
 import { $settings } from "../../../../state/settings";
 import { useAppShell } from "../../../providers/app-shell";
@@ -106,6 +108,9 @@ interface DockWorkspacesProps {
 
 /** Retains visited layout workspaces and publishes only the active API to the application shell. */
 export default function DockWorkspaces(props: DockWorkspacesProps) {
+  // The shell remounts on breakpoint changes. Release the previous overlay's
+  // keyboard focus before the compact panels register their own shortcuts.
+  if (props.compact) workspaceOverlay.set(null);
   const shell = useAppShell();
   const initial = workspace();
   initial.restoreSession = true;
@@ -328,9 +333,10 @@ export default function DockWorkspaces(props: DockWorkspacesProps) {
     if (!props.compact) saveLayout(handle.api);
   };
 
-  const boardWorkspace = useStore(activeBoardWorkspace);
-  /** Board shown over the layouts, never in the compact view, which has no layout switcher. */
-  const shownBoard = () => (props.compact ? null : boardWorkspace());
+  // Whole-object identity keys the mounted tool, including board-to-board switches.
+  const overlay = useShallowStore(workspaceOverlay);
+  /** The compact view has no layout switcher or workspace overlays. */
+  const shownOverlay = () => (props.compact ? null : overlay());
 
   const editingLayouts = useStore(layoutEditPending);
   const lifecycle = useStore(appLifecycle);
@@ -418,10 +424,10 @@ export default function DockWorkspaces(props: DockWorkspacesProps) {
           /** Supplies a stable identity as well as reactive activity to workspace-owned hooks. */
           const isActive = () => active() === entry;
           /**
-           * Whether this workspace's panels are in front of the operator: false while a board
+           * Whether this workspace's panels are in front of the operator: false while a tool
            * from the layout switcher covers them, so their shortcuts and properties step aside.
            */
-          const isShown = () => isActive() && !shownBoard();
+          const isShown = () => isActive() && !shownOverlay();
           /** Keeps the inactive outgoing view painted until the incoming slide completes. */
           const isPresented = () => isActive() || presented() === entry;
           const [ready, setReady] = createSignal(false);
@@ -468,13 +474,17 @@ export default function DockWorkspaces(props: DockWorkspacesProps) {
           );
         }}
       </For>
-      <Show when={shownBoard()} keyed>
-        {(boardUid) => (
+      <Show when={shownOverlay()} keyed>
+        {(workspace) => (
           <div
             class="absolute inset-0"
             style={{ "z-index": 2, background: "#101112" }}
           >
-            <BoardWorkspace boardUid={boardUid} />
+            {workspace.kind === "board" ? (
+              <BoardWorkspace boardUid={workspace.uid} />
+            ) : (
+              <LaserDesigner />
+            )}
           </div>
         )}
       </Show>

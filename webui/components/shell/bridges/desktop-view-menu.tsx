@@ -24,10 +24,13 @@ import {
   WEB_MENU_ID_PREFIX,
 } from "../../../lib/tauri-menu";
 import { useStore } from "../../../lib/use-nanostore";
+import { useShallowStore } from "../../../lib/use-shallow-store";
 import {
   activeBoardWorkspace,
   activeLayoutId,
+  workspaceOverlay,
 } from "../../../state/layout-switcher";
+import { compactViewport } from "../../../state/viewport";
 import { useAppShell } from "../../providers/app-shell";
 import {
   $uiActions,
@@ -38,6 +41,7 @@ import {
 import { useCommandPalette } from "../command-palette";
 import {
   recallSwitcherLayout,
+  showLaserDesigner,
   showSwitcherBoard,
   useSwitcherEntries,
 } from "../header/switcher-entries";
@@ -76,6 +80,8 @@ export default function DesktopViewMenu() {
   const actions = useStore($uiActions);
   const activeLayout = useStore(activeLayoutId);
   const shownBoard = useStore(activeBoardWorkspace);
+  const overlay = useShallowStore(workspaceOverlay);
+  const compact = useStore(compactViewport);
   const switcher = useSwitcherEntries();
 
   /** Builds a menu item that runs a registered UI action, or nothing when it is unavailable. */
@@ -101,15 +107,16 @@ export default function DesktopViewMenu() {
     ];
   };
 
-  /** Lists the switcher's layouts, then its boards, checking the one filling the workspace. */
+  /** Only the docked shell can recall named layouts or mount full-workspace tools. */
   const layoutItems = (): ViewMenuItem[] => {
+    if (compact()) return [];
     const layouts = switcher.layouts().map(
       (layout): ViewMenuItem => ({
         entry: {
           kind: "item",
           id: `${WEB_MENU_ID_PREFIX}layout.${layout.id}`,
           label: layout.name,
-          checked: !shownBoard() && activeLayout() === layout.id,
+          checked: !overlay() && activeLayout() === layout.id,
         },
         run: () => void recallSwitcherLayout(dockviewApi(), layout.id),
       }),
@@ -131,7 +138,22 @@ export default function DesktopViewMenu() {
       layouts.length > 0 && boards.length > 0
         ? [{ entry: { kind: "separator" } }]
         : [];
-    return [...layouts, ...separator, ...boards];
+    return [
+      ...layouts,
+      ...separator,
+      ...boards,
+      {
+        entry: {
+          kind: "item",
+          id: `${WEB_MENU_ID_PREFIX}laser-designer`,
+          label: "Laser Designer",
+          checked: overlay()?.kind === "laser-designer",
+        },
+        run: () => {
+          if (dockviewApi()) showLaserDesigner();
+        },
+      },
+    ];
   };
 
   /** Lists the panels the View menu opens directly, in the order they are declared. */
@@ -179,12 +201,14 @@ export default function DesktopViewMenu() {
             },
           }
         : [],
-      uiActionItem(
-        MANAGE_LAYOUTS_ACTION_ID,
-        "layout-manager",
-        "Layout Manager...",
-      ),
-      { entry: { kind: "separator" } },
+      compact()
+        ? []
+        : uiActionItem(
+            MANAGE_LAYOUTS_ACTION_ID,
+            "layout-manager",
+            "Layout Manager...",
+          ),
+      layouts.length ? { entry: { kind: "separator" } } : [],
       panelItems(),
       uiActionItem(
         OPEN_FIXTURE_EDITOR_ACTION_ID,

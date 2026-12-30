@@ -14,7 +14,7 @@ import {
 import { getLogger } from "../../lib/logger";
 import { useStore } from "../../lib/use-nanostore";
 import { dockApi } from "../../state/appStores";
-import { activeBoardWorkspace } from "../../state/layout-switcher";
+import { workspaceOverlay } from "../../state/layout-switcher";
 
 const log = getLogger(import.meta.url);
 
@@ -32,7 +32,7 @@ export default function KeyboardShortcutsProvider(props: {
     // Set up DockView API getter for focus fallback detection; a board filling the workspace
     // hides every Dockview panel, so none of them may claim keyboard focus meanwhile.
     setDockApiGetter(() =>
-      activeBoardWorkspace.get() ? null : ($dockApi() ?? null),
+      workspaceOverlay.get() ? null : ($dockApi() ?? null),
     );
 
     // Initialize keyboard shortcuts system

@@ -39,6 +39,9 @@ pub(super) fn create_virtual_laser(id: u32, make: &str, model: &str) -> Fixture 
                 control(Attribute::Blue, 255),
                 pattern_selector(),
                 control(Attribute::Zoom, 128),
+                scan_control("ScanX", 128),
+                scan_control("ScanY", 128),
+                scan_control("ScanRotation", 0),
             ],
         }],
         ..Default::default()
@@ -58,13 +61,26 @@ fn control(attribute: Attribute, default: u32) -> ParameterMetadata {
     }
 }
 
-/// Divide the selector into three named ranges for the built-in procedural shapes.
+/// Keep virtual scan offsets independent of a fixture's physical pan and tilt.
+fn scan_control(label: &str, default: u32) -> ParameterMetadata {
+    control(
+        Attribute::Custom {
+            label: label.to_owned(),
+        },
+        default,
+    )
+}
+
+/// Divide the selector into named ranges for the built-in procedural shapes.
 fn pattern_selector() -> ParameterMetadata {
     let label = "Pattern".to_owned();
     let sets = [
-        ("Fan", 0, 84),
-        ("Circle", 85, 169),
-        ("Disconnected", 170, 255),
+        ("Fan", 0, 25),
+        ("Line", 26, 76),
+        ("Wave", 77, 114),
+        ("Circle", 115, 152),
+        ("Tunnel", 153, 216),
+        ("Disconnected", 217, 255),
     ]
     .into_iter()
     .map(|(name, dmx_from, dmx_to)| ParameterFunctionSet {
@@ -84,6 +100,6 @@ fn pattern_selector() -> ParameterMetadata {
             sets,
             ..Default::default()
         }],
-        ..control(Attribute::Custom { label }, 0)
+        ..scan_control(&label, 0)
     }
 }

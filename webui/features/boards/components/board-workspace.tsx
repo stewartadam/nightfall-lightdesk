@@ -11,13 +11,13 @@ import { registerComponentFocus } from "../../../lib/componentFocusContext";
 import { createEffect } from "../../../lib/solid-compat";
 import { useStore } from "../../../lib/use-nanostore";
 import { boards } from "../../../state/appStores";
-import { activeBoardWorkspace } from "../../../state/layout-switcher";
+import { workspaceOverlay } from "../../../state/layout-switcher";
 import { createBoardPanelController } from "../controllers/board-panel-controller";
 import { BoardPanelView } from "./board-panel-view";
 
 /** Returns to the layout underneath the board workspace. */
 function closeBoardWorkspace(): void {
-  activeBoardWorkspace.set(null);
+  workspaceOverlay.set(null);
 }
 
 /**

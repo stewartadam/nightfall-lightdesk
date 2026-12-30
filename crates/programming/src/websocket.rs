@@ -23,7 +23,6 @@ use nightfall_fixtures::prelude::*;
 use nightfall_selection::filter_existing_selection;
 use nightfall_selection_runtime::SpatialSelectionResolver;
 use serde::{Deserialize, Serialize};
-use serde_with::DisplayFromStr;
 use uuid::Uuid;
 
 use crate::action_model::ProgrammerOperation;
@@ -44,11 +43,11 @@ type ElementAssertionMaps = (
 struct ElementParameterValues {
     /// Contains the attributes for this fixture element
     #[typeshare(serialized_as = "Record<String, ValueSource>")]
-    #[serde_as(as = "HashMap<DisplayFromStr, _>")]
+    #[serde_as(as = "HashMap<nightfall_dmx::AttributeAsKey, _>")]
     parameters: HashMap<Attribute, ValueSource>,
     /// Live Blueprint provenance for attributes currently won by a referenced row.
     #[typeshare(serialized_as = "Record<String, OutboundBlueprintValueSource>")]
-    #[serde_as(as = "HashMap<DisplayFromStr, _>")]
+    #[serde_as(as = "HashMap<nightfall_dmx::AttributeAsKey, _>")]
     blueprint_sources: HashMap<Attribute, OutboundBlueprintValueSource>,
 }
 

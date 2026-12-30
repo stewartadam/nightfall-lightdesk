@@ -30,7 +30,7 @@ test(
   "virtual laser draws a fan, cone and split fan without console DMX",
   { tag: GPU_TAG },
   async ({ page }, testInfo) => {
-    test.setTimeout(120_000);
+    test.setTimeout(240_000);
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await openEmbeddedDemo(page);
@@ -69,6 +69,7 @@ test(
       });
     const fixture = await readCreatedFixture(page, label);
     if (!fixture) throw new Error("Laser missing after patch");
+    const sequenceId = await createLaserSequence(page);
     await openVisualizer(page);
     await page.evaluate((id) => {
       (window as any).appStores.dockApi.get().getPanel(id).api.maximize();
@@ -106,8 +107,75 @@ test(
       return pixels;
     }
     const fan = await capture("fan", dark + 500);
-    await submitCommand(page, `fix ${fixture.id} Pattern @ 50`);
+    const switcher = page.getByRole("group", { name: "Layout switcher" });
+    await switcher.getByRole("button", { name: "Laser Designer" }).click();
+    const designer = page.getByRole("region", { name: "Laser Designer" });
+    await expect(designer).toBeVisible();
+    await designer.getByRole("button", { name: "Circle" }).click();
+    const projector = designer.getByRole("combobox", {
+      name: "Virtual projector",
+    });
+    const option = projector.locator("option").filter({ hasText: label });
+    await projector.selectOption({ label: await option.innerText() });
+    const hz = designer.getByRole("spinbutton", {
+      name: "Target refresh (Hz)",
+    });
+    await hz.fill("100");
+    await expect(designer.getByText(/Over budget/i).first()).toBeVisible();
+    const apply = designer.getByRole("button", { name: "Apply pattern" });
+    await expect(apply).toBeDisabled();
+    await page.screenshot({
+      path: testInfo.outputPath("laser-over-budget.png"),
+    });
+    await hz.fill("30");
+    await expect(apply).toBeEnabled();
+    const mask = designer.getByRole("checkbox", { name: "Preview exclusion" });
+    await mask.check();
+    await expect(apply).toBeDisabled();
+    await designer.getByRole("button", { name: "Line", exact: true }).click();
+    await expect(designer.getByText("Fully masked")).toBeVisible();
+    await designer.getByRole("button", { name: "Wave" }).click();
+    await page.screenshot({ path: testInfo.outputPath("laser-exclusion.png") });
+    await mask.uncheck();
+    await designer.getByRole("button", { name: "Circle" }).click();
+    await page.screenshot({ path: testInfo.outputPath("laser-designer.png") });
+    await apply.click();
+    await designer
+      .getByRole("button", { name: "Close Laser Designer" })
+      .click();
+    await expect(panel).toBeVisible();
     await capture("circle", fan + 500);
+    /** Check the engine and the rendered frame before changing patterns again. */
+    async function clearLook() {
+      await submitCommand(page, "clear values");
+      await expect
+        .poll(async () => (await readCreatedFixture(page, label))?.intensity)
+        .toBe(0);
+      await expect
+        .poll(async () => cyanPixels(await panel.screenshot()), {
+          timeout: 30_000,
+        })
+        .toBeLessThan(dark + 150);
+    }
+    await clearLook();
+    await submitCommand(
+      page,
+      `fix ${fixture.id} @ 100 Pattern @ 40 ScanRotation @ 15 ScanX @ 60 ScanY @ 45`,
+    );
+    await capture("wave", dark + 300);
+    const wave = await readCreatedFixture(page, label);
+    expect(wave?.pattern).toBeGreaterThan(0);
+    expect(wave?.rotation).toBeGreaterThan(0);
+    await submitCommand(page, `store cue ${sequenceId}.1`);
+    await clearLook();
+    await submitCommand(page, `recall cue ${sequenceId}.1`);
+    await expect.poll(() => readCreatedFixture(page, label)).toEqual(wave);
+    await clearLook();
+    await submitCommand(
+      page,
+      `fix ${fixture.id} @ 100 Pattern @ 70 ScanRotation @ 0 ScanX @ 50 ScanY @ 50`,
+    );
+    await capture("tunnel", fan + 500);
     await submitCommand(page, `fix ${fixture.id} Pattern @ 100`);
     await capture("split", dark + 250, fan);
     await submitCommand(
@@ -129,6 +197,35 @@ test(
     expect(errors).toEqual([]);
   },
 );
+
+/** Create a fresh sequence for the laser cue without touching any existing cues. */
+async function createLaserSequence(page: Page): Promise<number> {
+  const before = await page.evaluate((patchId) => {
+    const stores = (window as any).appStores;
+    const panel = stores.dockApi.get().addPanel({
+      id: "panel-SequenceList-laser",
+      component: "SequenceList",
+      title: "Sequences",
+      position: { referencePanel: patchId, direction: "within" },
+      params: { initialPanelId: "panel-SequenceList-laser" },
+    });
+    panel.api.setActive();
+    return Object.keys(stores.sequences.get());
+  }, PATCH_PANEL_ID);
+  await page
+    .locator('[data-panel-id="panel-SequenceList-laser"]')
+    .getByRole("button", { name: "Add sequence" })
+    .click();
+  /** Locate the newly created sequence after the engine has published it. */
+  const readId = () =>
+    page.evaluate((previous) => {
+      const sequences = (window as any).appStores.sequences.get();
+      const uid = Object.keys(sequences).find((key) => !previous.includes(key));
+      return uid ? Number(sequences[uid].identifiers.id) : 0;
+    }, before);
+  await expect.poll(readId).toBeGreaterThan(0);
+  return readId();
+}
 
 /** Opens the embedded demo with the patch panel's fixture tab preselected. */
 async function openEmbeddedDemo(page: Page): Promise<void> {
@@ -268,6 +365,10 @@ async function readCreatedFixture(page: Page, label: string) {
       placementY: fixture.placement?.position?.y ?? null,
       hasConsoleRoute: Boolean(consoleRoute),
       intensity: Number(row?.raw?.Intensity ?? 0),
+      pattern: Number(row?.raw?.Pattern ?? 0),
+      rotation: Number(row?.raw?.ScanRotation ?? 0),
+      scanX: Number(row?.raw?.ScanX ?? 0),
+      scanY: Number(row?.raw?.ScanY ?? 0),
     };
   }, label);
 }

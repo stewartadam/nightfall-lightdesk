@@ -47,6 +47,7 @@ pub struct RecalledCueTimingDefaults {
     /// Default transition fields authored on the recalled cue or part.
     pub transitions: PartialTransition,
     /// Attribute-specific transition defaults authored on the recalled cue or part.
+    #[serde(with = "nightfall_dmx::AttributeMapAsStrings")]
     pub transitions_by_attribute: AttributeTransitions,
 }
 

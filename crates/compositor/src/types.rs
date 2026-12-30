@@ -290,6 +290,8 @@ impl AbsolutePercentScale {
 /// snapshot per assertion, instead of fetching the full parameter component for each layer.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ParameterCompositingContext {
+    /// A discrete selector changes at the end of its delay without interpolation.
+    pub discrete: bool,
     /// Value the parameter rests at when nothing asserts it.
     pub default_value: ParameterDmxValue,
     /// Whether same-priority layers merge highest-takes-precedence.
@@ -453,6 +455,7 @@ pub(crate) mod test_support {
 
         fn compositing_context(&self) -> ParameterCompositingContext {
             ParameterCompositingContext {
+                discrete: false,
                 default_value: self.default_value,
                 uses_htp_merge: matches!(self.merge_mode, TestMergeMode::Htp),
                 absolute_percent: AbsolutePercentScale {

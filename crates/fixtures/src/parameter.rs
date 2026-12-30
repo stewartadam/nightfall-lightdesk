@@ -163,6 +163,8 @@ impl CompositorParameter for Parameter {
         let logical_min = self.metadata.logical_min();
         let logical_range = self.metadata.logical_range();
         ParameterCompositingContext {
+            // Keep physical fixture timing unchanged while virtual selectors cut.
+            discrete: self.metadata.is_snap && matches!(self.metadata.dmx_slots, DmxSlots::Virtual),
             default_value: self.values.default_value,
             uses_htp_merge: matches!(self.metadata.merge_type, MergeStrategy::HTP),
             absolute_percent: AbsolutePercentScale {

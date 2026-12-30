@@ -11,7 +11,7 @@ import type {
   DockviewPanelRenderer,
   EdgeGroupPosition,
 } from "dockview";
-import { activeBoardWorkspace } from "../state/layout-switcher";
+import { workspaceOverlay } from "../state/layout-switcher";
 import {
   findPanelDefinitionByName,
   newPanelInstanceId,
@@ -410,7 +410,7 @@ export function openOrFocusPanel(
   if (!api) {
     return "skipped";
   }
-  activeBoardWorkspace.set(null);
+  workspaceOverlay.set(null);
 
   const existingPanel = api.getPanel(panelId);
   if (existingPanel) {
@@ -477,7 +477,7 @@ export function openPanelInstance(
   if (!api || definition.singleton !== "multi") {
     return undefined;
   }
-  activeBoardWorkspace.set(null);
+  workspaceOverlay.set(null);
 
   const id = newPanelInstanceId(definition);
   const activeGroup = activeGroupForApi(api);

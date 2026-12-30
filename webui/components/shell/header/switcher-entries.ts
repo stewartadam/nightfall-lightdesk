@@ -16,6 +16,7 @@ import { boards, pushToast } from "../../../state/appStores";
 import {
   activeBoardWorkspace,
   busyLayoutIds,
+  workspaceOverlay,
 } from "../../../state/layout-switcher";
 import { hasOpenDialog } from "../../ui/modal/dialog-stack";
 
@@ -54,12 +55,19 @@ export async function recallSwitcherLayout(
   layoutId: string,
 ): Promise<void> {
   if (!api || hasOpenDialog() || busyLayoutIds.get().includes(layoutId)) return;
-  activeBoardWorkspace.set(null);
+  workspaceOverlay.set(null);
   if (!(await activateStoredLayout(api, layoutId)))
     pushToast("error", "Could not load layout.");
 }
 
 /** Fills the workspace with a board, unless a dialog is open over it. */
 export function showSwitcherBoard(boardUid: string): void {
-  if (!hasOpenDialog()) activeBoardWorkspace.set(boardUid);
+  if (!hasOpenDialog() && activeBoardWorkspace.get() !== boardUid)
+    workspaceOverlay.set({ kind: "board", uid: boardUid });
+}
+
+/** Opens the virtual scan designer over the current layout. */
+export function showLaserDesigner(): void {
+  if (!hasOpenDialog() && workspaceOverlay.get()?.kind !== "laser-designer")
+    workspaceOverlay.set({ kind: "laser-designer" });
 }

@@ -610,13 +610,24 @@ fn virtual_laser_is_addressless_with_named_scan_shapes() {
             .map(|set| (set.name.as_str(), set.dmx_from, set.dmx_to))
             .collect::<Vec<_>>(),
         [
-            ("Fan", 0, 84),
-            ("Circle", 85, 169),
-            ("Disconnected", 170, 255)
+            ("Fan", 0, 25),
+            ("Line", 26, 76),
+            ("Wave", 77, 114),
+            ("Circle", 115, 152),
+            ("Tunnel", 153, 216),
+            ("Disconnected", 217, 255)
         ]
     );
     assert_eq!(parameters[5].attribute, Attribute::Zoom);
     assert_eq!(parameters[5].default_dmx, Some(128));
+    for (label, default) in [("ScanX", 128), ("ScanY", 128), ("ScanRotation", 0)] {
+        let control = parameters
+            .iter()
+            .find(|p| matches!(&p.attribute, Attribute::Custom { label: name } if name == label))
+            .unwrap();
+        assert_eq!(control.default_dmx, Some(default));
+        assert!(!control.is_snap);
+    }
 }
 
 /// Verifies the RGBW bar offers per-segment control by default and a single-segment mode that

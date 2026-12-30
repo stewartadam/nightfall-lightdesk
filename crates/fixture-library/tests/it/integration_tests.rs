@@ -12,7 +12,7 @@ use nightfall_fixture_library::prelude::*;
 use tempfile::TempDir;
 
 /// Number of built-in fixture profiles registered for empty libraries.
-const BUILT_IN_FIXTURE_COUNT: usize = 11;
+const BUILT_IN_FIXTURE_COUNT: usize = 12;
 
 /// Helper to create a temporary library directory.
 fn create_temp_library() -> TempDir {
@@ -67,6 +67,7 @@ fn test_empty_library() {
             .is_some()
     );
     assert!(manager.find_fixture("Generic", "Strobe Matrix").is_some());
+    assert!(manager.find_fixture("Generic", "Virtual Laser").is_some());
     assert!(manager.find_fixture("NonExistent", "Fixture").is_none());
 }
 

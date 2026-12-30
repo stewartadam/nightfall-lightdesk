@@ -21,8 +21,20 @@ Try these commands with your own fixture ID in place of 501.
 | Command | Result |
 | --- | --- |
 | `fix 501 @ 100` | Show the default fan at full intensity. |
+| `fix 501 Pattern @ 20` | Draw a vertical sheet. |
+| `fix 501 Pattern @ 40` | Draw a two-period sine wave. |
 | `fix 501 Pattern @ 50` | Trace a circle to form a hollow cone. |
+| `fix 501 Pattern @ 70` | Draw a square tunnel. |
 | `fix 501 Pattern @ 100` | Draw two separate strokes with a dark gap between them. |
 | `fix 501 Pattern @ 0` | Return to the continuous fan. |
+| `fix 501 ScanX @ 50 ScanY @ 50 ScanRotation @ 0` | Center the scan and reset its rotation. |
 
-The virtual projector only draws a preview. It cannot drive a laser or verify safe beam placement.
+**ScanX** and **ScanY** steer the scan up to 20 degrees each way. **ScanRotation** covers one turn. The virtual projector only draws a preview. It cannot drive a laser or verify safe beam placement.
+
+## Inspect a pattern
+
+Choose **Laser Designer** in the layout switcher. Select an animated thumbnail to inspect its scan in two dimensions. The inspector starts at 30,000 points per second and a target refresh of 30 Hz, matching the virtual projector. The entire cycle must fit within 1,000 points, including blanked travel back to the start. Turn on the point overlay to inspect the sample distribution.
+
+Try **Circle** at 100 Hz. Only 300 points fit, so the inspector reports **Over budget** and disables **Apply pattern**. Return to 30 Hz. To see how an exclusion changes the path, select **Wave** and enable **Preview exclusion**. The shaded vertical strip blanks the middle of the scan. It blocks **Line** completely.
+
+Turn off the exclusion preview, choose a **Virtual projector** and select **Apply pattern**. This changes only that projector's Pattern in the programmer. Intensity, color and aim are unchanged. Close the Designer to return to the previous layout. The inspection rates and example exclusion stay local to the preview and cannot configure output.

@@ -37,6 +37,7 @@ pub struct LiveProgrammer {
     /// Programmer-wide transition timing.
     pub transitions: Transition,
     /// Per-attribute transition timing.
+    #[serde(with = "nightfall_dmx::AttributeMapAsStrings")]
     pub attribute_transitions: AttributeTransitions,
     /// Cue timing defaults from the last recalled cue, which later edits fade with.
     pub recalled_cue_timing_defaults: Option<RecalledCueTimingDefaults>,
@@ -112,8 +113,37 @@ pub(crate) fn restore_live_programmer(
 #[cfg(test)]
 mod tests {
     use bevy_ecs::change_detection::DetectChanges;
+    use nightfall_dmx::prelude::Attribute;
 
     use super::*;
+
+    /// Preserve active and recalled timing separately when shipping a checkpoint.
+    #[test]
+    fn live_and_recalled_attribute_transitions_round_trip() {
+        let mut live = LiveProgrammer::of(&Programmer::default());
+        live.attribute_transitions
+            .insert(Attribute::Zoom, PartialTransition::default());
+        let recalled = AttributeTransitions::from([(
+            Attribute::Custom {
+                label: "ScanX".to_owned(),
+            },
+            PartialTransition::default(),
+        )]);
+        live.recalled_cue_timing_defaults = Some(RecalledCueTimingDefaults {
+            transitions_by_attribute: recalled.clone(),
+            ..Default::default()
+        });
+        let payload = serde_json::to_value(&live).unwrap();
+        let restored: LiveProgrammer = serde_json::from_value(payload).unwrap();
+        assert_eq!(restored.attribute_transitions, live.attribute_transitions);
+        assert_eq!(
+            restored
+                .recalled_cue_timing_defaults
+                .unwrap()
+                .transitions_by_attribute,
+            recalled
+        );
+    }
 
     /// A backup's programmer takes the primary's instructions, selection and mode, and a repeated
     /// checkpoint leaves it unchanged.

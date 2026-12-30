@@ -54,6 +54,7 @@ import {
 } from "./strobe-renderer";
 import {
   buildVirtualLaser,
+  type LaserControls,
   type LaserData,
   updateVirtualLaser,
 } from "./virtual-laser-renderer";
@@ -324,16 +325,14 @@ export function updateFixtureColors(
   instance: ExtendedFixtureInstance,
   elementColors: Map<
     string,
-    {
+    LaserControls & {
       red: number;
       green: number;
       blue: number;
       intensity: number;
-      Pattern?: number;
       tilt?: number;
       tiltSpeed?: number;
       pan?: number;
-      zoom?: number;
       frost?: number;
       white?: number;
     }

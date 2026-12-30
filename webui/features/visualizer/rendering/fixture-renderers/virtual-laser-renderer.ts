@@ -31,8 +31,9 @@ import {
 } from "three/webgpu";
 import {
   type LaserReferencePattern,
-  laserReferenceScan,
+  laserPatternAt,
 } from "../../../../lib/laser-reference-scan";
+import { inspectLaserScan } from "../../../../lib/laser-scan-inspector";
 import { excludeFromSelection } from "../../model/selection-exclusion";
 import type { FixtureInstance } from "../../model/types";
 import { EMITTER_RADIANCE } from "../emitter-radiance";
@@ -150,23 +151,37 @@ export function buildVirtualLaser(
   };
 }
 
+/** Normalized virtual aperture controls, including the projector's custom attributes. */
+export interface LaserControls {
+  Pattern?: number;
+  ScanX?: number;
+  ScanY?: number;
+  ScanRotation?: number;
+  zoom?: number;
+}
+
+/** Convert a centered eight-bit offset to a symmetric ±20° optical deflection. */
+function deflection(level = 0.5): number {
+  const step = Math.round(MathUtils.clamp(level, 0, 1) * 255);
+  const offset = step < 128 ? (step - 128) / 128 : (step - 128) / 127;
+  return MathUtils.degToRad(20 * offset);
+}
+
 /** Update the selected path and spread without reallocating geometry on every frame. */
 export function updateVirtualLaser(
   data: LaserData,
-  colors: Map<string, EmitterColor & { Pattern?: number; zoom?: number }>,
+  colors: Map<string, EmitterColor & LaserControls>,
 ): void {
   const control = colors.get(data.elementLabel) ?? colors.get("0");
   for (const mesh of data.patterns.values()) mesh.visible = false;
   data.aperture.color.setRGB(0, 0, 0);
   if (!control || !(control.intensity > 0)) return;
 
-  const value = control.Pattern ?? 0;
-  const pattern =
-    value < 1 / 3 ? "fan" : value < 2 / 3 ? "circle" : "disconnected";
+  const pattern = laserPatternAt(control.Pattern ?? 0);
   let mesh = data.patterns.get(pattern);
   if (!mesh) {
-    const scan = laserReferenceScan(pattern);
-    if (!scan) return;
+    const scan = inspectLaserScan(pattern, 30_000, 30)?.samples;
+    if (!scan?.length) return;
     mesh = excludeFromSelection(
       new Mesh(laserSweepGeometry(scan), sweepMaterial()),
     );
@@ -177,6 +192,14 @@ export function updateVirtualLaser(
   const zoom = MathUtils.clamp(control.zoom ?? 0.5, 0, 1);
   const slope = Math.tan(MathUtils.degToRad(6 + 24 * zoom));
   mesh.scale.set(slope, slope, 1);
+  // Rotate in the pattern plane before steering the entire sweep at its aperture.
+  // Local -X points right when viewed from behind this +Z projector.
+  data.sweep.rotation.set(
+    -deflection(control.ScanY),
+    -deflection(control.ScanX),
+    -2 * Math.PI * (control.ScanRotation ?? 0),
+    "YXZ",
+  );
   mesh.visible = true;
   mesh.material.color
     .setRGB(control.red, control.green, control.blue)

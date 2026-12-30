@@ -238,6 +238,9 @@ fn transition_should_skip_output(
 
     if is_releasing {
         let elapsed = elapsed_since_release(transition, context).unwrap_or_default();
+        if parameter.discrete {
+            return elapsed >= transition.delay_out();
+        }
         return transition.transition_release_parameter_ratio_at_elapsed(elapsed) >= 1.0;
     }
 
@@ -295,6 +298,9 @@ fn transition_value_at_release_elapsed(
     if elapsed_at_release < assertion_delay(parameter, transition, asserted - base) {
         return base;
     }
+    if parameter.discrete {
+        return asserted;
+    }
 
     let ratio = assertion_transition_ratio_at_elapsed(
         parameter,
@@ -343,6 +349,15 @@ pub fn process_transition_with_compositing_context(
         return base;
     }
 
+    if parameter.discrete {
+        if is_releasing
+            && elapsed_since_release(transition, context).unwrap_or_default()
+                < transition.delay_out()
+        {
+            return base;
+        }
+        return target;
+    }
     let ratio = if is_releasing {
         // During release
         transition.transition_release_parameter_ratio_at_elapsed(
@@ -460,6 +475,54 @@ mod tests {
             start_position: Duration::ZERO,
             release_position: None,
         })
+    }
+
+    /// A delayed selector cuts once and retains its exact value through an interrupted fade.
+    #[test]
+    fn discrete_selector_never_sweeps_intermediate_patterns() {
+        let mut selector =
+            TestParameter::new(TestMergeMode::Ltp, Attribute::Red).compositing_context();
+        selector.discrete = true;
+        let delay = Duration::from_millis(100);
+        let fade = Duration::from_secs(1);
+        let transition = create_test_transition(delay, fade, delay, fade);
+        for (millis, expected) in [(99, 0.0), (100, 255.0), (600, 255.0)] {
+            let position = Duration::from_millis(millis);
+            let context = LayerCompositingContext {
+                position,
+                released_at: None,
+            };
+            assert_eq!(
+                process_transition_with_compositing_context(
+                    &selector,
+                    0.0,
+                    255.0,
+                    &transition,
+                    false,
+                    context
+                ),
+                expected
+            );
+            assert_eq!(
+                transition_value_at_release_elapsed(&selector, 0.0, 255.0, &transition, position),
+                expected
+            );
+            let releasing = LayerCompositingContext {
+                position,
+                released_at: Some(Duration::ZERO),
+            };
+            assert_eq!(
+                process_transition_with_compositing_context(
+                    &selector,
+                    255.0,
+                    0.0,
+                    &transition,
+                    true,
+                    releasing
+                ),
+                255.0 - expected
+            );
+        }
     }
 
     /// Verifies layer compositing contexts derive release elapsed from source-local positions.

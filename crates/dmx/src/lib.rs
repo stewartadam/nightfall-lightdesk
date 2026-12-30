@@ -19,11 +19,13 @@
 use nightfall_workspace_hack as _;
 use serde::{Deserialize, Serialize};
 
+mod attribute_serde;
 mod attributes;
 mod parameter_value;
 mod percentage;
 mod percentage_serde;
 
+pub use attribute_serde::{AttributeAsKey, AttributeMapAsStrings};
 pub use percentage::Percentage;
 pub use percentage_serde::PercentageAsF64;
 

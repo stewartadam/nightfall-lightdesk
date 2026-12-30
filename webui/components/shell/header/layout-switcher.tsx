@@ -9,6 +9,7 @@
 import { DotsThreeIcon } from "@squidlab/phosphor-solid/dots-three";
 import { PlusIcon } from "@squidlab/phosphor-solid/plus";
 import { SquaresFourIcon } from "@squidlab/phosphor-solid/squares-four";
+import { WaveSineIcon } from "@squidlab/phosphor-solid/wave-sine";
 import { createMemo, createSignal, For, onCleanup } from "solid-js";
 import { boardDisplayName } from "../../../features/boards";
 import { useKeyboardShortcut } from "../../../lib/keyboardShortcuts";
@@ -26,11 +27,13 @@ import {
 import { currentShowfileRevision } from "../../../lib/showfile-loading";
 import { isTauriRuntime } from "../../../lib/tauri";
 import { useStore } from "../../../lib/use-nanostore";
+import { useShallowStore } from "../../../lib/use-shallow-store";
 import {
   activeBoardWorkspace,
   activeLayoutId,
   busyLayoutIds,
   modifiedLayoutIds,
+  workspaceOverlay,
 } from "../../../state/layout-switcher";
 import { useAppShell } from "../../providers/app-shell";
 import { DropdownMenu, DropdownMenuItem } from "../../ui/dropdown-menu";
@@ -39,6 +42,7 @@ import DeleteConfirmModal from "../../widgets/delete-confirm-dialog";
 import "./layout-switcher.css";
 import {
   recallSwitcherLayout,
+  showLaserDesigner,
   showSwitcherBoard,
   useSwitcherEntries,
 } from "./switcher-entries";
@@ -50,8 +54,9 @@ export default function LayoutSwitcher() {
   const { layouts: slots, boards: boardSlots } = useSwitcherEntries();
   const activeLayout = useStore(activeLayoutId);
   const shownBoard = useStore(activeBoardWorkspace);
-  /** Layout whose slot reads as pressed: none while a board fills the workspace. */
-  const activeSlot = () => (shownBoard() ? null : activeLayout());
+  const overlay = useShallowStore(workspaceOverlay);
+  /** Highlight the layout only while it is visible. */
+  const activeSlot = () => (overlay() ? null : activeLayout());
   const busy = useStore(busyLayoutIds);
   const modified = useStore(modifiedLayoutIds);
   const [deleting, setDeleting] = createSignal<StoredPanelLayout | null>(null);
@@ -326,6 +331,17 @@ export default function LayoutSwitcher() {
               </ToggleToolbarButton>
             )}
           </For>
+          <ToggleToolbarButton
+            size="labeled"
+            class="shrink-0"
+            pressed={overlay()?.kind === "laser-designer"}
+            label="Laser Designer"
+            disabled={!dockviewApi()}
+            onClick={showLaserDesigner}
+          >
+            <WaveSineIcon class="size-4 opacity-60" aria-hidden />
+            Laser Designer
+          </ToggleToolbarButton>
         </div>
         <ToolbarButton label="Manage layouts" onClick={showLayoutManager}>
           <PlusIcon class="size-4" aria-hidden />
