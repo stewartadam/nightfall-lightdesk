@@ -16,6 +16,7 @@
 use serialport::SerialPortType;
 
 /// USB identity of a device, used to find the serial port the OS created for it.
+#[derive(PartialEq, Eq)]
 pub(crate) struct SerialPortIdentity<'a> {
     /// USB vendor ID.
     pub(crate) vendor_id: u16,
@@ -25,6 +26,8 @@ pub(crate) struct SerialPortIdentity<'a> {
     pub(crate) serial_number: Option<&'a str>,
     /// Bus ID as nusb formats it.
     pub(crate) bus_id: &'a str,
+    /// Address on this bus, which distinguishes adapters when the port chain is empty.
+    address: Option<u8>,
     /// Hub port numbers from the root hub to the device.
     pub(crate) port_chain: &'a [u8],
 }
@@ -32,13 +35,31 @@ pub(crate) struct SerialPortIdentity<'a> {
 impl<'a> SerialPortIdentity<'a> {
     /// Reads the identity of a USB device as nusb reports it.
     pub(crate) fn of(device: &'a nusb::DeviceInfo) -> Self {
+        let (bus_id, address, port_chain) = usb_location(device);
         Self {
             vendor_id: device.vendor_id(),
             product_id: device.product_id(),
-            serial_number: device.serial_number(),
-            bus_id: usb_bus_id(device),
-            port_chain: usb_port_chain(device),
+            serial_number: device
+                .serial_number()
+                .map(str::trim)
+                .filter(|s| !s.is_empty()),
+            bus_id,
+            address,
+            port_chain,
         }
+    }
+
+    /// A port without location data is safe only if the selected USB device is still present
+    /// and no other attached adapter could own that port.
+    fn is_only_match<'b>(&self, devices: impl Iterator<Item = SerialPortIdentity<'b>>) -> bool {
+        let mut matches = devices.filter(|device| {
+            device.vendor_id == self.vendor_id
+                && device.product_id == self.product_id
+                && self
+                    .serial_number
+                    .is_none_or(|serial| device.serial_number == Some(serial))
+        });
+        matches.next().as_ref() == Some(self) && matches.next().is_none()
     }
 }
 
@@ -88,7 +109,15 @@ pub(crate) fn find_serial_port(device: &SerialPortIdentity<'_>) -> Option<String
             _ => None,
         })
         .collect::<Vec<_>>();
-    let port_name = select_serial_port(candidates, device);
+    let port_name = select_serial_port(candidates, device, || {
+        crate::discovery::discover_devices().is_some_and(|devices| {
+            device.is_only_match(
+                devices
+                    .iter()
+                    .map(|adapter| SerialPortIdentity::of(&adapter.info)),
+            )
+        })
+    });
     if port_name.is_none() {
         tracing::debug!(
             vendor_id = format!("{:04x}", device.vendor_id),
@@ -104,21 +133,18 @@ pub(crate) fn find_serial_port(device: &SerialPortIdentity<'_>) -> Option<String
 
 /// Picks the port for a device from candidates sharing its USB ID.
 ///
-/// Matches by serial number when the device reports one. When several ports remain, as with
-/// clones that all ship the same serial, the device's USB bus and port chain pick between them.
+/// Matches by serial number when the device reports one. Check the USB location even for a
+/// single port, since the selected adapter may have disappeared since USB discovery.
 /// On macOS the `cu.` callout device is preferred over the `tty.` dial-in device, which can block
 /// opens waiting for carrier.
 fn select_serial_port(
     candidates: Vec<PortCandidate>,
     device: &SerialPortIdentity<'_>,
+    only_usb_match: impl FnOnce() -> bool,
 ) -> Option<String> {
-    let serial_number = device
-        .serial_number
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
     let mut matches = candidates
         .into_iter()
-        .filter(|candidate| match serial_number {
+        .filter(|candidate| match device.serial_number {
             Some(serial_number) => candidate
                 .serial_number
                 .as_deref()
@@ -129,16 +155,24 @@ fn select_serial_port(
             !candidate.port_name.starts_with("/dev/tty.") || cfg!(not(target_os = "macos"))
         })
         .collect::<Vec<_>>();
-    if matches.len() > 1 {
-        matches.retain(|candidate| {
-            candidate
-                .location
-                .as_ref()
-                .is_some_and(|(bus_id, port_chain)| {
-                    port_chain == device.port_chain && same_usb_bus(device.bus_id, bus_id)
-                })
-        });
+    if let [candidate] = matches.as_slice() {
+        match &candidate.location {
+            None => return only_usb_match().then(|| candidate.port_name.clone()),
+            Some((bus, ports)) if ports.is_empty() => {
+                return (same_usb_bus(device.bus_id, bus) && only_usb_match())
+                    .then(|| candidate.port_name.clone());
+            }
+            _ => {}
+        }
     }
+    matches.retain(|candidate| match &candidate.location {
+        Some((bus_id, port_chain)) => {
+            !port_chain.is_empty()
+                && port_chain == device.port_chain
+                && same_usb_bus(device.bus_id, bus_id)
+        }
+        None => false,
+    });
     let mut port_names = matches
         .into_iter()
         .map(|candidate| candidate.port_name)
@@ -183,28 +217,20 @@ fn port_serial_matches(port_serial: &str, usb_serial: &str) -> bool {
         })
 }
 
-/// Returns the bus ID nusb reports for a device.
+/// Returns the USB bus, address and hub port chain used to confirm a serial port's owner.
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
-fn usb_bus_id(device: &nusb::DeviceInfo) -> &str {
-    device.bus_id()
+fn usb_location(device: &nusb::DeviceInfo) -> (&str, Option<u8>, &[u8]) {
+    (
+        device.bus_id(),
+        Some(device.device_address()),
+        device.port_chain(),
+    )
 }
 
-/// Returns no bus ID on platforms where nusb does not expose one.
+/// Returns an unknown location on platforms where nusb exposes no USB topology.
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-fn usb_bus_id(_device: &nusb::DeviceInfo) -> &str {
-    ""
-}
-
-/// Returns the hub port chain nusb reports for a device.
-#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
-fn usb_port_chain(device: &nusb::DeviceInfo) -> &[u8] {
-    device.port_chain()
-}
-
-/// Returns no port chain on platforms where nusb does not expose one.
-#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-fn usb_port_chain(_device: &nusb::DeviceInfo) -> &[u8] {
-    &[]
+fn usb_location(_device: &nusb::DeviceInfo) -> (&str, Option<u8>, &[u8]) {
+    ("", None, &[])
 }
 
 #[cfg(test)]
@@ -240,6 +266,7 @@ mod tests {
             product_id: 0x6001,
             serial_number,
             bus_id: "02",
+            address: Some(4),
             port_chain: &[1],
         }
     }
@@ -254,9 +281,62 @@ mod tests {
                 located_candidate("/dev/ttyUSB2", "EN123456", "2", &[2]),
             ],
             &device(Some("EN123456")),
+            || panic!("a located port needs no extra scan"),
         );
 
         assert_eq!(selected.as_deref(), Some("/dev/ttyUSB1"));
+    }
+
+    /// A clone on another port can be the only serial port left after USB discovery.
+    #[test]
+    fn select_serial_port_rejects_a_lone_clone_on_another_port() {
+        assert_eq!(
+            select_serial_port(
+                vec![located_candidate("/dev/ttyUSB1", "EN123456", "2", &[2])],
+                &device(Some("EN123456")),
+                || true,
+            ),
+            None
+        );
+    }
+
+    /// A lone serial port without a location cannot distinguish twins or replace a missing one.
+    #[test]
+    fn unlocated_port_requires_the_original_adapter_alone() {
+        let a = || device(Some("EN123456"));
+        let b = || SerialPortIdentity {
+            port_chain: &[2],
+            ..a()
+        };
+        let select = |inventory: Vec<SerialPortIdentity<'_>>| {
+            select_serial_port(vec![candidate("COM3", Some("EN123456"))], &a(), || {
+                a().is_only_match(inventory.into_iter())
+            })
+        };
+        assert_eq!(select(vec![a(), b()]), None);
+        assert_eq!(select(vec![b()]), None);
+        assert_eq!(select(vec![a()]).as_deref(), Some("COM3"));
+    }
+
+    /// A bus number alone cannot distinguish two same-serial devices at different addresses.
+    #[test]
+    fn bus_without_a_port_chain_cannot_identify_a_clone() {
+        let selected = SerialPortIdentity {
+            port_chain: &[],
+            ..device(Some("EN123456"))
+        };
+        let remaining = SerialPortIdentity {
+            address: Some(5),
+            ..selected
+        };
+        assert_eq!(
+            select_serial_port(
+                vec![located_candidate("COM3", "EN123456", "2", &[])],
+                &selected,
+                || selected.is_only_match([remaining].into_iter()),
+            ),
+            None
+        );
     }
 
     /// Verifies the serial number picks the right port among several interfaces of one model.
@@ -268,6 +348,7 @@ mod tests {
                 candidate("/dev/ttyUSB1", Some("EN123456")),
             ],
             &device(Some("EN123456")),
+            || true,
         );
 
         assert_eq!(selected.as_deref(), Some("/dev/ttyUSB1"));
@@ -282,6 +363,7 @@ mod tests {
                 candidate("COM4", Some("EN1234562A")),
             ],
             &device(Some("EN123456")),
+            || true,
         );
 
         assert_eq!(selected.as_deref(), Some("COM3"));
@@ -291,13 +373,14 @@ mod tests {
     #[test]
     fn select_serial_port_without_serial_requires_single_candidate() {
         assert_eq!(
-            select_serial_port(vec![candidate("COM3", None)], &device(None)).as_deref(),
+            select_serial_port(vec![candidate("COM3", None)], &device(None), || true).as_deref(),
             Some("COM3")
         );
         assert_eq!(
             select_serial_port(
                 vec![candidate("COM3", None), candidate("COM4", None)],
-                &device(None)
+                &device(None),
+                || true,
             ),
             None
         );
@@ -313,6 +396,7 @@ mod tests {
                 candidate("/dev/cu.usbserial-EN123456", Some("EN123456")),
             ],
             &device(Some("EN123456")),
+            || true,
         );
 
         assert_eq!(selected.as_deref(), Some("/dev/cu.usbserial-EN123456"));

@@ -12,13 +12,14 @@ This crate sends DMX to USB DMX interfaces. Each output target names a USB devic
 
 The automatic `default` device selector, used by the built-in `udmx` target, only takes uDMX interfaces. FTDI chips also sit in generic USB serial adapters, so an FTDI device is only driven when a target selects it explicitly. It is driven as a USB Pro when it answers the USB Pro probe and as Open DMX otherwise, since an Open DMX dongle has no firmware to answer anything.
 
-Saved selectors name a device by serial number and physical location together. Targets resolve in one pass (`resolve_usb_dmx_selectors` in `nightfall-io`, mirrored by the I/O Transports panel): a selector first takes the device it names exactly, then falls back to the only attached device with its serial when no other target holds that device. A device with a unique serial follows its target to another port, while clones sharing a serial stay on the targets saved for their ports.
+The engine matches all saved targets against the full USB inventory, including targets with no frame to send. It reserves exact matches first. A target can follow a unique serial to a new port if no other target claims that adapter or competes for it. The worker opens only the exact adapter the engine selected. If that adapter disappears between publication and the next tick, the worker skips its frame.
 
 ## Code layout
 
 | Module | Role |
 |--------|------|
-| `discovery` | Lists visible devices of every supported family and resolves saved selectors to them |
+| `discovery` | Lists visible devices of each supported family |
+| `targets` | Resolves saved selectors against the full inventory and reports each target's status |
 | `driver` | Maps USB IDs to interface families and dispatches to the protocol drivers |
 | `udmx` | uDMX protocol driver |
 | `usb_pro` | Enttec DMX USB Pro protocol driver |
@@ -38,7 +39,7 @@ To add a protocol, add a driver module with an `open` and a `write`, a variant t
                                                 └──────────────────────────┘
 ```
 
-The client keeps only the latest published frames. The worker writes them on every output tick and skips a device whose universe has not changed since its last successful write. A write that runs past the next tick makes the worker skip that tick instead of queueing frames. Devices are opened by one USB enumeration per retry, and closed again once no published frame names them, so turning USB output off or removing a target releases the device to other programs.
+The client keeps only the latest published frames. The worker writes them on every output tick and skips a device whose universe has not changed since its last successful write. A write that runs past the next tick makes the worker skip that tick instead of queueing frames. The worker scans for devices once per retry. If the OS omits an FTDI serial port's location, the driver checks the USB inventory again to verify that only the selected adapter could own the port. Turning USB output off or removing a target releases the device to other programs.
 
 ## uDMX protocol
 

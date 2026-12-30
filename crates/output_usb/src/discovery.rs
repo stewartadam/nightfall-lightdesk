@@ -6,17 +6,12 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-//! Enumerates the USB DMX interfaces the host can see and resolves saved device selectors to
-//! them.
+//! Enumerates the USB DMX interfaces the host can see.
 
-use std::collections::HashSet;
-
-use nightfall_io::prelude::{
-    DEFAULT_USB_DMX_DEVICE_SELECTOR, UsbDmxDeviceIdentity, UsbDmxDeviceInfo, usb_dmx_device_label,
-};
+use nightfall_io::prelude::*;
 use nusb::MaybeFuture;
 
-use crate::{driver::UsbDmxFamily, targets::resolve_usb_dmx_selectors};
+use crate::driver::UsbDmxFamily;
 
 /// A visible USB device of a supported interface family, with the identity its selector is
 /// built from.
@@ -109,48 +104,6 @@ pub(crate) fn discover_devices() -> Option<Vec<DiscoveredDevice>> {
         .collect::<Vec<_>>();
 
     Some(devices)
-}
-
-/// Resolves saved selectors to `devices`, returning for each selector the index of its device.
-/// Each device resolves at most one selector, and devices `available` rejects resolve none.
-///
-/// Named selectors follow [`resolve_usb_dmx_selectors`]. The automatic selector then takes the
-/// first remaining uDMX interface only: the FTDI chips used by other interface families also sit
-/// in generic USB serial adapters, so those must be picked explicitly.
-pub(crate) fn resolve_selectors(
-    selectors: &[String],
-    devices: &[DiscoveredDevice],
-    available: impl Fn(&DiscoveredDevice) -> bool,
-) -> Vec<Option<usize>> {
-    let candidates = devices
-        .iter()
-        .enumerate()
-        .filter(|(_, device)| available(device))
-        .map(|(index, _)| index)
-        .collect::<Vec<_>>();
-    let identities = candidates
-        .iter()
-        .map(|&index| devices[index].identity())
-        .collect::<Vec<_>>();
-    let selector_refs = selectors.iter().map(String::as_str).collect::<Vec<_>>();
-    let mut resolved = resolve_usb_dmx_selectors(&selector_refs, &identities)
-        .into_iter()
-        .map(|candidate| candidate.map(|candidate| candidates[candidate]))
-        .collect::<Vec<_>>();
-
-    let mut claimed = resolved.iter().flatten().copied().collect::<HashSet<_>>();
-    for (selector, resolved) in selectors.iter().zip(resolved.iter_mut()) {
-        if selector != DEFAULT_USB_DMX_DEVICE_SELECTOR {
-            continue;
-        }
-        *resolved = candidates.iter().copied().find(|&index| {
-            devices[index].family == UsbDmxFamily::Udmx && !claimed.contains(&index)
-        });
-        if let Some(index) = *resolved {
-            claimed.insert(index);
-        }
-    }
-    resolved
 }
 
 /// Trims a USB string descriptor and treats empty descriptors as missing.
