@@ -6,7 +6,11 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { TIMING_SPECS_ENABLED, TIMING_SPECS_SKIP_REASON } from "./perf-budgets";
+import {
+  hasHardwareWebGpu,
+  TIMING_SPECS_ENABLED,
+  TIMING_SPECS_SKIP_REASON,
+} from "./perf-budgets";
 import { expect, type Page, test } from "./playwright-fixtures";
 import {
   seedStartupShowfileName,
@@ -208,12 +212,9 @@ async function waitForOverlapBeams(page: Page): Promise<void> {
 
 /** Returns the FPS threshold appropriate for the browser renderer capability. */
 async function overlapFpsThreshold(page: Page): Promise<number> {
-  const hasWebGpuAdapter = await page.evaluate(async () => {
-    const gpu = (navigator as any).gpu;
-    if (!gpu?.requestAdapter) return false;
-    return Boolean(await gpu.requestAdapter().catch(() => null));
-  });
-  return hasWebGpuAdapter ? MIN_OVERLAP_FPS : WEBGL_FALLBACK_MIN_OVERLAP_FPS;
+  return (await hasHardwareWebGpu(page))
+    ? MIN_OVERLAP_FPS
+    : WEBGL_FALLBACK_MIN_OVERLAP_FPS;
 }
 
 /**

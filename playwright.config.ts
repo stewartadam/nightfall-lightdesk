@@ -35,9 +35,9 @@ const browserName =
     : ("chromium" as const);
 /**
  * Extra Chromium switches from `NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS`, split on
- * whitespace. GPU-less cloud containers set it to render WebGL with Mesa's
- * llvmpipe through EGL, which runs the visualizer about ten times faster than
- * the SwiftShader fallback Chromium picks on its own.
+ * whitespace. GPU-less cloud containers set it to render WebGL and WebGPU with
+ * Mesa's CPU drivers, which run the visualizer many times faster than the
+ * SwiftShader fallback Chromium picks on its own.
  */
 const extraChromiumArgs =
   process.env.NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS?.split(/\s+/).filter(

@@ -35,16 +35,6 @@ export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C link-arg=-Wl,--compre
 EOF
 fi
 
-# Containers have no GPU, so Chromium falls back to SwiftShader and the
-# visualizer renders at about 1 FPS, timing out its specs. ANGLE on Mesa's
-# llvmpipe (through EGL) reaches about 10 FPS on the same cores. Leave WebGPU
-# off: Dawn only offers SwiftShader there, which is slower still.
-if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
-  cat >>"$CLAUDE_ENV_FILE" <<'EOF'
-export NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS="--use-angle=gl-egl --ignore-gpu-blocklist"
-EOF
-fi
-
 # The clone carries LFS pointers only; lint and the demo show need the files.
 git lfs pull
 
@@ -53,7 +43,7 @@ git lfs pull
 rustup toolchain install
 
 # Native backend builds link alsa-sys; ANGLE loads Mesa's EGL and GLES
-# libraries for the llvmpipe launch flags above.
+# libraries for the llvmpipe launch flags in scripts/cloud-chromium.sh.
 apt_packages=(libasound2-dev libegl1 libegl-mesa0 libgles2)
 if ! dpkg -s "${apt_packages[@]}" >/dev/null 2>&1; then
   apt-get update -qq
@@ -78,6 +68,12 @@ fi
 # PLAYWRIGHT_BROWSERS_PATH at its preinstalled browsers; fetch the revisions
 # our pinned Playwright expects into that same directory.
 env -u PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD pnpm run playwright:install
+
+# Persist the shared installer’s flags for later Playwright runs.
+chromium_args=$(bash scripts/cloud-chromium.sh install)
+if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
+  echo "export NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS=\"$chromium_args\"" >>"$CLAUDE_ENV_FILE"
+fi
 
 # The pre-push hook runs Rust tests through nextest; match CI's pinned version.
 nextest_version=$(jq -r '."cargo-nextest"' config/cargo-tools.json)

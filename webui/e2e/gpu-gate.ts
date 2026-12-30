@@ -39,7 +39,11 @@ export type GpuProbe = {
  */
 const UNSUPPORTED_RENDERER = /swiftshader|softpipe|basic render driver/iu;
 
-/** Mesa CPU renderers that run `@gpu` tests although Chromium reports them as fallbacks. */
+/**
+ * Mesa CPU renderers that run `@gpu` tests although Chromium reports them as fallbacks.
+ * Cloud containers run lavapipe under SwiftShader's device IDs, so a match here wins
+ * over {@link UNSUPPORTED_RENDERER}.
+ */
 const MESA_CPU_RENDERER = /llvmpipe|lavapipe/iu;
 
 /**
@@ -112,8 +116,8 @@ function webgpuAdapterSupported({
   fallback,
   identity,
 }: NonNullable<RendererReport["webgpu"]>): boolean {
-  if (UNSUPPORTED_RENDERER.test(identity)) return false;
-  return !fallback || MESA_CPU_RENDERER.test(identity);
+  if (MESA_CPU_RENDERER.test(identity)) return true;
+  return !fallback && !UNSUPPORTED_RENDERER.test(identity);
 }
 
 /**
