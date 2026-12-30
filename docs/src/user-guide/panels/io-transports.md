@@ -105,7 +105,7 @@ The top of **Failover** lists the pair, one row per role, with **this machine** 
 - **Also sending as primary**: both computers send output. On the one that should stop, open the **Showfiles** dialog and follow the other as its primary.
 - **Standalone**: no backup follows this computer.
 
-Update Nightfall on both computers of a pair together, and not during a show. Most updates change what the two exchange, so two versions that cannot pair end the pair instead of working with data they might misread. Both computers leave the pair as soon as they find the mismatch. The backup closes its copy of the show and returns to the welcome screen, and the primary keeps running its show without a backup. Each says which computer to update. Once both run versions that pair, follow the primary from the backup again with the PIN.
+Update Nightfall on both computers of a pair together, and not during a show. Most updates change what the two exchange, and two versions that cannot pair are not a pair, even if the computers were paired before the update. As soon as each finds the other on such a version, it stops treating it as its primary or backup and says which computer to update. The backup closes its copy of the show and returns to the welcome screen, and the primary keeps running its show without a backup. Once both run versions that pair, follow the primary from the backup again with the PIN.
 
 A takeover, and an old primary stepping down, also show a message on every connected device. If a device loses its connection to the primary, the connection message offers **Open the backup**, which opens the backup's address.
 

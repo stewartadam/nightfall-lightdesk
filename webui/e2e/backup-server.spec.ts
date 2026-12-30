@@ -828,12 +828,12 @@ test("a primary running an earlier version is not followed", async ({
 });
 
 /**
- * When the two computers of a pair come to run builds that cannot pair, as after only one was
- * updated, both leave the pair and each names the computer to update. The backup closes the
- * copied show and the primary keeps its show. Once the builds match, the backup follows the
- * primary again.
+ * Two computers on builds that cannot pair are not a pair, even when they were paired before one
+ * was updated. Each stops treating the other as its primary or backup and names the computer to
+ * update. The backup closes the copied show and the primary keeps its show. Once the builds
+ * match, the backup follows the primary again.
  */
-test("a pair whose versions differ ends on both computers", async ({
+test("computers whose versions cannot pair do not stay paired", async ({
   page,
   browser,
   backendSlot,
@@ -880,21 +880,21 @@ test("a pair whose versions differ ends on both computers", async ({
     toPrimary.build = "later";
     toBackup.build = "earlier";
 
-    // The backup leaves the pair, closes the copied show and says which computer to update.
+    // The backup is no longer paired, closes the copied show and says which computer to update.
     const welcome = page.getByRole("dialog", { name: "Open Showfile" });
     await expect(welcome).toBeVisible({ timeout: 30_000 });
     await expect(banner).toBeHidden();
     const follow = welcome.getByTestId("showfiles-follow-primary");
     const backupReason = follow.getByTestId("backup-follow-error");
     await expect(backupReason).toHaveText(
-      /^This Nightfall instance left the failover pair\. FOH Mac runs a later build of Nightfall \S+ than this machine, and the two builds cannot pair\. Update Nightfall on this machine\.$/,
+      /^FOH Mac runs a later build of Nightfall \S+ than this machine, and the two builds cannot pair\. Update Nightfall on this machine\.$/,
     );
     await follow.scrollIntoViewIfNeeded();
     await page.screenshot({
-      path: testInfo.outputPath("25-backup-left-the-pair.png"),
+      path: testInfo.outputPath("25-backup-cannot-pair.png"),
     });
 
-    // The primary leaves the pair too and keeps its show. It calls the backup by its machine
+    // The primary is no longer paired either and keeps its show. It calls the backup by its machine
     // name, never by its address.
     const primarySettings = primaryPage.getByTestId("backup-server-settings");
     await expect(
@@ -903,7 +903,7 @@ test("a pair whose versions differ ends on both computers", async ({
     await expect(peer).toHaveCount(0);
     const primaryReason = primarySettings.getByRole("alert");
     await expect(primaryReason).toHaveText(
-      /^This Nightfall instance left the failover pair\. Booth Mac runs an earlier Nightfall version, which cannot pair with Nightfall \S+ on this machine\. Update Nightfall on Booth Mac\.$/,
+      /^Booth Mac runs an earlier Nightfall version, which cannot pair with Nightfall \S+ on this machine\. Update Nightfall on Booth Mac\.$/,
     );
     await expect(primaryReason).not.toContainText("127.0.0.1");
     await expect(
@@ -911,7 +911,7 @@ test("a pair whose versions differ ends on both computers", async ({
     ).toBeHidden();
     await primarySettings.scrollIntoViewIfNeeded();
     await primaryPage.screenshot({
-      path: testInfo.outputPath("26-primary-left-the-pair.png"),
+      path: testInfo.outputPath("26-primary-cannot-pair.png"),
     });
 
     // Once both run builds that pair, the backup follows the primary again.

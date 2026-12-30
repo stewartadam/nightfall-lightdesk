@@ -98,19 +98,18 @@ impl PairProtocol {
     /// which of the two to update. Returns `None` when they can pair.
     ///
     /// The other host goes by its machine name when `peer_name` gives one, never by its network
-    /// address, and otherwise by `fallback`. Both Nightfall versions are named when the other
-    /// host reports its own. Two builds of one version can still differ, and then the message
-    /// says which build is earlier.
+    /// address, and otherwise as the other machine. Both Nightfall versions are named when the
+    /// other host reports its own. Two builds of one version can still differ, and then the
+    /// message says which build is earlier.
     pub(crate) fn incompatibility_with(
         &self,
         peer_protocol: &Self,
         peer_name: Option<&str>,
-        fallback: PeerLabel,
     ) -> Option<String> {
         let outdated = self.outdated_against(peer_protocol)?;
         let (subject, object) = match peer_name {
             Some(name) => (name, name),
-            None => fallback.words(),
+            None => ("The other machine", "the other machine"),
         };
         let own = self.nightfall_version.as_deref().unwrap_or("unknown");
         let age = match outdated {
@@ -136,25 +135,6 @@ impl PairProtocol {
             Outdated::ThisHost => "Update Nightfall on this machine.".to_string(),
         };
         Some(format!("{problem} {fix}"))
-    }
-}
-
-/// What to call the other host in a message when it reports no machine name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum PeerLabel {
-    /// The other host of this host's pair.
-    Paired,
-    /// A host this one is not paired with yet, as while it checks a primary before following.
-    Other,
-}
-
-impl PeerLabel {
-    /// Returns the words that start a sentence and the words that follow a preposition.
-    fn words(self) -> (&'static str, &'static str) {
-        match self {
-            Self::Paired => ("The paired machine", "the paired machine"),
-            Self::Other => ("The other machine", "the other machine"),
-        }
     }
 }
 
@@ -197,10 +177,10 @@ pub fn own_protocol() -> PairProtocol {
 
 /// Returns why this host cannot pair with the host that answered `status`, in words for the
 /// operator, or `None` when the two can pair. The message calls that host by the machine name in
-/// its status, or by `fallback` when it reports none.
-pub(crate) fn incompatibility(status: &HostStatus, fallback: PeerLabel) -> Option<String> {
+/// its status, or the other machine when it reports none.
+pub(crate) fn incompatibility(status: &HostStatus) -> Option<String> {
     let name = distinct_peer_name(status.name.as_deref(), machine_name().as_deref());
-    own_protocol().incompatibility_with(&status.protocol, name, fallback)
+    own_protocol().incompatibility_with(&status.protocol, name)
 }
 
 /// Returns the name to show for the host that answered with `status`, when its machine name
@@ -346,21 +326,23 @@ pub(crate) enum PeerCheck {
     Unreachable,
 }
 
-/// Why this host last left its pair on its own, because the other host speaks another protocol.
-/// Kept for the process, since the world that closes a copied show starts its state over.
-static PAIR_ENDED_REASON: Mutex<Option<String>> = Mutex::new(None);
+/// Why this host is no longer paired with the host it was paired with, when it found that host
+/// speaking another protocol. Kept for the process, since the world that closes a copied show
+/// starts its state over.
+static CANNOT_PAIR_REASON: Mutex<Option<String>> = Mutex::new(None);
 
-/// Records why this host left its pair on its own, or clears it with `None` once the host's role
-/// changes again.
-pub(crate) fn set_pair_ended_reason(reason: Option<String>) {
-    *PAIR_ENDED_REASON
+/// Records why this host cannot pair with the host it was paired with, or clears it with `None`
+/// once this host belongs to a pair again.
+pub(crate) fn set_cannot_pair_reason(reason: Option<String>) {
+    *CANNOT_PAIR_REASON
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = reason;
 }
 
-/// Returns why this host last left its pair on its own, if it has not changed role since.
-pub(crate) fn pair_ended_reason() -> Option<String> {
-    PAIR_ENDED_REASON
+/// Returns why this host cannot pair with the host it was paired with, if it has not joined a
+/// pair since.
+pub(crate) fn cannot_pair_reason() -> Option<String> {
+    CANNOT_PAIR_REASON
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone()
@@ -761,17 +743,10 @@ mod tests {
         assert_eq!(status.name, None);
         let own = env!("CARGO_PKG_VERSION");
         assert_eq!(
-            incompatibility(&status, PeerLabel::Other),
+            incompatibility(&status),
             Some(format!(
                 "The other machine runs an earlier Nightfall version, which cannot pair with \
                  Nightfall {own} on this machine. Update Nightfall on the other machine."
-            ))
-        );
-        assert_eq!(
-            incompatibility(&status, PeerLabel::Paired),
-            Some(format!(
-                "The paired machine runs an earlier Nightfall version, which cannot pair with \
-                 Nightfall {own} on this machine. Update Nightfall on the paired machine."
             ))
         );
     }
@@ -840,9 +815,7 @@ mod tests {
         };
         let own = protocol(2, 38, "1.1.0");
         assert_eq!(own.outdated_against(&protocol(2, 38, "1.1.1")), None);
-        let named = |peer: &PairProtocol| {
-            own.incompatibility_with(peer, Some("Booth Mac"), PeerLabel::Paired)
-        };
+        let named = |peer: &PairProtocol| own.incompatibility_with(peer, Some("Booth Mac"));
         assert_eq!(named(&own), None);
         assert_eq!(
             own.outdated_against(&protocol(1, 38, "1.0.0")),
@@ -907,11 +880,11 @@ mod tests {
         assert_eq!(peer_name(&HostStatus::default()), None);
         // A machine that reports no name is never called by its address.
         assert_eq!(
-            own.incompatibility_with(&protocol(1, 38, "1.0.0"), None, PeerLabel::Paired)
+            own.incompatibility_with(&protocol(1, 38, "1.0.0"), None)
                 .as_deref(),
             Some(
-                "The paired machine runs Nightfall 1.0.0, which cannot pair with Nightfall 1.1.0 \
-                 on this machine. Update Nightfall on the paired machine."
+                "The other machine runs Nightfall 1.0.0, which cannot pair with Nightfall 1.1.0 \
+                 on this machine. Update Nightfall on the other machine."
             )
         );
     }

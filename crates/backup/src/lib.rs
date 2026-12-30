@@ -671,6 +671,14 @@ enum LeftShow {
 /// runs on its own, remembers neither its primary nor a backup nor their shared key, and keeps
 /// its epoch.
 fn leave_pair(show: LeftShow) -> RoleChange {
+    tracing::info!("Left the backup pair; running on its own");
+    record_backup_event("Left the backup pair; running on its own.".to_string());
+    forget_pair(show)
+}
+
+/// Forgets the pair this host belongs to and returns the new role, without recording why. See
+/// [`leave_pair`] for what the host forgets.
+fn forget_pair(show: LeftShow) -> RoleChange {
     let (stored, save_error) =
         preferences::update(preferences::preferences_path().as_deref(), |stored| {
             stored.primary_address = None;
@@ -682,8 +690,6 @@ fn leave_pair(show: LeftShow) -> RoleChange {
         });
     failover::set_backup_peer(None);
     failover::share_pair_key(None);
-    tracing::info!("Left the backup pair; running on its own");
-    record_backup_event("Left the backup pair; running on its own.".to_string());
     let link = link::process_backup_link();
     link.cancel_probe("Stopped following before the primary was checked.");
     link.set_target(None);
@@ -926,13 +932,14 @@ fn leave_when_primary_left(
     ));
 }
 
-/// Leaves the pair when the other host speaks another protocol, as after only one of the two
-/// computers was updated, and tells every client why.
+/// Forgets the pairing with a host that speaks another protocol, as after only one of the two
+/// computers was updated, and tells every client why the two cannot pair. To the operator the
+/// two computers never paired, so the notice does not speak of leaving a pair.
 ///
 /// A backup closes the copied show without ever sending it. A primary keeps its show and
-/// answers its former backup that it left the pair. Neither tells the other, because each one
-/// finds the same mismatch in the other's status.
-fn leave_incompatible_pair(
+/// answers the other host's requests as one that belongs to no pair. Neither tells the other,
+/// because each one finds the same mismatch in the other's status.
+fn drop_incompatible_pairing(
     mut state: ResMut<BackupState>,
     mut role_error: ResMut<RoleError>,
     mut closing: ResMut<ClosingCopiedShow>,
@@ -944,8 +951,9 @@ fn leave_incompatible_pair(
         let Some(reason) = link.primary_incompatibility() else {
             return;
         };
-        let change = leave_pair_closing_copied_show(&mut closing, &mut close);
-        (reason, change)
+        closing.0 = true;
+        close.write(CopiedShowClosing);
+        (reason, forget_pair(LeftShow::Closed))
     } else {
         let Some(reason) =
             failover::backup_peer().and_then(|address| link.take_peer_incompatibility(&address))
@@ -953,23 +961,19 @@ fn leave_incompatible_pair(
             return;
         };
         failover::note_left_pair();
-        (reason, leave_pair(LeftShow::Kept))
+        (reason, forget_pair(LeftShow::Kept))
     };
     state.apply_preferences(&stored);
     failover::set_took_over_automatically_at(None);
     state.took_over_automatically_at_ms = None;
     role_error.0 = save_error;
-    let message = pair_ended_message(&reason);
-    tracing::warn!(%reason, "The other host of the pair speaks another protocol; left the pair");
-    record_backup_event(message.clone());
-    failover::set_pair_ended_reason(Some(message.clone()));
-    notifications.write(UiNotification::toast(ToastLevel::Warning, message));
-}
-
-/// Words the notice for a pair that ended because the two builds cannot pair, from `reason`,
-/// which names both Nightfall versions and the computer to update.
-fn pair_ended_message(reason: &str) -> String {
-    format!("This Nightfall instance left the failover pair. {reason}")
+    tracing::warn!(
+        %reason,
+        "The other host speaks another protocol; not paired with it and running on its own"
+    );
+    record_backup_event(reason.clone());
+    failover::set_cannot_pair_reason(Some(reason.clone()));
+    notifications.write(UiNotification::toast(ToastLevel::Warning, reason));
 }
 
 /// Forgets this primary's backup once that backup said it left the pair, and tells every client.
@@ -1069,16 +1073,16 @@ fn sync_backup_link(
         }
         epoch = stored.epoch.max(primary_epoch);
     }
-    // Why this host left its pair stays on screen until it belongs to a pair again.
+    // Why this host cannot pair stays on screen until it belongs to a pair again.
     if state.is_backup() || failover::backup_peer().is_some() {
-        failover::set_pair_ended_reason(None);
+        failover::set_cannot_pair_reason(None);
     }
     let next = BackupState {
         link: report.status,
         error: report
             .error
             .or_else(|| role_error.0.clone())
-            .or_else(failover::pair_ended_reason),
+            .or_else(failover::cannot_pair_reason),
         primary_name: if state.is_backup() {
             link.primary_name()
         } else {
@@ -1297,7 +1301,7 @@ impl Plugin for BackupPlugin {
                 handle_backup_commands,
                 finish_pending_follow,
                 take_over_when_primary_is_lost,
-                leave_incompatible_pair,
+                drop_incompatible_pairing,
                 rejoin_when_backup_took_over,
                 leave_when_primary_left,
                 forget_backup_that_left,

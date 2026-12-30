@@ -652,8 +652,8 @@ async fn watch_backup_peer(shared: &Mutex<LinkShared>) {
             let answer = fetch_host_status(&client, &base, "this host's backup").await;
             if let Ok(status) = &answer {
                 latency = Some(sent_at.elapsed());
-                incompatible = failover::incompatibility(status, failover::PeerLabel::Paired)
-                    .map(|reason| (peer.clone(), reason));
+                incompatible =
+                    failover::incompatibility(status).map(|reason| (peer.clone(), reason));
                 answered_name = Some(failover::peer_name(status));
             }
             let found = match answer {
@@ -809,7 +809,7 @@ async fn probe_primary(address: &str, pin: Option<&str>) -> Result<Option<String
                 "{message} Check the address, and that External control is on at {address}."
             ),
         })?;
-    if let Some(reason) = failover::incompatibility(&status, failover::PeerLabel::Other) {
+    if let Some(reason) = failover::incompatibility(&status) {
         return Err(reason);
     }
     if status.following {
@@ -906,7 +906,7 @@ async fn follow_heartbeat(address: &str, base: &str, shared: &Mutex<LinkShared>)
         let sent_at = Instant::now();
         match fetch_host_status(&client, base, "the primary").await {
             Ok(status) => {
-                let incompatible = failover::incompatibility(&status, failover::PeerLabel::Paired);
+                let incompatible = failover::incompatibility(&status);
                 if let Ok(mut shared) = shared.lock()
                     && shared.following.as_deref() == Some(address)
                 {
