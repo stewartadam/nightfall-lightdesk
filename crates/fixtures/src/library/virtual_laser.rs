@@ -42,6 +42,10 @@ pub(super) fn create_virtual_laser(id: u32, make: &str, model: &str) -> Fixture 
                 scan_control("ScanX", 128),
                 scan_control("ScanY", 128),
                 scan_control("ScanRotation", 0),
+                ParameterMetadata {
+                    is_snap: true,
+                    ..scan_control("LayerMode", 0)
+                },
             ],
         }],
         ..Default::default()

@@ -13,6 +13,7 @@
 
 import { Raycaster, Vector2, Vector3 } from "three";
 import { Mesh, type PerspectiveCamera, type Scene } from "three/webgpu";
+import type { LaserLibrary } from "../../../lib/laser-library";
 import { createLogger } from "../../../lib/logger";
 import type { SelectionTarget } from "../../../lib/selection-targets";
 import type { FixtureElement } from "../../../types";
@@ -78,6 +79,8 @@ function strobeAdjustedIntensity(
  * Delegates fixture lifecycle to FixtureManager and handles emitter color updates.
  */
 export class SceneManager {
+  private laserLibrary?: LaserLibrary;
+  private laserTimeOffsetMs = 0;
   private fixtureManager: FixtureManager;
   private sceneObjectManager: SceneObjectManager;
   private beamManager: BeamManager;
@@ -465,6 +468,13 @@ export class SceneManager {
     return selectedUids;
   }
 
+  /** Retain definitions across render frames and fixture rebuilds. */
+  setLaserLibrary(library: LaserLibrary, pageOrigin: number): void {
+    this.laserLibrary = library;
+    // Worker clocks start at worker creation. Express all phases in page time.
+    this.laserTimeOffsetMs = performance.timeOrigin - pageOrigin;
+  }
+
   /**
    * Update DMX parameter state for a single fixture's elements.
    * Used by the renderer API to push DMX values per-fixture.
@@ -472,6 +482,7 @@ export class SceneManager {
   updateSingleFixtureDmx(
     fixtureUid: string,
     elementDmx: FixtureElementDmxMap,
+    now = performance.now(),
   ): void {
     const instance = this.fixtureManager.getFixtureInstance(fixtureUid);
     if (!instance) return;
@@ -485,13 +496,18 @@ export class SceneManager {
     const colorMap = colorState.update(
       elementDmx,
       getFixtureStrobeShutter(elementDmx),
-      performance.now() / 1000,
+      now / 1000,
     );
 
     // Use appropriate update function based on renderer type
     if (instance.rendererType !== "gdtf") {
       // Non-GDTF renderers (LED bar, strobe, moving head) use label-based keys
-      updateFixtureColors(instance, colorMap);
+      updateFixtureColors(
+        instance,
+        colorMap,
+        this.laserLibrary,
+        (this.laserTimeOffsetMs + now) / 1000,
+      );
       this.beamUpdater.updateFixtureBeam(fixtureUid, instance, colorMap);
     } else {
       // GDTF renderer uses label-based emitter mapping
@@ -499,7 +515,7 @@ export class SceneManager {
 
       // Move each GDTF joint from its own element's pan/tilt
       if (instance.joints) {
-        updateGdtfJoints(instance.joints, colorMap, performance.now());
+        updateGdtfJoints(instance.joints, colorMap, now);
       }
 
       // Update beam for this fixture

@@ -8,6 +8,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { LaserLibrary } from "../../../../lib/laser-library";
 import { loadWasmBridge } from "../../../../lib/wasm-module";
 import { FixtureLayout } from "../../../../types";
 import { isExcludedFromSelection } from "../../model/selection-exclusion";
@@ -123,4 +124,88 @@ test("virtual laser responds to dimming and zoom and disposes its cached geometr
   mesh.material.addEventListener("dispose", () => disposed++);
   disposeFixtureWithRenderer(instance);
   assert.equal(disposed, 2);
+});
+
+/** Two independently rotating instances of the same saved fan. */
+function crossedFans(): LaserLibrary {
+  return {
+    patterns: [
+      { id: "fan", name: "Half fan", shape: "fan", scale: 50, rotation: 30 },
+    ],
+    projectors: [
+      {
+        fixture_uid: "virtual",
+        layers: [
+          { id: "a", pattern_id: "fan", phase: 0, speed: 10, intensity: 100 },
+          { id: "b", pattern_id: "fan", phase: 90, speed: -10, intensity: 25 },
+        ],
+      },
+    ],
+  };
+}
+
+/** Verify transforms and gain independently, including between engine updates. */
+test("layer animation advances with the render clock and reuses one sweep per layer", async () => {
+  await loadWasmBridge();
+  const { instance, data } = projector();
+  const library = crossedFans();
+  const control = { red: 1, green: 0.5, blue: 0, intensity: 0.8, LayerMode: 0 };
+  const colors = new Map([["0", control]]);
+  updateFixtureColors(instance, colors, library, 0);
+  const builtin = data.patterns.get("fan")!;
+  assert.ok(builtin.visible);
+  control.LayerMode = 0.5;
+  updateFixtureColors(instance, colors, library, 0);
+  assert.equal(builtin.visible, false);
+  const a = data.layers.get("a")!.mesh;
+  const b = data.layers.get("b")!.mesh;
+  assert.ok(a.visible && b.visible);
+  assert.equal(a.scale.x, builtin.scale.x / 2);
+  assert.equal(a.rotation.z, -Math.PI / 6);
+  assert.deepEqual(b.material.color.toArray(), [0.2, 0.1, 0]);
+  updateFixtureColors(instance, colors, library, 1);
+  assert.equal(a.rotation.z, -Math.PI / 2);
+  assert.equal(b.rotation.z, -Math.PI / 3);
+  const edit = structuredClone(library);
+  edit.projectors[0].layers.reverse();
+  edit.patterns[0].scale = 100;
+  updateFixtureColors(instance, colors, edit, 1);
+  assert.equal(data.layers.get("a")!.mesh, a);
+  assert.equal(a.scale.x, builtin.scale.x);
+  assert.deepEqual([...data.layers.keys()], ["b", "a"]);
+  control.intensity = 0;
+  updateFixtureColors(instance, colors, edit, 2);
+  assert.ok(!a.visible && !b.visible);
+  assert.equal(data.aperture.color.getHex(), 0);
+  disposeFixtureWithRenderer(instance);
+});
+
+/** No previous scan or built-in fallback can survive a rejected layer revision. */
+test("missing, invalid and over-budget stacks release stale geometry and go dark", async () => {
+  await loadWasmBridge();
+  const { instance, data } = projector();
+  const colors = new Map([
+    ["0", { red: 1, green: 1, blue: 1, intensity: 1, LayerMode: 1 }],
+  ]);
+  const valid = crossedFans();
+  const missing = crossedFans();
+  missing.projectors[0].fixture_uid = "different";
+  const broken = crossedFans();
+  broken.projectors[0].layers[1].pattern_id = "missing";
+  const overBudget = crossedFans();
+  overBudget.patterns[0].shape = "tunnel";
+  for (const library of [missing, broken, overBudget]) {
+    updateFixtureColors(instance, colors, valid);
+    assert.equal(data.layers.size, 2);
+    let disposed = 0;
+    for (const { mesh } of data.layers.values()) {
+      mesh.geometry.addEventListener("dispose", () => disposed++);
+      mesh.material.addEventListener("dispose", () => disposed++);
+    }
+    updateFixtureColors(instance, colors, library);
+    assert.equal(disposed, 4);
+    assert.equal(data.sweep.children.length, 0);
+    assert.equal(data.aperture.color.getHex(), 0);
+  }
+  disposeFixtureWithRenderer(instance);
 });

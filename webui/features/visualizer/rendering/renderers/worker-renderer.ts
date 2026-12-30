@@ -18,6 +18,7 @@ import * as Comlink from "comlink";
 import { unwrap } from "solid-js/store";
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { PerspectiveCamera, Scene, WebGPURenderer } from "three/webgpu";
+import type { LaserLibrary } from "../../../../lib/laser-library";
 import {
   applySerializedConfig,
   createLogger,
@@ -112,6 +113,7 @@ export class WorkerRendererProxy implements IVisualizerRenderer {
   private readonly dmxSnapshot = new FixtureDmxSnapshot();
   /** Snapshot revision last handed to the mailbox; -1 forces the next post. */
   private postedDmxRevision = -1;
+  private postedLaserLibrary?: LaserLibrary;
   /** Set while consecutive snapshot deliveries fail, so a failing streak logs once. */
   private dmxDeliveryFailing = false;
   private worker: Worker;
@@ -244,6 +246,13 @@ export class WorkerRendererProxy implements IVisualizerRenderer {
       ),
     );
     this.liveApi?.setFixtures(serialized);
+  }
+
+  /** Send authored data only on revision changes, leaving animation in the worker. */
+  setLaserLibrary(library: LaserLibrary): void {
+    if (this.disposed || this.postedLaserLibrary === library) return;
+    this.postedLaserLibrary = library;
+    this.workerApi.setLaserLibrary(library, performance.timeOrigin);
   }
 
   setSceneObjects(sceneObjects: readonly RenderableSceneObject[]): void {
@@ -990,7 +999,7 @@ class WorkerRenderer extends BaseVisualizerRenderer {
 
     // Replay the retained DMX snapshot so time-based effects advance
     const updateStarted = performance.now();
-    for (const [uid, dmx] of this.dmxSnapshot) this.setElementDmx(uid, dmx);
+    super.setElementDmxBatch(this.dmxSnapshot);
 
     // Update controls
     this.controls.update();
@@ -1072,6 +1081,9 @@ const workerApi = {
     renderer.resize(width, height, devicePixelRatio),
   setFixtures: (fixtures: readonly RenderableFixture[]) =>
     renderer.setFixtures(fixtures),
+  /** Rebuild virtual projector layers from the same definitions as the designer. */
+  setLaserLibrary: (library: LaserLibrary, pageOrigin: number) =>
+    renderer.setLaserLibrary(library, pageOrigin),
   setSceneObjects: (sceneObjects: readonly RenderableSceneObject[]) =>
     renderer.setSceneObjects(sceneObjects),
   setElementDmx: (fixtureUid: string, elementDmx: FixtureElementDmxMap) =>

@@ -466,6 +466,6 @@ export class MainThreadRenderer extends BaseVisualizerRenderer {
       getParametersImmediate(),
       fixturesStore.get(),
     );
-    for (const [uid, dmx] of snapshot) this.setElementDmx(uid, dmx);
+    this.setElementDmxBatch(snapshot);
   }
 }

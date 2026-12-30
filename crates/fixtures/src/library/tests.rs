@@ -620,6 +620,12 @@ fn virtual_laser_is_addressless_with_named_scan_shapes() {
     );
     assert_eq!(parameters[5].attribute, Attribute::Zoom);
     assert_eq!(parameters[5].default_dmx, Some(128));
+    let mode = parameters
+        .iter()
+        .find(|p| p.attribute.key() == "LayerMode")
+        .unwrap();
+    assert!(mode.is_snap);
+    assert_eq!(mode.default_dmx, Some(0));
     for (label, default) in [("ScanX", 128), ("ScanY", 128), ("ScanRotation", 0)] {
         let control = parameters
             .iter()

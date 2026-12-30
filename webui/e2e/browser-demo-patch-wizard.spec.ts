@@ -25,6 +25,141 @@ function cyanPixels(image: Buffer): number {
   return count;
 }
 
+/** Edit two instances of one saved shape and verify cue recall restores layered playback. */
+test(
+  "saved laser layers animate independently and survive cue recall",
+  { tag: GPU_TAG },
+  async ({ page }, testInfo) => {
+    test.setTimeout(240_000);
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await openEmbeddedDemo(page);
+    await openPatchPanel(page);
+    const label = "Layered projector";
+    await page
+      .locator(`[data-panel-id="${PATCH_PANEL_ID}"]`)
+      .getByRole("button", { name: "Add fixture", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Patch Wizard" });
+    const next = dialog.getByRole("button", { name: "Next", exact: true });
+    await dialog.getByRole("row").filter({ hasText: "Virtual Laser" }).click();
+    await next.click();
+    await dialog.getByRole("button", { name: "RGB", exact: true }).click();
+    await next.click();
+    await dialog.getByRole("textbox", { name: "Label (optional)" }).fill(label);
+    await next.click();
+    await dialog.getByRole("button", { name: "Finish", exact: true }).click();
+    await expect
+      .poll(() => readCreatedFixture(page, label))
+      .toMatchObject({ model: "Virtual Laser" });
+    const fixture = await readCreatedFixture(page, label);
+    if (!fixture) throw new Error("Missing virtual projector");
+    const seq = await createLaserSequence(page);
+    await openVisualizer(page);
+    await page.evaluate((id) => {
+      (window as any).appStores.dockApi.get().getPanel(id).api.maximize();
+      (window as any).visualizerApis[id].setCameraState({
+        position: { x: 7, y: 6, z: 13 },
+        target: { x: 0, y: 1.5, z: 2 },
+      });
+    }, VISUALIZER_PANEL_ID);
+    const panel = page.locator(`[data-panel-id="${VISUALIZER_PANEL_ID}"]`);
+    const designer = page.getByRole("region", { name: "Laser Designer" });
+    /** Return through the actual switcher to exercise remount and shared settings. */
+    async function openLayers() {
+      await page
+        .getByRole("group", { name: "Layout switcher" })
+        .getByRole("button", { name: "Laser Designer" })
+        .click();
+      await designer.getByRole("radio", { name: "Patterns & layers" }).click();
+      const target = designer.getByRole("combobox", {
+        name: "Virtual projector",
+      });
+      await target.selectOption({
+        label: await target
+          .locator("option")
+          .filter({ hasText: label })
+          .innerText(),
+      });
+    }
+    await openLayers();
+    const name = designer.getByRole("textbox", { name: "Pattern name" });
+    await name.fill("Crosswinds");
+    await designer
+      .getByRole("combobox", { name: "Shape" })
+      .selectOption("wave");
+    await designer.getByRole("spinbutton", { name: "Scale (%)" }).fill("85");
+    await designer.getByRole("button", { name: "Save pattern" }).click();
+    const saved = designer.getByRole("button", { name: "Crosswinds" });
+    await expect(saved).toBeVisible();
+    const add = designer.getByRole("button", { name: "Add layer" });
+    await add.click();
+    await add.click();
+    const second = designer.getByRole("group", { name: "Layer 2" });
+    await second.getByRole("spinbutton", { name: "Phase (°)" }).fill("90");
+    await second.getByRole("spinbutton", { name: "Speed (rpm)" }).fill("6");
+    await second.getByRole("spinbutton", { name: "Intensity (%)" }).fill("65");
+    await second.getByRole("button", { name: "Move up" }).click();
+    const first = designer.getByRole("group", { name: "Layer 1" });
+    await expect(
+      first.getByRole("spinbutton", { name: "Speed (rpm)" }),
+    ).toHaveValue("6");
+    await page.screenshot({ path: testInfo.outputPath("layers.png") });
+    await designer.getByRole("button", { name: "Apply layers" }).click();
+    await expect
+      .poll(async () => (await readCreatedFixture(page, label))?.layerMode)
+      .toBeGreaterThan(0);
+    const close = designer.getByRole("button", {
+      name: "Close Laser Designer",
+    });
+    await close.click();
+    await openLayers();
+    await saved.click();
+    await expect(
+      first.getByRole("spinbutton", { name: "Phase (°)" }),
+    ).toHaveValue("90");
+    await expect(
+      designer.getByRole("button", { name: "Delete pattern" }),
+    ).toBeDisabled();
+    const phase = first.getByRole("spinbutton", { name: "Phase (°)" });
+    await phase.fill("45");
+    await designer.getByRole("button", { name: "Apply layers" }).click();
+    await expect(
+      designer.getByRole("button", { name: "Discard layer edits" }),
+    ).toBeHidden();
+    await expect(phase).toHaveValue("45");
+    await submitCommand(page, "undo");
+    await expect(phase).toHaveValue("90");
+    await submitCommand(page, "redo");
+    await expect(phase).toHaveValue("45");
+    await close.click();
+    const dark = cyanPixels(await panel.screenshot());
+    await submitCommand(page, `fix ${fixture.id} @ 100`);
+    await submitCommand(page, `store cue ${seq}.1`);
+    await submitCommand(page, "clear values");
+    await expect
+      .poll(async () => (await readCreatedFixture(page, label))?.layerMode)
+      .toBe(0);
+    await submitCommand(page, `recall cue ${seq}.1`);
+    await expect
+      .poll(async () => (await readCreatedFixture(page, label))?.layerMode)
+      .toBeGreaterThan(0);
+    await expect
+      .poll(
+        async () =>
+          cyanPixels(
+            await panel.screenshot({
+              path: testInfo.outputPath("layered-scan.png"),
+            }),
+          ),
+        { timeout: 30000 },
+      )
+      .toBeGreaterThan(dark + 1000);
+    await submitCommand(page, "clear");
+    expect(errors).toEqual([]);
+  },
+);
+
 /** Patch an addressless projector and verify the programmer changes its rendered scan. */
 test(
   "virtual laser draws a fan, cone and split fan without console DMX",
@@ -366,6 +501,7 @@ async function readCreatedFixture(page: Page, label: string) {
       hasConsoleRoute: Boolean(consoleRoute),
       intensity: Number(row?.raw?.Intensity ?? 0),
       pattern: Number(row?.raw?.Pattern ?? 0),
+      layerMode: Number(row?.raw?.LayerMode ?? 0),
       rotation: Number(row?.raw?.ScanRotation ?? 0),
       scanX: Number(row?.raw?.ScanX ?? 0),
       scanY: Number(row?.raw?.ScanY ?? 0),

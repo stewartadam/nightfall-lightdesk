@@ -17,6 +17,7 @@ mod apply;
 mod ast_conv;
 mod command;
 mod contributors;
+mod laser_library;
 mod migrations;
 mod selection_refs;
 pub mod settings;
@@ -34,6 +35,7 @@ pub use command::{
     NewShowfileOptions, ShowfileCommand, ShowfileImportOptions, ShowfileImportPolicy,
     ShowfileRevisionSelection, reject_disk_storage_commands,
 };
+pub use laser_library::{LaserLibraryCommand, LaserLibrarySettings};
 pub use selection_refs::stabilize_showfile_group_refs;
 pub use settings::{
     DEFAULT_SHOWFILE_BACKUP_RETENTION, ShowfileSettings, ShowfileSettingsCommand,
@@ -63,6 +65,7 @@ impl bevy_app::Plugin for ShowfilePlugin {
         );
         app.register_settings_section(ShowfileSettings::SECTION);
         app.add_settings_command(apply_showfile_settings_command);
+        laser_library::build(app);
     }
 }
 pub use snapshot::{

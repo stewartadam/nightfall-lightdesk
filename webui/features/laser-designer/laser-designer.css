@@ -19,6 +19,26 @@
   background: #191b1d;
 }
 
+.nf-laser-workspace[hidden] {
+  display: none;
+}
+
+.nf-laser-library {
+  grid-template-columns: clamp(232px, 22vw, 320px) minmax(250px, 1fr) clamp(
+      328px,
+      28vw,
+      408px
+    );
+}
+
+.nf-laser-library > fieldset {
+  min-height: 0;
+}
+
+.nf-laser-library > fieldset > * {
+  flex-shrink: 0;
+}
+
 .nf-laser-pattern {
   padding: 8px 4px;
   background: #081116;
@@ -52,8 +72,22 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .nf-laser-spin {
+    animation-name: nf-laser-rotate;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+    transform-origin: 50% 50%;
+    transform-box: view-box;
+  }
+
   .nf-laser-highlight {
     animation: nf-laser-sweep 2s linear infinite;
+  }
+}
+
+@keyframes nf-laser-rotate {
+  to {
+    transform: rotate(-360deg);
   }
 }
 

@@ -6,9 +6,9 @@ The [laser requirements and design](../requirements/lasers.md) describe the oper
 
 ## Implementation status
 
-The virtual projector is addressless and starts dark. Its six procedural patterns use a discrete selector. The programmer also exposes RGB, intensity, zoom, ScanX, ScanY and ScanRotation. Virtual snap selectors cut after the delay, including when a fade is interrupted. The selector identifies a built-in shape only. Show-owned pattern IDs and independent layer stacks still need integration with the desk.
+The virtual projector is addressless and starts dark. Its six procedural patterns use a discrete selector. The programmer also exposes RGB, intensity, zoom, ScanX, ScanY, ScanRotation and LayerMode. Virtual snap selectors cut after the delay, including when a fade is interrupted. LayerMode selects either the built-in shape or the current saved projector stack. The [layer model](laser-layers.md) describes what is shared and what a cue records.
 
-The full-workspace Designer and the Visualizer use the same Rust scan processor through the WASM bridge. The Designer inspects a local draft. Only **Apply pattern** writes to the programmer. The Visualizer caches the six shapes as needed at 30,000 points/s and 30 Hz. It applies zoom and aim to the resulting geometry. Inspection rates and the example exclusion never change the projected look.
+The full-workspace Designer and the Visualizer use the same Rust scan processor through the WASM bridge. The Designer inspects a local draft. **Apply pattern** and **Apply layers** write the source selection to the programmer. The Visualizer caches the six shapes as needed at 30,000 points/s and 30 Hz. It applies zoom and aim to the resulting geometry. Inspection rates and the example exclusion never change the projected look.
 
 Processing currently handles ordered monochrome paths. The optimizer removes redundant collinear vertices, retains explicit blanking and dwell, and uses 64 intervals per normalized unit lit and 16 blanked. More than two identical consecutive lit samples or a stationary stroke cause rejection. These constants exercise the virtual model and carry no physical safety claim. The [original feasibility traces](laser-feasibility.md) describe generator inputs before resampling.
 

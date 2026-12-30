@@ -16,6 +16,7 @@
  * 3. Default GDTF geometry builder (fallback for all other fixtures)
  */
 
+import type { LaserLibrary } from "../../../../lib/laser-library";
 import type {
   BeamType,
   FixtureElement,
@@ -337,11 +338,13 @@ export function updateFixtureColors(
       white?: number;
     }
   >,
+  library?: LaserLibrary,
+  seconds = 0,
 ): void {
   switch (instance.rendererType) {
     case "virtual-laser":
       if (instance.laserData)
-        updateVirtualLaser(instance.laserData, elementColors);
+        updateVirtualLaser(instance.laserData, elementColors, library, seconds);
       break;
     case "led-bar":
       if (instance.ledBarData) {

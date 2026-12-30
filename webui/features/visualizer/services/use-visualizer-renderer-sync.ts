@@ -14,6 +14,7 @@
  * independently reactive.
  */
 
+import type { LaserLibrary } from "../../../lib/laser-library";
 import { getLogger } from "../../../lib/logger";
 import type { SelectionTarget } from "../../../lib/selection-targets";
 import { createEffect } from "../../../lib/solid-compat";
@@ -29,6 +30,7 @@ const log = getLogger(import.meta.url);
 
 interface UseVisualizerRendererSyncOptions {
   renderer: () => IVisualizerRenderer | null;
+  laserLibrary: () => LaserLibrary;
   fixtures: () => readonly RenderableFixture[];
   sceneObjects: () => readonly RenderableSceneObject[];
   selectedUids: () => readonly string[];
@@ -260,6 +262,9 @@ export function useVisualizerRendererSync(
 
   syncToRenderer(options.sceneObjects, (r, sceneObjects) =>
     r.setSceneObjects(sceneObjects),
+  );
+  syncToRenderer(options.laserLibrary, (r, library) =>
+    r.setLaserLibrary(library),
   );
   syncToRenderer(
     () => [...options.selectedUids()],

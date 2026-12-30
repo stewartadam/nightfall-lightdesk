@@ -4,7 +4,9 @@
 
 The [laser implementation plan](lasers.md) calls for two independently animated instances of a shared pattern. Store an ordered layer list against the projector fixture UID. Each layer owns a stable `LayerId`, a typed `PatternId` reference and its own control defaults. Both IDs use the compact UUID strings already used for Board elements. Reordering changes drawing order alone. Duplicating an instance allocates a fresh layer ID and retains its pattern reference.
 
-The phase 0 prototype in `crates/laser-model` checks uniqueness per projector, phase offset validity, reordering and serialization. The desk integration below is planned. It still needs end-to-end tests with real cues, FX, showfiles and undo.
+The current implementation stores named procedural patterns and projector assignments in the showfile's `laser_library` section. The engine validates references and control ranges. Each instance owns an intensity, an angular phase in degrees and a signed rotation rate in rpm. Editing a shared pattern updates its instances. Removing a fixture leaves its stack available for undo until the operator explicitly clears the assignment.
+
+The programmer records a discrete LayerMode switch. A cue using that mode follows the current projector stack. Per-layer cue assertions and FX targeting remain planned. The Visualizer evaluates rotations from a common page clock. Timeline seeks, cue restarts and different clients do not currently share a show-time phase.
 
 ## Desk integration
 

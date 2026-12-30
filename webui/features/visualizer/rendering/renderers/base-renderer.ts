@@ -13,6 +13,7 @@
  * including scene management, fixture handling, and selection.
  */
 
+import type { LaserLibrary } from "../../../../lib/laser-library";
 import { createLogger } from "../../../../lib/logger";
 import type { SelectionTarget } from "../../../../lib/selection-targets";
 import {
@@ -154,6 +155,14 @@ export abstract class BaseVisualizerRenderer implements IVisualizerRenderer {
     );
   }
 
+  /** Replace immutable pattern definitions independently of the DMX stream. */
+  setLaserLibrary(
+    library: LaserLibrary,
+    pageOrigin = performance.timeOrigin,
+  ): void {
+    if (!this.disposed) this.sceneManager?.setLaserLibrary(library, pageOrigin);
+  }
+
   setElementDmx(fixtureUid: string, elementDmx: FixtureElementDmxMap): void {
     this.sceneManager?.updateSingleFixtureDmx(fixtureUid, elementDmx);
   }
@@ -162,8 +171,10 @@ export abstract class BaseVisualizerRenderer implements IVisualizerRenderer {
    * Applies a batch of fixture element DMX updates to the scene manager.
    */
   setElementDmxBatch(batch: FixtureDmxBatch): void {
+    // Sample once so projector phases remain aligned even on slow render frames.
+    const now = performance.now();
     for (const [fixtureUid, elements] of batch) {
-      this.setElementDmx(fixtureUid, elements);
+      this.sceneManager?.updateSingleFixtureDmx(fixtureUid, elements, now);
     }
   }
 

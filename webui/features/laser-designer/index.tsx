@@ -13,46 +13,18 @@ import {
   Input,
   NativeSelect,
 } from "../../components/ui/form-controls";
+import { SegmentedControl } from "../../components/ui/segmented-control";
 import { Button } from "../../components/ui/visual-language/button";
-import { commandSucceeded } from "../../lib/command-result";
-import { commandClient } from "../../lib/engine-commands";
-import {
-  type LaserReferencePattern,
-  laserReferenceScan,
-} from "../../lib/laser-reference-scan";
+import { applyBuiltinPattern } from "../../lib/laser-library";
+import { laserReferenceScan } from "../../lib/laser-reference-scan";
 import { inspectLaserScan } from "../../lib/laser-scan-inspector";
-import { resolvedSpatialSelection } from "../../lib/resolved-selection";
 import { useStore } from "../../lib/use-nanostore";
 import { loadWasmBridge } from "../../lib/wasm-module";
 import { fixtures, pushToast } from "../../state/appStores";
 import { workspaceOverlay } from "../../state/layout-switcher";
-import type { ProgrammerCommand } from "../../types";
+import { LibraryEditor } from "./library-editor";
+import { patterns, trace } from "./paths";
 import "./laser-designer.css";
-
-/** Virtual fixture selector positions, expressed as normalized programmer values. */
-const patterns: { key: LaserReferencePattern; label: string; value: number }[] =
-  [
-    { key: "fan", label: "Fan", value: 0 },
-    { key: "line", label: "Line", value: 0.2 },
-    { key: "wave", label: "Wave", value: 0.4 },
-    { key: "circle", label: "Circle", value: 0.5 },
-    { key: "tunnel", label: "Tunnel", value: 0.7 },
-    { key: "disconnected", label: "Split fan", value: 1 },
-  ];
-
-/** Build separate SVG subpaths for drawing and travel, including both endpoints at each change. */
-function trace(samples: Float32Array) {
-  const paths = ["", ""];
-  let previous = -1;
-  for (let i = 3; i < samples.length; i += 3) {
-    const kind = samples[i - 1] || samples[i + 2] ? 1 : 0;
-    if (kind !== previous)
-      paths[kind] += `M${samples[i - 3]} ${-samples[i - 2]}`;
-    paths[kind] += `L${samples[i]} ${-samples[i + 1]}`;
-    previous = kind;
-  }
-  return { lit: paths[0], travel: paths[1] };
-}
 
 /** Plot projector coordinates with Y up, using a moving highlight in the pattern pool. */
 function ScanPlot(props: {
@@ -151,6 +123,7 @@ export function LaserDesigner() {
   const [points, setPoints] = createSignal(false);
   const [exclusion, setExclusion] = createSignal(false);
   const [uid, setUid] = createSignal("");
+  const [editing, setEditing] = createSignal(false);
   const [pending, setPending] = createSignal(false);
   const [ready, setReady] = createSignal(false);
   const [error, setError] = createSignal(false);
@@ -199,39 +172,10 @@ export function LaserDesigner() {
   async function applyPattern() {
     const fixture = projector();
     if (!fixture || !canApply()) return;
-    const selection = resolvedSpatialSelection([{ fixture_uid: fixture.uid }]);
-    if (!selection) return;
     const pattern = selected();
-    const command: ProgrammerCommand = {
-      type: "ApplyAttributeOperations",
-      data: {
-        selection,
-        operations: [
-          {
-            target: {
-              type: "Attribute",
-              data: { type: "Custom", data: { label: "Pattern" } },
-            },
-            source: {
-              type: "Direct",
-              data: {
-                type: "Inline",
-                data: {
-                  type: "AbsolutePercent",
-                  data: { value: pattern.value },
-                },
-              },
-            },
-          },
-        ],
-        transitions: {},
-        transitions_by_attribute: {},
-      },
-    };
     setPending(true);
     try {
-      const result = await commandClient.invoke("ProgrammerCommand", command);
-      if (commandSucceeded(result))
+      if (await applyBuiltinPattern(fixture.uid, pattern.value))
         pushToast(
           "success",
           `Applied ${pattern.label} to fixture ${fixture.id}.`,
@@ -243,6 +187,33 @@ export function LaserDesigner() {
     }
   }
 
+  /** Keep the fixture target when changing between draft and programmer views. */
+  function ProjectorSelect() {
+    return (
+      <label class="grid gap-1">
+        Virtual projector
+        <NativeSelect
+          value={projector()?.uid ?? ""}
+          disabled={!projectors().length}
+          onChange={(e) => setUid(e.currentTarget.value)}
+        >
+          <option value="">
+            {projectors().length
+              ? "Choose projector"
+              : "No virtual lasers patched"}
+          </option>
+          <For each={projectors()}>
+            {(fixture) => (
+              <option value={fixture.uid}>
+                {fixture.id} · {fixture.label || "Virtual Laser"}
+              </option>
+            )}
+          </For>
+        </NativeSelect>
+      </label>
+    );
+  }
+
   return (
     <section
       class="flex h-full flex-col overflow-auto text-sm"
@@ -251,6 +222,15 @@ export function LaserDesigner() {
       <header class="flex items-center gap-4 border-b border-neutral-700 px-4 py-2">
         <h2 class="font-semibold">Laser Designer</h2>
         <span class="mr-auto text-xs text-neutral-400">Virtual preview</span>
+        <SegmentedControl
+          label="Designer view"
+          value={editing()}
+          onChange={setEditing}
+          options={[
+            { value: false, label: "Scan inspector" },
+            { value: true, label: "Patterns & layers" },
+          ]}
+        />
         <Button
           size="icon"
           variant="subtle"
@@ -268,7 +248,14 @@ export function LaserDesigner() {
           </p>
         }
       >
-        <div class="nf-laser-workspace">
+        <LibraryEditor
+          active={editing()}
+          projectors={projectors()}
+          fixtureUid={projector()?.uid}
+          initialShape={selected().key}
+          picker={<ProjectorSelect />}
+        />
+        <div class="nf-laser-workspace" hidden={editing()}>
           <div class="overflow-auto p-4">
             <h3 class="mb-3 font-semibold">Pattern pool</h3>
             <div class="grid grid-cols-2 gap-2">
@@ -382,27 +369,7 @@ export function LaserDesigner() {
             <h3 class="border-t border-neutral-700 pt-3 font-semibold">
               Programmer
             </h3>
-            <label class="grid gap-1">
-              Virtual projector
-              <NativeSelect
-                value={projector()?.uid ?? ""}
-                disabled={!projectors().length}
-                onChange={(e) => setUid(e.currentTarget.value)}
-              >
-                <option value="">
-                  {projectors().length
-                    ? "Choose projector"
-                    : "No virtual lasers patched"}
-                </option>
-                <For each={projectors()}>
-                  {(fixture) => (
-                    <option value={fixture.uid}>
-                      {fixture.id} · {fixture.label || "Virtual Laser"}
-                    </option>
-                  )}
-                </For>
-              </NativeSelect>
-            </label>
+            <ProjectorSelect />
             <Button
               variant="primary"
               disabled={!canApply()}
@@ -413,7 +380,7 @@ export function LaserDesigner() {
             <p class="text-xs text-neutral-400">
               {exclusion()
                 ? "The exclusion is a preview only. It changes no output settings. Turn it off to apply the pattern."
-                : "Applies only the shape. Intensity stays unchanged. Rates are for inspection only."}
+                : "Switches to a single shape. Layers stay saved and intensity stays unchanged. Rates are for inspection only."}
             </p>
           </div>
         </div>

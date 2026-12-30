@@ -20,12 +20,14 @@ nightfall-flow = { path = "../flow", default-features = false }
 nightfall-fx = { path = "../fx" }
 nightfall-input-midi = { path = "../input_midi", optional = true }
 nightfall-input-osc = { path = "../input_osc", optional = true }
+nightfall-laser-model = { path = "../laser-model" }
 nightfall-park = { path = "../park" }
 nightfall-scene-objects = { path = "../scene-objects" }
 nightfall-selection = { path = "../selection" }
 nightfall-tempo = { path = "../tempo" }
 nightfall-timecode = { path = "../timecode" }
 nightfall-timeline = { path = "../timeline", default-features = false }
+nightfall-undo = { path = "../undo" }
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true

@@ -37,4 +37,18 @@ Choose **Laser Designer** in the layout switcher. Select an animated thumbnail t
 
 Try **Circle** at 100 Hz. Only 300 points fit, so the inspector reports **Over budget** and disables **Apply pattern**. Return to 30 Hz. To see how an exclusion changes the path, select **Wave** and enable **Preview exclusion**. The shaded vertical strip blanks the middle of the scan. It blocks **Line** completely.
 
-Turn off the exclusion preview, choose a **Virtual projector** and select **Apply pattern**. This changes only that projector's Pattern in the programmer. Intensity, color and aim are unchanged. Close the Designer to return to the previous layout. The inspection rates and example exclusion stay local to the preview and cannot configure output.
+Turn off the exclusion preview, choose a **Virtual projector** and select **Apply pattern**. This switches that projector to the chosen built-in shape. Intensity, color and aim are unchanged. Close the Designer to return to the previous layout. The inspection rates and example exclusion stay local to the preview and cannot configure output.
+
+## Save and animate a layered look
+
+1. Patch a **Generic Virtual Laser** and open **Laser Designer → Patterns & layers**.
+2. Name a pattern, choose **Wave**, set **Scale** to 85% and select **Save pattern**. The pattern belongs to the show. Editing it updates every layer that uses it.
+3. Choose a virtual projector. Select the saved wave and click **Add layer** twice. Set the second layer's phase to 90°, speed to 6 rpm and intensity to 65%. The first wave stays still while the second completes a rotation every ten seconds.
+4. Check the point budget. It includes blanked moves between layers, with room for the widest separation between shapes that rotate at different speeds. Reduce the number of active layers if the budget is exceeded.
+5. Choose **Apply layers** before leaving the Designer. Close the workspace and raise the projector's intensity. Each layer's intensity scales with that master. All layers share the projector's color and aim.
+
+Each projector has one saved stack of up to eight layers. **Apply layers** replaces that stack and sets **LayerMode** in the programmer. An empty stack stays dark. **Apply pattern** in the scan inspector switches back to the built-in selector and keeps the stack available.
+
+When you store a cue with **LayerMode** active, recalling it uses the projector's current stack. Changing the stack affects earlier cues that use it. Rotation runs on the Visualizer's local clock and continues across cue changes. Recalling a cue does not restart rotation. The Designer preview can be at a different point in the cycle.
+
+Remove a pattern's layers and apply the change on each projector before deleting the pattern. If you removed a projector from the patch, clear its retained layers under **Unpatched projectors** to release those references.

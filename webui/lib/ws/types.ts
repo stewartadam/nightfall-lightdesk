@@ -108,6 +108,7 @@ export type AnyCommand =
   | types.FxModuleCommand
   | types.GroupCommand
   | types.IoSettingsCommand
+  | types.LaserLibraryCommand
   | types.MacroCommand
   | types.PanelLayoutCommand
   | types.ParkCommand

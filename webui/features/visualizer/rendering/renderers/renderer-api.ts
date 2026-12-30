@@ -14,6 +14,7 @@
  */
 
 import type { Scene } from "three/webgpu";
+import type { LaserLibrary } from "../../../../lib/laser-library";
 import type { SelectionTarget } from "../../../../lib/selection-targets";
 import type { VisualizerStats } from "../../../../state/appStores";
 import type {
@@ -132,6 +133,9 @@ export interface IVisualizerRenderer {
    * Adds new fixtures, removes deleted ones, and updates changed fixtures.
    */
   setFixtures(fixtures: readonly RenderableFixture[]): void;
+
+  /** Replace the definitions used for local virtual projector animation. */
+  setLaserLibrary(library: LaserLibrary): void;
 
   /**
    * Synchronize scene objects to render.

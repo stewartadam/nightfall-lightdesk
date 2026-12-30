@@ -29,11 +29,18 @@ import {
   MeshBasicNodeMaterial,
   MeshStandardMaterial,
 } from "three/webgpu";
+import { inspectLaserLayers } from "../../../../lib/laser-layer-scan";
+import type {
+  LaserLayer,
+  LaserLibrary,
+  LaserPattern,
+} from "../../../../lib/laser-library";
 import {
   type LaserReferencePattern,
   laserPatternAt,
 } from "../../../../lib/laser-reference-scan";
 import { inspectLaserScan } from "../../../../lib/laser-scan-inspector";
+import { loadedWasmBridge } from "../../../../lib/wasm-module";
 import { excludeFromSelection } from "../../model/selection-exclusion";
 import type { FixtureInstance } from "../../model/types";
 import { EMITTER_RADIANCE } from "../emitter-radiance";
@@ -42,16 +49,25 @@ import type { EmitterColor } from "../geometry-builder";
 /** Fixed preview extent in meters, independent of scanner angle. */
 const THROW = 12;
 
+type Sweep = Mesh<BufferGeometry, MeshBasicNodeMaterial>;
+
+/** Each instance has independent transforms and brightness, even for shared shapes. */
+interface LayerSweep {
+  pattern: LaserPattern;
+  layer: LaserLayer;
+  mesh: Sweep;
+}
+
 /** Per-projector geometry, reused across cue and programmer changes. */
 export interface LaserData {
+  uid: string;
   sweep: Group;
   elementLabel: string;
   aperture: MeshBasicMaterial;
   displayGain: number;
-  patterns: Map<
-    LaserReferencePattern,
-    Mesh<BufferGeometry, MeshBasicNodeMaterial>
-  >;
+  patterns: Map<LaserReferencePattern, Sweep>;
+  layers: Map<string, LayerSweep>;
+  library?: LaserLibrary;
 }
 
 /**
@@ -142,17 +158,20 @@ export function buildVirtualLaser(
       ["Aperture", { mesh: lens, controlledElement: elementLabel }],
     ]),
     laserData: {
+      uid,
       sweep,
       elementLabel,
       displayGain,
       aperture,
       patterns: new Map(),
+      layers: new Map(),
     },
   };
 }
 
 /** Normalized virtual aperture controls, including the projector's custom attributes. */
 export interface LaserControls {
+  LayerMode?: number;
   Pattern?: number;
   ScanX?: number;
   ScanY?: number;
@@ -167,31 +186,80 @@ function deflection(level = 0.5): number {
   return MathUtils.degToRad(20 * offset);
 }
 
+/** Tessellate a shape once, retaining the optimized blanking boundaries. */
+function buildSweep(shape: LaserReferencePattern): Sweep | undefined {
+  const scan = inspectLaserScan(shape, 30_000, 30)?.samples;
+  if (!scan?.length) return;
+  const mesh = excludeFromSelection(
+    new Mesh(laserSweepGeometry(scan), sweepMaterial()),
+  );
+  mesh.name = `Laser_${shape}`;
+  mesh.visible = false;
+  return mesh;
+}
+
+/** Drop any geometry no longer referenced by this projector's layer stack. */
+function disposeLayer(data: LaserData, mesh: Sweep): void {
+  data.sweep.remove(mesh);
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+}
+
+/** Resolve and budget the complete stack at its initial phase once per revision.
+ * Reuse meshes across edits and reordering. A broken or rejected stack stays dark.
+ */
+function syncLayers(data: LaserData, library: LaserLibrary | undefined): void {
+  if (data.library === library) return;
+  // Retry on the next frame if a restored show arrived before the scan processor.
+  if (library && !loadedWasmBridge()) return;
+  const next = new Map<string, LayerSweep>();
+  const layers = library?.projectors.find(
+    (p) => p.fixture_uid === data.uid,
+  )?.layers;
+  if (library && layers?.length && layers.length <= 8) {
+    const cost = inspectLaserLayers(library, layers, 0);
+    if (cost?.samples.length && cost.required <= cost.budget) {
+      for (const layer of layers) {
+        const pattern = library.patterns.find((p) => p.id === layer.pattern_id);
+        if (!pattern || next.has(layer.id)) break;
+        const previous = data.layers.get(layer.id);
+        const mesh =
+          previous?.pattern.shape === pattern.shape
+            ? previous.mesh
+            : buildSweep(pattern.shape);
+        if (!mesh) break;
+        if (!mesh.parent) data.sweep.add(mesh);
+        next.set(layer.id, { layer, pattern, mesh });
+      }
+    }
+  }
+  for (const [id, entry] of data.layers) {
+    if (next.get(id)?.mesh !== entry.mesh) disposeLayer(data, entry.mesh);
+  }
+  if (next.size !== layers?.length) {
+    for (const entry of next.values()) disposeLayer(data, entry.mesh);
+    next.clear();
+  }
+  data.layers = next;
+  data.library = library;
+}
+
 /** Update the selected path and spread without reallocating geometry on every frame. */
 export function updateVirtualLaser(
   data: LaserData,
   colors: Map<string, EmitterColor & LaserControls>,
+  library?: LaserLibrary,
+  seconds = 0,
 ): void {
   const control = colors.get(data.elementLabel) ?? colors.get("0");
+  syncLayers(data, library);
   for (const mesh of data.patterns.values()) mesh.visible = false;
+  for (const { mesh } of data.layers.values()) mesh.visible = false;
   data.aperture.color.setRGB(0, 0, 0);
   if (!control || !(control.intensity > 0)) return;
 
-  const pattern = laserPatternAt(control.Pattern ?? 0);
-  let mesh = data.patterns.get(pattern);
-  if (!mesh) {
-    const scan = inspectLaserScan(pattern, 30_000, 30)?.samples;
-    if (!scan?.length) return;
-    mesh = excludeFromSelection(
-      new Mesh(laserSweepGeometry(scan), sweepMaterial()),
-    );
-    mesh.name = `Laser_${pattern}`;
-    data.patterns.set(pattern, mesh);
-    data.sweep.add(mesh);
-  }
   const zoom = MathUtils.clamp(control.zoom ?? 0.5, 0, 1);
   const slope = Math.tan(MathUtils.degToRad(6 + 24 * zoom));
-  mesh.scale.set(slope, slope, 1);
   // Rotate in the pattern plane before steering the entire sweep at its aperture.
   // Local -X points right when viewed from behind this +Z projector.
   data.sweep.rotation.set(
@@ -200,11 +268,38 @@ export function updateVirtualLaser(
     -2 * Math.PI * (control.ScanRotation ?? 0),
     "YXZ",
   );
-  mesh.visible = true;
-  mesh.material.color
-    .setRGB(control.red, control.green, control.blue)
-    .multiplyScalar(control.intensity);
+  let peak = 0;
+  if ((control.LayerMode ?? 0) >= 0.5) {
+    for (const { pattern, layer, mesh } of data.layers.values()) {
+      if (layer.intensity <= 0) continue;
+      const scale = (slope * pattern.scale) / 100;
+      const angle = pattern.rotation + layer.phase + layer.speed * 6 * seconds;
+      const intensity = (control.intensity * layer.intensity) / 100;
+      mesh.scale.set(scale, scale, 1);
+      mesh.rotation.z = -MathUtils.degToRad(angle % 360);
+      mesh.material.color
+        .setRGB(control.red, control.green, control.blue)
+        .multiplyScalar(intensity);
+      mesh.visible = true;
+      peak = Math.max(peak, intensity);
+    }
+  } else {
+    const pattern = laserPatternAt(control.Pattern ?? 0);
+    let mesh = data.patterns.get(pattern);
+    if (!mesh) {
+      mesh = buildSweep(pattern);
+      if (!mesh) return;
+      data.patterns.set(pattern, mesh);
+      data.sweep.add(mesh);
+    }
+    mesh.scale.set(slope, slope, 1);
+    mesh.visible = true;
+    mesh.material.color
+      .setRGB(control.red, control.green, control.blue)
+      .multiplyScalar(control.intensity);
+    peak = control.intensity;
+  }
   data.aperture.color
-    .copy(mesh.material.color)
-    .multiplyScalar(EMITTER_RADIANCE * data.displayGain);
+    .setRGB(control.red, control.green, control.blue)
+    .multiplyScalar(peak * EMITTER_RADIANCE * data.displayGain);
 }

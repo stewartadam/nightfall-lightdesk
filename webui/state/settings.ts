@@ -15,6 +15,7 @@ import {
   type ExternalControlState,
   InputUniverseVisibilityMode,
   type IoRuntimeSettings,
+  type LaserLibrary,
   type NetworkInterfaceInfo,
   type NetworkInterfaceStatus,
   type PanelLayouts,
@@ -43,6 +44,7 @@ export type SettingsSections = {
   parameterStream: ParameterStreamSettings;
   audio: AudioSettings;
   showfile: ShowfileSettings;
+  laser_library: LaserLibrary;
   io: IoRuntimeSettings;
 };
 
@@ -61,6 +63,7 @@ export const DEFAULT_SETTINGS: SettingsSections = {
   parameterStream: { keyframes_only: false },
   audio: { output_device: undefined },
   showfile: { backup_retention: 20 },
+  laser_library: { patterns: [], projectors: [] },
   io: {
     network_interface: undefined,
     network_output_enabled: true,

@@ -55,7 +55,7 @@ pub struct ShowfileSnapshot {
     /// Showfile-scoped global variables.
     pub variables: BTreeMap<String, VariableValue>,
     /// Settings sections saved with the show, keyed by section.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_settings")]
     pub settings: BTreeMap<String, serde_json::Value>,
     /// Ordered fader assignments and button modes, excluding levels and pickup state.
     #[serde(default, rename = "faders")]
@@ -123,6 +123,21 @@ pub struct ShowfileSnapshot {
     /// Fixture parameters held at fixed values over all other output.
     #[serde(default)]
     pub parked: Vec<ParkedParameter>,
+}
+
+/// Laser designs are authored show data. Reject corrupt assets before the settings
+/// registry can replace them with an empty library and a later save can erase them.
+fn deserialize_settings<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<BTreeMap<String, serde_json::Value>, D::Error> {
+    let sections = BTreeMap::<String, serde_json::Value>::deserialize(input)?;
+    let key = crate::LaserLibrarySettings::SECTION.key();
+    if let Some(value) = sections.get(key) {
+        crate::LaserLibrarySettings::deserialize(value).map_err(|error| {
+            serde::de::Error::custom(format!("invalid settings.{key}: {error}"))
+        })?;
+    }
+    Ok(sections)
 }
 
 impl ShowfileSnapshot {
