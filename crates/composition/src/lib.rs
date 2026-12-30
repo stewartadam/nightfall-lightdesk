@@ -108,6 +108,7 @@ impl PluginGroup for DeskPlugins {
             .add(ParkPlugin)
             .add(CuePlugin)
             .add(ShowfilePlugin)
+            .add(nightfall_laser_playback::LaserPlaybackPlugin)
             .add(BoardsPlugin)
             .add(MacrosPlugin)
     }

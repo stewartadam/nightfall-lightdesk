@@ -47,6 +47,7 @@ pub use contracts::{
     ProgrammerAttributeOperation, ProgrammerAttributeSource, ProgrammerCommand, StoreCueId,
     StoreCuePartId, StoreMode,
 };
+pub(crate) use cues::store_layers;
 pub use cues::{ProgrammerCueState, handle_cue_events, resume_store_cue_workflows};
 pub use groups::handle_group_events;
 pub use planning::plan_pending_user_commands;

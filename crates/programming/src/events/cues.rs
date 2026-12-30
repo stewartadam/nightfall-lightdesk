@@ -9,6 +9,7 @@
 //! Cue storage, recall, command responses, and store workflow completion.
 
 use bevy_ecs::system::SystemParam;
+use nightfall_laser_model::playback::LayerAssertion;
 
 use super::store_mode::{
     apply_store_mode, normalize_existing_store_mode_instructions,
@@ -16,6 +17,90 @@ use super::store_mode::{
     resolved_programmer_instructions,
 };
 use super::*;
+
+/// Match each layer control independently, preserving unrelated overrides and releases.
+pub(crate) fn store_layers(
+    target: &mut Vec<LayerAssertion>,
+    incoming: &[LayerAssertion],
+    mode: StoreMode,
+) {
+    if mode == StoreMode::Replace {
+        target.clear();
+    }
+    for item in incoming {
+        let slot = target.iter().position(|old| {
+            old.fixture_uid == item.fixture_uid
+                && old.layer_id == item.layer_id
+                && old.value.control() == item.value.control()
+        });
+        match (slot, mode) {
+            (Some(index), StoreMode::Remove) => {
+                target.remove(index);
+            }
+            (Some(index), _) => target[index] = *item,
+            (None, StoreMode::Merge | StoreMode::Replace) => target.push(*item),
+            _ => {}
+        }
+    }
+}
+
+/// Independent controls on the same layer must survive partial updates and removals.
+#[test]
+fn laser_layer_store_modes_preserve_sparse_edits() {
+    use nightfall_laser_model::{LayerId, playback::LayerValue};
+    let phase = LayerAssertion {
+        fixture_uid: uuid::Uuid::new_v4(),
+        layer_id: LayerId(uuid::Uuid::new_v4()),
+        value: LayerValue::Phase(20.),
+    };
+    let speed = LayerAssertion {
+        value: LayerValue::Speed(6.),
+        ..phase
+    };
+    let updated = LayerAssertion {
+        value: LayerValue::Speed(-8.),
+        ..phase
+    };
+    let mut target = vec![phase];
+    store_layers(&mut target, &[speed], StoreMode::Update);
+    assert_eq!(target, [phase]);
+    store_layers(&mut target, &[speed], StoreMode::Merge);
+    store_layers(&mut target, &[updated], StoreMode::Update);
+    assert_eq!(target, [phase, updated]);
+    store_layers(&mut target, &[speed], StoreMode::Remove);
+    assert_eq!(target, [phase]);
+    store_layers(&mut target, &[speed], StoreMode::Replace);
+    assert_eq!(target, [speed]);
+}
+
+/// Keep the shared selector while any remaining layer override still needs it.
+fn store_cue_values(
+    instructions: &mut Vec<BoundAssertionSet>,
+    layers: &mut Vec<LayerAssertion>,
+    mut incoming: Vec<BoundAssertionSet>,
+    edits: &[LayerAssertion],
+    mode: StoreMode,
+) -> bool {
+    store_layers(layers, edits, mode);
+    if mode == StoreMode::Remove {
+        for row in &mut incoming {
+            if let SelectionExpr::Resolved(targets) = &row.selection.source {
+                if targets
+                    .iter()
+                    .any(|target| layers.iter().any(|a| a.fixture_uid == target.fixture_uid))
+                {
+                    row.assertions.values.remove(&Attribute::Custom {
+                        label: "LayerMode".to_owned(),
+                    });
+                }
+            }
+        }
+        incoming.retain(|row| {
+            !row.assertions.values.is_empty() || row.assertions.blueprint_application.is_some()
+        });
+    }
+    apply_store_mode(instructions, incoming, mode)
+}
 
 /// Cohesive state for storing and recalling cues from active programmer data.
 #[derive(SystemParam)]
@@ -271,8 +356,13 @@ pub fn handle_cue_events(
                         StoreMode::Replace => normalize_replace_store_mode_instructions(incoming),
                         _ => normalize_incoming_store_mode_instructions(incoming),
                     };
-                    let skipped_whole_fixture_row =
-                        apply_store_mode(&mut cue.instructions, incoming, *mode);
+                    let skipped_whole_fixture_row = store_cue_values(
+                        &mut cue.instructions,
+                        &mut cue.laser_layers,
+                        incoming,
+                        &programmer.active_instructions().laser_layers,
+                        *mode,
+                    );
                     stabilize_stored_cue_instructions(
                         &mut cue.instructions,
                         &spatial_selection_resolver,
@@ -344,6 +434,7 @@ pub fn handle_cue_events(
                         part.transitions = cue.transitions.clone();
                         part.transitions_by_attribute = cue.transitions_by_attribute.clone();
                         part.instructions = cue.instructions.clone();
+                        part.laser_layers = cue.laser_layers.clone();
                         part.tracking_flags = cue.tracking_flags;
                         Some(part)
                     }
@@ -399,8 +490,13 @@ pub fn handle_cue_events(
                     StoreMode::Replace => normalize_replace_store_mode_instructions(incoming),
                     _ => normalize_incoming_store_mode_instructions(incoming),
                 };
-                let skipped_whole_fixture_row =
-                    apply_store_mode(&mut part.instructions, incoming, *mode);
+                let skipped_whole_fixture_row = store_cue_values(
+                    &mut part.instructions,
+                    &mut part.laser_layers,
+                    incoming,
+                    &programmer.active_instructions().laser_layers,
+                    *mode,
+                );
                 stabilize_stored_cue_instructions(
                     &mut part.instructions,
                     &spatial_selection_resolver,
@@ -464,6 +560,8 @@ pub fn handle_cue_events(
                 if *part_id == 0 {
                     if let Some(cue) = recallable_cue {
                         programmer.clear();
+                        programmer.active_instructions_mut().laser_layers =
+                            cue.laser_layers.clone();
                         programmer.set_recalled_cue_timing_defaults(
                             cue.transitions.clone(),
                             cue.transitions_by_attribute.clone(),
@@ -506,6 +604,8 @@ pub fn handle_cue_events(
                 match recallable_cue.and_then(|cue| cue.part_by_id(*part_id).cloned()) {
                     Some(part) => {
                         programmer.clear();
+                        programmer.active_instructions_mut().laser_layers =
+                            part.laser_layers.clone();
                         programmer.set_recalled_cue_timing_defaults(
                             part.transitions.clone(),
                             part.transitions_by_attribute.clone(),

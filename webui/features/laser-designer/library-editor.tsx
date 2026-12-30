@@ -65,7 +65,7 @@ function NumberField(props: {
 }
 
 /** Render a local geometry preview. CSS animates rotations without rebuilding the scan. */
-function PatternPath(props: {
+export function PatternPath(props: {
   pattern: LaserPattern;
   layer?: LaserLayer;
   thumbnail?: boolean;

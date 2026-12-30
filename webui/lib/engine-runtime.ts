@@ -472,8 +472,11 @@ const mainThreadMessageHandlers = createMainThreadMessageHandlerRegistry({
   },
 });
 
+import { stopVirtualLasers } from "./laser-output";
+
 /** Marks the current websocket state as waiting for a fresh backend resync. */
 function markResyncPending(): void {
+  stopVirtualLasers();
   resetReactiveParameterStateQueue();
   setResyncComplete(false);
   setStoreAction(cueDefinitionsLoaded, "Start Resync", false);
@@ -698,6 +701,7 @@ export const engineRuntime = {
           log.trace(`Connection status change: ${msg.status}`);
           setConnectionStatus(msg.status);
           if (msg.status !== EngineRuntimeStatus.Connected) {
+            stopVirtualLasers();
             parameterStateDecoder.reset();
           }
           if (msg.status === EngineRuntimeStatus.Disconnected) {

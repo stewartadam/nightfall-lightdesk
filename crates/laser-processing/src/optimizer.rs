@@ -56,6 +56,8 @@ pub enum ScanError {
     StationaryStroke(usize),
     /// Index in the resampled cycle where the virtual dwell limit was exceeded.
     ExcessiveDwell(usize),
+    /// Optimized input lacks a blank boundary or moves too far in one interval.
+    InvalidStep(usize),
 }
 
 impl fmt::Display for ScanError {
@@ -66,6 +68,7 @@ impl fmt::Display for ScanError {
             Self::InvalidPosition(i) => write!(f, "Invalid position at source point {i}"),
             Self::StationaryStroke(i) => write!(f, "Stationary stroke at source point {i}"),
             Self::ExcessiveDwell(i) => write!(f, "Excessive dwell at scan sample {i}"),
+            Self::InvalidStep(i) => write!(f, "Invalid timing edge at scan sample {i}"),
         }
     }
 }
@@ -173,6 +176,68 @@ pub fn optimize(
         return Err(ScanError::InvalidRate);
     }
     let anchors = closed_path(samples)?;
+    let cycle = anchors.first().copied().into_iter().chain(
+        anchors
+            .windows(2)
+            .flat_map(|pair| intervals(pair[0], pair[1])),
+    );
+    account(cycle, points_per_second, target_hz)
+}
+
+/// Check a complete, already sampled cycle without changing its ordering or timing.
+/// Include the wrap interval, which may be the last blank step between layers.
+pub(crate) fn validate_cycle(
+    samples: &[Sample],
+    rate: u32,
+    hz: u32,
+) -> Result<OptimizedScan, ScanError> {
+    if rate == 0 || hz == 0 {
+        return Err(ScanError::InvalidRate);
+    }
+    if let Some(last) = samples.last() {
+        if !samples[0].blanked || !last.blanked {
+            return Err(ScanError::InvalidStep(0));
+        }
+        let mut previous = last;
+        let mut start = 0;
+        for (index, point) in samples.iter().enumerate() {
+            let [x, y] = point.position;
+            let [u, v] = previous.position;
+            let density = if point.blanked {
+                TRAVEL_DENSITY
+            } else {
+                DRAW_DENSITY
+            };
+            // A transform can introduce a few units of f32 roundoff on each axis.
+            let limit = density.recip() as f32 + 8.0 * f32::EPSILON;
+            if (x - u).hypot(y - v) > limit {
+                return Err(ScanError::InvalidStep(index));
+            }
+            if previous.blanked != point.blanked {
+                if previous.position != point.position {
+                    return Err(ScanError::InvalidStep(index));
+                }
+                if !point.blanked {
+                    start = index;
+                } else if samples[start..index]
+                    .iter()
+                    .all(|p| p.position == point.position)
+                {
+                    return Err(ScanError::StationaryStroke(start));
+                }
+            }
+            previous = point;
+        }
+    }
+    account(samples.iter().copied(), rate, hz)
+}
+
+/// Apply identical dwell, duration and whole-cycle budget checks to both input paths.
+fn account(
+    cycle: impl Iterator<Item = Sample>,
+    points_per_second: u32,
+    target_hz: u32,
+) -> Result<OptimizedScan, ScanError> {
     let mut diagnostics = ScanDiagnostics {
         budget: (points_per_second / target_hz) as usize,
         ..Default::default()
@@ -180,11 +245,6 @@ pub fn optimize(
     let mut output = Vec::new();
     let mut last_lit = None;
     let mut dwell = 0;
-    let cycle = anchors.first().copied().into_iter().chain(
-        anchors
-            .windows(2)
-            .flat_map(|pair| intervals(pair[0], pair[1])),
-    );
     for point in cycle {
         if point.blanked {
             diagnostics.blanked += 1;

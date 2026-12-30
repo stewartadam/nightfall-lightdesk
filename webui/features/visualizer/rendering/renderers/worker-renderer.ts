@@ -18,7 +18,9 @@ import * as Comlink from "comlink";
 import { unwrap } from "solid-js/store";
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { PerspectiveCamera, Scene, WebGPURenderer } from "three/webgpu";
+import type { LaserFrame } from "../../../../lib/laser-frame";
 import type { LaserLibrary } from "../../../../lib/laser-library";
+import { laserPreview } from "../../../../lib/laser-output";
 import {
   applySerializedConfig,
   createLogger,
@@ -113,7 +115,9 @@ export class WorkerRendererProxy implements IVisualizerRenderer {
   private readonly dmxSnapshot = new FixtureDmxSnapshot();
   /** Snapshot revision last handed to the mailbox; -1 forces the next post. */
   private postedDmxRevision = -1;
-  private postedLaserLibrary?: LaserLibrary;
+  private laserBusy = false;
+  private postedFrame?: LaserFrame;
+  private postedAssets?: LaserLibrary;
   /** Set while consecutive snapshot deliveries fail, so a failing streak logs once. */
   private dmxDeliveryFailing = false;
   private worker: Worker;
@@ -246,13 +250,6 @@ export class WorkerRendererProxy implements IVisualizerRenderer {
       ),
     );
     this.liveApi?.setFixtures(serialized);
-  }
-
-  /** Send authored data only on revision changes, leaving animation in the worker. */
-  setLaserLibrary(library: LaserLibrary): void {
-    if (this.disposed || this.postedLaserLibrary === library) return;
-    this.postedLaserLibrary = library;
-    this.workerApi.setLaserLibrary(library, performance.timeOrigin);
   }
 
   setSceneObjects(sceneObjects: readonly RenderableSceneObject[]): void {
@@ -532,6 +529,22 @@ export class WorkerRendererProxy implements IVisualizerRenderer {
     this.liveApi?.resetCamera();
   }
 
+  /** Bound the preview mailbox to one delivery and resend assets only on revision changes. */
+  postLaserFrame(frame: LaserFrame | undefined, library?: LaserLibrary) {
+    if (this.disposed || this.laserBusy || this.postedFrame === frame) return;
+    this.laserBusy = true;
+    void this.workerApi
+      .setLaserFrame(frame, library === this.postedAssets ? undefined : library)
+      .then(() => {
+        this.postedFrame = frame;
+        this.postedAssets = library;
+      })
+      .catch((error) => log.warn("Laser preview update failed", { error }))
+      .finally(() => {
+        this.laserBusy = false;
+      });
+  }
+
   /**
    * Start the color update loop.
    * Polls DMX parameters every animation frame, but converts and posts a
@@ -548,6 +561,8 @@ export class WorkerRendererProxy implements IVisualizerRenderer {
       }
 
       // Sample current DMX on the next frame after acknowledgement instead of building discarded snapshots.
+      const preview = laserPreview();
+      this.postLaserFrame(preview?.frame, preview?.assets.library);
       if (!this.dmxMailbox.busy) {
         const snapshot = this.dmxSnapshot.read(
           getParametersImmediate(),
@@ -1082,9 +1097,8 @@ const workerApi = {
     renderer.resize(width, height, devicePixelRatio),
   setFixtures: (fixtures: readonly RenderableFixture[]) =>
     renderer.setFixtures(fixtures),
-  /** Rebuild virtual projector layers from the same definitions as the designer. */
-  setLaserLibrary: (library: LaserLibrary, pageOrigin: number) =>
-    renderer.setLaserLibrary(library, pageOrigin),
+  setLaserFrame: (frame: LaserFrame | undefined, library?: LaserLibrary) =>
+    renderer.setLaserFrame(frame, library),
   setSceneObjects: (sceneObjects: readonly RenderableSceneObject[]) =>
     renderer.setSceneObjects(sceneObjects),
   setElementDmx: (fixtureUid: string, elementDmx: FixtureElementDmxMap) =>

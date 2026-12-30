@@ -121,6 +121,7 @@ pub(super) fn execute_cue_store_operation(
         cue.transitions = part.transitions;
         cue.transitions_by_attribute = part.transitions_by_attribute;
         cue.instructions = part.instructions;
+        cue.laser_layers = part.laser_layers;
         cue.tracking_flags = part.tracking_flags;
     } else {
         if cue.identifiers.label.trim().is_empty() {
@@ -364,6 +365,7 @@ pub fn cue_action_events(
                     cue.transitions = part.transitions;
                     cue.transitions_by_attribute = part.transitions_by_attribute;
                     cue.instructions = part.instructions;
+                    cue.laser_layers = part.laser_layers;
                     cue.tracking_flags = part.tracking_flags;
                 } else {
                     if cue.identifiers.label.trim().is_empty() {

@@ -121,12 +121,16 @@ test("virtual laser responds to dimming and zoom and disposes its cached geometr
   updateFixtureColors(instance, colors);
   const mesh = data.patterns.get("fan");
   assert.ok(mesh);
-  assert.deepEqual(mesh.material.color.toArray(), [0, 0.4, 0.8]);
+  assert.ok(mesh.material.color.b > 2.3);
+  assert.equal(mesh.material.color.g, mesh.material.color.b / 2);
+  const aperture = data.aperture.color.clone();
   const initial = mesh.scale.x;
   control.zoom = 1;
   updateFixtureColors(instance, colors);
   assert.equal(data.patterns.get("fan"), mesh);
   assert.ok(mesh.scale.x > initial);
+  assert.deepEqual(mesh.material.color.toArray(), [0, 0.4, 0.8]);
+  assert.ok(data.aperture.color.equals(aperture));
   control.intensity = 0;
   updateFixtureColors(instance, colors);
   assert.equal(mesh.visible, false);
@@ -175,7 +179,9 @@ test("layer animation advances with the render clock and reuses one sweep per la
   assert.ok(a.visible && b.visible);
   assert.equal(a.scale.x, builtin.scale.x / 2);
   assert.equal(a.rotation.z, -Math.PI / 6);
-  assert.deepEqual(b.material.color.toArray(), [0.2, 0.1, 0]);
+  assert.equal(b.material.color.r, a.material.color.r / 4);
+  assert.equal(b.material.color.g, b.material.color.r / 2);
+  assert.equal(b.material.color.b, 0);
   updateFixtureColors(instance, colors, library, 1);
   assert.equal(a.rotation.z, -Math.PI / 2);
   assert.equal(b.rotation.z, -Math.PI / 3);
@@ -190,6 +196,38 @@ test("layer animation advances with the render clock and reuses one sweep per la
   updateFixtureColors(instance, colors, edit, 2);
   assert.ok(!a.visible && !b.visible);
   assert.equal(data.aperture.color.getHex(), 0);
+  disposeFixtureWithRenderer(instance);
+});
+
+/** A concentrated scan stays bright when layered, without multiplying projector power. */
+test("tighter scans concentrate light while each layer shares projector time", async () => {
+  await loadWasmBridge();
+  const { instance, data } = projector();
+  const colors = new Map([
+    ["0", { red: 1, green: 0.5, blue: 0, intensity: 1, LayerMode: 1 }],
+  ]);
+  const library = crossedFans();
+  const [first, second] = library.projectors[0].layers;
+  second.intensity = 0;
+  library.patterns[0].scale = 100;
+  updateFixtureColors(instance, colors, library);
+  const fan = data.layers.get(first.id)!.mesh;
+  assert.equal(fan.material.color.r, 1);
+  const narrow = structuredClone(library);
+  narrow.patterns[0].scale = 4;
+  updateFixtureColors(instance, colors, narrow);
+  const brightness = fan.material.color.r;
+  assert.ok(brightness > 20);
+  const tiny = structuredClone(narrow);
+  tiny.patterns[0].scale = 1;
+  updateFixtureColors(instance, colors, tiny);
+  assert.ok(fan.material.color.r > brightness && fan.material.color.r < 65);
+  const duplicate = structuredClone(narrow);
+  duplicate.projectors[0].layers[1] = { ...first, id: second.id };
+  updateFixtureColors(instance, colors, duplicate);
+  const copy = data.layers.get(second.id)!.mesh;
+  assert.equal(fan.material.color.r, brightness / 2);
+  assert.equal(copy.material.color.r, brightness / 2);
   disposeFixtureWithRenderer(instance);
 });
 

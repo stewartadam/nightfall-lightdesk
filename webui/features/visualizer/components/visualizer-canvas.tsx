@@ -45,7 +45,6 @@ import {
   registerKeyboardShortcut,
   useKeyboardShortcut,
 } from "../../../lib/keyboardShortcuts";
-import { laserLibrary } from "../../../lib/laser-library";
 import { getLogger } from "../../../lib/logger";
 import { setStoreAction } from "../../../lib/nanostore-action";
 import {
@@ -1007,7 +1006,6 @@ export const VisualizerCanvas: Component<VisualizerCanvasProps> = (props) => {
 
   useVisualizerRendererSync({
     renderer,
-    laserLibrary: useShallowStore(laserLibrary),
     fixtures,
     sceneObjects,
     selectedUids: selectedVisualizerUids,

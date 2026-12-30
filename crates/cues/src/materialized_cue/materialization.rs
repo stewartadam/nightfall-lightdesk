@@ -933,7 +933,11 @@ impl MaterializedCue {
     }
 
     /// Merges an ordered materialized part layer into this cue's aggregate state.
-    fn append_materialized_part_layer(&mut self, part_layer: MaterializedCue) {
+    fn append_materialized_part_layer(
+        &mut self,
+        part_layer: MaterializedCue,
+        part_index: Option<usize>,
+    ) {
         let has_renderable_values =
             !part_layer.values.absolute.is_empty() || !part_layer.values.relative.is_empty();
         if has_renderable_values
@@ -942,6 +946,7 @@ impl MaterializedCue {
             || !part_layer.release_values.is_empty()
         {
             self.part_layers.push(MaterializedCuePartLayer {
+                part_index,
                 values: part_layer.values.clone(),
                 lookahead_parameters: part_layer.lookahead_parameters.clone(),
                 release_values: part_layer.release_values.clone(),
@@ -1054,9 +1059,9 @@ impl MaterializedCue {
             selection_resolver,
             cue.lookahead.unwrap_or_default(),
         );
-        mcue.append_materialized_part_layer(cue_body_layer);
+        mcue.append_materialized_part_layer(cue_body_layer, None);
 
-        for part in &cue.parts {
+        for (index, part) in cue.parts.iter().enumerate() {
             let part_transition = Self::inherited_part_transition(cue, part);
             let part_attribute_transitions = Self::inherited_part_attribute_transitions(cue, part);
             let part_layer = Self::materialize_part_layer(
@@ -1071,7 +1076,7 @@ impl MaterializedCue {
                 selection_resolver,
                 part.lookahead.unwrap_or_default(),
             );
-            mcue.append_materialized_part_layer(part_layer);
+            mcue.append_materialized_part_layer(part_layer, Some(index));
         }
 
         mcue

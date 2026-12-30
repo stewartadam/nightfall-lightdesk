@@ -130,6 +130,8 @@ export type AnyCommand =
 
 /** Union of websocket payloads handled on the main thread. */
 export type AnyWsMessage =
+  | { type: "LaserAssets"; data: import("../laser-frame").LaserAssets }
+  | { type: "LaserPlayback"; data: import("../laser-frame").LaserFrame }
   | types.AudioWsMessage
   | types.BackupWsMessage
   | types.BoardWsMessage

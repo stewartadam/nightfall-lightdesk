@@ -20,6 +20,10 @@ use crate::resources::{Programmer, ProgrammerMode, RecalledCueTimingDefaults};
 /// Captures the complete state of a programmer for restoration.
 #[derive(Debug, Clone, Serialize, Deserialize, EnginePayload)]
 pub struct RestoreProgrammerState {
+    /// Restore stable projector references along with ordinary programmer rows.
+    pub live_layers: Vec<nightfall_laser_model::playback::LayerAssertion>,
+    /// Blind edits never replace live laser overrides.
+    pub blind_layers: Vec<nightfall_laser_model::playback::LayerAssertion>,
     /// Live mode instructions
     pub live_instructions: Vec<(Uuid, BoundAssertionSet)>,
     /// Blind mode instructions
@@ -60,6 +64,8 @@ fn capture_restore_programmer_state(programmer: &Programmer) -> RestoreProgramme
 
     RestoreProgrammerState {
         live_instructions: live,
+        live_layers: programmer.live_instructions.laser_layers.clone(),
+        blind_layers: programmer.blind_instructions.laser_layers.clone(),
         blind_instructions: blind,
         mode: programmer.mode,
         active_selection: programmer.active_selection.clone(),
@@ -125,7 +131,7 @@ impl Undoable for ProgrammerCommand {
                     programmer.active_selection.clone(),
                 )))
             }
-            ProgrammerCommand::ClearProgrammerValues => {
+            ProgrammerCommand::ClearProgrammerValues | ProgrammerCommand::ProgramLayers { .. } => {
                 Some(Box::new(capture_restore_programmer_state(programmer)))
             }
             ProgrammerCommand::ReleaseProgrammerValues { .. } => {
@@ -173,6 +179,7 @@ impl Undoable for ProgrammerCommand {
         match self {
             ProgrammerCommand::ClearProgrammer => "Clear Programmer".to_string(),
             ProgrammerCommand::ClearProgrammerSelection => "Clear Selection".to_string(),
+            ProgrammerCommand::ProgramLayers { .. } => "Program laser layers".to_string(),
             ProgrammerCommand::ClearProgrammerValues => "Clear Values".to_string(),
             ProgrammerCommand::ReleaseProgrammerValues { .. } => {
                 "Release Programmer Values".to_string()
@@ -366,6 +373,8 @@ mod tests {
         app.world_mut()
             .resource_mut::<Messages<EngineOperationEnvelope<RestoreProgrammerState>>>()
             .write(EngineOperationEnvelope::detached(RestoreProgrammerState {
+                live_layers: vec![],
+                blind_layers: vec![],
                 live_instructions: Vec::new(),
                 blind_instructions: Vec::new(),
                 mode: ProgrammerMode::Blind,
@@ -396,6 +405,8 @@ mod tests {
         app.world_mut()
             .resource_mut::<Messages<EngineOperationEnvelope<RestoreProgrammerState>>>()
             .write(EngineOperationEnvelope::detached(RestoreProgrammerState {
+                live_layers: vec![],
+                blind_layers: vec![],
                 live_instructions: Vec::new(),
                 blind_instructions: Vec::new(),
                 mode: ProgrammerMode::Blind,
@@ -499,6 +510,8 @@ mod tests {
                     command_id,
                     command_id.into(),
                     RestoreProgrammerState {
+                        live_layers: vec![],
+                        blind_layers: vec![],
                         live_instructions: vec![(restored_uid, BoundAssertionSet::default())],
                         blind_instructions: Vec::new(),
                         mode: ProgrammerMode::Live,

@@ -64,6 +64,14 @@ pub fn handle_undo_events(
         // Clear current state
         programmer.live_instructions.clear();
         programmer.blind_instructions.clear();
+        programmer
+            .live_instructions
+            .laser_layers
+            .clone_from(&event.operation.live_layers);
+        programmer
+            .blind_instructions
+            .laser_layers
+            .clone_from(&event.operation.blind_layers);
 
         // Restore live instructions
         for (uuid, instruction) in &event.operation.live_instructions {

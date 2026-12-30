@@ -81,6 +81,16 @@ pub(super) fn release_programmer_values(
             .into_value()
     });
 
+    if attributes.is_empty() || attributes.iter().any(|attr| attr.key() == "LayerMode") {
+        programmer
+            .active_instructions_mut()
+            .laser_layers
+            .retain(|item| {
+                selection_filter.as_ref().is_some_and(|fixtures| {
+                    !fixtures.iter().any(|f| f.fixture_uid == item.fixture_uid)
+                })
+            });
+    }
     let mut updates: Vec<(uuid::Uuid, BoundAssertionSet)> = Vec::new();
     let mut removals: Vec<uuid::Uuid> = Vec::new();
     let mut additions: Vec<BoundAssertionSet> = Vec::new();

@@ -4778,6 +4778,7 @@ dependencies = [
  "nightfall-flow",
  "nightfall-fx",
  "nightfall-io",
+ "nightfall-laser-playback",
  "nightfall-macros",
  "nightfall-park",
  "nightfall-programming",
@@ -4879,6 +4880,7 @@ dependencies = [
  "nightfall-fixtures",
  "nightfall-instances",
  "nightfall-io",
+ "nightfall-laser-model",
  "nightfall-lookahead",
  "nightfall-lookahead-projection",
  "nightfall-playback-planner",
@@ -5333,6 +5335,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "nightfall-laser-playback"
+version = "0.1.0-beta.2"
+dependencies = [
+ "bevy_app",
+ "bevy_ecs",
+ "nightfall",
+ "nightfall-compositor",
+ "nightfall-cues",
+ "nightfall-dmx",
+ "nightfall-engine",
+ "nightfall-fixtures",
+ "nightfall-instances",
+ "nightfall-laser-model",
+ "nightfall-programming",
+ "nightfall-showfile",
+ "nightfall-workspace-hack",
+ "serde",
+ "web-time",
+]
+
+[[package]]
 name = "nightfall-laser-processing"
 version = "0.1.0-beta.2"
 dependencies = [
@@ -5560,6 +5583,7 @@ dependencies = [
  "nightfall-fixture-model",
  "nightfall-fixtures",
  "nightfall-instances",
+ "nightfall-laser-model",
  "nightfall-selection",
  "nightfall-selection-runtime",
  "nightfall-undo",

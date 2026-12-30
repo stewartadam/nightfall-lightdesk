@@ -11,6 +11,7 @@ moonshine-kind.workspace = true
 nightfall = { path = "../common" }
 nightfall-compositor = { path = "../compositor" }
 nightfall-cues = { path = "../cues" }
+nightfall-laser-model = { path = "../laser-model" }
 nightfall-engine = { path = "../engine" }
 nightfall-dmx = { path = "../dmx" }
 nightfall-fixtures = { path = "../fixtures" }

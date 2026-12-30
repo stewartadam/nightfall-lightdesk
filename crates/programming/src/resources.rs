@@ -27,6 +27,8 @@ pub struct ProgrammerInstruction {
 /// Maintains insertion order while allowing efficient lookups by UUID
 #[derive(Debug, Default, Clone)]
 pub struct ProgrammerInstructions {
+    /// Sparse overrides for stable laser layers, isolated between live and blind buffers.
+    pub laser_layers: Vec<nightfall_laser_model::playback::LayerAssertion>,
     instructions: Vec<ProgrammerInstruction>,
     lookup: HashMap<Uuid, usize>, // Maps UUID to index in instructions
 }
@@ -56,6 +58,7 @@ impl ProgrammerInstructions {
     pub fn new() -> Self {
         Self {
             instructions: Vec::new(),
+            laser_layers: Vec::new(),
             lookup: HashMap::new(),
         }
     }
@@ -118,6 +121,7 @@ impl ProgrammerInstructions {
 
     /// Clear all instructions
     pub fn clear(&mut self) {
+        self.laser_layers.clear();
         self.instructions.clear();
         self.lookup.clear();
     }
@@ -143,7 +147,7 @@ impl ProgrammerInstructions {
 
     /// Check if the instruction buffer is empty
     pub fn is_empty(&self) -> bool {
-        self.instructions.is_empty()
+        self.instructions.is_empty() && self.laser_layers.is_empty()
     }
 
     /// Move an instruction to the end of the vector (so it's applied last)
@@ -299,6 +303,11 @@ impl Programmer {
             self.live_instructions
                 .insert(instruction.id, instruction.instruction);
         }
+        crate::events::store_layers(
+            &mut self.live_instructions.laser_layers,
+            &self.blind_instructions.laser_layers,
+            crate::events::StoreMode::Merge,
+        );
         self.blind_instructions.clear();
     }
 

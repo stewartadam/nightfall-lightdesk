@@ -62,6 +62,7 @@
     ],
     "cross-plugin": [
       "nightfall-boards",
+      "nightfall-laser-playback",
       "nightfall-macros",
       "nightfall-park",
       "nightfall-references",

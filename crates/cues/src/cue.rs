@@ -138,6 +138,10 @@ fn flatten_bound_instructions(instructions: Vec<BoundAssertionSet>) -> Vec<Bound
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[typeshare::typeshare]
 pub struct CuePart {
+    /// Typed projector overrides independent of numeric fixture attributes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[typeshare(serialized_as = "Option<Vec<LayerAssertion>>")]
+    pub laser_layers: Vec<nightfall_laser_model::playback::LayerAssertion>,
     /// Identifiers for the cue part. Part IDs are scoped to their parent cue.
     pub identifiers: Identifiers,
     /// Default transition that applies to all attributes in this part
@@ -205,6 +209,10 @@ impl CuePart {
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[typeshare::typeshare]
 pub struct Cue {
+    /// Sparse layer instructions tracked with the cue's LTP values.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[typeshare(serialized_as = "Option<Vec<LayerAssertion>>")]
+    pub laser_layers: Vec<nightfall_laser_model::playback::LayerAssertion>,
     /// Identifiers for the cue
     pub identifiers: Identifiers,
     /// Defines how *this* cue will be triggered

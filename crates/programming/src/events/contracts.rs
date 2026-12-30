@@ -79,6 +79,11 @@ pub enum ProgrammerAttributeSource {
 #[serde(tag = "type", content = "data")]
 #[serde(deny_unknown_fields)]
 pub enum ProgrammerCommand {
+    /// Record typed pattern references and numeric overrides for selected projector layers.
+    ProgramLayers {
+        /// The whole edit is rejected if any target or control is invalid.
+        assertions: Vec<nightfall_laser_model::playback::LayerAssertion>,
+    },
     /// Clear selection if present; otherwise clear active programmer values
     ClearProgrammer,
     /// Clear the active selection in the programmer
@@ -298,6 +303,7 @@ impl ProgrammerCommand {
             }
             ProgrammerCommand::AddProgrammerInstruction { .. }
             | ProgrammerCommand::AddProgrammerInstructionWithActiveSelection(_)
+            | ProgrammerCommand::ProgramLayers { .. }
             | ProgrammerCommand::ApplyAttributeOperations { .. }
             | ProgrammerCommand::SetProgrammerSelection(_)
             | ProgrammerCommand::SetProgrammerSpatialSelection(_)

@@ -54,6 +54,7 @@ mod color_path;
 mod fan;
 mod fixture_evaluation;
 mod laser_inspector;
+mod virtual_laser_dac;
 
 pub use fixture_evaluation::{fixture_reading_stride, FixtureChannelEvaluator};
 

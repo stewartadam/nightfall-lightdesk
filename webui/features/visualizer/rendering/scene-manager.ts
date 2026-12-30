@@ -18,6 +18,7 @@ import {
   type Scene,
   type WebGPURenderer,
 } from "three/webgpu";
+import { freshLaserFrame, type LaserFrame } from "../../../lib/laser-frame";
 import type { LaserLibrary } from "../../../lib/laser-library";
 import { createLogger } from "../../../lib/logger";
 import type { SelectionTarget } from "../../../lib/selection-targets";
@@ -34,7 +35,12 @@ import {
   type ExtendedFixtureInstance,
   updateFixtureColors,
 } from "./fixture-renderers";
+import {
+  type LaserControls,
+  updateVirtualLaser,
+} from "./fixture-renderers/virtual-laser-renderer";
 import { updateGdtfJoints } from "./gdtf-joints";
+import type { EmitterColor as LaserColor } from "./geometry-builder";
 import { type EmitterColor, updateEmitterColors } from "./geometry-builder";
 import type { QualityProfile } from "./quality-profile";
 import type {
@@ -84,8 +90,15 @@ function strobeAdjustedIntensity(
  * Delegates fixture lifecycle to FixtureManager and handles emitter color updates.
  */
 export class SceneManager {
-  private laserLibrary?: LaserLibrary;
-  private laserTimeOffsetMs = 0;
+  private readonly laserColors = new Map<string, LaserColor & LaserControls>();
+  private laserFrame?: LaserFrame;
+  private playbackLibrary?: LaserLibrary;
+
+  /** Keep the authored library distinct from an atomic playback snapshot. */
+  setLaserFrame(frame: LaserFrame | undefined, library?: LaserLibrary): void {
+    if (!frame || library) this.playbackLibrary = library;
+    this.laserFrame = frame;
+  }
   private fixtureManager: FixtureManager;
   private sceneObjectManager: SceneObjectManager;
   private beamManager: BeamManager;
@@ -120,15 +133,36 @@ export class SceneManager {
     this.syncLaserVisibility();
   }
 
-  /** Refresh the aperture view after animation, including moving stage geometry. */
+  /** Independently refresh or blank every projector, even when the DMX batch is empty. */
   renderLaserDepth(renderer: WebGPURenderer): void {
-    if (!this.getBeamsEnabled()) return;
+    const frame = this.laserFrame;
+    const fresh =
+      frame &&
+      freshLaserFrame(frame, performance.timeOrigin + performance.now());
     for (const instance of this.fixtureManager
       .getAllFixtureInstances()
       .values()) {
       const laser = instance.laserData;
+      if (!laser) continue;
+      const values = fresh ? frame.projectors[laser.uid] : undefined;
+      this.laserColors.clear();
+      if (values && (values.Red > 0 || values.Green > 0 || values.Blue > 0)) {
+        this.laserColors.set(laser.elementLabel, {
+          ...values,
+          red: values.Red ?? 0,
+          green: values.Green ?? 0,
+          blue: values.Blue ?? 0,
+          intensity: values.Intensity ?? 0,
+          zoom: values.Zoom,
+        });
+      }
+      updateVirtualLaser(
+        laser,
+        this.laserColors,
+        this.playbackLibrary,
+        (values?.ShowTimeMs ?? frame?.published_ms ?? 0) / 1000,
+      );
       if (
-        laser &&
         instance.group.visible &&
         laser.sweep.visible &&
         laser.sweep.children.some((mesh) => mesh.visible)
@@ -493,13 +527,6 @@ export class SceneManager {
     return selectedUids;
   }
 
-  /** Retain definitions across render frames and fixture rebuilds. */
-  setLaserLibrary(library: LaserLibrary, pageOrigin: number): void {
-    this.laserLibrary = library;
-    // Worker clocks start at worker creation. Express all phases in page time.
-    this.laserTimeOffsetMs = performance.timeOrigin - pageOrigin;
-  }
-
   /**
    * Update DMX parameter state for a single fixture's elements.
    * Used by the renderer API to push DMX values per-fixture.
@@ -510,7 +537,7 @@ export class SceneManager {
     now = performance.now(),
   ): void {
     const instance = this.fixtureManager.getFixtureInstance(fixtureUid);
-    if (!instance) return;
+    if (!instance || instance.laserData) return;
 
     // Reuse this fixture's color records; strobes advance on every frame.
     let colorState = this.fixtureColors.get(instance);
@@ -526,13 +553,7 @@ export class SceneManager {
 
     // Use appropriate update function based on renderer type
     if (instance.rendererType !== "gdtf") {
-      // Non-GDTF renderers (LED bar, strobe, moving head) use label-based keys
-      updateFixtureColors(
-        instance,
-        colorMap,
-        this.laserLibrary,
-        (this.laserTimeOffsetMs + now) / 1000,
-      );
+      updateFixtureColors(instance, colorMap);
       this.beamUpdater.updateFixtureBeam(fixtureUid, instance, colorMap);
     } else {
       // GDTF renderer uses label-based emitter mapping

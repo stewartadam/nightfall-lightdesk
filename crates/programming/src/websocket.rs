@@ -110,6 +110,7 @@ fn should_broadcast_programmer_update(command: &ProgrammerCommand) -> bool {
             | ProgrammerCommand::ReleaseProgrammerValues { .. }
             | ProgrammerCommand::AddProgrammerInstruction { .. }
             | ProgrammerCommand::AddProgrammerInstructionWithActiveSelection(..)
+            | ProgrammerCommand::ProgramLayers { .. }
             | ProgrammerCommand::ApplyAttributeOperations { .. }
             | ProgrammerCommand::SetProgrammerSelection(..)
             | ProgrammerCommand::SetProgrammerSpatialSelection(..)

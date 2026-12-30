@@ -148,7 +148,7 @@ test("disposed worker proxy ignores late calls without throwing", async () => {
   proxy.pause();
   proxy.resume();
   proxy.setFixtures([]);
-  proxy.setLaserLibrary({ patterns: [], projectors: [] });
+  proxy.postLaserFrame(undefined);
   proxy.setSceneObjects([]);
   proxy.setElementDmxBatch(new Map());
   proxy.setSelection(["fixture"]);
@@ -174,20 +174,21 @@ test("disposed worker proxy ignores late calls without throwing", async () => {
 });
 
 /** A paused workspace resuming with the same definitions must not repost the library. */
-test("virtual laser worker receives only changed library snapshots and the shared clock origin", async () => {
+test("virtual laser worker receives only changed library snapshots", async () => {
   const { proxy, calls } = await createProxy();
   const first = { patterns: [], projectors: [] };
-  proxy.setLaserLibrary(first);
-  proxy.pause();
-  proxy.resume();
-  proxy.setLaserLibrary(first);
-  runAnimationFrame();
+  const frame = { seq: 1, generation: 1, published_ms: 0, projectors: {} };
+  proxy.postLaserFrame(frame, first);
+  await settle();
+  proxy.postLaserFrame({ ...frame, seq: 2 }, first);
+  await settle();
   const second = { ...first };
-  proxy.setLaserLibrary(second);
-  const posts = calls.filter((call) => call.method === "setLaserLibrary");
-  assert.equal(posts.length, 2);
-  assert.equal(posts[0].args[0], first);
-  assert.equal(posts[1].args[0], second);
-  assert.equal(posts[1].args[1], performance.timeOrigin);
+  proxy.postLaserFrame({ ...frame, seq: 3, generation: 2 }, second);
+  await settle();
+  const posts = calls.filter((call) => call.method === "setLaserFrame");
+  assert.equal(posts.length, 3);
+  assert.equal(posts[0].args[1], first);
+  assert.equal(posts[1].args[1], undefined);
+  assert.equal(posts[2].args[1], second);
   proxy.dispose();
 });

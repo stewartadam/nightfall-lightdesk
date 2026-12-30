@@ -12,7 +12,11 @@ The full-workspace Designer and the Visualizer use the same Rust scan processor 
 
 Processing currently handles ordered monochrome paths. The optimizer removes redundant collinear vertices, retains explicit blanking and dwell, and uses 64 intervals per normalized unit lit and 16 blanked. More than two identical consecutive lit samples or a stationary stroke cause rejection. These constants exercise the virtual model and carry no physical safety claim. The [original feasibility traces](laser-feasibility.md) describe generator inputs before resampling.
 
-The engineering prototype clips paths against rectangular exclusions before resampling. The simulated DAC holds one pending cycle, accounts for remaining playback time and latches faults including publication expiry. It runs in tests with an injected clock. It has no connection to an output service. Named zones, calibration, host authorization, hardware communication and feedback remain outside this prototype. The phase exit criteria below still apply.
+The engineering prototype clips paths against rectangular exclusions before resampling. A worker runs one WASM virtual DAC per patched projector. The engine publishes merged logical controls after output processing, with a generation for the patch and shared library. The preview and simulation reconstruct geometry independently. A 500 ms monotonic publication deadline blanks the preview and latches a simulated DAC fault. Restarting the simulation starts a new session. This exercises monochrome motion and blanking. Named zones, calibration, hardware communication, host authorization and device feedback remain outside this prototype.
+
+The four-projector regression exercises animated layers, undo, layout switching, cue recall and a tight fan. The native variant also saves and reopens the showfile. The embedded demo has no named showfile storage. Its test reopens the workspace and recalls the cue in memory. Tight scans use capped inverse angular spread for preview brightness. This is a visual approximation without a calibrated power model.
+
+The [reference rehearsal](laser-reference-show.md) uses existing desk groups, blueprint, cues, master, clips, Step FX and Board controls. [Live pool and cue overrides](laser-layers.md) use stable IDs with separate programmer and cue storage. Delayed cuts and parameter fades use ordinary fixture timing. Author a fade through black as a dimmer fade out, a dark selector change and a fade up. The current model does not schedule automatic path morphs or a per-layer speed ramp.
 
 ## Delivery order
 

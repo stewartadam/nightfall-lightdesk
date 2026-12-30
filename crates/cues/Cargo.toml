@@ -15,6 +15,7 @@ nightfall = { path = "../common" }
 nightfall-cmd-parse = { path = "../cmd-parse" }
 nightfall-compositor = { path = "../compositor" }
 nightfall-engine = { path = "../engine" }
+nightfall-laser-model = { path = "../laser-model" }
 nightfall-clips = { path = "../clips" }
 nightfall-dmx = { path = "../dmx" }
 nightfall-fixtures = { path = "../fixtures" }

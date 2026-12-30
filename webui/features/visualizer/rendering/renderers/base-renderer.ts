@@ -13,6 +13,7 @@
  * including scene management, fixture handling, and selection.
  */
 
+import type { LaserFrame } from "../../../../lib/laser-frame";
 import type { LaserLibrary } from "../../../../lib/laser-library";
 import { createLogger } from "../../../../lib/logger";
 import type { SelectionTarget } from "../../../../lib/selection-targets";
@@ -155,14 +156,6 @@ export abstract class BaseVisualizerRenderer implements IVisualizerRenderer {
     );
   }
 
-  /** Replace immutable pattern definitions independently of the DMX stream. */
-  setLaserLibrary(
-    library: LaserLibrary,
-    pageOrigin = performance.timeOrigin,
-  ): void {
-    if (!this.disposed) this.sceneManager?.setLaserLibrary(library, pageOrigin);
-  }
-
   setElementDmx(fixtureUid: string, elementDmx: FixtureElementDmxMap): void {
     this.sceneManager?.updateSingleFixtureDmx(fixtureUid, elementDmx);
   }
@@ -176,6 +169,11 @@ export abstract class BaseVisualizerRenderer implements IVisualizerRenderer {
     for (const [fixtureUid, elements] of batch) {
       this.sceneManager?.updateSingleFixtureDmx(fixtureUid, elements, now);
     }
+  }
+
+  /** Forward versioned control snapshots separately from infrequent pattern changes. */
+  setLaserFrame(frame: LaserFrame | undefined, library?: LaserLibrary): void {
+    this.sceneManager?.setLaserFrame(frame, library);
   }
 
   setSelection(selectedUids: string[]): void {

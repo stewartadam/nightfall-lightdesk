@@ -27,6 +27,8 @@ mod values;
 /// Cohesive runtime state used while mutating programmer selection and instructions.
 #[derive(SystemParam)]
 pub struct ProgrammerMutationState<'w> {
+    /// Validate typed projector edits against the most recent shared library.
+    values: Option<Res<'w, SettingsValues>>,
     /// Publishes terminal command outcomes and non-terminal notices.
     responder: CommandResponder<'w>,
     /// Active programmer selection, instructions, and recalled-cue context.
@@ -103,6 +105,94 @@ pub fn handle_programmer_events(
 ) {
     for event in events_reader.read() {
         match &event.command {
+            ProgrammerCommand::ProgramLayers { assertions } => {
+                let id = event.command_id.into();
+                let library = state
+                    .values
+                    .as_ref()
+                    .and_then(|values| values.current("laser_library"))
+                    .and_then(|value| serde_json::from_value(value.clone()).ok());
+                let mut track = nightfall_laser_model::playback::LayerTrack::default();
+                let result = library
+                    .as_ref()
+                    .ok_or("Missing laser library")
+                    .and_then(|library| track.apply(library, assertions));
+                if let Err(reason) = result {
+                    write_command_error(
+                        &mut state.responder,
+                        id,
+                        "programmer.invalid_laser_layer",
+                        reason.to_owned(),
+                    );
+                    continue;
+                }
+                let mut projectors = Vec::new();
+                for item in assertions {
+                    if projectors.contains(&item.fixture_uid) {
+                        continue;
+                    }
+                    let patched = state
+                        .fixture_data
+                        .inner
+                        .get(item.fixture_uid)
+                        .ok()
+                        .is_some_and(|f| {
+                            f.layout
+                                == Some(nightfall_fixtures::prelude::FixtureLayout::VirtualLaser)
+                        });
+                    if !patched {
+                        write_command_error(
+                            &mut state.responder,
+                            id,
+                            "programmer.invalid_laser_target",
+                            "Select a patched virtual projector".to_owned(),
+                        );
+                        projectors.clear();
+                        break;
+                    }
+                    projectors.push(item.fixture_uid);
+                }
+                if assertions.is_empty() {
+                    write_command_error(
+                        &mut state.responder,
+                        id,
+                        "programmer.empty_laser_edit",
+                        "Select a layer".to_owned(),
+                    );
+                    continue;
+                }
+                if projectors.is_empty() {
+                    continue;
+                }
+                for fixture_uid in projectors {
+                    let mut values = AssertionSet::default();
+                    values.values.insert(
+                        Attribute::Custom {
+                            label: "LayerMode".to_owned(),
+                        },
+                        ValueSource::Inline(ParameterValue::AbsolutePercent { value: 1.0.into() }),
+                    );
+                    add_programmer_instruction_with_overrides(
+                        &mut state.programmer,
+                        BoundAssertionSet {
+                            selection: SelectionExpr::Resolved(vec![FixtureRef {
+                                fixture_uid,
+                                index: None,
+                            }])
+                            .into(),
+                            assertions: values,
+                        },
+                        &state.spatial_selection_resolver,
+                        &state.fixture_data,
+                    );
+                }
+                super::cues::store_layers(
+                    &mut state.programmer.active_instructions_mut().laser_layers,
+                    assertions,
+                    StoreMode::Merge,
+                );
+                write_command_success(&mut state.responder, id);
+            }
             ProgrammerCommand::ClearProgrammer
             | ProgrammerCommand::ClearProgrammerSelection
             | ProgrammerCommand::ClearProgrammerValues

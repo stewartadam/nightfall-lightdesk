@@ -16,6 +16,7 @@ import {
 import type * as types from "../../types";
 import { setAttributeMetadata } from "../attribute-metadata";
 import { jsonValuesEqual } from "../json-equal";
+import { acceptLaserAssets, acceptLaserFrame } from "../laser-output";
 import { getLogger } from "../logger";
 import { setStoreAction } from "../nanostore-action";
 import { opaqueToSolidStores } from "../solid-opaque";
@@ -29,6 +30,12 @@ const log = getLogger(import.meta.url);
 export function registerFixtureHandlers(
   registry: WsMessageHandlerRegistry<AnyWsMessage>,
 ): void {
+  registry.register("LaserAssets", (message) =>
+    acceptLaserAssets(message.data),
+  );
+  registry.register("LaserPlayback", (message, delivery) =>
+    acceptLaserFrame(message.data, delivery.postedAtMs),
+  );
   registry.register("FixtureDefinitions", (message) => {
     const previous = fixtures.get();
     for (const fixture of message.data) {

@@ -14,7 +14,7 @@ use std::time::Duration;
 use crate::{
     Sample,
     freshness::PublicationWindow,
-    optimizer::{ScanDiagnostics, ScanError, optimize},
+    optimizer::{ScanDiagnostics, ScanError, optimize, validate_cycle},
     zoning::{ExclusionRect, ZoneError, apply_exclusions},
 };
 
@@ -33,6 +33,8 @@ pub enum Inhibit {
     OverBudget(ScanDiagnostics),
     /// The submitted mapping or artwork could not be processed.
     Mapping(ZoneError),
+    /// A supplied cycle would require masking and a fresh optimization.
+    MaskedCycle,
     /// A commanded motion failed validation.
     Motion(ScanError),
 }
@@ -43,13 +45,14 @@ pub struct Publication<'a> {
     pub published_at: Duration,
     /// Absolute deadline for this cycle.
     pub deadline: Duration,
-    /// Geometry before resampling.
+    /// Geometry before resampling, or a complete cycle for submit_cycle.
     pub source: &'a [Sample],
 }
 
 /// One simulation session. Replacing the session discards all queued work.
 pub struct VirtualDac {
     clock: PublicationWindow,
+    initial: Option<Duration>,
     rate: u32,
     target_hz: u32,
     masks: Vec<ExclusionRect>,
@@ -69,6 +72,7 @@ impl VirtualDac {
     ) -> Self {
         Self {
             clock: PublicationWindow::new(start, max_age),
+            initial: Some(start),
             rate,
             target_hz,
             masks,
@@ -112,12 +116,35 @@ impl VirtualDac {
         self.fault.as_ref()
     }
 
-    /// Accept a strictly newer publication after session start. Ignore duplicates
+    /// Accept artwork at or after session start. Ignore duplicate publications
     /// without extending expiry. A blank publication always cancels queued work.
     pub fn submit(&mut self, now: Duration, frame: Publication<'_>) -> Option<ScanDiagnostics> {
-        if self.poll(now).is_some() || !self.clock.publish(frame.published_at, now) {
+        self.enqueue(now, frame, false)
+    }
+
+    /// Validate final projector coordinates and timing without re-optimizing a composed cycle.
+    pub fn submit_cycle(
+        &mut self,
+        now: Duration,
+        frame: Publication<'_>,
+    ) -> Option<ScanDiagnostics> {
+        self.enqueue(now, frame, true)
+    }
+
+    /// Both input forms share publication expiry, masking, budget checks and playback.
+    fn enqueue(
+        &mut self,
+        now: Duration,
+        frame: Publication<'_>,
+        sampled: bool,
+    ) -> Option<ScanDiagnostics> {
+        if self.poll(now).is_some()
+            || (self.initial != Some(frame.published_at)
+                && !self.clock.publish(frame.published_at, now))
+        {
             return None;
         }
+        self.initial = None;
         let path = match apply_exclusions(frame.source, &self.masks) {
             Ok(path) => path,
             Err(error) => {
@@ -125,7 +152,16 @@ impl VirtualDac {
                 return None;
             }
         };
-        let scan = match optimize(&path, self.rate, self.target_hz) {
+        let candidate = if sampled {
+            if path != frame.source {
+                self.inhibit(Inhibit::MaskedCycle);
+                return None;
+            }
+            validate_cycle(&path, self.rate, self.target_hz)
+        } else {
+            optimize(&path, self.rate, self.target_hz)
+        };
+        let scan = match candidate {
             Ok(scan) => scan,
             Err(error) => {
                 self.inhibit(Inhibit::Motion(error));
@@ -176,6 +212,108 @@ mod tests {
     /// Start a new simulation with an unambiguous 50 ms expiry.
     fn sink() -> VirtualDac {
         VirtualDac::new(ms(0), ms(50), 30_000, 30, vec![])
+    }
+
+    /// A composed cycle must reach the sink exactly once without losing timed samples.
+    #[test]
+    fn optimized_input_preserves_every_sample_and_initial_timestamp() {
+        for shape in [
+            ReferencePattern::Fan,
+            ReferencePattern::Circle,
+            ReferencePattern::Tunnel,
+            ReferencePattern::Line,
+            ReferencePattern::Wave,
+            ReferencePattern::Disconnected,
+        ] {
+            let scan = optimize(&shape.scan(1000).unwrap(), 30_000, 30).unwrap();
+            let mut dac = sink();
+            assert_eq!(
+                dac.submit_cycle(ms(1), frame(&scan.samples, 0)),
+                Some(scan.diagnostics)
+            );
+            assert_eq!(dac.play(ms(1)), scan.samples);
+            assert!(dac.submit_cycle(ms(2), frame(&scan.samples, 0)).is_none());
+            assert!(dac.play(ms(30)).is_empty());
+        }
+    }
+
+    /// A pre-sampled frame cannot bypass mapping, budget, motion, closure or expiry.
+    #[test]
+    fn untrusted_cycles_fail_closed() {
+        let source = ReferencePattern::Fan.scan(1000).unwrap();
+        let cycle = optimize(&source, 30_000, 30).unwrap().samples;
+        let mut masked = VirtualDac::new(
+            ms(0),
+            ms(50),
+            30_000,
+            30,
+            vec![ExclusionRect {
+                min: [0.001, -0.1],
+                max: [0.002, 0.1],
+            }],
+        );
+        assert!(masked.submit_cycle(ms(1), frame(&cycle, 1)).is_none());
+        assert_eq!(masked.poll(ms(2)), Some(&Inhibit::MaskedCycle));
+        let mut late = sink();
+        assert!(late.submit_cycle(ms(48), frame(&cycle, 0)).is_none());
+        assert_eq!(late.poll(ms(48)), Some(&Inhibit::Deadline));
+        let mut outside = cycle.clone();
+        outside[2].position[0] = f32::NAN;
+        let mut dwell = cycle.clone();
+        dwell.splice(2..2, [cycle[1]; 2]);
+        let mut jump = cycle.clone();
+        jump.remove(2);
+        let mut open = cycle.clone();
+        open.pop();
+        open.pop();
+        for bad in [
+            outside,
+            dwell,
+            jump,
+            open,
+            cycle.repeat(7),
+            cycle[1..].to_vec(),
+        ] {
+            let mut dac = sink();
+            assert!(dac.submit_cycle(ms(1), frame(&cycle, 1)).is_some());
+            assert!(dac.submit_cycle(ms(2), frame(&bad, 2)).is_none());
+            assert!(matches!(
+                dac.poll(ms(2)),
+                Some(Inhibit::Motion(_) | Inhibit::Mapping(_) | Inhibit::OverBudget(_))
+            ));
+            assert!(dac.play(ms(3)).is_empty());
+        }
+    }
+
+    /// Exercise four independent projectors with the same publication clock.
+    /// Compare the complete simulated output with independent preview evaluation.
+    #[test]
+    fn four_projectors_agree_with_preview_and_isolate_a_stall() {
+        let mut rig = [
+            ReferencePattern::Fan,
+            ReferencePattern::Circle,
+            ReferencePattern::Disconnected,
+            ReferencePattern::Wave,
+        ]
+        .map(|shape| (sink(), shape.scan(1000).unwrap()));
+        for tick in [1, 35, 69, 103] {
+            for (index, (dac, source)) in rig.iter_mut().enumerate() {
+                if index == 1 && tick == 35 {
+                    continue;
+                }
+                let now = ms(tick + 1);
+                let receipt = dac.submit(now, frame(source, tick));
+                if index == 1 && tick > 35 {
+                    assert!(receipt.is_none());
+                    assert!(dac.play(now).is_empty());
+                    assert_eq!(dac.poll(now), Some(&Inhibit::Stale));
+                } else {
+                    let preview = optimize(source, 30_000, 30).unwrap();
+                    assert_eq!(receipt, Some(preview.diagnostics));
+                    assert_eq!(dac.play(now), preview.samples);
+                }
+            }
+        }
     }
 
     /// Publish geometry with a relaxed scan deadline so expiry is decisive.

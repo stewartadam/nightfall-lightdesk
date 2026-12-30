@@ -1,0 +1,30 @@
+[package]
+name = "nightfall-laser-playback"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+bevy_app.workspace = true
+bevy_ecs.workspace = true
+nightfall = { path = "../common" }
+nightfall-compositor = { path = "../compositor" }
+nightfall-cues = { path = "../cues" }
+nightfall-programming = { path = "../programming" }
+nightfall-engine = { path = "../engine" }
+nightfall-fixtures = { path = "../fixtures" }
+nightfall-instances = { path = "../instances" }
+nightfall-showfile = { path = "../showfile" }
+nightfall-laser-model = { path = "../laser-model" }
+serde.workspace = true
+web-time.workspace = true
+
+[dev-dependencies]
+nightfall-dmx = { path = "../dmx" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+nightfall-workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[lints]
+workspace = true

@@ -26,6 +26,12 @@ pub const PROGRAMMER_LIVE_STATE: &str = "programmer";
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveProgrammer {
+    /// Keep typed programmer edits isolated during replication and restoration.
+    #[serde(default)]
+    pub live_layers: Vec<nightfall_laser_model::playback::LayerAssertion>,
+    /// Blind projector edits remain inactive on restore.
+    #[serde(default)]
+    pub blind_layers: Vec<nightfall_laser_model::playback::LayerAssertion>,
     /// Whether edits render live or blind.
     pub mode: ProgrammerMode,
     /// Instructions rendered on stage, in order.
@@ -48,6 +54,8 @@ impl LiveProgrammer {
     fn of(programmer: &Programmer) -> Self {
         Self {
             mode: programmer.mode,
+            live_layers: programmer.live_instructions.laser_layers.clone(),
+            blind_layers: programmer.blind_instructions.laser_layers.clone(),
             live: instructions(&programmer.live_instructions),
             blind: instructions(&programmer.blind_instructions),
             selection: programmer.active_selection.clone(),
@@ -103,6 +111,8 @@ pub(crate) fn restore_live_programmer(
     programmer.mode = live.mode;
     programmer.live_instructions = instruction_buffer(live.live);
     programmer.blind_instructions = instruction_buffer(live.blind);
+    programmer.live_instructions.laser_layers = live.live_layers;
+    programmer.blind_instructions.laser_layers = live.blind_layers;
     programmer.active_selection = live.selection;
     programmer.transitions = live.transitions;
     programmer.attribute_transitions = live.attribute_transitions;

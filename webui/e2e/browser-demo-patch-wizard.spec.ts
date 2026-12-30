@@ -8,34 +8,43 @@
 
 import type { Page } from "@playwright/test";
 import { GPU_TAG } from "./gpu-gate";
+import { verifyReferenceShow } from "./laser-reference-show";
 import { expect, frontendOnlyTest as test } from "./playwright-fixtures";
 import { decodePng } from "./png-decode";
 import { waitForDockviewApp } from "./showfile-startup";
+import {
+  createLaserSequence,
+  cyanPixels,
+  openPatchPanel,
+  openVisualizer,
+  PATCH_PANEL_ID,
+  patchProjectors,
+  readCreatedFixture,
+  submitCommand,
+  VISUALIZER_PANEL_ID,
+  verifyFourProjectors,
+} from "./virtual-laser";
 
-const PATCH_PANEL_ID = "panel-PatchEditor-demo-e2e";
-const VISUALIZER_PANEL_ID = "panel-Visualizer";
+/** The demo keeps its show in memory. Reopen the workspace and recall the four-projector cue. */
+test(
+  "four virtual projectors share one pattern and restore the original layout",
+  { tag: GPU_TAG },
+  async ({ page }, testInfo) => {
+    test.setTimeout(420000);
+    await openEmbeddedDemo(page);
+    await verifyFourProjectors(page, testInfo);
+  },
+);
 
-/** Count cyan scan pixels separately from the neutral grid and fixture bodies. */
-function cyanPixels(
-  image: Buffer,
-  region?: (x: number, y: number) => boolean,
-): number {
-  const { data, channels, width, height } = decodePng(image);
-  let count = 0;
-  for (let i = 0; i < data.length; i += channels) {
-    if (
-      data[i + 1] > data[i] + 30 &&
-      data[i + 2] > data[i] + 30 &&
-      (!region ||
-        region(
-          ((i / channels) % width) / width,
-          Math.floor(i / channels / width) / height,
-        ))
-    )
-      count++;
-  }
-  return count;
-}
+/** Run the aerial rehearsal separately so desk commands can be checked without a GPU. */
+test("four virtual projectors follow a quantized reference show", async ({
+  page,
+}) => {
+  test.setTimeout(240000);
+  await openEmbeddedDemo(page);
+  await patchProjectors(page);
+  await verifyReferenceShow(page);
+});
 
 /** Edit two instances of one saved shape and verify cue recall restores layered playback. */
 test(
@@ -424,35 +433,6 @@ test(
   },
 );
 
-/** Create a fresh sequence for the laser cue without touching any existing cues. */
-async function createLaserSequence(page: Page): Promise<number> {
-  const before = await page.evaluate((patchId) => {
-    const stores = (window as any).appStores;
-    const panel = stores.dockApi.get().addPanel({
-      id: "panel-SequenceList-laser",
-      component: "SequenceList",
-      title: "Sequences",
-      position: { referencePanel: patchId, direction: "within" },
-      params: { initialPanelId: "panel-SequenceList-laser" },
-    });
-    panel.api.setActive();
-    return Object.keys(stores.sequences.get());
-  }, PATCH_PANEL_ID);
-  await page
-    .locator('[data-panel-id="panel-SequenceList-laser"]')
-    .getByRole("button", { name: "Add sequence" })
-    .click();
-  /** Locate the newly created sequence after the engine has published it. */
-  const readId = () =>
-    page.evaluate((previous) => {
-      const sequences = (window as any).appStores.sequences.get();
-      const uid = Object.keys(sequences).find((key) => !previous.includes(key));
-      return uid ? Number(sequences[uid].identifiers.id) : 0;
-    }, before);
-  await expect.poll(readId).toBeGreaterThan(0);
-  return readId();
-}
-
 /** Opens the embedded demo with the patch panel's fixture tab preselected. */
 async function openEmbeddedDemo(page: Page): Promise<void> {
   await page.setViewportSize({ width: 1400, height: 900 });
@@ -466,138 +446,6 @@ async function openEmbeddedDemo(page: Page): Promise<void> {
       : "/?engine=embedded-demo&startup:draftRecovery=false&e2e=1",
   );
   await waitForDockviewApp(page);
-}
-
-/** Adds a focused Patch panel through Dockview so the test does not depend on the saved layout. */
-async function openPatchPanel(page: Page): Promise<void> {
-  await page.evaluate((panelId) => {
-    const api = (window as any).appStores.dockApi.get();
-    api.getPanel(panelId)?.api.close();
-    const referencePanel = api.panels.find(
-      (candidate: any) => candidate.api.location.type === "grid",
-    );
-    const panel = api.addPanel({
-      id: panelId,
-      component: "PatchEditor",
-      title: "Patch",
-      params: {},
-      ...(referencePanel
-        ? {
-            position: {
-              referencePanel: referencePanel.id,
-              direction: "within",
-            },
-          }
-        : {}),
-    });
-    panel.api.setActive();
-    panel.focus();
-  }, PATCH_PANEL_ID);
-  await expect(
-    page.locator(
-      `[data-component="PatchEditor"][data-panel-id="${PATCH_PANEL_ID}"]`,
-    ),
-  ).toBeVisible();
-}
-
-/** Adds the 3D visualizer beside the patch panel and waits for its debug API. */
-async function openVisualizer(page: Page): Promise<void> {
-  await page.evaluate(
-    ({ visualizerId, patchId }) => {
-      const api = (window as any).appStores.dockApi.get();
-      let panel = api.getPanel(visualizerId);
-      if (!panel) {
-        panel = api.addPanel({
-          id: visualizerId,
-          component: "Visualizer",
-          title: "3D Visualizer",
-          params: {},
-          position: { referencePanel: patchId, direction: "right" },
-        });
-      }
-      panel.api.setActive();
-      panel.focus();
-    },
-    { visualizerId: VISUALIZER_PANEL_ID, patchId: PATCH_PANEL_ID },
-  );
-  const panel = page.locator(`[data-panel-id="${VISUALIZER_PANEL_ID}"]`);
-  await expect(panel.locator("canvas").first()).toBeVisible();
-  await expect
-    .poll(
-      () =>
-        page.evaluate(
-          (panelId) => Boolean((window as any).visualizerApis?.[panelId]),
-          VISUALIZER_PANEL_ID,
-        ),
-      { timeout: 30_000 },
-    )
-    .toBe(true);
-}
-
-/** Submits a programmer expression through the command line and waits for success. */
-async function submitCommand(page: Page, command: string): Promise<void> {
-  const input = page.locator("#header-cmdline");
-  await input.fill(command);
-  await input.press("Enter");
-  await expect(input).toHaveValue("");
-  await expect
-    .poll(() =>
-      page.evaluate((submittedCommand) => {
-        const entries =
-          (window as any).appStores?.consoleScrollback?.get?.() ?? [];
-        const last = entries
-          .filter((entry: any) => entry.command === submittedCommand)
-          .at(-1);
-        return last?.status ?? null;
-      }, command),
-    )
-    .toBe("success");
-}
-
-/** Reads the created fixture, its console route, and its programmer intensity by label. */
-async function readCreatedFixture(page: Page, label: string) {
-  return page.evaluate((fixtureLabel) => {
-    const stores = (window as any).appStores;
-    const fixture = Object.values(stores.fixtures.get()).find(
-      (candidate: any) => candidate.identifiers.label === fixtureLabel,
-    ) as any;
-    if (!fixture) return null;
-    const uid = fixture.identifiers.uid;
-    /** Normalizes string or CBOR byte-map UUIDs to undashed lowercase hex. */
-    const toHex = (value: any): string =>
-      typeof value === "string"
-        ? value.replace(/-/g, "")
-        : Object.keys(value)
-            .sort((a, b) => Number(a) - Number(b))
-            .map((key) => Number(value[key]).toString(16).padStart(2, "0"))
-            .join("");
-    const consoleRoute = stores.routes
-      .get()
-      .output.find(
-        (route: any) =>
-          route.source.type === "Fixture" &&
-          route.source.data.uids.some(
-            (candidate: any) => toHex(candidate) === toHex(uid),
-          ) &&
-          route.target.type === "Console",
-      );
-    const row = stores.parameters.get().get(uid);
-    return {
-      id: fixture.identifiers.id as number,
-      uid: uid as string,
-      make: fixture.make as string,
-      model: fixture.model as string,
-      mode: fixture.mode as string,
-      placementY: fixture.placement?.position?.y ?? null,
-      hasConsoleRoute: Boolean(consoleRoute),
-      intensity: Number(row?.raw?.Intensity ?? 0),
-      pattern: Number(row?.raw?.Pattern ?? 0),
-      layerMode: Number(row?.raw?.LayerMode ?? 0),
-      rotation: Number(row?.raw?.ScanRotation ?? 0),
-      scanX: Number(row?.raw?.ScanX ?? 0),
-      scanY: Number(row?.raw?.ScanY ?? 0),
-    };
-  }, label);
 }
 
 /** Verifies the demo library lists built-ins without offering file import or deletion. */

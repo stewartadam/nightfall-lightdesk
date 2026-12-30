@@ -36,6 +36,7 @@
   - [Laser implementation plan](plans/lasers.md)
   - [Laser layer model](plans/laser-layers.md)
   - [Laser feasibility results](plans/laser-feasibility.md)
+  - [Laser reference show](plans/laser-reference-show.md)
 - [Launch quantize](requirements/launch-quantize.md)
 - [Macros](requirements/macros.md)
 - [MVR rig import](requirements/mvr-import.md)

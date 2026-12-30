@@ -55,6 +55,7 @@ import {
   type Scene,
   type WebGPURenderer,
 } from "three/webgpu";
+import { deflection, spread } from "../../../../lib/laser-frame";
 import { inspectLaserLayers } from "../../../../lib/laser-layer-scan";
 import type {
   LaserLayer,
@@ -149,13 +150,18 @@ export class LaserDepth {
   }
 }
 
-type Sweep = Mesh<BufferGeometry, MeshBasicNodeMaterial>;
+type Sweep = Mesh<BufferGeometry, MeshBasicNodeMaterial> & {
+  /** Duration in point intervals, including the shape's blanked return. */
+  scanPoints: number;
+};
 
 /** Each instance has independent transforms and brightness, even for shared shapes. */
 interface LayerSweep {
   pattern: LaserPattern;
   layer: LaserLayer;
   mesh: Sweep;
+  /** Fraction of the whole cycle spent on this shape, excluding inter-layer travel. */
+  timeShare: number;
 }
 
 /** Per-projector geometry, reused across cue and programmer changes. */
@@ -292,11 +298,18 @@ export interface LaserControls {
   zoom?: number;
 }
 
-/** Convert a centered eight-bit offset to a symmetric ±20° optical deflection. */
-function deflection(level = 0.5): number {
-  const step = Math.round(MathUtils.clamp(level, 0, 1) * 255);
-  const offset = step < 128 ? (step - 128) / 128 : (step - 128) / 127;
-  return MathUtils.degToRad(20 * offset);
+/**
+ * A scan covers a line, so halving its angular span concentrates roughly twice
+ * the light along the path. Preserve wide looks at and above the default zoom.
+ * A soft minimum span bounds the display gain for subpixel scans. This affects
+ * only the preview, never projector intensity, point timing or the aperture.
+ */
+function concentrationGain(slope: number): number {
+  const reference = MathUtils.degToRad(18);
+  const angle = Math.atan(slope);
+  if (angle >= reference) return 1;
+  const minimum = reference / 64;
+  return Math.hypot(reference, minimum) / Math.hypot(angle, minimum);
 }
 
 /** Tessellate a shape once, retaining the optimized blanking boundaries. */
@@ -311,7 +324,7 @@ function buildSweep(
   );
   mesh.name = `Laser_${shape}`;
   mesh.visible = false;
-  return mesh;
+  return Object.assign(mesh, { scanPoints: scan.length / 3 });
 }
 
 /** Drop any geometry no longer referenced by this projector's layer stack. */
@@ -345,7 +358,12 @@ function syncLayers(data: LaserData, library: LaserLibrary | undefined): void {
             : buildSweep(pattern.shape, data.depth);
         if (!mesh) break;
         if (!mesh.parent) data.sweep.add(mesh);
-        next.set(layer.id, { layer, pattern, mesh });
+        next.set(layer.id, {
+          layer,
+          pattern,
+          mesh,
+          timeShare: layer.intensity > 0 ? mesh.scanPoints / cost.required : 0,
+        });
       }
     }
   }
@@ -374,8 +392,7 @@ export function updateVirtualLaser(
   data.aperture.color.setRGB(0, 0, 0);
   if (!control || !(control.intensity > 0)) return;
 
-  const zoom = MathUtils.clamp(control.zoom ?? 0.5, 0, 1);
-  const slope = Math.tan(MathUtils.degToRad(6 + 24 * zoom));
+  const slope = spread(control.zoom);
   // Rotate in the pattern plane before steering the entire sweep at its aperture.
   // Local -X points right when viewed from behind this +Z projector.
   data.sweep.rotation.set(
@@ -386,7 +403,7 @@ export function updateVirtualLaser(
   );
   let peak = 0;
   if ((control.LayerMode ?? 0) >= 0.5) {
-    for (const { pattern, layer, mesh } of data.layers.values()) {
+    for (const { pattern, layer, mesh, timeShare } of data.layers.values()) {
       if (layer.intensity <= 0) continue;
       const scale = (slope * pattern.scale) / 100;
       const angle = pattern.rotation + layer.phase + layer.speed * 6 * seconds;
@@ -395,7 +412,7 @@ export function updateVirtualLaser(
       mesh.rotation.z = -MathUtils.degToRad(angle % 360);
       mesh.material.color
         .setRGB(control.red, control.green, control.blue)
-        .multiplyScalar(intensity);
+        .multiplyScalar(intensity * timeShare * concentrationGain(scale));
       mesh.visible = true;
       peak = Math.max(peak, intensity);
     }
@@ -412,7 +429,7 @@ export function updateVirtualLaser(
     mesh.visible = true;
     mesh.material.color
       .setRGB(control.red, control.green, control.blue)
-      .multiplyScalar(control.intensity);
+      .multiplyScalar(control.intensity * concentrationGain(slope));
     peak = control.intensity;
   }
   data.aperture.color

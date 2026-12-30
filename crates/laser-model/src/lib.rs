@@ -8,6 +8,8 @@
 
 //! Portable projector layers and their references to shared laser patterns.
 
+pub mod playback;
+
 use std::collections::HashSet;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -105,6 +107,19 @@ pub struct LaserLayer {
     pub intensity: f32,
 }
 
+impl LaserLayer {
+    /// Validate layer-local controls after loading or applying desk assertions.
+    fn validate(&self) -> Result<(), &'static str> {
+        if !(0.0..=359.0).contains(&self.phase)
+            || !(-60.0..=60.0).contains(&self.speed)
+            || !(0.0..=100.0).contains(&self.intensity)
+        {
+            return Err("Laser layer phase, speed or intensity out of range");
+        }
+        Ok(())
+    }
+}
+
 /// A projector's layers in drawing order. An empty stack has no content.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "Vec<LaserLayer>")]
@@ -123,12 +138,7 @@ impl TryFrom<Vec<LaserLayer>> for LayerStack {
             if !ids.insert(layer.id) {
                 return Err("duplicate laser layer ID within projector");
             }
-            if !(0.0..=359.0).contains(&layer.phase)
-                || !(-60.0..=60.0).contains(&layer.speed)
-                || !(0.0..=100.0).contains(&layer.intensity)
-            {
-                return Err("Laser layer phase, speed or intensity out of range");
-            }
+            layer.validate()?;
         }
         Ok(Self(layers))
     }
@@ -214,6 +224,10 @@ impl LaserLibrary {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use playback::{LayerAssertion, LayerControl, LayerTrack, LayerValue};
+
     use super::*;
 
     /// Give two independently targetable layers the same source asset.
@@ -231,6 +245,142 @@ mod tests {
             ..first
         };
         [first, second]
+    }
+
+    /// Reuse the same local layer IDs on two fixtures to catch cross-projector leakage.
+    fn rig() -> LaserLibrary {
+        LaserLibrary {
+            patterns: [(3, "fan"), (4, "circle")]
+                .map(|(id, shape)| LaserPattern {
+                    id: PatternId(Uuid::from_u128(id)),
+                    name: shape.into(),
+                    shape: shape.into(),
+                    scale: 100.0,
+                    rotation: 0.0,
+                })
+                .to_vec(),
+            projectors: [5, 6]
+                .map(|id| LaserProjector {
+                    fixture_uid: Uuid::from_u128(id),
+                    layers: LayerStack::try_from(pair().to_vec()).unwrap(),
+                })
+                .to_vec(),
+        }
+    }
+
+    /// Bind an assertion to the first fixture without relying on layer position.
+    fn assertion(layer: LaserLayer, value: LayerValue) -> LayerAssertion {
+        LayerAssertion {
+            fixture_uid: Uuid::from_u128(5),
+            layer_id: layer.id,
+            value,
+        }
+    }
+
+    /// Reorder, save, seek and release across two independently controlled shared instances.
+    #[test]
+    fn tracked_values_follow_identity_through_reordering_and_seek() {
+        let [a, b] = pair();
+        let mut library = rig();
+        let circle = library.patterns[1].id;
+        let cues = [
+            assertion(a, LayerValue::Intensity(40.0)),
+            assertion(b, LayerValue::Speed(-10.0)),
+        ];
+        let mut sequence = LayerTrack::default();
+        sequence.apply(&library, &cues[..1]).unwrap();
+        sequence.apply(&library, &cues[1..]).unwrap();
+        let mut fx = LayerTrack::default();
+        fx.apply(&library, &[assertion(b, LayerValue::Phase(30.0))])
+            .unwrap();
+        let mut programmer = LayerTrack::default();
+        programmer
+            .apply(
+                &library,
+                &[
+                    assertion(a, LayerValue::Pattern(circle)),
+                    assertion(a, LayerValue::Intensity(90.0)),
+                ],
+            )
+            .unwrap();
+        library.projectors[0].layers.move_layer(a.id, 1).unwrap();
+        let active = library
+            .resolve_layers(&[&sequence, &fx, &programmer])
+            .unwrap();
+        let layers = active.projectors[0].layers.layers();
+        assert_eq!(layers[0].id, b.id);
+        assert_eq!(layers[0].phase_at(Duration::from_millis(1500)), 300.0);
+        assert_eq!(layers[1].pattern_id, circle);
+        assert_eq!(layers[1].intensity, 90.0);
+        assert_eq!(active.projectors[1].layers.layers(), pair());
+        programmer
+            .apply(
+                &library,
+                &[assertion(a, LayerValue::Release(LayerControl::Pattern))],
+            )
+            .unwrap();
+        let release = library
+            .resolve_layers(&[&sequence, &fx, &programmer])
+            .unwrap();
+        let released = release.projectors[0].layers.layers()[1];
+        assert_eq!(released.pattern_id, a.pattern_id);
+        assert_eq!(released.intensity, 90.0);
+        let saved = serde_json::to_string(&(&library, cues)).unwrap();
+        let (loaded, instructions): (LaserLibrary, Vec<LayerAssertion>) =
+            serde_json::from_str(&saved).unwrap();
+        let mut seek = LayerTrack::default();
+        seek.apply(&loaded, &instructions).unwrap();
+        let replay = loaded.resolve_layers(&[&seek, &fx]).unwrap();
+        assert_eq!(replay, library.resolve_layers(&[&sequence, &fx]).unwrap());
+        assert_eq!(replay.projectors[0].layers.layers()[1].intensity, 40.0);
+        assert_eq!(
+            replay.projectors[0].layers.layers()[0].phase_at(Duration::from_millis(1500)),
+            300.0
+        );
+    }
+
+    /// Do not partially install invalid edits or silently retarget deleted assets.
+    #[test]
+    fn invalid_assertions_leave_the_previous_track_intact() {
+        let [a, b] = pair();
+        let mut library = rig();
+        let mut cue = LayerTrack::default();
+        cue.apply(
+            &library,
+            &[assertion(a, LayerValue::Pattern(library.patterns[1].id))],
+        )
+        .unwrap();
+        let previous = library.resolve_layers(&[&cue]).unwrap();
+        for invalid in [
+            LayerValue::Phase(f32::NAN),
+            LayerValue::Speed(61.0),
+            LayerValue::Intensity(-1.0),
+            LayerValue::Pattern(PatternId(Uuid::nil())),
+        ] {
+            assert!(
+                cue.apply(
+                    &library,
+                    &[
+                        assertion(a, LayerValue::Intensity(0.0)),
+                        assertion(b, invalid)
+                    ]
+                )
+                .is_err()
+            );
+            assert_eq!(library.resolve_layers(&[&cue]).unwrap(), previous);
+        }
+        library.patterns.pop();
+        assert!(library.resolve_layers(&[&cue]).is_err());
+        cue.apply(
+            &library,
+            &[assertion(a, LayerValue::Release(LayerControl::Pattern))],
+        )
+        .unwrap();
+        assert_eq!(library.resolve_layers(&[&cue]).unwrap(), library);
+        cue.apply(&library, &[assertion(a, LayerValue::Phase(40.0))])
+            .unwrap();
+        library.projectors.remove(0);
+        assert!(library.resolve_layers(&[&cue]).is_err());
     }
 
     /// Verify references and phase offsets survive editing, reload and inverse reordering.

@@ -10,8 +10,10 @@
 
 use bevy_app::App;
 use bevy_ecs::prelude::*;
+use nightfall_cues::prelude::{Cue, Sequence};
 use nightfall_engine::prelude::*;
 use nightfall_fixtures::prelude::{FixtureDataProviderExt, FixtureLayout};
+use nightfall_laser_model::playback::{LayerAssertion, LayerValue};
 use nightfall_laser_model::{LaserLayer, LaserLibrary, LaserPattern, LaserProjector, PatternId};
 use nightfall_undo::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -21,6 +23,58 @@ use uuid::Uuid;
 #[derive(Resource, Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "LaserLibrary")]
 pub struct LaserLibrarySettings(pub LaserLibrary);
+
+/// Ordinary cues live in a provider, while setup and release belong to each sequence.
+#[derive(Clone, Copy, Default)]
+struct CueSources<'a> {
+    cues: Option<&'a DataProvider<Cue>>,
+    sequences: Option<&'a DataProvider<Sequence>>,
+}
+
+impl CueSources<'_> {
+    /// Include inactive cues and nested parts even when another source masks them.
+    fn references(self, assertion: impl Fn(&LayerAssertion) -> bool) -> bool {
+        let matches = |cue: &Cue| {
+            cue.laser_layers
+                .iter()
+                .chain(cue.parts.iter().flat_map(|part| &part.laser_layers))
+                .any(&assertion)
+        };
+        self.cues
+            .is_some_and(|provider| provider.iter().any(|cue| matches(&cue)))
+            || self.sequences.is_some_and(|provider| {
+                provider
+                    .iter()
+                    .any(|sequence| matches(&sequence.setup_cue) || matches(&sequence.release_cue))
+            })
+    }
+}
+
+/// Pattern overrides can name assets absent from every projector's default stack.
+fn check_pattern_removal(cues: CueSources<'_>, id: PatternId) -> Result<(), &'static str> {
+    if cues.references(|a| a.value == LayerValue::Pattern(id)) {
+        return Err("Remove this laser pattern from all cues and cue parts before deleting it");
+    }
+    Ok(())
+}
+
+/// Only protect disappearing identities on the edited projector. Reorders remain valid.
+fn check_layer_removal(
+    cues: CueSources<'_>,
+    uid: Uuid,
+    before: &[LaserLayer],
+    after: &[LaserLayer],
+) -> Result<(), &'static str> {
+    for removed in before
+        .iter()
+        .filter(|old| !after.iter().any(|new| new.id == old.id))
+    {
+        if cues.references(|a| a.fixture_uid == uid && a.layer_id == removed.id) {
+            return Err("Remove this laser layer from all cues and cue parts before deleting it");
+        }
+    }
+    Ok(())
+}
 
 impl TryFrom<LaserLibrary> for LaserLibrarySettings {
     type Error = &'static str;
@@ -41,6 +95,7 @@ impl LaserLibrarySettings {
         &self,
         command: &LaserLibraryCommand,
         fixtures: Option<&FixtureDataProviderExt>,
+        cues: CueSources<'_>,
     ) -> Result<Self, &'static str> {
         let mut next = self.0.clone();
         match command {
@@ -65,6 +120,7 @@ impl LaserLibrarySettings {
                         "Projector layers changed since this edit began. Reload the stack and retry.",
                     );
                 }
+                check_layer_removal(cues, uid, baseline, projector.layers.layers())?;
                 if projector.layers.layers().is_empty() {
                     // Also allow clearing a stack after its fixture was removed.
                     next.projectors.retain(|p| p.fixture_uid != uid);
@@ -83,6 +139,7 @@ impl LaserLibrarySettings {
                 }
             }
             LaserLibraryCommand::DeletePattern { id } => {
+                check_pattern_removal(cues, *id)?;
                 if next
                     .projectors
                     .iter()
@@ -157,10 +214,17 @@ impl RestoreLaserLibrary {
     }
 
     /// Replay against the current library, keeping unrelated edits and validating references.
-    fn apply(&self, current: &LaserLibrarySettings) -> Result<LaserLibrarySettings, &'static str> {
+    fn apply(
+        &self,
+        current: &LaserLibrarySettings,
+        cues: CueSources<'_>,
+    ) -> Result<LaserLibrarySettings, &'static str> {
         let mut next = current.0.clone();
         match self {
             Self::Pattern(id, previous) => {
+                if previous.is_none() {
+                    check_pattern_removal(cues, *id)?;
+                }
                 next.patterns.retain(|p| p.id != *id);
                 if let Some((i, pattern)) = previous {
                     next.patterns
@@ -168,6 +232,12 @@ impl RestoreLaserLibrary {
                 }
             }
             Self::Projector(uid, previous) => {
+                if let Some(projector) = next.projectors.iter().find(|p| p.fixture_uid == *uid) {
+                    let after = previous
+                        .as_ref()
+                        .map_or(&[][..], |(_, p)| p.layers.layers());
+                    check_layer_removal(cues, *uid, projector.layers.layers(), after)?;
+                }
                 next.projectors.retain(|p| p.fixture_uid != *uid);
                 if let Some((i, projector)) = previous {
                     next.projectors
@@ -222,12 +292,18 @@ impl Undoable for RestoreLaserLibrary {
 fn restore(
     mut events: MessageReader<EngineOperationEnvelope<RestoreLaserLibrary>>,
     mut settings: ResMut<LaserLibrarySettings>,
+    cues: Option<Res<DataProvider<Cue>>>,
+    sequences: Option<Res<DataProvider<Sequence>>>,
     mut responder: CommandResponder,
 ) {
+    let sources = CueSources {
+        cues: cues.as_deref(),
+        sequences: sequences.as_deref(),
+    };
     for event in events.read() {
         let result = event
             .operation
-            .apply(&settings)
+            .apply(&settings, sources)
             .map(|next| settings.set_if_neq(next));
         let Some(command_id) = event.command_id else {
             continue;
@@ -250,10 +326,16 @@ fn handle_edits(
     mut events: MessageReader<CommandEnvelope<LaserLibraryCommand>>,
     mut settings: ResMut<LaserLibrarySettings>,
     fixtures: Option<Res<FixtureDataProviderExt>>,
+    cues: Option<Res<DataProvider<Cue>>>,
+    sequences: Option<Res<DataProvider<Sequence>>>,
     mut responder: CommandResponder,
 ) {
+    let sources = CueSources {
+        cues: cues.as_deref(),
+        sequences: sequences.as_deref(),
+    };
     for event in events.read() {
-        let response = match settings.edited(&event.command, fixtures.as_deref()) {
+        let response = match settings.edited(&event.command, fixtures.as_deref(), sources) {
             Ok(next) => {
                 settings.set_if_neq(next);
                 responder.succeed(event.command_id)
@@ -374,14 +456,16 @@ mod tests {
             },
         };
         let undo = clear.inverse(&UndoContext { world: &world }).unwrap();
-        let edited = original.edited(&clear, None).unwrap();
+        let edited = original
+            .edited(&clear, None, CueSources::default())
+            .unwrap();
         world.insert_resource(edited.clone());
         let redo = undo.inverse(&UndoContext { world: &world }).unwrap();
         assert_eq!(
             undo.as_any()
                 .downcast_ref::<RestoreLaserLibrary>()
                 .unwrap()
-                .apply(&edited)
+                .apply(&edited, CueSources::default())
                 .unwrap(),
             original
         );
@@ -389,7 +473,7 @@ mod tests {
             redo.as_any()
                 .downcast_ref::<RestoreLaserLibrary>()
                 .unwrap()
-                .apply(&original)
+                .apply(&original, CueSources::default())
                 .unwrap(),
             edited
         );
@@ -427,9 +511,15 @@ mod tests {
             patterns: vec![pattern, other.clone()],
             projectors: vec![projector],
         });
-        assert!(undo_creation.apply(&current).is_err());
+        assert!(
+            undo_creation
+                .apply(&current, CueSources::default())
+                .is_err()
+        );
         current.0.projectors.clear();
-        let restored = undo_creation.apply(&current).unwrap();
+        let restored = undo_creation
+            .apply(&current, CueSources::default())
+            .unwrap();
         assert_eq!(restored.0.patterns, [other]);
     }
 
@@ -448,15 +538,27 @@ mod tests {
             projector: projector.clone(),
         };
         let empty = LaserLibrarySettings::default();
-        let mut saved = empty.edited(&SavePattern(pattern.clone()), None).unwrap();
-        assert!(saved.edited(&assign, Some(&fixtures)).is_err());
+        let mut saved = empty
+            .edited(&SavePattern(pattern.clone()), None, CueSources::default())
+            .unwrap();
+        assert!(
+            saved
+                .edited(&assign, Some(&fixtures), CueSources::default())
+                .is_err()
+        );
         fixtures.inner.remove(&projector.fixture_uid).unwrap();
         fixture.layout = Some(FixtureLayout::VirtualLaser);
         fixtures.inner.add(fixture).unwrap();
-        assert!(empty.edited(&assign, Some(&fixtures)).is_err());
-        saved = saved.edited(&assign, Some(&fixtures)).unwrap();
+        assert!(
+            empty
+                .edited(&assign, Some(&fixtures), CueSources::default())
+                .is_err()
+        );
+        saved = saved
+            .edited(&assign, Some(&fixtures), CueSources::default())
+            .unwrap();
         let delete = DeletePattern { id: pattern.id };
-        assert!(saved.edited(&delete, None).is_err());
+        assert!(saved.edited(&delete, None, CueSources::default()).is_err());
         let clear = SetProjector {
             expected_layers: projector.layers.layers().to_vec(),
             projector: LaserProjector {
@@ -464,8 +566,104 @@ mod tests {
                 ..projector
             },
         };
-        let cleared = saved.edited(&clear, None).unwrap();
-        assert_eq!(cleared.edited(&delete, None).unwrap(), empty);
+        let cleared = saved.edited(&clear, None, CueSources::default()).unwrap();
+        assert_eq!(
+            cleared
+                .edited(&delete, None, CueSources::default())
+                .unwrap(),
+            empty
+        );
+    }
+
+    /// Neither ordinary edits nor undo may orphan a cue-only pattern or layer.
+    #[test]
+    fn laser_library_preserves_cue_and_part_targets() {
+        use nightfall_cues::prelude::CuePart;
+
+        let (pattern, projector) = example();
+        let id = PatternId(Uuid::from_u128(77));
+        let library = LaserLibrarySettings(LaserLibrary {
+            patterns: vec![pattern.clone(), LaserPattern { id, ..pattern }],
+            projectors: vec![projector.clone()],
+        });
+        let uid = projector.fixture_uid;
+        let layers = projector.layers.layers();
+        let assertion = LayerAssertion {
+            fixture_uid: uid,
+            layer_id: layers[1].id,
+            value: LayerValue::Pattern(id),
+        };
+        let delete = LaserLibraryCommand::DeletePattern { id };
+        let clear = LaserLibraryCommand::SetProjector {
+            expected_layers: layers.to_vec(),
+            projector: LaserProjector {
+                fixture_uid: uid,
+                layers: Default::default(),
+            },
+        };
+        let undo_pattern = RestoreLaserLibrary::Pattern(id, None);
+        let undo_projector = RestoreLaserLibrary::Projector(uid, None);
+        let assert_protected = |sources: CueSources<'_>| {
+            for command in [&delete, &clear] {
+                let error = library.edited(command, None, sources).unwrap_err();
+                assert!(error.contains("cues and cue parts"));
+            }
+            for undo in [&undo_pattern, &undo_projector] {
+                assert!(undo.apply(&library, sources).is_err());
+            }
+        };
+        for nested in [false, true] {
+            let mut cue = Cue::default();
+            if nested {
+                cue.parts.push(CuePart {
+                    laser_layers: vec![assertion],
+                    ..Default::default()
+                });
+            } else {
+                cue.laser_layers.push(assertion);
+            }
+            let mut cues = DataProvider::<Cue>::default();
+            cues.add(cue.clone()).unwrap();
+            let sources = CueSources {
+                cues: Some(&cues),
+                sequences: None,
+            };
+            for sequence in [
+                Sequence {
+                    setup_cue: cue.clone(),
+                    ..Default::default()
+                },
+                Sequence {
+                    release_cue: cue,
+                    ..Default::default()
+                },
+            ] {
+                let mut sequences = DataProvider::<Sequence>::default();
+                sequences.add(sequence).unwrap();
+                let built_in = CueSources {
+                    cues: None,
+                    sequences: Some(&sequences),
+                };
+                assert_protected(built_in);
+            }
+            assert_protected(sources);
+            // Layer IDs are scoped to the projector, and drawing order is independent.
+            check_layer_removal(sources, Uuid::from_u128(88), layers, &[]).unwrap();
+            check_layer_removal(sources, uid, layers, &[layers[1], layers[0]]).unwrap();
+            check_layer_removal(sources, uid, layers, &layers[1..]).unwrap();
+            assert!(check_layer_removal(sources, uid, layers, &layers[..1]).is_err());
+            cues.clear();
+            let empty = CueSources {
+                cues: Some(&cues),
+                sequences: None,
+            };
+            for command in [&delete, &clear] {
+                library.edited(command, None, empty).unwrap();
+            }
+            for undo in [&undo_pattern, &undo_projector] {
+                undo.apply(&library, empty).unwrap();
+            }
+        }
     }
 
     /// A concurrent reordering must block a stale replacement or deletion.
@@ -486,7 +684,9 @@ mod tests {
                     ..projector.clone()
                 },
             };
-            let error = library.edited(&command, None).unwrap_err();
+            let error = library
+                .edited(&command, None, CueSources::default())
+                .unwrap_err();
             assert!(error.contains("Reload the stack"));
         }
         assert_eq!(library.0.projectors, [projector]);

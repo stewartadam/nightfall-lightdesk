@@ -16,6 +16,7 @@ import {
 import { SegmentedControl } from "../../components/ui/segmented-control";
 import { Button } from "../../components/ui/visual-language/button";
 import { applyBuiltinPattern } from "../../lib/laser-library";
+import { stopVirtualLasers, virtualLaserCounts } from "../../lib/laser-output";
 import { laserReferenceScan } from "../../lib/laser-reference-scan";
 import { inspectLaserScan } from "../../lib/laser-scan-inspector";
 import { useStore } from "../../lib/use-nanostore";
@@ -23,6 +24,7 @@ import { loadWasmBridge } from "../../lib/wasm-module";
 import { fixtures, pushToast } from "../../state/appStores";
 import { workspaceOverlay } from "../../state/layout-switcher";
 import { LibraryEditor } from "./library-editor";
+import { LivePool } from "./live-pool";
 import { patterns, trace } from "./paths";
 import "./laser-designer.css";
 
@@ -123,7 +125,15 @@ export function LaserDesigner() {
   const [points, setPoints] = createSignal(false);
   const [exclusion, setExclusion] = createSignal(false);
   const [uid, setUid] = createSignal("");
-  const [editing, setEditing] = createSignal(false);
+  const counts = useStore(virtualLaserCounts);
+  /** Report the simulation separately from any creative draft in the inspector. */
+  const status = createMemo(() => {
+    const values = Object.values(counts());
+    if (!values.length) return "Virtual preview";
+    if (values.some((count) => count < 0)) return "Simulation inhibited";
+    return `Virtual DAC · ${values.filter((count) => count > 0).length}/${values.length} active`;
+  });
+  const [view, setView] = createSignal<"scan" | "edit" | "live">("scan");
   const [pending, setPending] = createSignal(false);
   const [ready, setReady] = createSignal(false);
   const [error, setError] = createSignal(false);
@@ -221,14 +231,20 @@ export function LaserDesigner() {
     >
       <header class="flex items-center gap-4 border-b border-neutral-700 px-4 py-2">
         <h2 class="font-semibold">Laser Designer</h2>
-        <span class="mr-auto text-xs text-neutral-400">Virtual preview</span>
+        <span class="mr-auto text-xs text-neutral-400">{status()}</span>
+        <Show when={status() === "Simulation inhibited"}>
+          <Button variant="subtle" onClick={stopVirtualLasers}>
+            Restart simulation
+          </Button>
+        </Show>
         <SegmentedControl
           label="Designer view"
-          value={editing()}
-          onChange={setEditing}
+          value={view()}
+          onChange={setView}
           options={[
-            { value: false, label: "Scan inspector" },
-            { value: true, label: "Patterns & layers" },
+            { value: "scan", label: "Scan inspector" },
+            { value: "edit", label: "Patterns & layers" },
+            { value: "live", label: "Live pool" },
           ]}
         />
         <Button
@@ -249,13 +265,19 @@ export function LaserDesigner() {
         }
       >
         <LibraryEditor
-          active={editing()}
+          active={view() === "edit"}
           projectors={projectors()}
           fixtureUid={projector()?.uid}
           initialShape={selected().key}
           picker={<ProjectorSelect />}
         />
-        <div class="nf-laser-workspace" hidden={editing()}>
+        <Show when={view() === "live"}>
+          <LivePool
+            fixtureUid={projector()?.uid}
+            picker={<ProjectorSelect />}
+          />
+        </Show>
+        <div class="nf-laser-workspace" hidden={view() !== "scan"}>
           <div class="overflow-auto p-4">
             <h3 class="mb-3 font-semibold">Pattern pool</h3>
             <div class="grid grid-cols-2 gap-2">

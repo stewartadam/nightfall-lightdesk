@@ -11,7 +11,53 @@ use super::*;
 /// Safety cap for clocked autonomous sequence advancement in one engine tick.
 pub(super) const MAX_AUTONOMOUS_SEQUENCE_ADVANCES_PER_TICK: usize = 10_000;
 
+/// Setup remains the first source even after a jump past an untracked cue.
+#[test]
+fn retained_sources_include_setup_before_tracked_and_current_steps() {
+    let mut sequence = MaterializedSequence {
+        mcues: (0..3).map(|_| MaterializedCue::default()).collect(),
+        position_index: 2,
+        composition_order: vec![0, 1, 2],
+        ..Default::default()
+    };
+    sequence.setup_cue.cue.identifiers.id = 0;
+    for (index, cue) in sequence.mcues.iter_mut().enumerate() {
+        cue.cue.identifiers.id = index as u32 + 1;
+        cue.cue.tracking_mode = None;
+        cue.cue.tracking_flags = if index == 0 {
+            cue_flags::TrackingFlags::LTP
+        } else {
+            cue_flags::TrackingFlags::HTP
+        };
+    }
+    let sources = sequence
+        .retained_ltp_cues()
+        .map(|(cue, tracked)| (cue.cue.identifiers.id, tracked))
+        .collect::<Vec<_>>();
+    assert_eq!(sources, [(0, false), (1, true), (3, false)]);
+}
+
 impl MaterializedSequence {
+    /// Visit the setup base and retained LTP sources in composition order.
+    /// The flag distinguishes tracked cues so callers can honor part-level tracking.
+    pub fn retained_ltp_cues(&self) -> impl Iterator<Item = (&MaterializedCue, bool)> {
+        let inherited = self.sequence.tracking_mode.resolve_default();
+        let steps = self
+            .retained_step_indices()
+            .into_iter()
+            .filter_map(move |index| {
+                let cue = self.mcues.get(index)?;
+                let tracked = index != self.position_index;
+                (!tracked
+                    || cue
+                        .cue
+                        .sequence_tracking_flags(inherited)
+                        .contains(cue_flags::TrackingFlags::LTP))
+                .then_some((cue, tracked))
+            });
+        std::iter::once((&self.setup_cue, false)).chain(steps)
+    }
+
     /// Returns the position of the current cue
     pub fn position(&self) -> u32 {
         self.position_index as u32 + 1

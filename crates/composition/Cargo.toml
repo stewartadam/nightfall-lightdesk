@@ -17,6 +17,7 @@ nightfall-fixtures = { path = "../fixtures" }
 nightfall-flow = { path = "../flow", default-features = false }
 nightfall-fx = { path = "../fx" }
 nightfall-io = { path = "../io" }
+nightfall-laser-playback = { path = "../laser-playback" }
 nightfall-macros = { path = "../macros" }
 nightfall-park = { path = "../park" }
 nightfall-programming = { path = "../programming" }

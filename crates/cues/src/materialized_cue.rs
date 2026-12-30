@@ -78,6 +78,8 @@ pub struct MaterializedCue {
 /// One ordered materialized layer for part 0 or an authored cue part.
 #[derive(Clone, Debug)]
 pub struct MaterializedCuePartLayer {
+    /// Index into the authored parts, or None for the body. Empty parts have no layer.
+    pub part_index: Option<usize>,
     /// Values asserted by this cue part layer.
     pub values: Layer,
     /// Absolute parameters authored by this cue part with lookahead enabled.

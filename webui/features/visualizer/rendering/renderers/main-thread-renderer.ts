@@ -14,6 +14,7 @@
  */
 
 import type { Scene } from "three/webgpu";
+import { laserPreview } from "../../../../lib/laser-output";
 import { createLogger } from "../../../../lib/logger";
 import type { VisualizerStats } from "../../../../state/appStores";
 import {
@@ -466,6 +467,8 @@ export class MainThreadRenderer extends BaseVisualizerRenderer {
    * rotation advance while the engine output is unchanged.
    */
   private updateEmitters(): void {
+    const preview = laserPreview();
+    this.setLaserFrame(preview?.frame, preview?.assets.library);
     const snapshot = this.dmxSnapshot.read(
       getParametersImmediate(),
       fixturesStore.get(),

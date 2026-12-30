@@ -23,6 +23,7 @@ import {
   upsertPendingConsoleScrollbackEntry,
 } from "../lib/console-scrollback";
 import type { BrowserDemoRuntimeInfo } from "../lib/engine-runtime-protocol";
+import { laserPreview, virtualLaserCounts } from "../lib/laser-output";
 import { setStoreAction } from "../lib/nanostore-action";
 import { registerPanelTabStatus } from "../lib/panel-tab-status";
 import type { ParameterStreamStats } from "../lib/parameter-stream";
@@ -1104,6 +1105,8 @@ export {
 if (typeof window !== "undefined" && testHooksEnabled()) {
   // @ts-expect-error we are defining the appStores global on window
   window.appStores = {
+    laserPreview,
+    virtualLaserCounts,
     dockApi,
     settings: $settings,
     availableNetworkInterfaces: $availableNetworkInterfaces,
