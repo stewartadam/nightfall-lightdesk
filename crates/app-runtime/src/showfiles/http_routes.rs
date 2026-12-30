@@ -387,6 +387,9 @@ async fn serve_current_showfile_resource(
                 show_data_dir.clone(),
                 super::paths::showfile_snapshot_path_in_dir(&show_data_dir),
             ),
+            Ok(_) if resource_path == nightfall_showfile_storage::draft::LIBRARY_COPIES_FILE => {
+                return StatusCode::NOT_FOUND.into_response();
+            }
             Ok(_) => {
                 match nightfall_showfile_storage::draft::resolve(&show_data_dir, &resource_path) {
                     Ok(result) => result,

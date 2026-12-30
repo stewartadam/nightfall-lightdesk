@@ -205,6 +205,7 @@ impl ShowStorageWriter {
         let asset = Asset {
             file: asset_file_name(name, &sha256),
             sha256,
+            library_copy: false,
         };
         if self.verify_asset(&asset).is_err() {
             let path = parent.join(&asset.file);
@@ -233,6 +234,7 @@ impl ShowStorageWriter {
         let asset = Asset {
             file: asset_file_name(name, &sha256),
             sha256,
+            library_copy: false,
         };
         if self.verify_asset(&asset).is_ok() {
             return Ok(asset);

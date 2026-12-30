@@ -29,6 +29,8 @@ pub(super) struct ShowSaveJob {
     retention: u32,
     /// Library files the show uses, which the save copies into the show.
     library_files: library_files::LibraryFiles,
+    /// Fixture profiles the show holds and doesn't use.
+    unused_profiles: library_files::UnusedProfiles,
 }
 
 impl ShowSaveJob {
@@ -45,6 +47,7 @@ impl ShowSaveJob {
         };
         Self {
             library_files,
+            unused_profiles: Default::default(),
             snapshot,
             showfile_name: showfile_name.map(str::to_string),
             retention: showfile_save_state.showfile_settings.as_deref().map_or(
@@ -54,14 +57,16 @@ impl ShowSaveJob {
         }
     }
 
-    /// Adds the library files of the fixture profiles the show uses to the files the save copies.
+    /// Adds the library files of the fixture profiles the show uses to the files the save copies,
+    /// and records which profiles the show holds without using them.
     #[cfg(feature = "fixture-library")]
     pub(super) fn with_fixture_profiles(
         mut self,
         library: &nightfall_fixture_library::manager::FixtureLibraryManager,
     ) -> Self {
-        self.library_files
-            .extend(library_files::fixture_profiles(&self.snapshot, library));
+        let (files, unused) = library_files::fixture_profiles(&self.snapshot, library);
+        self.library_files.extend(files);
+        self.unused_profiles = unused;
         self
     }
 
@@ -85,6 +90,7 @@ impl ShowSaveJob {
             showfile_name,
             retention,
             library_files,
+            unused_profiles,
         } = self;
         let showfile_name = showfile_name.as_deref();
         let draft_dir = prepare_working_draft_for_save(showfile_name)?;
@@ -102,7 +108,13 @@ impl ShowSaveJob {
             stored_assets,
             left_out,
         } = revisions::save(
-            &saved_dir, &draft_dir, &encoded, saved_hash, based_on, retention,
+            &saved_dir,
+            &draft_dir,
+            &encoded,
+            saved_hash,
+            based_on,
+            retention,
+            &unused_profiles,
         )?;
         if let Err(error) = manifest::set_draft_base_revision(&draft_dir, &revision) {
             tracing::warn!("The draft does not record the save it belongs to: {error}");

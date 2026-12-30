@@ -21,7 +21,9 @@ use std::{
 use nightfall_showfile::ShowfileRevisionSelection;
 use nightfall_showfile_storage::{
     Assets, BasedOn, Manifest, NewRevision, REVISIONS, ShowStorage, ShowStorageWriter,
-    draft::{is_asset_name, shared_assets, write_shared_assets},
+    draft::{
+        LibraryCopies, is_asset_name, shared_assets, write_library_copies, write_shared_assets,
+    },
 };
 
 use super::{
@@ -29,6 +31,7 @@ use super::{
     assets::{
         StoredAsset, assets_without_a_stored_file, files, model_bundles, referenced, store_file,
     },
+    library_files::{CopyUse, UnusedProfiles},
     manifest::snapshot_hash_label,
     paths::*,
     snapshot::{EncodedSnapshot, parse_compressed_snapshot},
@@ -122,6 +125,9 @@ pub(super) struct Saved {
 /// Assets that the show refers to but no longer has are reported and left out of the save, so a
 /// missing file never keeps an operator from saving. Earlier saves beyond `retention` and assets
 /// that no save uses any more are removed only after the new save has been read back from disk.
+///
+/// Library copies that the show no longer uses are left out of the save. The draft keeps them, so
+/// that undo can bring back what used them.
 pub(super) fn save(
     root: &Path,
     draft: &Path,
@@ -129,17 +135,25 @@ pub(super) fn save(
     hash: u64,
     based_on: Option<String>,
     retention: u32,
+    unused_profiles: &UnusedProfiles,
 ) -> Result<Saved, String> {
     let snapshot = encoded.snapshot();
     let mut storage = ShowStorageWriter::open(root)
         .map_err(|error| format!("Cannot open the show for saving: {error}"))?;
 
     let models = model_bundles(snapshot);
+    let copies = CopyUse::new(draft, snapshot, unused_profiles);
     let shared = shared_assets(draft).map_err(|error| error.to_string())?;
     let mut assets: Assets = shared
         .iter()
-        .filter(|(name, _)| referenced(snapshot, &models, name))
-        .map(|(name, shared)| (name.clone(), shared.clone()))
+        .filter(|(name, shared)| {
+            referenced(snapshot, &models, name) && !copies.is_unused_copy(name, &shared.sha256)
+        })
+        .map(|(name, shared)| {
+            let mut asset = shared.clone();
+            asset.library_copy = copies.is_copy(name, &asset.sha256);
+            (name.clone(), asset)
+        })
         .collect();
     let mut names = vec![];
     let mut stored_assets = vec![];
@@ -158,9 +172,15 @@ pub(super) fn save(
             left_out.push(name);
             continue;
         }
-        let Some(stored) = store_file(&mut storage, draft, &name)? else {
+        let Some(mut stored) = store_file(&mut storage, draft, &name)? else {
             continue;
         };
+        if copies.is_unused_copy(&name, &stored.asset.sha256) {
+            // The draft's own file hides a shared asset of the same name.
+            assets.remove(&name);
+            continue;
+        }
+        stored.asset.library_copy = copies.is_copy(&name, &stored.asset.sha256);
         assets.insert(name, stored.asset.clone());
         if is_asset_name(&stored.name) {
             stored_assets.push(stored);
@@ -237,6 +257,7 @@ pub(super) fn checkout(
 ) -> io::Result<()> {
     fs::create_dir(draft)?;
     let mut shared = Assets::new();
+    let mut copies = LibraryCopies::new();
     for (name, stored) in &manifest.assets {
         let object = match storage.asset_path(stored) {
             Ok(object) => object,
@@ -252,6 +273,12 @@ pub(super) fn checkout(
             fs::create_dir_all(path.parent().unwrap_or(draft))?;
             fs::copy(object, path)?;
         }
+        if stored.library_copy {
+            copies.insert(name.clone(), stored.sha256.clone());
+        }
+    }
+    if !copies.is_empty() {
+        write_library_copies(draft, &copies)?;
     }
     write_shared_assets(draft, &shared)
 }

@@ -239,7 +239,7 @@ pub(super) fn validate_show(
         let unused = super::snapshot::read_showfile_snapshot_from_path(
             &showfile_snapshot_path_in_dir(&draft_dir),
         )
-        .map(|snapshot| super::assets::unreferenced_asset_names(&snapshot, shared.keys()))
+        .map(|snapshot| super::assets::unused_shared_assets(&snapshot, &draft_dir, &shared))
         .unwrap_or_default();
         let validated = shared
             .iter()

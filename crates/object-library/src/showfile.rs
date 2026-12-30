@@ -253,6 +253,7 @@ mod tests {
         let shared = Asset {
             file: "object-a-0a1b2c3d.robj".into(),
             sha256: "0".repeat(64),
+            library_copy: false,
         };
         let bound = format!("{SHOWFILE_OBJECT_SNAPSHOTS_DIR}/{name}");
         write_shared_assets(&draft, &[(bound, shared)].into()).unwrap();

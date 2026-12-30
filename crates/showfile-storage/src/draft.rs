@@ -24,6 +24,15 @@ use crate::{assets::*, manifest::*};
 /// Name of a show's working draft folder.
 pub const DRAFT_DIR: &str = "draft";
 
+/// Private list of the files a draft holds as copies from the shared libraries. It is apart from
+/// the manifest, because a copy has no stored file until a save succeeds, and because a draft that
+/// is saved under a new name starts with a new manifest.
+pub const LIBRARY_COPIES_FILE: &str = ".nightfall-library-copies.json";
+
+/// Show-relative names of the files Nightfall copied from a shared library, with the SHA-256
+/// digest of the copy. A file with other contents under the same name is the user's own.
+pub type LibraryCopies = BTreeMap<String, String>;
+
 /// Folders of a show whose files can stay in the show's assets folder while a draft uses them.
 const ASSET_DIRS: [&str; 5] = [
     "timeline-audio",
@@ -96,6 +105,21 @@ pub fn write_shared_assets(root: &Path, shared: &Assets) -> io::Result<()> {
             fields.insert(ASSETS_KEY.to_owned(), assets);
         }
     })
+}
+
+/// Read which files of a draft are copies from the shared libraries. A draft without the list
+/// has none.
+pub fn library_copies(root: &Path) -> io::Result<LibraryCopies> {
+    match fs::read(root.join(LIBRARY_COPIES_FILE)) {
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(LibraryCopies::new()),
+        Err(error) => Err(error),
+    }
+}
+
+/// Replace a draft's list of library copies without ever leaving a partly written one.
+pub fn write_library_copies(root: &Path, copies: &LibraryCopies) -> io::Result<()> {
+    replace_json(root, LIBRARY_COPIES_FILE, copies)
 }
 
 /// List the files directly inside one folder of a draft, as file name and readable path.

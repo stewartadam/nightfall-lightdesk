@@ -29,4 +29,5 @@ Show integrity comes first. A show that ran correctly at its last save must open
 - Installing a newer version of a library file doesn't update the shows that use the older one. Updating is a separate step for each show. Fixtures have **Use the newer revision** for this. FX modules need an equivalent action.
 - Deleting a profile from the library removes the installed file and leaves the open show's copy. The profile stays listed as the show's, and deleting it again removes it from the show.
 - A show that was saved before this change takes its copies at its next save. Until then it reads the library.
+- A show drops the copies that Nightfall made once it stops using them. Files that reached the show any other way stay, because the show can hold the only copy.
 - A file that is missing from the library at save time can't be copied. The save still succeeds, and the show reports the missing file when it loads, as it does today.

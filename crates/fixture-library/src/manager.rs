@@ -1163,6 +1163,7 @@ mod revision_tests {
         let shared = Asset {
             file: "spot-0a1b2c3d.gdtf".into(),
             sha256: "0".repeat(64),
+            library_copy: false,
         };
         write_shared_assets(&draft, &[("fixtures/spot.gdtf".into(), shared)].into()).unwrap();
 

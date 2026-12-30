@@ -175,6 +175,7 @@ pub fn prepare_showfile_export(
         } else {
             copy_directory_recursive(source, &destination)?;
             super::assets::materialize(source, &destination)?;
+            super::assets::forget_library_copies(&destination)?;
         }
         remove_export_links(&destination, &mut prepared.warnings)?;
     } else {
