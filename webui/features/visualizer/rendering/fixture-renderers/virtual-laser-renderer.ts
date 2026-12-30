@@ -9,11 +9,18 @@
 import {
   abs,
   clamp,
+  dFdx,
+  dFdy,
   dot,
   float,
-  fwidth,
+  floor,
+  fract,
   ivec2,
+  length,
   materialColor,
+  max,
+  min,
+  mix,
   mx_noise_float,
   normalView,
   positionGeometry,
@@ -72,7 +79,7 @@ const MAP_SIZE = 1024;
 const NEAR = 0.01;
 const FAR = THROW + 1;
 
-/** All layers share a single aperture and an unfiltered first-hit depth map. */
+/** All layers share a single aperture and a first-hit depth map. */
 export class LaserDepth {
   readonly target = new RenderTarget(MAP_SIZE, MAP_SIZE, {
     depthTexture: new DepthTexture(MAP_SIZE, MAP_SIZE, FloatType),
@@ -109,11 +116,29 @@ export class LaserDepth {
   clearance() {
     const clip = this.projection.mul(vec4(positionWorld, 1));
     const uv = clip.xy.div(clip.w.max(0.0001)).mul(vec2(0.5, -0.5)).add(0.5);
-    const depth = textureLoad(
-      this.target.depthTexture!,
-      ivec2(clamp(uv.mul(MAP_SIZE), 0, MAP_SIZE - 1)),
-    ).r;
-    const hit = float(NEAR * FAR).div(float(FAR).sub(depth.mul(FAR - NEAR)));
+    const pixel = clamp(uv.mul(MAP_SIZE).sub(0.5), 0, MAP_SIZE - 1);
+    const base = floor(pixel);
+    const weight = fract(pixel);
+    /** Reciprocal camera distance varies linearly across a projected plane. */
+    const sample = (x: number, y: number) => {
+      const coord = ivec2(min(base.add(vec2(x, y)), MAP_SIZE - 1));
+      const depth = textureLoad(this.target.depthTexture!, coord).r;
+      return float(1)
+        .sub(depth)
+        .mul(1 / NEAR - 1 / FAR)
+        .add(1 / FAR);
+    };
+    const a = sample(0, 0);
+    const b = sample(1, 0);
+    const c = sample(0, 1);
+    const d = sample(1, 1);
+    const closest = max(max(a, b), max(c, d));
+    const farthest = min(min(a, b), min(c, d));
+    // Across a silhouette, blending depths would invent a ramp between the prop and floor.
+    const continuous = closest.lessThanEqual(farthest.mul(1.02));
+    const nearest = step(vec2(0.5), weight);
+    const w = continuous.select(weight, nearest);
+    const hit = float(1).div(mix(mix(a, b, w.x), mix(c, d, w.x), w.y));
     return this.active.greaterThan(0).select(hit.sub(clip.w), float(FAR));
   }
 
@@ -193,7 +218,8 @@ function sweepMaterial(depth: LaserDepth): MeshBasicNodeMaterial {
   const fade = smoothstep(THROW * 0.6, THROW, distance).oneMinus();
   const remaining = depth.clearance();
   // Keep the termination trace continuous at grazing angles without widening the rays.
-  const width = clamp(fwidth(remaining).mul(2), 0.025, 0.14);
+  const gradient = length(vec2(dFdx(remaining), dFdy(remaining)));
+  const width = clamp(gradient.mul(2.4), 0.005, 0.65);
   const contact = smoothstep(0, width, remaining).oneMinus().mul(3);
   const light = scattering.mul(falloff).mul(fade).mul(haze).add(contact);
   material.colorNode = materialColor.rgb.mul(light).mul(step(0, remaining));
