@@ -20,8 +20,8 @@ use super::{
     CurrentShowfile, InitialShowfileAsset, ShowfileCleanSnapshotHash, ShowfileSaveState,
     ShowfileSnapshot,
     assets::{
-        normalize_scene_object_model_paths_for_showfile, paths_refer_to_same_file,
-        remove_orphaned_showfile_object_snapshots, remove_orphaned_timeline_audio_assets,
+        Unreferenced, normalize_scene_object_model_paths_for_showfile, paths_refer_to_same_file,
+        remove_unreferenced_assets,
     },
     current_showfile_metadata,
     folders::{
@@ -191,8 +191,8 @@ pub(super) fn prepare_showfile_session(
     super::paths::select_show_storage_for_source(source_dir);
     let draft_dir = showfile_draft_dir_path(showfile_name)?;
     if paths_refer_to_same_file(source_dir, &draft_dir) {
-        if let Err(error) = super::assets::remove_unused_assets(&snapshot, &draft_dir) {
-            tracing::warn!("Failed to remove unused assets from the draft: {error}");
+        if let Err(error) = remove_unreferenced_assets(&snapshot, &draft_dir, Unreferenced::All) {
+            tracing::warn!("Failed to remove unreferenced assets from the draft: {error}");
         }
         nightfall::set_active_show_data_dir(draft_dir);
         return Ok(snapshot);
@@ -523,20 +523,9 @@ fn save_draft_showfile_snapshot(
     )?;
 
     if let Err(error) =
-        remove_orphaned_showfile_object_snapshots(&showfile_snapshot.scene_objects, &temp_dir)
+        remove_unreferenced_assets(showfile_snapshot, &temp_dir, Unreferenced::AudioAndObjects)
     {
-        tracing::warn!(
-            "Failed to remove orphaned showfile object draft snapshots: {}",
-            error
-        );
-    }
-    if let Err(error) =
-        remove_orphaned_timeline_audio_assets(&showfile_snapshot.timelines, &temp_dir)
-    {
-        tracing::warn!(
-            "Failed to remove orphaned draft timeline audio assets: {}",
-            error
-        );
+        tracing::warn!("Failed to remove unreferenced assets from the draft: {error}");
     }
 
     if matches!(asset_source, DraftAssetSource::InitialAssets(_)) {

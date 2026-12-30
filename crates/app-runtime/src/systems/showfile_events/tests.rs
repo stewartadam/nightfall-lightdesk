@@ -1235,9 +1235,10 @@ fn assets_from_another_show_is_copied() {
     nightfall::set_nightfall_data_dir(None);
 }
 
-/// Resuming a draft drops audio and board images nothing uses, and leaves other files alone.
+/// Writing a draft into a new folder removes unreferenced audio and keeps board images. Opening the draft again
+/// removes unreferenced board images too. Files the engine did not store stay.
 #[test]
-fn resumed_draft_forgets_unused_assets() {
+fn unreferenced_assets_are_removed_by_kind() {
     let draft = tempfile::tempdir().unwrap();
     let audio = "timeline-audio/used.wav";
     let unused_image = format!("board-images/{}.png", "a".repeat(64));
@@ -1251,10 +1252,14 @@ fn resumed_draft_forgets_unused_assets() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, name).unwrap();
     }
-    assets::remove_unused_assets(&snapshot_with_audio(audio), draft.path()).unwrap();
+    let snapshot = snapshot_with_audio(audio);
+    remove_unreferenced_assets(&snapshot, draft.path(), Unreferenced::AudioAndObjects).unwrap();
+    assert!(!draft.path().join("timeline-audio/unused.wav").exists());
+    assert!(draft.path().join(&unused_image).is_file());
+
+    remove_unreferenced_assets(&snapshot, draft.path(), Unreferenced::All).unwrap();
     assert!(draft.path().join(audio).is_file());
     assert!(draft.path().join("board-images/notes.txt").is_file());
-    assert!(!draft.path().join("timeline-audio/unused.wav").exists());
     assert!(!draft.path().join(unused_image).exists());
 }
 
@@ -3955,7 +3960,7 @@ fn copy_imported_scene_object_assets_copies_showfile_bundle() {
 
 #[cfg(feature = "object-library")]
 #[test]
-fn remove_orphaned_showfile_object_snapshots_keeps_only_referenced_showfile_assets() {
+fn unreferenced_object_bundles_are_removed() {
     let temp_root = std::env::temp_dir().join(format!(
         "nightfall-showfile-events-cleanup-{}",
         Uuid::new_v4().simple()
@@ -3984,7 +3989,9 @@ fn remove_orphaned_showfile_object_snapshots_keeps_only_referenced_showfile_asse
         },
     )];
 
-    remove_orphaned_showfile_object_snapshots(&scene_objects, &show_data_dir)
+    let mut snapshot = collect_snapshot(&mut setup_world());
+    snapshot.scene_objects = scene_objects;
+    remove_unreferenced_assets(&snapshot, &show_data_dir, Unreferenced::AudioAndObjects)
         .expect("cleanup should succeed");
 
     assert!(
@@ -4005,7 +4012,7 @@ fn remove_orphaned_showfile_object_snapshots_keeps_only_referenced_showfile_asse
 
 /// Verifies timeline audio cleanup keeps referenced files and removes stale upload assets.
 #[test]
-fn remove_orphaned_timeline_audio_assets_keeps_only_referenced_audio() {
+fn unreferenced_timeline_audio_is_removed() {
     let temp_root = std::env::temp_dir().join(format!(
         "nightfall-showfile-events-timeline-audio-cleanup-{}",
         Uuid::new_v4().simple()
@@ -4046,7 +4053,9 @@ fn remove_orphaned_timeline_audio_assets_keeps_only_referenced_audio() {
     };
     timeline.audio_path = retained_relative_path;
 
-    remove_orphaned_timeline_audio_assets(&[timeline], &show_data_dir)
+    let mut snapshot = collect_snapshot(&mut setup_world());
+    snapshot.timelines = vec![timeline];
+    remove_unreferenced_assets(&snapshot, &show_data_dir, Unreferenced::AudioAndObjects)
         .expect("cleanup should succeed");
 
     assert!(

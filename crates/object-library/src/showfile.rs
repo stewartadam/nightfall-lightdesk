@@ -13,7 +13,7 @@
 //! changes or disappears. These helpers snapshot library bundles into a show, locate the
 //! bundles an imported show carries, and prune copies that no scene object references.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use nightfall_scene_objects::prelude::*;
@@ -171,58 +171,6 @@ pub fn imported_model_bundle(
         model_path: encode_showfile_object_path(&destination),
         destination,
     })
-}
-
-/// Deletes `.robj` snapshots in the show that no scene object references.
-pub fn remove_orphaned_model_snapshots(
-    scene_objects: &[SceneObject],
-    show_data_dir: &Path,
-) -> Result<()> {
-    let snapshot_dir = show_data_dir.join(SHOWFILE_OBJECT_SNAPSHOTS_DIR);
-    let read_dir = match std::fs::read_dir(&snapshot_dir) {
-        Ok(read_dir) => read_dir,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => {
-            return Err(bundle_error(
-                "read object snapshot directory",
-                &snapshot_dir,
-            )(error));
-        }
-    };
-
-    let referenced_bundle_filenames: HashSet<String> = scene_objects
-        .iter()
-        .filter_map(scene_object_model_path)
-        .filter_map(|model_path| decode_object_path(model_path).ok())
-        .filter(|path| path.scope == ObjectModelPathScope::ShowfileData)
-        .map(|path| path.bundle_filename)
-        .collect();
-
-    for entry in read_dir {
-        let entry = entry.map_err(bundle_error(
-            "read object snapshot directory",
-            &snapshot_dir,
-        ))?;
-        let path = entry.path();
-        let file_type = entry
-            .file_type()
-            .map_err(bundle_error("read file type of object snapshot", &path))?;
-        if !file_type.is_file() {
-            continue;
-        }
-        let file_name = entry.file_name();
-        let file_name = file_name.to_string_lossy();
-        let is_bundle = Path::new(file_name.as_ref())
-            .extension()
-            .and_then(|extension| extension.to_str())
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("robj"));
-        if is_bundle && !referenced_bundle_filenames.contains(file_name.as_ref()) {
-            std::fs::remove_file(&path)
-                .map_err(bundle_error("remove orphaned object snapshot", &path))?;
-        }
-    }
-
-    Ok(())
 }
 
 /// Builds an error mapper that records which showfile bundle operation failed and on what path.

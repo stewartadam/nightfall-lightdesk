@@ -296,25 +296,6 @@ pub(super) fn normalize_scene_object_model_paths_for_showfile(
     }
 }
 
-/// Remove showfile-scoped scene object bundles that no saved scene object references.
-pub(super) fn remove_orphaned_showfile_object_snapshots(
-    scene_objects: &[SceneObject],
-    show_data_dir: &Path,
-) -> Result<(), String> {
-    #[cfg(feature = "object-library")]
-    return nightfall_object_library::showfile::remove_orphaned_model_snapshots(
-        scene_objects,
-        show_data_dir,
-    )
-    .map_err(|error| error.to_string());
-
-    #[cfg(not(feature = "object-library"))]
-    {
-        let _ = (scene_objects, show_data_dir);
-        Ok(())
-    }
-}
-
 /// Return true when a path names a supported timeline audio asset file.
 pub(super) fn is_showfile_timeline_audio_file(path: &Path) -> bool {
     path.extension()
@@ -325,117 +306,6 @@ pub(super) fn is_showfile_timeline_audio_file(path: &Path) -> bool {
                 "mp3" | "wav" | "m4a" | "mp4"
             )
         })
-}
-
-/// Remove unreferenced timeline audio files and report whether the directory is empty.
-fn remove_orphaned_timeline_audio_entries(
-    show_data_dir: &Path,
-    directory: &Path,
-    referenced_audio_paths: &HashSet<PathBuf>,
-) -> Result<bool, String> {
-    let read_dir = match std::fs::read_dir(directory) {
-        Ok(read_dir) => read_dir,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(true),
-        Err(error) => {
-            return Err(format!(
-                "failed to read timeline audio directory {}: {}",
-                directory.display(),
-                error
-            ));
-        }
-    };
-
-    let mut is_empty = true;
-    for entry in read_dir {
-        let entry = entry.map_err(|error| {
-            format!(
-                "failed to read entry in timeline audio directory {}: {}",
-                directory.display(),
-                error
-            )
-        })?;
-        let path = entry.path();
-        let file_type = entry.file_type().map_err(|error| {
-            format!(
-                "failed to read file type for timeline audio asset {}: {}",
-                path.display(),
-                error
-            )
-        })?;
-
-        if file_type.is_dir() {
-            if remove_orphaned_timeline_audio_entries(show_data_dir, &path, referenced_audio_paths)?
-            {
-                std::fs::remove_dir(&path).map_err(|error| {
-                    format!(
-                        "failed to remove empty timeline audio directory {}: {}",
-                        path.display(),
-                        error
-                    )
-                })?;
-            } else {
-                is_empty = false;
-            }
-            continue;
-        }
-
-        if !file_type.is_file() || !is_showfile_timeline_audio_file(&path) {
-            is_empty = false;
-            continue;
-        }
-
-        let relative_path = path.strip_prefix(show_data_dir).map_err(|error| {
-            format!(
-                "failed to resolve timeline audio asset {} relative to {}: {}",
-                path.display(),
-                show_data_dir.display(),
-                error
-            )
-        })?;
-        if referenced_audio_paths.contains(relative_path) {
-            is_empty = false;
-            continue;
-        }
-
-        std::fs::remove_file(&path).map_err(|error| {
-            format!(
-                "failed to remove orphaned timeline audio asset {}: {}",
-                path.display(),
-                error
-            )
-        })?;
-    }
-
-    Ok(is_empty)
-}
-
-/// Remove showfile-scoped timeline audio files that no saved timeline references.
-pub(super) fn remove_orphaned_timeline_audio_assets(
-    timelines: &[Timeline],
-    show_data_dir: &Path,
-) -> Result<(), String> {
-    let audio_root = show_data_dir.join(SHOWFILE_TIMELINE_AUDIO_DIR);
-    if !audio_root.exists() {
-        return Ok(());
-    }
-
-    let timeline_audio_prefix = format!("{SHOWFILE_TIMELINE_AUDIO_DIR}/");
-    let mut referenced_audio_paths: HashSet<PathBuf> = HashSet::new();
-    for timeline in timelines {
-        let audio_path = timeline.audio_path.trim();
-        if !audio_path.starts_with(&timeline_audio_prefix) {
-            continue;
-        }
-
-        let relative_path = Path::new(audio_path);
-        if !is_safe_relative_showfile_path(relative_path) {
-            return Err(format!("invalid saved timeline audio path: {audio_path}"));
-        }
-        referenced_audio_paths.insert(relative_path.to_path_buf());
-    }
-
-    remove_orphaned_timeline_audio_entries(show_data_dir, &audio_root, &referenced_audio_paths)?;
-    Ok(())
 }
 
 /// Turn a draft's reference to a stored asset into the form a save's manifest uses.
@@ -593,27 +463,50 @@ pub(super) fn bind_saved(root: &Path, draft: &Path) -> io::Result<Vec<String>> {
     Ok(removed)
 }
 
-/// Forget assets that a resumed draft no longer uses. Undo starts empty, so nothing can bring it
-/// back.
-pub(super) fn remove_unused_assets(
+/// Which kinds of asset [`remove_unreferenced_assets`] removes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Unreferenced {
+    /// Timeline audio, board images and 3D objects. Used when a draft is opened again.
+    All,
+    /// Timeline audio and 3D objects. Used when a draft is written into a new folder, which
+    /// leaves board images for the next time the draft is opened.
+    AudioAndObjects,
+}
+
+/// Remove from a show folder the assets that `snapshot` no longer references.
+///
+/// Both the files in the folder and the entries for assets shared with the show's saves are
+/// removed. A folder of one timeline's audio is removed once it is empty. Only audio, board
+/// images and 3D objects that the engine stored are candidates, so anything else in the folder
+/// stays.
+pub(super) fn remove_unreferenced_assets(
     snapshot: &ShowfileSnapshot,
-    draft: &Path,
+    folder: &Path,
+    kinds: Unreferenced,
 ) -> Result<(), String> {
     let models = model_bundles(snapshot);
+    let board_images = format!("{BOARD_IMAGE_DIR}/");
+    let unreferenced = |name: &str| {
+        (kinds == Unreferenced::All || !name.starts_with(&board_images))
+            && !referenced(snapshot, &models, name)
+    };
     let mut names = vec![];
-    files(draft, draft, &mut names)?;
-    for name in names
-        .iter()
-        .filter(|name| !referenced(snapshot, &models, name))
-    {
-        fs::remove_file(draft.join(name))
-            .map_err(|error| format!("Cannot remove {name}: {error}"))?;
+    files(folder, folder, &mut names)?;
+    for name in names.iter().filter(|name| unreferenced(name)) {
+        let path = folder.join(name);
+        fs::remove_file(&path).map_err(|error| format!("Cannot remove {name}: {error}"))?;
+        // Only a folder below a kind folder is removed, and only when nothing is left in it.
+        if name.matches('/').count() > 1
+            && let Some(parent) = path.parent()
+        {
+            let _ = fs::remove_dir(parent);
+        }
     }
-    let mut bindings = draft_assets::bindings(draft).map_err(|error| error.to_string())?;
+    let mut bindings = draft_assets::bindings(folder).map_err(|error| error.to_string())?;
     let before = bindings.len();
-    bindings.retain(|name, _| referenced(snapshot, &models, name));
+    bindings.retain(|name, _| !unreferenced(name));
     if bindings.len() != before {
-        draft_assets::write_bindings(draft, &bindings).map_err(|error| error.to_string())?;
+        draft_assets::write_bindings(folder, &bindings).map_err(|error| error.to_string())?;
     }
     Ok(())
 }

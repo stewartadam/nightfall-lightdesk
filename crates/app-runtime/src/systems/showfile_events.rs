@@ -61,10 +61,8 @@ mod trash;
 
 #[cfg(all(test, feature = "object-library"))]
 use assets::copy_imported_scene_object_assets;
-#[cfg(all(test, feature = "object-library"))]
-use assets::remove_orphaned_showfile_object_snapshots;
 #[cfg(test)]
-use assets::remove_orphaned_timeline_audio_assets;
+use assets::{Unreferenced, remove_unreferenced_assets};
 use assets::{normalize_scene_object_model_paths_for_showfile, prepare_imported_showfile_assets};
 #[cfg(test)]
 use commands::effective_save_showfile_name;
