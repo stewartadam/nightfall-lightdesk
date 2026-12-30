@@ -1030,7 +1030,7 @@ fn save_records_the_save_it_is_based_on() {
 }
 
 /// Loading a show whose newest save cannot be read fails instead of opening the save before
-/// it, and that earlier save still opens when it is the one asked for.
+/// it or the draft. The earlier save and the draft still open when they are the one asked for.
 #[test]
 fn unreadable_newest_save_fails_the_load() {
     let (_guard, _root) = managed_show_fixture();
@@ -1061,6 +1061,18 @@ fn unreadable_newest_save_fails_the_load() {
     assert!(error.contains("damaged"), "{error}");
     prepare_showfile_session(&saved.join("revisions").join(&earlier), Some("Tour"))
         .expect("open the earlier save");
+
+    // With no readable save left, the load still fails and does not open the draft in its place.
+    std::fs::write(
+        saved.join("revisions").join(&earlier).join("manifest.json"),
+        b"{",
+    )
+    .unwrap();
+    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    assert!(showfile_snapshot_path_in_dir(&draft).is_file());
+    let error = prepare_showfile_session(&saved, Some("Tour")).unwrap_err();
+    assert!(error.contains("damaged"), "{error}");
+    prepare_showfile_session(&draft, Some("Tour")).expect("open the draft when asked for it");
 
     nightfall::clear_active_show_data_dir();
     nightfall::set_nightfall_data_dir(None);

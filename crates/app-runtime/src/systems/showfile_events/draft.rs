@@ -156,21 +156,12 @@ pub(super) fn prepare_showfile_session(
     source_dir: &std::path::Path,
     showfile_name: Option<&str>,
 ) -> Result<ShowfileSnapshot, String> {
-    // A show that has never been saved exists only as its draft.
-    let unsaved_draft = super::paths::draft_dir_in_show(source_dir);
-    if super::history::managed(source_dir)
-        && super::history::open(source_dir)?.newest().is_none()
-        && showfile_snapshot_path_in_dir(&unsaved_draft).is_file()
-    {
-        return prepare_showfile_session(&unsaved_draft, showfile_name);
-    }
-    let selected = super::history::selected(source_dir)?;
-    let (snapshot, checkout) = if let Some((history, id)) = selected {
+    if super::history::managed(source_dir) {
         // Opening the save before an unreadable newest one is the operator's choice, made by
-        // loading that save. The open check offers it. A load of the show itself fails.
-        if super::history::managed(source_dir)
-            && let Some(unreadable) = super::history::unreadable_latest(&history)
-        {
+        // loading that save or the draft. A load of the show itself fails, also when none of
+        // the show's saves can be read.
+        let history = super::history::open(source_dir)?;
+        if let Some(unreadable) = super::history::unreadable_latest(&history) {
             tracing::warn!(
                 "The newest save {unreadable} of {} cannot be read. The show was not opened",
                 source_dir.display()
@@ -182,6 +173,14 @@ pub(super) fn prepare_showfile_session(
                 "The newest save of this show is damaged. Open an earlier save.".to_owned()
             });
         }
+        // A show that has never been saved exists only as its draft.
+        let unsaved_draft = super::paths::draft_dir_in_show(source_dir);
+        if history.newest().is_none() && showfile_snapshot_path_in_dir(&unsaved_draft).is_file() {
+            return prepare_showfile_session(&unsaved_draft, showfile_name);
+        }
+    }
+    let selected = super::history::selected(source_dir)?;
+    let (snapshot, checkout) = if let Some((history, id)) = selected {
         let (snapshot, manifest) = history.decode(&id)?;
         (snapshot, Some((history, manifest, id)))
     } else {
