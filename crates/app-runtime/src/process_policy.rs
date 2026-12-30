@@ -6,9 +6,17 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-use gdt_cpus::{CoreKind, CpuInfo, Lp, ThreadPriority, pin_thread_to_core, set_thread_priority};
+use std::sync::OnceLock;
+
+use gdt_cpus::{
+    AffinityMask, CoreKind, CpuInfo, Lp, ThreadPriority, current_affinity, pin_thread_to_core,
+    set_thread_affinity, set_thread_priority,
+};
 
 pub(super) const BACKEND_THREAD_PRIORITY: ThreadPriority = ThreadPriority::Highest;
+
+/// Cores the backend thread could use before it was pinned to one.
+static UNPINNED_AFFINITY: OnceLock<AffinityMask> = OnceLock::new();
 
 /// Apply the backend scheduling priority policy to the current thread.
 pub(super) fn apply_backend_thread_priority(thread_role: &str) {
@@ -49,6 +57,9 @@ pub(super) fn pin_backend_thread_to_performance_core(thread_role: &str) {
         return;
     };
 
+    if let Ok(affinity) = current_affinity() {
+        let _ = UNPINNED_AFFINITY.set(affinity);
+    }
     match pin_thread_to_core(core_id) {
         Ok(()) => tracing::info!(
             thread_role,
@@ -63,6 +74,22 @@ pub(super) fn pin_backend_thread_to_performance_core(thread_role: &str) {
             error = %error,
             "Backend thread affinity unavailable; using priority policy only"
         ),
+    }
+}
+
+/// Keep a thread that the backend thread started out of its way.
+///
+/// On Linux a new thread starts with the core and priority of the thread that spawned it, so
+/// without this it would compete with the engine for the engine's own core. Platforms that don't
+/// support a setting keep their defaults.
+pub(super) fn apply_background_thread_policy() {
+    if let Some(affinity) = UNPINNED_AFFINITY.get()
+        && let Err(error) = set_thread_affinity(affinity)
+    {
+        tracing::debug!(%error, "Could not restore the cores of a background thread");
+    }
+    if let Err(error) = set_thread_priority(ThreadPriority::BelowNormal) {
+        tracing::debug!(%error, "Could not lower the priority of a background thread");
     }
 }
 

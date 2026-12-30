@@ -223,6 +223,7 @@ pub(super) fn init_bevy_with_transport_policy(
 
     app.init_resource::<crate::showfiles::ShowfileCleanSnapshotHash>();
     app.init_resource::<PeriodicDraftAutosaveTimer>();
+    app.init_resource::<crate::showfiles::BackgroundShowfileWrite>();
     app.init_resource::<crate::showfiles::DraftSaveStatus>();
     app.add_resource_feed::<crate::showfiles::DraftSaveStatus>();
     app.insert_state(CommandProcessingState::Running);
@@ -285,6 +286,7 @@ pub(super) fn init_bevy_with_transport_policy(
         (
             // event generation based on showfile
             systems::backup_mirror::leave_backup_role_for_show_loads,
+            crate::showfiles::record_finished_showfile_write,
             crate::showfiles::handle_events.run_if(disk_storage_available),
             bevy_ecs::schedule::ApplyDeferred,
             systems::deleted_object_instances::release_deleted_object_instances,
@@ -412,40 +414,22 @@ fn native_runtime_capabilities(
     }
 }
 
-/// Persist a dirty working draft whenever the periodic autosave interval elapses.
+/// Starts saving a dirty working draft whenever the periodic autosave interval elapses.
 ///
-/// The result is recorded in [`crate::showfiles::DraftSaveStatus`], which clients
-/// follow to warn the operator while saves fail.
+/// The files are written in the background. The result is recorded in
+/// [`crate::showfiles::DraftSaveStatus`], which clients follow to warn the operator while
+/// saves fail.
 pub(super) fn handle_periodic_draft_autosave(
     mut draft: crate::showfiles::OpenShowDraft,
-    mut draft_save_status: ResMut<crate::showfiles::DraftSaveStatus>,
     time: Res<Time>,
     mut autosave_timer: ResMut<PeriodicDraftAutosaveTimer>,
 ) {
-    if is_process_shutdown_requested() || !autosave_timer.tick(time.delta()) {
-        return;
-    }
-
-    let result = draft.save_if_dirty();
-    crate::showfiles::record_draft_save_result(&mut draft_save_status, &result);
-    match result {
-        Ok(crate::showfiles::DraftSaveOutcome::NoShowOpen) => {}
-        Ok(crate::showfiles::DraftSaveOutcome::SavedDirtyDraft) => {
-            tracing::debug!("Periodic showfile draft autosave wrote a dirty draft");
-        }
-        Ok(crate::showfiles::DraftSaveOutcome::NormalizedCleanDraft) => {
-            tracing::debug!("Periodic showfile draft autosave normalized clean draft");
-        }
-        Ok(crate::showfiles::DraftSaveOutcome::SkippedClean) => {
-            tracing::debug!("Periodic showfile draft autosave skipped clean showfile");
-        }
-        Err(error) => {
-            tracing::warn!("Periodic showfile draft autosave failed: {}", error);
-        }
+    if autosave_timer.tick(time.delta()) && !is_process_shutdown_requested() {
+        draft.start_saving_if_dirty();
     }
 }
 
-/// Persist a dirty working draft once the last connected client closes.
+/// Starts saving a dirty working draft once the last connected client closes.
 ///
 /// With no client left, nobody can save from a UI, so the backend keeps the work in the draft
 /// itself. A tab closing while another stays open saves nothing. Saves use the panel layout
@@ -454,30 +438,13 @@ pub(super) fn handle_periodic_draft_autosave(
 /// connect receives.
 pub(super) fn save_draft_when_last_client_disconnects(
     mut draft: crate::showfiles::OpenShowDraft,
-    mut draft_save_status: ResMut<crate::showfiles::DraftSaveStatus>,
     mut disconnects: MessageReader<LastClientDisconnected>,
 ) {
     if disconnects.read().count() == 0 || is_process_shutdown_requested() {
         return;
     }
-
-    let result = draft.save_if_dirty();
-    crate::showfiles::record_draft_save_result(&mut draft_save_status, &result);
-    match result {
-        Ok(crate::showfiles::DraftSaveOutcome::NoShowOpen) => {}
-        Ok(outcome) => {
-            tracing::info!(
-                ?outcome,
-                "Saved showfile draft after the last client disconnected"
-            );
-        }
-        Err(error) => {
-            tracing::warn!(
-                "Failed to save showfile draft after the last client disconnected: {}",
-                error
-            );
-        }
-    }
+    tracing::info!("Saving the showfile draft after the last client disconnected");
+    draft.start_saving_if_dirty();
 }
 
 #[cfg(test)]

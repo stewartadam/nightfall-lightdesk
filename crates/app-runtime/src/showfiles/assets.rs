@@ -24,6 +24,7 @@ use std::{
     collections::HashSet,
     fs, io,
     path::{Component, Path, PathBuf},
+    time::SystemTime,
 };
 
 use nightfall::prelude::*;
@@ -32,8 +33,8 @@ use nightfall_object_library::showfile;
 use nightfall_scene_objects::prelude::*;
 use nightfall_showfile::{ShowfileImportOptions, ShowfileImportPolicy};
 use nightfall_showfile_storage::{
-    Assets, ShowStorage,
-    draft::{is_asset_name, resolve, shared_assets, write_shared_assets},
+    Asset, Assets, ShowStorageWriter,
+    draft::{resolve, shared_assets, write_shared_assets},
 };
 use nightfall_timeline::prelude::*;
 use uuid::Uuid;
@@ -441,30 +442,84 @@ pub(super) fn assets_without_a_stored_file(
     missing
 }
 
-/// Make the draft share the assets of the revision just saved and drop its own copies.
+/// A file of the draft that a save stored, as it was when the save read it.
+pub(super) struct StoredAsset {
+    /// Show-relative name of the file.
+    pub(super) name: String,
+    /// Where the show keeps the stored contents.
+    pub(super) asset: Asset,
+    /// Size and modification time of the draft's copy just before it was read.
+    copy: (u64, SystemTime),
+}
+
+/// Return the size and modification time of a file, which tell whether it was replaced.
+fn file_version(path: &Path) -> io::Result<(u64, SystemTime)> {
+    let metadata = fs::metadata(path)?;
+    Ok((metadata.len(), metadata.modified()?))
+}
+
+/// Store one file of the draft with the show, and return where the show keeps it together with
+/// the file's version from before it was read.
+///
+/// The show can change while a save runs, so a file that was deleted since the draft was listed
+/// gives `None`, and the save goes on without it.
+pub(super) fn store_file(
+    storage: &mut ShowStorageWriter,
+    draft: &Path,
+    name: &str,
+) -> Result<Option<StoredAsset>, String> {
+    let path = draft.join(name);
+    let stored = file_version(&path).and_then(|copy| {
+        Ok(StoredAsset {
+            name: name.to_owned(),
+            asset: storage.intern_file(name, &path)?,
+            copy,
+        })
+    });
+    match stored {
+        Ok(stored) => Ok(Some(stored)),
+        Err(_) if path.try_exists().is_ok_and(|exists| !exists) => {
+            tracing::info!(
+                "Left {name} out of the save, because it was deleted while the save ran"
+            );
+            Ok(None)
+        }
+        Err(error) => Err(format!("Cannot store {name}: {error}")),
+    }
+}
+
+/// Make the draft share the assets that a save stored and drop the draft's own copies.
+///
+/// The show can change while a save runs. A copy that was deleted since the save read it stays
+/// deleted, and one that was replaced stays in the draft until the next save stores it.
 ///
 /// Returns the show-relative names of the copies that were removed, which loaders that remember
 /// file paths have to look up again.
-pub(super) fn share_saved_assets(root: &Path, draft: &Path) -> io::Result<Vec<String>> {
-    let storage = ShowStorage::open(root)?;
-    let (_, manifest) = storage
-        .newest()
-        .ok_or_else(|| io::Error::other("Missing saved revision"))?;
-    let mut shared = shared_assets(draft)?;
-    let saved: Assets = manifest
-        .assets
-        .iter()
-        .filter(|(name, _)| is_asset_name(name))
-        .map(|(name, stored)| (name.clone(), stored.clone()))
+pub(super) fn share_saved_assets(
+    draft: &Path,
+    stored: Vec<StoredAsset>,
+) -> io::Result<Vec<String>> {
+    let unchanged: Vec<_> = stored
+        .into_iter()
+        .filter(|stored| {
+            file_version(&draft.join(&stored.name)).is_ok_and(|version| version == stored.copy)
+        })
         .collect();
-    shared.extend(saved.clone());
+    if unchanged.is_empty() {
+        return Ok(vec![]);
+    }
+    let mut shared = shared_assets(draft)?;
+    shared.extend(
+        unchanged
+            .iter()
+            .map(|stored| (stored.name.clone(), stored.asset.clone())),
+    );
     write_shared_assets(draft, &shared)?;
     let mut removed = vec![];
-    for name in saved.into_keys() {
+    for StoredAsset { name, .. } in unchanged {
         match fs::remove_file(draft.join(&name)) {
             Ok(()) => removed.push(name),
-            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-            Err(_) => {}
+            Err(error) => tracing::warn!("Kept the draft's copy of {name}: {error}"),
         }
     }
     Ok(removed)

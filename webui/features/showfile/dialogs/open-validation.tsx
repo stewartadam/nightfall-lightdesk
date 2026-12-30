@@ -77,6 +77,9 @@ const [runningValidation, setRunningValidation] =
   createSignal<RunningValidation | null>(null);
 const [question, setQuestion] = createSignal<ValidationQuestion | null>(null);
 
+/** Whether a selection is being validated or waits for the operator's answer. */
+let confirming = false;
+
 /** Shows a finding and resolves with the operator's answer. */
 function ask(
   kind: ValidationQuestion["kind"],
@@ -153,8 +156,29 @@ async function runValidation(
  *
  * A validation that cannot run does not keep a show from opening: opening reports its own errors.
  * The operator can also stop a long validation, to open the show without it or to open nothing.
+ * Only one selection is settled at a time: a call made while another is running resolves with
+ * `null`.
  */
 export async function confirmShowfileOpen(
+  selection: OpenShowfileSelection,
+  onReturnToShow?: () => void,
+): Promise<OpenShowfileSelection | null> {
+  // The progress and the questions are shown one at a time, so a second click while one
+  // selection is being settled opens nothing.
+  if (confirming) return null;
+  confirming = true;
+  try {
+    return await settleSelection(selection, onReturnToShow);
+  } finally {
+    confirming = false;
+  }
+}
+
+/**
+ * Validates one selection and asks the operator about what was found. When the operator picks
+ * the draft or the save before it, that choice is validated the same way.
+ */
+async function settleSelection(
   selection: OpenShowfileSelection,
   onReturnToShow?: () => void,
 ): Promise<OpenShowfileSelection | null> {
@@ -175,13 +199,13 @@ export async function confirmShowfileOpen(
     answer: ValidationAnswer,
   ): Promise<OpenShowfileSelection | null> | null => {
     if (answer === "draft") {
-      return confirmShowfileOpen(
+      return settleSelection(
         { type: "draft", showfileName: showName },
         onReturnToShow,
       );
     }
     if (answer === "earlier-save" && validation.earlier_save) {
-      return confirmShowfileOpen(
+      return settleSelection(
         {
           type: "revision",
           showfileName: showName,
