@@ -12,7 +12,12 @@
  */
 
 import { Raycaster, Vector2, Vector3 } from "three";
-import { Mesh, type PerspectiveCamera, type Scene } from "three/webgpu";
+import {
+  Mesh,
+  type PerspectiveCamera,
+  type Scene,
+  type WebGPURenderer,
+} from "three/webgpu";
 import type { LaserLibrary } from "../../../lib/laser-library";
 import { createLogger } from "../../../lib/logger";
 import type { SelectionTarget } from "../../../lib/selection-targets";
@@ -94,7 +99,10 @@ export class SceneManager {
   >();
 
   /** Builds every scene subsystem with the renderer's resolved quality profile. */
-  constructor(scene: Scene, profile: QualityProfile) {
+  constructor(
+    private readonly scene: Scene,
+    profile: QualityProfile,
+  ) {
     this.fixtureManager = new FixtureManager(scene, profile);
     this.sceneObjectManager = new SceneObjectManager(scene);
     this.beamManager = new BeamManager(scene);
@@ -110,6 +118,23 @@ export class SceneManager {
   setBeamsEnabled(enabled: boolean): void {
     this.beamUpdater.setEnabled(enabled);
     this.syncLaserVisibility();
+  }
+
+  /** Refresh the aperture view after animation, including moving stage geometry. */
+  renderLaserDepth(renderer: WebGPURenderer): void {
+    if (!this.getBeamsEnabled()) return;
+    for (const instance of this.fixtureManager
+      .getAllFixtureInstances()
+      .values()) {
+      const laser = instance.laserData;
+      if (
+        laser &&
+        instance.group.visible &&
+        laser.sweep.visible &&
+        laser.sweep.children.some((mesh) => mesh.visible)
+      )
+        laser.depth.render(renderer, this.scene, laser.sweep);
+    }
   }
 
   /** Honor the beam switch even when a projector is patched while beams are hidden. */

@@ -97,6 +97,18 @@ test("laser position and rotation preserve the aperture origin", async () => {
   assert.equal(data.sweep.rotation.z, -Math.PI / 2);
   assert.ok(data.sweep.position.equals(origin));
   assert.equal(instance.group.quaternion.w, 1);
+  instance.group.position.set(2, 3, -4);
+  instance.group.rotation.set(0.2, 0.4, 0.6);
+  data.depth.align(data.sweep);
+  const camera = data.depth.camera;
+  assert.ok(
+    camera.position.equals(data.sweep.getWorldPosition(origin.clone())),
+  );
+  assert.ok(
+    camera
+      .getWorldDirection(origin.clone())
+      .distanceTo(data.sweep.getWorldDirection(origin.clone())) < 1e-6,
+  );
   disposeFixtureWithRenderer(instance);
 });
 
@@ -122,8 +134,9 @@ test("virtual laser responds to dimming and zoom and disposes its cached geometr
   let disposed = 0;
   mesh.geometry.addEventListener("dispose", () => disposed++);
   mesh.material.addEventListener("dispose", () => disposed++);
+  data.depth.target.addEventListener("dispose", () => disposed++);
   disposeFixtureWithRenderer(instance);
-  assert.equal(disposed, 2);
+  assert.equal(disposed, 3);
 });
 
 /** Two independently rotating instances of the same saved fan. */

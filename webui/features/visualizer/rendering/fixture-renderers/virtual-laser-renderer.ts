@@ -8,26 +8,45 @@
 
 import {
   abs,
+  clamp,
   dot,
   float,
+  fwidth,
+  ivec2,
   materialColor,
+  mx_noise_float,
   normalView,
   positionGeometry,
   positionViewDirection,
+  positionWorld,
   smoothstep,
+  step,
+  textureLoad,
+  time,
+  uniform,
+  vec2,
+  vec3,
+  vec4,
 } from "three/tsl";
 import {
   AdditiveBlending,
   BoxGeometry,
   BufferGeometry,
+  DepthTexture,
   DoubleSide,
   Float32BufferAttribute,
+  FloatType,
   Group,
   MathUtils,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshBasicNodeMaterial,
   MeshStandardMaterial,
+  PerspectiveCamera,
+  RenderTarget,
+  type Scene,
+  type WebGPURenderer,
 } from "three/webgpu";
 import { inspectLaserLayers } from "../../../../lib/laser-layer-scan";
 import type {
@@ -43,11 +62,67 @@ import { inspectLaserScan } from "../../../../lib/laser-scan-inspector";
 import { loadedWasmBridge } from "../../../../lib/wasm-module";
 import { excludeFromSelection } from "../../model/selection-exclusion";
 import type { FixtureInstance } from "../../model/types";
+import { renderProjectorDepth } from "../effects/optical-shadow-pool";
 import { EMITTER_RADIANCE } from "../emitter-radiance";
 import type { EmitterColor } from "../geometry-builder";
 
 /** Fixed preview extent in meters, independent of scanner angle. */
 const THROW = 12;
+const MAP_SIZE = 1024;
+const NEAR = 0.01;
+const FAR = THROW + 1;
+
+/** All layers share a single aperture and an unfiltered first-hit depth map. */
+export class LaserDepth {
+  readonly target = new RenderTarget(MAP_SIZE, MAP_SIZE, {
+    depthTexture: new DepthTexture(MAP_SIZE, MAP_SIZE, FloatType),
+  });
+  // Cover even the diagonals of a rotated square scan at 30 degrees half-angle.
+  readonly camera = new PerspectiveCamera(82, 1, NEAR, FAR);
+  private readonly material = new MeshBasicNodeMaterial({
+    colorWrite: false,
+    lights: false,
+    side: DoubleSide,
+  });
+  private readonly projection = uniform(new Matrix4());
+  private readonly active = uniform(0);
+
+  /** Three.js cameras look along -Z, opposite to the projector's local forward axis. */
+  align(sweep: Group): void {
+    sweep.getWorldPosition(this.camera.position);
+    sweep.getWorldQuaternion(this.camera.quaternion);
+    this.camera.rotateY(Math.PI);
+  }
+
+  /** Capture once per projector and share the resulting pose across its animated layers. */
+  render(renderer: WebGPURenderer, scene: Scene, sweep: Group): void {
+    this.align(sweep);
+    renderProjectorDepth(renderer, scene, this, this.material);
+    this.projection.value.multiplyMatrices(
+      this.camera.projectionMatrix,
+      this.camera.matrixWorldInverse,
+    );
+    this.active.value = 1;
+  }
+
+  /** Return metres remaining before the first surface, or open space in fixture thumbnails. */
+  clearance() {
+    const clip = this.projection.mul(vec4(positionWorld, 1));
+    const uv = clip.xy.div(clip.w.max(0.0001)).mul(vec2(0.5, -0.5)).add(0.5);
+    const depth = textureLoad(
+      this.target.depthTexture!,
+      ivec2(clamp(uv.mul(MAP_SIZE), 0, MAP_SIZE - 1)),
+    ).r;
+    const hit = float(NEAR * FAR).div(float(FAR).sub(depth.mul(FAR - NEAR)));
+    return this.active.greaterThan(0).select(hit.sub(clip.w), float(FAR));
+  }
+
+  /** Free the offscreen attachments when removing the projector. */
+  dispose(): void {
+    this.target.dispose();
+    this.material.dispose();
+  }
+}
 
 type Sweep = Mesh<BufferGeometry, MeshBasicNodeMaterial>;
 
@@ -60,6 +135,7 @@ interface LayerSweep {
 
 /** Per-projector geometry, reused across cue and programmer changes. */
 export interface LaserData {
+  depth: LaserDepth;
   uid: string;
   sweep: Group;
   elementLabel: string;
@@ -96,8 +172,8 @@ export function laserSweepGeometry(scan: Float32Array): BufferGeometry {
   return geometry;
 }
 
-/** Approximate the longer scattering path at grazing angles and fade out in haze. */
-function sweepMaterial(): MeshBasicNodeMaterial {
+/** Sample drifting air in stage space so the haze stays put when the scanner turns. */
+function sweepMaterial(depth: LaserDepth): MeshBasicNodeMaterial {
   const material = new MeshBasicNodeMaterial({
     transparent: true,
     depthWrite: false,
@@ -107,10 +183,20 @@ function sweepMaterial(): MeshBasicNodeMaterial {
   });
   const distance = positionGeometry.z;
   const incidence = abs(dot(normalView, positionViewDirection));
-  const scattering = float(0.45).div(incidence.add(0.14));
-  const falloff = float(1.4).div(distance.mul(0.65).add(1));
+  const air = positionWorld.sub(vec3(0.13, 0.035, 0.08).mul(time));
+  const density = mx_noise_float(air.mul(1.6))
+    .add(mx_noise_float(air.mul(5.5)).mul(0.48))
+    .add(mx_noise_float(air.mul(19)).mul(0.18));
+  const haze = smoothstep(-0.36, 0.46, density).mul(1.55).add(0.08);
+  const scattering = float(0.16).div(incidence.add(0.08));
+  const falloff = float(0.65).div(distance.mul(0.55).add(1));
   const fade = smoothstep(THROW * 0.6, THROW, distance).oneMinus();
-  material.colorNode = materialColor.rgb.mul(scattering).mul(falloff).mul(fade);
+  const remaining = depth.clearance();
+  // Keep the termination trace continuous at grazing angles without widening the rays.
+  const width = clamp(fwidth(remaining).mul(2), 0.025, 0.14);
+  const contact = smoothstep(0, width, remaining).oneMinus().mul(3);
+  const light = scattering.mul(falloff).mul(fade).mul(haze).add(contact);
+  material.colorNode = materialColor.rgb.mul(light).mul(step(0, remaining));
   return material;
 }
 
@@ -158,6 +244,7 @@ export function buildVirtualLaser(
       ["Aperture", { mesh: lens, controlledElement: elementLabel }],
     ]),
     laserData: {
+      depth: new LaserDepth(),
       uid,
       sweep,
       elementLabel,
@@ -187,11 +274,14 @@ function deflection(level = 0.5): number {
 }
 
 /** Tessellate a shape once, retaining the optimized blanking boundaries. */
-function buildSweep(shape: LaserReferencePattern): Sweep | undefined {
+function buildSweep(
+  shape: LaserReferencePattern,
+  depth: LaserDepth,
+): Sweep | undefined {
   const scan = inspectLaserScan(shape, 30_000, 30)?.samples;
   if (!scan?.length) return;
   const mesh = excludeFromSelection(
-    new Mesh(laserSweepGeometry(scan), sweepMaterial()),
+    new Mesh(laserSweepGeometry(scan), sweepMaterial(depth)),
   );
   mesh.name = `Laser_${shape}`;
   mesh.visible = false;
@@ -226,7 +316,7 @@ function syncLayers(data: LaserData, library: LaserLibrary | undefined): void {
         const mesh =
           previous?.pattern.shape === pattern.shape
             ? previous.mesh
-            : buildSweep(pattern.shape);
+            : buildSweep(pattern.shape, data.depth);
         if (!mesh) break;
         if (!mesh.parent) data.sweep.add(mesh);
         next.set(layer.id, { layer, pattern, mesh });
@@ -287,7 +377,7 @@ export function updateVirtualLaser(
     const pattern = laserPatternAt(control.Pattern ?? 0);
     let mesh = data.patterns.get(pattern);
     if (!mesh) {
-      mesh = buildSweep(pattern);
+      mesh = buildSweep(pattern, data.depth);
       if (!mesh) return;
       data.patterns.set(pattern, mesh);
       data.sweep.add(mesh);

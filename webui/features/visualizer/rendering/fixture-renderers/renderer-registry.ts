@@ -431,6 +431,7 @@ export function disposeFixtureWithRenderer(
       break;
 
     default:
+      instance.laserData?.depth.dispose();
       disposeFixtureInstance(instance);
       break;
   }

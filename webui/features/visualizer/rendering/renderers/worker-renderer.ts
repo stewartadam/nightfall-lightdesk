@@ -1019,6 +1019,7 @@ class WorkerRenderer extends BaseVisualizerRenderer {
     const updateMs = renderStart - updateStarted;
     const timedRenderer = this.renderer! as unknown as TimestampRenderer;
     this.gpuTimer.begin(timedRenderer);
+    this.sceneManager?.renderLaserDepth(this.renderer!);
     if (this.postProcessing) {
       renderWithPostProcessing(
         this.postProcessing,

@@ -132,6 +132,66 @@ function createShadowSlot() {
 /** One reusable depth map, its projector camera, and the pose it was rendered from. */
 export type ShadowSlot = ReturnType<typeof createShadowSlot>;
 
+/** Capture the nearest opaque surface along each projector ray, ignoring overlays and beams. */
+export function renderProjectorDepth(
+  renderer: WebGPURenderer,
+  scene: Scene,
+  slot: Pick<ShadowSlot, "target" | "camera">,
+  depthMaterial: MeshBasicNodeMaterial,
+): void {
+  const savedRenderer = RendererUtils.saveRendererState(renderer);
+  const savedScene = RendererUtils.saveSceneState(scene);
+  RendererUtils.resetRendererState(renderer, savedRenderer);
+  RendererUtils.resetSceneState(scene, savedScene);
+  try {
+    scene.overrideMaterial = depthMaterial;
+    renderer.setRenderTarget(slot.target);
+    renderer.setRenderObjectFunction(
+      (
+        object,
+        renderScene,
+        camera,
+        geometry,
+        material,
+        group,
+        lights,
+        clipping,
+      ) => {
+        if (
+          !(object instanceof Mesh) ||
+          object.userData.visualizerOutlineOnly === true
+        )
+          return;
+        const original = Array.isArray(object.material)
+          ? object.material[group?.materialIndex ?? 0]
+          : object.material;
+        // Emissive lenses and transparent effects do not act as opaque stage occluders.
+        if (
+          !original ||
+          (original.transparent && object.name !== "StageFloor") ||
+          original.opacity <= 0 ||
+          (original as { isMeshBasicMaterial?: boolean }).isMeshBasicMaterial
+        )
+          return;
+        renderer.renderObject(
+          object,
+          renderScene,
+          camera,
+          geometry,
+          material,
+          group,
+          lights,
+          clipping,
+        );
+      },
+    );
+    renderer.render(scene, slot.camera);
+  } finally {
+    RendererUtils.restoreRendererState(renderer, savedRenderer);
+    RendererUtils.restoreSceneState(scene, savedScene);
+  }
+}
+
 /** Shares bounded, selectively refreshed visibility maps between surface and atmospheric shaders. */
 export class OpticalShadowPool {
   private readonly sources = new Set<OpticalShadowSource>();
@@ -396,57 +456,7 @@ export class OpticalShadowPool {
     scene: Scene,
     slot: ShadowSlot,
   ): void {
-    const savedRenderer = RendererUtils.saveRendererState(renderer);
-    const savedScene = RendererUtils.saveSceneState(scene);
-    RendererUtils.resetRendererState(renderer, savedRenderer);
-    RendererUtils.resetSceneState(scene, savedScene);
-    try {
-      scene.overrideMaterial = this.depthMaterial;
-      renderer.setRenderTarget(slot.target);
-      renderer.setRenderObjectFunction(
-        (
-          object,
-          renderScene,
-          camera,
-          geometry,
-          material,
-          group,
-          lights,
-          clipping,
-        ) => {
-          if (
-            !(object instanceof Mesh) ||
-            object.userData.visualizerOutlineOnly === true
-          )
-            return;
-          const original = Array.isArray(object.material)
-            ? object.material[group?.materialIndex ?? 0]
-            : object.material;
-          // Emissive lenses and transparent effects do not act as opaque stage occluders.
-          if (
-            !original ||
-            original.transparent ||
-            original.opacity <= 0 ||
-            (original as { isMeshBasicMaterial?: boolean }).isMeshBasicMaterial
-          )
-            return;
-          renderer.renderObject(
-            object,
-            renderScene,
-            camera,
-            geometry,
-            material,
-            group,
-            lights,
-            clipping,
-          );
-        },
-      );
-      renderer.render(scene, slot.camera);
-    } finally {
-      RendererUtils.restoreRendererState(renderer, savedRenderer);
-      RendererUtils.restoreSceneState(scene, savedScene);
-    }
+    renderProjectorDepth(renderer, scene, slot, this.depthMaterial);
   }
 
   /** Fits arbitrary affine prism rays conservatively, including rectangular and asymmetric apertures. */

@@ -16,11 +16,23 @@ const PATCH_PANEL_ID = "panel-PatchEditor-demo-e2e";
 const VISUALIZER_PANEL_ID = "panel-Visualizer";
 
 /** Count cyan scan pixels separately from the neutral grid and fixture bodies. */
-function cyanPixels(image: Buffer): number {
-  const { data, channels } = decodePng(image);
+function cyanPixels(
+  image: Buffer,
+  region?: (x: number, y: number) => boolean,
+): number {
+  const { data, channels, width, height } = decodePng(image);
   let count = 0;
   for (let i = 0; i < data.length; i += channels) {
-    if (data[i + 1] > data[i] + 30 && data[i + 2] > data[i] + 30) count++;
+    if (
+      data[i + 1] > data[i] + 30 &&
+      data[i + 2] > data[i] + 30 &&
+      (!region ||
+        region(
+          ((i / channels) % width) / width,
+          Math.floor(i / channels / width) / height,
+        ))
+    )
+      count++;
   }
   return count;
 }
@@ -228,20 +240,28 @@ test(
     const dark = cyanPixels(await panel.screenshot());
     await submitCommand(page, `fix ${fixture.id} @ 100`);
     /** Wait for both the render worker and the browser compositor to reflect the command. */
-    async function capture(name: string, minimum: number, maximum = Infinity) {
+    async function capture(
+      name: string,
+      minimum: number,
+      check?: (image: Buffer) => void,
+    ) {
       let pixels = 0;
       await expect(async () => {
-        pixels = cyanPixels(
-          await panel.screenshot({
-            path: testInfo.outputPath(`laser-${name}.png`),
-          }),
-        );
+        const image = await panel.screenshot({
+          path: testInfo.outputPath(`laser-${name}.png`),
+        });
+        pixels = cyanPixels(image);
         expect(pixels).toBeGreaterThan(minimum);
-        expect(pixels).toBeLessThan(maximum);
-      }).toPass({ timeout: 15_000 });
-      return pixels;
+        check?.(image);
+      }).toPass({ timeout: 30_000 });
     }
-    const fan = await capture("fan", dark + 500);
+    /** Closed scans extend above the horizontal fan on the left of this camera view. */
+    function upperArc(image: Buffer) {
+      return cyanPixels(image, (x, y) => x < 0.4 && y > 0.38 && y < 0.5);
+    }
+    await capture("fan", dark + 500, (image) =>
+      expect(upperArc(image)).toBeLessThan(50),
+    );
     const switcher = page.getByRole("group", { name: "Layout switcher" });
     await switcher.getByRole("button", { name: "Laser Designer" }).click();
     const designer = page.getByRole("region", { name: "Laser Designer" });
@@ -275,11 +295,19 @@ test(
     await designer.getByRole("button", { name: "Circle" }).click();
     await page.screenshot({ path: testInfo.outputPath("laser-designer.png") });
     await apply.click();
+    // The confirmation can overlap the designer's close button while hovered.
+    await page
+      .getByRole("alert")
+      .filter({ hasText: "Applied Circle" })
+      .getByRole("button", { name: "Dismiss notification" })
+      .click();
     await designer
       .getByRole("button", { name: "Close Laser Designer" })
       .click();
     await expect(panel).toBeVisible();
-    await capture("circle", fan + 500);
+    await capture("circle", dark + 500, (image) =>
+      expect(upperArc(image)).toBeGreaterThan(100),
+    );
     /** Check the engine and the rendered frame before changing patterns again. */
     async function clearLook() {
       await submitCommand(page, "clear values");
@@ -310,9 +338,13 @@ test(
       page,
       `fix ${fixture.id} @ 100 Pattern @ 70 ScanRotation @ 0 ScanX @ 50 ScanY @ 50`,
     );
-    await capture("tunnel", fan + 500);
+    await capture("tunnel", dark + 500, (image) =>
+      expect(upperArc(image)).toBeGreaterThan(100),
+    );
     await submitCommand(page, `fix ${fixture.id} Pattern @ 100`);
-    await capture("split", dark + 250, fan);
+    await capture("split", dark + 250, (image) =>
+      expect(upperArc(image)).toBeLessThan(50),
+    );
     await submitCommand(
       page,
       `fix ${fixture.id - 1} @ 90 red @ 80 green @ 0 blue @ 100 Pattern @ 50 zoom @ 30`,
@@ -327,7 +359,66 @@ test(
           (await readCreatedFixture(page, "Upstage laser 3"))?.intensity ?? 0,
       )
       .toBeGreaterThan(0);
-    await panel.screenshot({ path: testInfo.outputPath("laser-rig.png") });
+    await expect(async () => {
+      const { data, channels } = decodePng(
+        await panel.screenshot({ path: testInfo.outputPath("laser-rig.png") }),
+      );
+      let magenta = 0;
+      for (let i = 0; i < data.length; i += channels) {
+        if (data[i] > data[i + 1] + 30 && data[i + 2] > data[i + 1] + 30)
+          magenta++;
+      }
+      expect(magenta).toBeGreaterThan(500);
+    }).toPass({ timeout: 30000 });
+    await clearLook();
+    await page.evaluate((id) => {
+      (window as any).visualizerApis[id].setCameraState({
+        position: { x: 0, y: 11, z: -5 },
+        target: { x: 0, y: 1.4, z: 1 },
+      });
+    }, VISUALIZER_PANEL_ID);
+    await submitCommand(
+      page,
+      `fix ${fixture.id} @ 100 Pattern @ 0 ScanY @ 15 zoom @ 100`,
+    );
+    /** The middle of the floor trace is behind the block, with both wings still visible. */
+    function behindBlock(image: Buffer) {
+      return cyanPixels(
+        image,
+        (x, y) => Math.abs(x - 0.5) < 0.05 && y > 0.25 && y < 0.52,
+      );
+    }
+    await capture("floor", dark + 500, (image) =>
+      expect(behindBlock(image)).toBeGreaterThan(100),
+    );
+    const result = await page.evaluate(() =>
+      (window as any).appStores.sendAndAwait({
+        module: "SceneObjectCommand",
+        command: {
+          type: "StoreSceneObject",
+          data: {
+            identifiers: {
+              id: 990001,
+              uid: crypto.randomUUID().replaceAll("-", ""),
+              label: "Scan blocker",
+            },
+            objectType: "stageElement",
+            placement: {
+              position: { x: 0, y: 0, z: 1.5 },
+              rotation: { x: 0, y: 0, z: 0 },
+            },
+            properties: {
+              type: "StageElement",
+              data: { modelPath: "", scale: 2 },
+            },
+          },
+        },
+      }),
+    );
+    expect(result.outcome.type).toBe("Succeeded");
+    await capture("blocked", dark + 250, (image) =>
+      expect(behindBlock(image)).toBeLessThan(50),
+    );
     await submitCommand(page, "clear");
     expect(errors).toEqual([]);
   },

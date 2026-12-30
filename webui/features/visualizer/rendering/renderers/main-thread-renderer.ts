@@ -418,7 +418,11 @@ export class MainThreadRenderer extends BaseVisualizerRenderer {
       return;
 
     const callbacks: RenderLoopCallbacks = {
-      onUpdate: () => this.updateEmitters(),
+      onUpdate: () => {
+        this.updateEmitters();
+        if (this.rendererState)
+          this.sceneManager?.renderLaserDepth(this.rendererState.renderer);
+      },
       onFrame: (metrics) => {
         this.instrumentation!.recordFrame(metrics.time, {
           startedAt: metrics.startedAt,
