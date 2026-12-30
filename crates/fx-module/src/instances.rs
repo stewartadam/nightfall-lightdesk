@@ -806,6 +806,7 @@ fn instantiate_runtime_state(
             fx_module_uid: definition.identifiers.uid,
         },
         instance_id,
+        nightfall_clips::SharedClipPlayback,
         InstanceMetadata::new(InstanceKind::Fx)
             .with_display_kind(InstanceDisplayKind::ModuleFx)
             .with_name(definition.identifiers.label.clone()),
@@ -1648,6 +1649,138 @@ mod tests {
             app.update();
             assert_eq!(active_layer_absolute_value(&mut app), 6.0);
         });
+    }
+
+    /// Restart clip 31 as a sequence after its guest has rendered, optionally sharing it with 32.
+    fn check_sequence_retarget(shared: bool) {
+        use nightfall_clips::{
+            Clip, ClipOperation, ClipSourceAppExt, ClipSourceDomain, ClipSourceKind,
+            MaterializedClip, Source,
+            playback::clip_events::{
+                handle_clip_playback_attachments, route_clip_playback_actions,
+            },
+        };
+
+        with_test_module_data_dir("sparkle", |module_name| {
+            let mut app = setup_playback_app(module_name);
+            app.world_mut()
+                .resource_mut::<ActiveFxModuleIds>()
+                .0
+                .clear();
+            app.init_resource::<EngineOperationRouter>()
+                .init_resource::<CommandTracker>()
+                .add_message::<CommandResult>()
+                .add_message::<CommandReply>()
+                .add_message::<FinishedCommand>()
+                .add_message::<CommandNoticeReply>()
+                .add_message::<EngineOperationEnvelope<ClipOperation>>()
+                .add_systems(
+                    Update,
+                    (
+                        route_clip_playback_actions,
+                        crate::events::handle_clip_commands,
+                    )
+                        .chain()
+                        .before(cleanup_inactive_fx_module),
+                )
+                .add_systems(
+                    Update,
+                    cleanup_released_fx_module_layers
+                        .after(cleanup_inactive_fx_module)
+                        .before(evaluate_fx_module),
+                )
+                .add_systems(bevy_app::PostUpdate, handle_clip_playback_attachments);
+            for (kind, playback_kind, handles_clip_operations) in [
+                (ClipSourceKind::FxModule, InstanceKind::Fx, false),
+                (ClipSourceKind::Sequence, InstanceKind::Sequence, true),
+            ] {
+                app.register_clip_source(
+                    kind,
+                    ClipSourceDomain {
+                        playback_kind,
+                        handles_clip_operations,
+                        restarts_on_go: false,
+                    },
+                );
+            }
+            let uid = app
+                .world()
+                .resource::<DataProvider<StoredFxModule>>()
+                .from_id(1)
+                .unwrap()
+                .identifiers
+                .uid;
+            let mut first = Clip::default();
+            first.identifiers.id = 31;
+            first.identifiers.uid = Uuid::from_u128(31);
+            first.source = Some(Source::FxModule(uid));
+            let clip = app.world_mut().spawn(first.clone()).id();
+            if shared {
+                first.identifiers.id = 32;
+                first.identifiers.uid = Uuid::from_u128(32);
+                app.world_mut().spawn(first);
+                app.world_mut()
+                    .write_message(EngineOperationEnvelope::detached(ClipOperation::Start(
+                        IdExpr::Single(32),
+                    )));
+            }
+            let start =
+                || EngineOperationEnvelope::detached(ClipOperation::Start(IdExpr::Single(31)));
+            app.world_mut().write_message(start());
+            app.update();
+            assert_eq!(active_layer_absolute_value(&mut app), 5.0);
+            let runtime = &app.world().non_send::<FxModuleRuntimeStates>().states[&1];
+            let (layer, instance) = (runtime.layer_entity, runtime.instance_id);
+            app.world_mut().get_mut::<Clip>(clip).unwrap().source =
+                Some(Source::Sequence(Uuid::from_u128(99)));
+            app.world_mut().write_message(start());
+            app.update();
+            let bindings = &app.world().resource::<FxModuleClipBindings>().0;
+            assert!(!bindings.contains_key(&31));
+            assert_eq!(bindings.contains_key(&32), shared);
+            let mut links = app.world_mut().query::<&MaterializedClip>();
+            assert!(
+                !links
+                    .iter(app.world())
+                    .any(|link| link.clip_id == 31 && link.attached_instance == instance)
+            );
+            if shared {
+                assert!(
+                    links
+                        .iter(app.world())
+                        .any(|link| link.clip_id == 32 && link.attached_instance == instance)
+                );
+                assert_eq!(active_layer_absolute_value(&mut app), 6.0);
+                app.world_mut()
+                    .write_message(EngineOperationEnvelope::detached(ClipOperation::Stop(
+                        IdExpr::Single(32),
+                    )));
+                app.update();
+            }
+            for _ in 0..2 {
+                assert!(app.world().get_entity(layer).is_err());
+                assert!(app.world().resource::<ActiveFxModuleIds>().0.is_empty());
+                assert!(
+                    app.world()
+                        .non_send::<FxModuleRuntimeStates>()
+                        .states
+                        .is_empty()
+                );
+                app.update();
+            }
+        });
+    }
+
+    /// A second clip keeps the same guest and its next frame after the first changes domains.
+    #[test]
+    fn sequence_retarget_keeps_another_clips_module_running() {
+        check_sequence_retarget(true);
+    }
+
+    /// Switching the only owner to a sequence releases the guest and its old clip link.
+    #[test]
+    fn sequence_retarget_releases_the_last_module_owner() {
+        check_sequence_retarget(false);
     }
 
     /// A stopped module must stay released on subsequent renders after a clip source edit.
