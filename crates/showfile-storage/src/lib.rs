@@ -526,6 +526,10 @@ impl ShowStorage {
         let parent = self.root.join(ASSETS);
         directory(&parent)?;
         let path = parent.join(&asset.file);
+        let folder = path.parent().unwrap_or(&parent);
+        if folder != parent {
+            directory(folder)?;
+        }
         regular(&path)?;
         Ok(path)
     }
@@ -617,7 +621,15 @@ impl ShowStorageWriter {
         if self.verify_asset(&asset).is_err() {
             let path = parent.join(&asset.file);
             let folder = path.parent().unwrap_or(&parent);
-            fs::create_dir_all(folder)?;
+            if folder != parent {
+                // A link in place of the folder would lead the file out of the show.
+                match fs::create_dir(folder) {
+                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                        directory(folder)?;
+                    }
+                    result => result?,
+                }
+            }
             publish_file(file, &path)?;
             sync_directory(folder);
             sync_directory(&parent);

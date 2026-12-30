@@ -293,6 +293,38 @@ fn unknown_manifest_fields_are_ignored() -> io::Result<()> {
     Ok(())
 }
 
+/// A folder of the assets folder that is a link to somewhere else is refused, so a stored file is
+/// never written or read outside the show.
+#[cfg(unix)]
+#[test]
+fn linked_asset_folder_is_refused() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let outside = dir.path().join("outside");
+    fs::create_dir(&outside)?;
+    let root = dir.path().join("show");
+    let mut writer = ShowStorageWriter::open(&root)?;
+    std::os::unix::fs::symlink(&outside, root.join("assets/audio"))?;
+
+    assert!(
+        writer
+            .import("timeline-audio/track.mp3", &b"audio"[..])
+            .is_err()
+    );
+    assert_eq!(fs::read_dir(&outside)?.count(), 0);
+
+    let sha256 = reader_digest(&b"audio"[..])?;
+    let asset = Asset {
+        file: asset_file_name("timeline-audio/track.mp3", &sha256),
+        sha256,
+    };
+    fs::write(
+        outside.join(asset.file.trim_start_matches("audio/")),
+        b"audio",
+    )?;
+    assert!(writer.asset_path(&asset).is_err());
+    Ok(())
+}
+
 /// A reader takes a stored file's path from the manifest alone: a save opens when its file is
 /// in a folder that this build never writes to.
 #[test]
