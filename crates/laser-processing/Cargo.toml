@@ -1,0 +1,11 @@
+[package]
+name = "nightfall-laser-processing"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+nightfall-workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[lints]
+workspace = true

@@ -5322,6 +5322,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "nightfall-laser-model"
+version = "0.1.0-beta.2"
+dependencies = [
+ "nightfall-workspace-hack",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
+name = "nightfall-laser-processing"
+version = "0.1.0-beta.2"
+dependencies = [
+ "nightfall-workspace-hack",
+]
+
+[[package]]
 name = "nightfall-lookahead"
 version = "0.1.0-beta.2"
 dependencies = [
@@ -5898,6 +5915,7 @@ dependencies = [
  "proc-macro2",
  "pulley-interpreter",
  "quick-xml 0.42.0",
+ "quote",
  "rand 0.10.4",
  "regex",
  "regex-automata",

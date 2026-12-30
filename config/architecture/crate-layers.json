@@ -11,6 +11,8 @@
       "nightfall-dmx",
       "nightfall-engine-derive",
       "nightfall-fixture-model",
+      "nightfall-laser-model",
+      "nightfall-laser-processing",
       "nightfall-lookahead-projection",
       "nightfall-mvr",
       "nightfall-instances",

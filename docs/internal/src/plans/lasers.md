@@ -10,6 +10,8 @@ Build from virtual playback through controlled hardware commissioning. Research 
 
 ### Phase 0 — Architecture and feasibility
 
+See [feasibility results](laser-feasibility.md) for the virtual scans, timing checks, baseline measurements and device status procedure. The [layer model decision](laser-layers.md) records which parts have been prototyped and which still need desk integration.
+
 1. Trace a fixture from patch through programmer, cue merge, intensity masters and visualizer updates. Identify where to read merged values before DMX encoding. Trace a Board through the layout switcher and a show object through save, undo and deletion.
 2. Agree on the coordinate conventions, timing contract and frame ownership below. Prototype a known fan, a closed circle and two disconnected strokes. Record expected path order, winding, blanking and frame boundaries for native and WASM tests.
 3. Build the device evidence table described under [hardware qualification](#hardware-qualification). Check existing Rust crates, vendor SDKs, target platforms, licensing and redistribution before choosing adapters. Investigate FB4 access early.
