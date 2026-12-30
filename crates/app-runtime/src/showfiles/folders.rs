@@ -54,6 +54,16 @@ pub(super) fn replace_showfile_dir_with_temp(
     temp_dir: &Path,
     destination_dir: &Path,
 ) -> Result<(), String> {
+    install_showfile_dir(temp_dir, destination_dir, || Ok(()))
+}
+
+/// Keep the old directory until the new one works at its final path. Fixture and asset
+/// loaders remember paths, so they must see the installed draft during activation.
+pub(super) fn install_showfile_dir<T>(
+    temp_dir: &Path,
+    destination_dir: &Path,
+    activate: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
     let parent = destination_dir
         .parent()
         .ok_or("Missing show directory parent")?;
@@ -63,25 +73,47 @@ pub(super) fn replace_showfile_dir_with_temp(
         std::fs::rename(destination_dir, &previous)
             .map_err(|e| format!("Could not preserve {}: {e}", destination_dir.display()))?;
     }
-    if let Err(error) = std::fs::rename(temp_dir, destination_dir) {
+    let restore_previous = |error: String| {
         if existing && let Err(rollback) = std::fs::rename(&previous, destination_dir) {
-            return Err(format!(
-                "Install failed: {error}. Rollback failed: {rollback}. Previous show retained at {}",
+            return format!(
+                "{error}. Rollback failed: {rollback}. Previous show retained at {}",
                 previous.display()
-            ));
+            );
         }
-        return Err(format!(
+        error
+    };
+    if let Err(error) = std::fs::rename(temp_dir, destination_dir) {
+        return Err(restore_previous(format!(
             "Could not install {}: {error}",
             destination_dir.display()
-        ));
+        )));
     }
-    if existing && let Err(error) = std::fs::remove_dir_all(&previous) {
+    let (result, unused) = match activate() {
+        Ok(value) if !existing => return Ok(value),
+        Ok(value) => (Ok(value), previous.as_path()),
+        Err(error) => {
+            // Move the failed checkout aside. Never delete the original to make room.
+            if let Err(rollback) = std::fs::rename(destination_dir, temp_dir) {
+                let mut message =
+                    format!("{error}. Could not move the rejected show aside: {rollback}");
+                if existing {
+                    message.push_str(&format!(
+                        ". Previous show retained at {}",
+                        previous.display()
+                    ));
+                }
+                return Err(message);
+            }
+            (Err(restore_previous(error)), temp_dir)
+        }
+    };
+    if let Err(error) = std::fs::remove_dir_all(unused) {
         tracing::warn!(
-            "Unable to remove old show directory {}: {error}",
-            previous.display()
+            "Could not remove unused show directory {}: {error}. Leaving it in place.",
+            unused.display()
         );
     }
-    Ok(())
+    result
 }
 
 /// Build a unique temporary directory path beside a show-data directory.

@@ -201,32 +201,27 @@ pub fn handle_events(
                     );
                     continue;
                 }
-                let mut snapshot = match prepare_showfile_session(&source, showfile_name.as_deref())
-                {
+                let loaded =
+                    activate_showfile_session(&source, showfile_name.as_deref(), |mut snapshot| {
+                        // The clean hash compares against complete settings sections in the world.
+                        if let Some(registry) = settings_registry.as_deref() {
+                            snapshot.settings = registry.canonical_saved(&snapshot.settings);
+                        }
+                        load_showfile_snapshot_from_state(
+                            snapshot.clone(),
+                            &mut showfile_state.p1(),
+                            &mut commands,
+                        )?;
+                        current_showfile.set_name(showfile_name.as_deref())?;
+                        Ok(snapshot)
+                    });
+                let snapshot = match loaded {
                     Ok(snapshot) => snapshot,
                     Err(error) => {
                         fail_showfile_command(&mut saver.responder, event.command_id, error);
                         continue;
                     }
                 };
-                // The clean hash compares against snapshots of the world, where every settings
-                // section is complete.
-                if let Some(registry) = settings_registry.as_deref() {
-                    snapshot.settings = registry.canonical_saved(&snapshot.settings);
-                }
-                let mut showfile_load_state = showfile_state.p1();
-                if let Err(error) = load_showfile_snapshot_from_state(
-                    snapshot.clone(),
-                    &mut showfile_load_state,
-                    &mut commands,
-                ) {
-                    fail_showfile_command(&mut saver.responder, event.command_id, error);
-                    continue;
-                }
-                if let Err(error) = current_showfile.set_name(showfile_name.as_deref()) {
-                    fail_showfile_command(&mut saver.responder, event.command_id, error);
-                    continue;
-                }
                 let clean_hash_result =
                     showfile_dir_path(showfile_name.as_deref()).and_then(|saved_dir| {
                         if assets::paths_refer_to_same_file(&source, &saved_dir) {

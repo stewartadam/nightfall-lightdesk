@@ -108,9 +108,18 @@ pub fn load_showfile_into_world(
     showfile_name: Option<&str>,
     source: std::path::PathBuf,
 ) -> Result<(), String> {
-    let showfile_name = showfile_name.map(str::to_string);
-    let loaded_showfile_name = showfile_name.clone();
-    let snapshot = prepare_showfile_session(&source, showfile_name.as_deref())?;
+    activate_showfile_session(&source, showfile_name, |snapshot| {
+        apply_session_to_world(world, showfile_name, snapshot)?;
+        refresh_clean_snapshot_hash_after_showfile_bootstrap(world, showfile_name, &source)
+    })
+}
+
+/// Index the mounted assets and load the staged world's state before publishing its name.
+fn apply_session_to_world(
+    world: &mut World,
+    showfile_name: Option<&str>,
+    snapshot: ShowfileSnapshot,
+) -> Result<(), String> {
     #[cfg(feature = "fixture-library")]
     if let Some(mut library) =
         world.get_resource_mut::<nightfall_fixture_library::manager::FixtureLibraryManager>()
@@ -133,10 +142,10 @@ pub fn load_showfile_into_world(
     load_result?;
 
     if let Some(mut current_showfile) = world.get_resource_mut::<CurrentShowfile>() {
-        current_showfile.set_name(loaded_showfile_name.as_deref())?;
+        current_showfile.set_name(showfile_name)?;
     } else {
         world.insert_resource(CurrentShowfile {
-            name: current_showfile_name(loaded_showfile_name.as_deref())?,
+            name: current_showfile_name(showfile_name)?,
         });
     }
 

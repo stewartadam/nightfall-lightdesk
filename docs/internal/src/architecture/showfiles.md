@@ -4,7 +4,7 @@
 
 A showfile is a folder that holds one saved show: a versioned JSON snapshot of the rig, the programming, and the controls, plus the files the show refers to, such as timeline audio. The engine never edits a saved showfile while you work. It works on a draft copy, saves that draft in the background, and adds a revision to the saved show only when you save. Loading a show doesn't change the running world either. The native host builds a complete new engine world from the showfile and swaps it in, while clients and IO services stay connected. Knowing these paths tells you what you must change when a domain gains data that should survive a restart, and what a contributor can and can't rely on during a show load.
 
-This page uses the [running example](../README.md#a-running-example) and builds on [how the pieces fit together](system-overview.md). It uses two engine terms:
+This page uses the [running example](../index.html#a-running-example) and builds on [how the pieces fit together](system-overview.md). It uses two engine terms:
 
 - The **world** is the Bevy container that holds all of the engine's show state. One world runs at a time.
 - A **domain** is one area of the show, such as fixtures and patch, or cues and sequences, together with the plugins that own its state.
@@ -201,7 +201,9 @@ The engine keeps the result of the latest draft save in `DraftSaveStatus` and pu
 The draft's manifest records the save the draft started from and the hash of that save's contents. When you open the list of shows, a draft counts as recoverable unless it started from the show's newest save and has not changed since. The native backend doesn't open a show by itself at startup. Unless `NIGHTFALL_SAMPLE_DATA` asks for the sample show, it starts with an empty world, and the web UI offers to recover the last show's draft or to open a show. Both choices load the show through a world swap.
 
 > [!WARNING]
-> Loading a save of a show replaces that show's draft folder, which discards any unsaved draft of that show. To keep the draft, load the draft instead.
+> **Keep Saved** discards unsaved edits when the saved show opens. If the load fails, **Load Draft** still opens the original draft. Opening a save in the showfile picker has the same effect as **Keep Saved**.
+
+After a failed load, the startup prompt checks which versions of the show are still available and updates its buttons and timestamps. If that check also fails, the prompt keeps the last known choices and shows the original load error.
 
 ## Saving
 
@@ -311,7 +313,7 @@ The swap runs in these steps:
 1. After the frame, the session loop takes the queued requests. Before it handles any of them, it saves the outgoing show's draft once if the show has changed. A failed save doesn't stop the switch, so a broken draft folder never traps the operator in the current show.
 1. The session loop handles the requests one at a time, in the order they arrived.
 1. The orchestrator sets the outgoing world's app state to show loading and pauses its command processing and output. For the system sets this affects, see [the frame loop](../engine/frame-loop.md).
-1. The world factory builds the new world. For a showfile, it parses and migrates the snapshot, prepares the show's draft folder, points the fixture library at the show folder's packaged profiles, applies the snapshot, and records the clean hash. The new world stays paused.
+1. The world factory builds the new world. For a saved show, it parses and migrates the snapshot and prepares a new draft. It keeps the previous draft until the fixture library has indexed the show, the engine has applied the snapshot, and the new world has its clean hash. If any of those steps fail, the engine restores the previous draft and the outgoing show's asset folder.
 1. If staging succeeded, the loop completes the load command in the outgoing world and sends its result to clients straight away, because the outgoing world won't run another frame to send it.
 1. The orchestrator swaps the worlds, resumes the new one, and drops the outgoing world.
 1. The new world sends `WorldReplaced` to every client and queues a notice that the current showfile changed.

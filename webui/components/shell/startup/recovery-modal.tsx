@@ -78,12 +78,20 @@ export function ShowfileDraftRecoveryModal(
           <>
             <DialogBody class="space-y-3 text-sm text-neutral-300">
               <p>
-                Continue working on{" "}
                 <span class="font-semibold text-neutral-100 [overflow-wrap:anywhere]">
                   {draft().showfileName}
                 </span>{" "}
-                using the saved version or draft, or manage your showfiles to
-                create or open a different one.
+                <Show when={draft().hasDraft && draft().hasSavedSnapshot}>
+                  has unsaved edits. <strong>Load Draft</strong> restores them.{" "}
+                  <strong>Keep Saved</strong> discards them only if the saved
+                  show opens.
+                </Show>
+                <Show when={!draft().hasSavedSnapshot}>
+                  has a draft but no saved version.
+                </Show>
+                <Show when={!draft().hasDraft}>
+                  has a saved version but no draft.
+                </Show>
               </p>
               <Show when={props.error}>
                 {(error) => (

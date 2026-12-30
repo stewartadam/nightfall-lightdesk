@@ -19,7 +19,7 @@ export { promptForNewShowfile } from "./new-showfile-name-prompt";
 
 export type OpenShowfileSelection =
   | ({ type: "new" } & types.NewShowfileOptions)
-  | { type: "showfile"; name: string; discardDraft?: boolean }
+  | { type: "showfile"; name: string }
   | { type: "draft"; showfileName: string }
   | { type: "revision"; showfileName: string; revisionName: string };
 
@@ -115,24 +115,6 @@ export async function loadDraftShowfileAndAwait(
     data: showfileName,
   });
   persistCurrentShowfileName(showfileName);
-}
-
-/** Discards a recoverable draft showfile through the backend. */
-export function discardDraftShowfile(showfileName: string): void {
-  sendShowfileCommand({
-    type: "DiscardDraftShowfile",
-    data: showfileName,
-  });
-}
-
-/** Discards a recoverable draft and resolves after the backend confirms deletion. */
-export async function discardDraftShowfileAndAwait(
-  showfileName: string,
-): Promise<void> {
-  await sendShowfileCommandAndAwait({
-    type: "DiscardDraftShowfile",
-    data: showfileName,
-  });
 }
 
 /** Moves a show that is not open, with its draft and backups, into the backend trash. */
@@ -244,8 +226,5 @@ export async function openShowfileSelection(
     return;
   }
 
-  if (selection.discardDraft) {
-    discardDraftShowfile(selection.name);
-  }
   loadShowfileName(selection.name);
 }

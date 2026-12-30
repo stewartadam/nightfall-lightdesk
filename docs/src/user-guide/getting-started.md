@@ -62,7 +62,7 @@ If the look does not change, check that the clip points to the intended sequence
 
 ## 6. Save and reopen
 
-Use **Save Showfile** from the application menu. Stop playback before closing the application. Relaunch Nightfall and use **Open Showfile** to expand `First show`. Choose its saved showfile row; if a draft is also present, the saved row is the **Revert to saved showfile** action. This checks the saved version rather than resuming unsaved work.
+Use **Save Showfile** from the application menu. Stop playback before closing the application. Relaunch Nightfall and use **Open Showfile** to expand `First show`. Choose **Saved** to open the saved version. If a draft is also present, opening **Saved** discards the unsaved edits in that draft. If the saved version fails to open, you can still choose **Draft** to recover your edits.
 
 Check that `Par 1`, the two cues, and `First playback` are still present. Start the clip once more, verify the same looks, and stop it. You now have a saved show you can expand.
 
