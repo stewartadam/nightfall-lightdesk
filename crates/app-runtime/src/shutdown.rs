@@ -12,9 +12,9 @@ use bevy_app::AppExit;
 use bevy_ecs::prelude::{Local, MessageWriter};
 use nightfall_config::ShutdownConfig;
 use nightfall_engine::prelude::{
-    DebugPanicTarget, init_process_shutdown, is_graceful_exit_requested,
-    is_process_shutdown_requested, maybe_trigger_debug_worker_panic, process_shutdown_grace_period,
-    process_shutdown_reason, request_process_shutdown, subscribe_process_shutdown,
+    DebugPanicTarget, init_process_shutdown, is_process_shutdown_requested,
+    maybe_trigger_debug_worker_panic, process_shutdown_grace_period, process_shutdown_reason,
+    request_process_shutdown, subscribe_process_shutdown,
 };
 
 /// Install the process-wide panic hook that initiates a graceful backend shutdown.
@@ -95,10 +95,7 @@ pub(super) async fn handle_bevy_task_result(result: Result<(), tokio::task::Join
     }
 }
 
-/// Persist dirty state and request one Bevy exit once the backend is asked to stop.
-///
-/// Covers both a fatal process shutdown and a graceful exit requested by the desktop shell
-/// or a termination signal, so unsaved work reaches the draft however the backend closes.
+/// A fatal shutdown is irreversible and cannot wait for an operator's decision.
 pub(super) fn handle_process_shutdown_request(
     mut draft: crate::showfiles::OpenShowDraft,
     mut quit_event: MessageWriter<AppExit>,
@@ -114,8 +111,6 @@ pub(super) fn handle_process_shutdown_request(
             reason = ?process_shutdown_reason(),
             "Process shutdown requested; signaling AppExit for graceful teardown"
         );
-    } else if is_graceful_exit_requested() {
-        tracing::info!("Backend exit requested; saving the draft before exiting");
     } else {
         return;
     }

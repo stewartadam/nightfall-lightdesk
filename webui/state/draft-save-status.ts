@@ -26,9 +26,15 @@ let closeDraftSaveWarning: (() => void) | null = null;
 export function applyDraftSaveStatusSnapshot(
   status: types.DraftSaveStatus,
 ): void {
-  const previousError = $draftSaveStatus.get().error ?? null;
+  const previous = $draftSaveStatus.get();
   setStoreAction($draftSaveStatus, "Receive DraftSaveStatus", status);
-  if (status.error != null && status.error !== previousError) {
+  if (status.quit_attempt != null) {
+    closeDraftSaveWarning?.();
+    closeDraftSaveWarning = null;
+  } else if (
+    status.error != null &&
+    (previous.quit_attempt != null || status.error !== previous.error)
+  ) {
     closeDraftSaveWarning?.();
     closeDraftSaveWarning = pushToast(
       "error",

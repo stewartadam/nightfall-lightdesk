@@ -80,8 +80,6 @@ use draft::{
     replace_working_draft_with_saved_snapshot, save_initial_draft_showfile_snapshot,
 };
 pub use draft_status::DraftSaveStatus;
-pub use draft_status::draft_save_failure;
-pub(crate) use draft_status::mirror_draft_save_status;
 use feedback::*;
 #[cfg(test)]
 use folders::{

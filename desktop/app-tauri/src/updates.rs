@@ -1004,6 +1004,17 @@ impl UpdateController {
         Ok(inner.state.clone())
     }
 
+    /// Returns a cancelled restart to the downloaded state without changing automatic installs.
+    pub(crate) fn cancel_restart<R: Runtime>(&self, app: &AppHandle<R>) {
+        let mut inner = self.lock();
+        if inner.install_requested {
+            inner.install_requested = false;
+            inner.state.phase = UpdatePhase::Ready;
+            drop(inner);
+            broadcast(app, self);
+        }
+    }
+
     /// Returns the downloaded update when it should install as the app exits: always when the
     /// operator asked to restart into it, and on any quit when automatic installs are allowed,
     /// unless that version already failed to install. The install is recorded first, so the

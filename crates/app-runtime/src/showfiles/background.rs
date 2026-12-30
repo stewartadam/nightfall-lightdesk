@@ -96,7 +96,7 @@ pub(crate) struct ShowfileSaver<'w, 's> {
     commands: Commands<'w, 's>,
     background: ResMut<'w, BackgroundShowfileWrite>,
     pub(super) clean_snapshot_hash: ResMut<'w, ShowfileCleanSnapshotHash>,
-    draft_save_status: ResMut<'w, DraftSaveStatus>,
+    pub(crate) draft_save_status: ResMut<'w, DraftSaveStatus>,
     pub(crate) responder: CommandResponder<'w>,
     pub(super) ui_notifications: MessageWriter<'w, UiNotification>,
 }

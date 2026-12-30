@@ -224,6 +224,9 @@ pub(super) fn init_bevy_with_transport_policy(
     app.init_resource::<crate::showfiles::ShowfileCleanSnapshotHash>();
     app.init_resource::<PeriodicDraftAutosaveTimer>();
     app.init_resource::<crate::showfiles::BackgroundShowfileWrite>();
+    app.init_resource::<FinalSave>();
+    app.add_systems(First, crate::output_quit::resume_after_cancel);
+    allow_command_while_read_only(&mut app, EngineCommand::COMMAND_MODULE, "ResolveQuit");
     app.init_resource::<crate::showfiles::DraftSaveStatus>();
     app.add_resource_feed::<crate::showfiles::DraftSaveStatus>();
     app.insert_state(CommandProcessingState::Running);
@@ -232,11 +235,17 @@ pub(super) fn init_bevy_with_transport_policy(
     app.configure_sets(
         Update,
         (
-            InputHandling.run_if(in_state(CommandProcessingState::Running)),
+            // The quit system must still poll output and publish command results, but no
+            // input can change the show after its final snapshot has been committed.
+            InputHandling
+                .run_if(in_state(CommandProcessingState::Running))
+                .run_if(accepts_edits),
             ActionInvocationHandling
                 .run_if(in_state(CommandProcessingState::Running))
+                .run_if(accepts_edits)
                 .after(InputHandling)
                 .before(CommandApplication),
+            CommandApplication.run_if(accepts_edits),
             // Saves see settings changed by this frame's commands.
             ShowfileHandling
                 .run_if(in_state(CommandProcessingState::Running))
@@ -255,7 +264,9 @@ pub(super) fn init_bevy_with_transport_policy(
         Render,
         (
             ClientOutput.run_if(in_state(RuntimeOutputState::Running)),
-            DmxOutput.run_if(in_state(RuntimeOutputState::Running)),
+            DmxOutput
+                .run_if(in_state(RuntimeOutputState::Running))
+                .run_if(|shutdown: Res<FinalSave>| !shutdown.active()),
         ),
     );
     app.configure_sets(
@@ -293,6 +304,7 @@ pub(super) fn init_bevy_with_transport_policy(
             systems::quit_event::handle_events,
             systems::backup_mirror::load_mirrored_showfiles,
             systems::backup_mirror::close_copied_shows,
+            systems::quit_event::refuse_swaps_during_quit,
             handle_periodic_draft_autosave,
             save_draft_when_last_client_disconnects,
             handle_process_shutdown_request,
@@ -312,14 +324,13 @@ pub(super) fn init_bevy_with_transport_policy(
             .after(ShowfileHandling)
             .run_if(resource_changed::<IoRuntimeSettings>),
     );
-    app.add_systems(
-        Update,
-        crate::showfiles::mirror_draft_save_status
-            .after(ShowfileHandling)
-            .run_if(resource_changed::<crate::showfiles::DraftSaveStatus>),
-    );
 
     app
+}
+
+/// Keeps Retry able to save later edits until the operator actually commits to quitting.
+fn accepts_edits(phase: Res<FinalSave>) -> bool {
+    *phase != FinalSave::Committed
 }
 
 /// Paces regular engine frames from the showfile's DMX output rate.
@@ -420,11 +431,12 @@ fn native_runtime_capabilities(
 /// [`crate::showfiles::DraftSaveStatus`], which clients follow to warn the operator while
 /// saves fail.
 pub(super) fn handle_periodic_draft_autosave(
+    shutdown: Res<FinalSave>,
     mut draft: crate::showfiles::OpenShowDraft,
     time: Res<Time>,
     mut autosave_timer: ResMut<PeriodicDraftAutosaveTimer>,
 ) {
-    if autosave_timer.tick(time.delta()) && !is_process_shutdown_requested() {
+    if !shutdown.active() && !is_process_shutdown_requested() && autosave_timer.tick(time.delta()) {
         draft.start_saving_if_dirty();
     }
 }
@@ -437,10 +449,11 @@ pub(super) fn handle_periodic_draft_autosave(
 /// result is recorded in [`crate::showfiles::DraftSaveStatus`], which the next client to
 /// connect receives.
 pub(super) fn save_draft_when_last_client_disconnects(
+    shutdown: Res<FinalSave>,
     mut draft: crate::showfiles::OpenShowDraft,
     mut disconnects: MessageReader<LastClientDisconnected>,
 ) {
-    if disconnects.read().count() == 0 || is_process_shutdown_requested() {
+    if disconnects.read().count() == 0 || shutdown.active() || is_process_shutdown_requested() {
         return;
     }
     tracing::info!("Saving the showfile draft after the last client disconnected");

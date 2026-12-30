@@ -93,7 +93,11 @@ function handleCommandResult(result: types.CommandResult) {
           result.outcome,
         );
       }
-    } else if (!consumeCommandFailurePresented(result.command_id)) {
+    } else if (
+      // The quit prompt already shows the write error and how to recover.
+      result.outcome.data.code !== "app.quit_draft_failed" &&
+      !consumeCommandFailurePresented(result.command_id)
+    ) {
       pushToast("error", result.outcome.data.message);
     }
   }

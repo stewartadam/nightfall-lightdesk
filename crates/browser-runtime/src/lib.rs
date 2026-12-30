@@ -344,10 +344,12 @@ fn reject_quit_commands(
     mut events: MessageReader<CommandEnvelope<EngineCommand>>,
     mut responder: CommandResponder,
 ) {
-    for event in events
-        .read()
-        .filter(|event| matches!(event.command, EngineCommand::Quit))
-    {
+    for event in events.read().filter(|event| {
+        matches!(
+            event.command,
+            EngineCommand::Quit | EngineCommand::ResolveQuit { .. }
+        )
+    }) {
         if let Err(error) = responder.fail(
             event.command_id,
             CommandError::new(

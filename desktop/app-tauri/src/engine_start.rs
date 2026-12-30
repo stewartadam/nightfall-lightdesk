@@ -336,6 +336,8 @@ fn start_engine(app: AppHandle, launch: EngineLaunch, port: PortReservation) {
             .expect("Failed to create tokio runtime");
 
         let exit_code = rt.block_on(async {
+            let desktop_quit =
+                crate::desktop_shell::quit_handler(app.clone(), backend_stopped.clone());
             let bevy_task = tokio::task::spawn_blocking(move || {
                 run_bevy_session(
                     "tauri-bevy-session",
@@ -344,6 +346,7 @@ fn start_engine(app: AppHandle, launch: EngineLaunch, port: PortReservation) {
                     port,
                     None,
                     web_ui,
+                    Some(desktop_quit),
                 )
             });
             monitor_bevy_session(bevy_task).await
