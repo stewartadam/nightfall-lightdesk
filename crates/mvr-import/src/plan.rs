@@ -765,8 +765,8 @@ fn plan_groups(
         }
     }
 
-    let mut used: HashSet<u32> = show.groups.iter().map(|group| group.id).collect();
-    let mut next = used.iter().max().map_or(1, |max| max.saturating_add(1));
+    let used: HashSet<u32> = show.groups.iter().map(|group| group.id).collect();
+    let mut ids = free_ids(&used, None);
     let mut planned = Vec::new();
     for (name, mut list) in members {
         list.sort_unstable_by_key(|(id, _)| *id);
@@ -785,11 +785,13 @@ fn plan_groups(
                 }
             },
             None => {
-                while used.contains(&next) {
-                    next = next.saturating_add(1);
-                }
-                used.insert(next);
-                (next, Uuid::new_v4())
+                let Some(id) = ids.next() else {
+                    warnings.push(format!(
+                        "Skipped group {name:?} because no group IDs are available"
+                    ));
+                    continue;
+                };
+                (id, Uuid::new_v4())
             }
         };
         planned.push(PlannedGroup {
@@ -1025,6 +1027,18 @@ fn label_for(name: &str, spec: Option<&str>, source: Option<&TypeSource>) -> Str
     }
 }
 
+/// Yields each free positive ID once, starting after the highest used ID unless a
+/// start is given. Wrapping to 1 stops just before the first candidate.
+fn free_ids(used: &HashSet<u32>, start: Option<u32>) -> impl Iterator<Item = u32> {
+    let start = start
+        .or_else(|| used.iter().max()?.checked_add(1))
+        .unwrap_or(1)
+        .max(1);
+    (start..=u32::MAX)
+        .chain(1..start)
+        .filter(|id| !used.contains(id))
+}
+
 /// Assigns a fixture ID to each imported fixture, in order.
 ///
 /// `wanted` holds each fixture's ID from the file. IDs in `taken` and IDs given to an
@@ -1044,27 +1058,17 @@ pub fn assign_ids(
         FixtureNumbering::Sequential { .. } => vec![None; wanted.len()],
     };
     let mut used = taken.clone();
-    let mut ids: Vec<Option<u32>> = wanted
+    let ids: Vec<Option<u32>> = wanted
         .iter()
         .map(|id| id.filter(|id| *id > 0 && used.insert(*id)))
         .collect();
-    let mut next = match numbering {
-        FixtureNumbering::Sequential { start } => start.max(1),
-        _ => used
-            .iter()
-            .max()
-            .map_or(1, |max| max.checked_add(1).unwrap_or(1)),
+    let start = match numbering {
+        FixtureNumbering::Sequential { start } => Some(start),
+        _ => None,
     };
-    for id in ids.iter_mut().filter(|id| id.is_none()) {
-        // Wrap to 1 past the top; the loop ends because fewer IDs are used than exist.
-        while next == 0 || used.contains(&next) {
-            next = next.checked_add(1).unwrap_or(1);
-        }
-        used.insert(next);
-        *id = Some(next);
-    }
+    let mut free = free_ids(&used, start);
     ids.into_iter()
-        .map(|id| id.expect("every fixture is numbered"))
+        .map(|id| id.or_else(|| free.next()).expect("no free fixture IDs"))
         .collect()
 }
 
@@ -1137,6 +1141,17 @@ mod tests {
             &[Some(u32::MAX), None, Some(u32::MAX)],
             &taken(&[1]),
             FixtureNumbering::FromFile,
+        );
+        assert_eq!(ids, [u32::MAX, 2, 3]);
+    }
+
+    /// Sequential numbering can assign the largest ID and continue at the lowest free ID.
+    #[test]
+    fn sequential_wraps_after_assigning_the_largest_id() {
+        let ids = assign_ids(
+            &[None, None, None],
+            &taken(&[1]),
+            FixtureNumbering::Sequential { start: u32::MAX },
         );
         assert_eq!(ids, [u32::MAX, 2, 3]);
     }

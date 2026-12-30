@@ -693,6 +693,45 @@ fn run_until_finished(app: &mut App, command_id: CommandId) {
     panic!("the commit never finished");
 }
 
+/// Auto grouping wraps past the largest group ID, skips group 1 and lets the engine
+/// process the staged import on the next frame.
+#[test]
+fn preview_wraps_layer_group_ids() {
+    let root = tempfile::tempdir().unwrap();
+    let sessions = RigImportSessions::default();
+    let mut rig = read_rig(Cursor::new(rig_bytes()), "test.mvr").unwrap();
+    rig.fixtures[0].hanging_position = None;
+    let session = sessions.insert(rig);
+    let mut app = import_app(empty_library(root.path()), sessions);
+    for id in [u32::MAX, 1] {
+        app.world_mut()
+            .resource_mut::<DataProvider<Group>>()
+            .add(Group {
+                identifiers: Identifiers {
+                    id,
+                    uid: Uuid::new_v4(),
+                    label: format!("Existing {id}"),
+                },
+                ..Default::default()
+            })
+            .unwrap();
+    }
+
+    let preview = stage(&mut app, session, RigImportOptions::default());
+    assert_eq!(preview.group_source, RigGroupSource::Layers);
+    assert_eq!(preview.groups.len(), 1);
+    assert_eq!(preview.groups[0].name, "Rig");
+    assert_eq!(preview.groups[0].group_id, 2);
+    assert!(!preview.groups[0].existing);
+
+    let command_id = submit_plan(&mut app, preview.plan);
+    app.update();
+    run_until_finished(&mut app, command_id);
+    let groups = &app.world().resource::<Dispatched>().groups;
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].identifiers.id, 2);
+}
+
 /// A commit installs the file's GDTF into the show package and turns into one `PatchRig`
 /// that adds the fixtures with their UUIDs, placements and patch. Only once that has
 /// succeeded is the LX 1 group stored, under the same commit.
