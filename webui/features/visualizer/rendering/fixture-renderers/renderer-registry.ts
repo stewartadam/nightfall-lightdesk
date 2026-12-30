@@ -52,11 +52,17 @@ import {
   type StrobePanelData,
   updateStrobePanelColors,
 } from "./strobe-renderer";
+import {
+  buildVirtualLaser,
+  type LaserData,
+  updateVirtualLaser,
+} from "./virtual-laser-renderer";
 
 /**
  * Renderer type identifiers.
  */
 export type RendererType =
+  | "virtual-laser"
   | "led-bar"
   | "strobe-panel"
   | "moving-head"
@@ -76,6 +82,7 @@ export type ExtendedFixtureInstance = FixtureInstance & {
   strobePanelData?: StrobePanelData;
   movingHeadData?: MovingHeadData;
   rotatingWashBeamData?: RotatingWashBeamData;
+  laserData?: LaserData;
   /** Beam type from fixture physical data */
   beamType?: BeamType;
   /** Element labels by one-based fixture element index. */
@@ -89,6 +96,8 @@ export type ExtendedFixtureInstance = FixtureInstance & {
  */
 export function detectRendererType(layout?: FixtureLayout): RendererType {
   switch (layout) {
+    case "virtual-laser":
+      return "virtual-laser";
     case "strobe-matrix":
     case "rgb-strobe-bar":
       return "strobe-panel";
@@ -121,6 +130,8 @@ export function buildFixtureWithRenderer(
   const displayGain = profile.emitterDisplayGain;
 
   switch (rendererType) {
+    case "virtual-laser":
+      return buildLaserInstance(fixtureUid, elements, displayGain);
     case "led-bar": {
       const instance = buildSimpleLedBar(
         fixtureUid,
@@ -192,6 +203,19 @@ export function buildFixtureWithRenderer(
   }
 }
 
+/** Wrap the virtual projector identically regardless of optional imported geometry. */
+function buildLaserInstance(
+  fixtureUid: string,
+  elements: FixtureElement[],
+  displayGain: number,
+): ExtendedFixtureInstance {
+  return {
+    ...buildVirtualLaser(fixtureUid, elements[0]?.label ?? "0", displayGain),
+    rendererType: "virtual-laser",
+    elementLabels: elements.map((element) => element.label),
+  };
+}
+
 /**
  * Build a fixture without GDTF geometry using element data, applying the quality profile's
  * emitter display gain to luminous faces.
@@ -206,6 +230,9 @@ export function buildFixtureWithoutGeometry(
   physical?: FixturePhysical,
 ): ExtendedFixtureInstance | null {
   const displayGain = profile.emitterDisplayGain;
+  if (layout === "virtual-laser") {
+    return buildLaserInstance(fixtureUid, elements, displayGain);
+  }
   if (layout === "rgb-strobe-bar") {
     const instance = buildRgbStrobeBarFixture(
       fixtureUid,
@@ -302,6 +329,7 @@ export function updateFixtureColors(
       green: number;
       blue: number;
       intensity: number;
+      Pattern?: number;
       tilt?: number;
       tiltSpeed?: number;
       pan?: number;
@@ -312,6 +340,10 @@ export function updateFixtureColors(
   >,
 ): void {
   switch (instance.rendererType) {
+    case "virtual-laser":
+      if (instance.laserData)
+        updateVirtualLaser(instance.laserData, elementColors);
+      break;
     case "led-bar":
       if (instance.ledBarData) {
         updateLedBarColors(

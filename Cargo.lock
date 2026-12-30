@@ -5794,6 +5794,7 @@ dependencies = [
  "nightfall-cmd-parse",
  "nightfall-fixture-model",
  "nightfall-io",
+ "nightfall-laser-processing",
  "nightfall-lookahead-projection",
  "nightfall-selection",
  "nightfall-workspace-hack",

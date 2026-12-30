@@ -28,7 +28,7 @@ use super::instantiate::{
 use super::{
     create_fixture_from_library, moving_heads, normalize_fixture_profile, strobes, virtual_dimmer,
 };
-use crate::prelude::{Fixture, FixtureDataProviderExt, Parameter};
+use crate::prelude::{Fixture, FixtureDataProviderExt, FixtureLayout, Parameter};
 
 /// Calculates the non-virtual DMX footprint of a built-in fixture profile.
 fn footprint(fixture: &Fixture) -> u16 {
@@ -547,7 +547,7 @@ fn generic_tilt_fixtures_share_270_degree_tilt_range() {
 #[test]
 fn builtin_catalog_profiles_instantiate_in_their_advertised_mode() {
     let profiles = builtin_fixture_profiles();
-    assert_eq!(profiles.len(), 11);
+    assert_eq!(profiles.len(), 12);
     let keys = profiles
         .iter()
         .map(|profile| (profile.make, profile.model))
@@ -576,6 +576,47 @@ fn builtin_catalog_profiles_instantiate_in_their_advertised_mode() {
             profile.model
         );
     }
+}
+
+/// The virtual aperture starts dark, participates in masters and consumes no DMX addresses.
+#[test]
+fn virtual_laser_is_addressless_with_named_scan_shapes() {
+    let fixture = create_fixture_from_library(3, "Generic", "Virtual Laser", "").unwrap();
+    assert_eq!(fixture.mode, "RGB");
+    assert_eq!(fixture.layout, Some(FixtureLayout::VirtualLaser));
+    assert_eq!(footprint(&fixture), 0);
+    assert_eq!(fixture.elements.len(), 1);
+    let parameters = &fixture.elements[0].parameters;
+    assert_eq!(parameters[0].attribute, Attribute::Intensity);
+    assert!(parameters[0].scaled_by_intensity_masters);
+    assert_eq!(parameters[0].default_dmx, Some(0));
+    for (attribute, default) in [
+        (Attribute::Red, 0),
+        (Attribute::Green, 255),
+        (Attribute::Blue, 255),
+    ] {
+        let color = parameters
+            .iter()
+            .find(|p| p.attribute == attribute)
+            .unwrap();
+        assert_eq!(color.default_dmx, Some(default));
+        assert_eq!(color.functions[0].relations.len(), 1);
+    }
+    let pattern = &parameters[4];
+    assert!(pattern.is_snap);
+    let sets = &pattern.functions[0].sets;
+    assert_eq!(
+        sets.iter()
+            .map(|set| (set.name.as_str(), set.dmx_from, set.dmx_to))
+            .collect::<Vec<_>>(),
+        [
+            ("Fan", 0, 84),
+            ("Circle", 85, 169),
+            ("Disconnected", 170, 255)
+        ]
+    );
+    assert_eq!(parameters[5].attribute, Attribute::Zoom);
+    assert_eq!(parameters[5].default_dmx, Some(128));
 }
 
 /// Verifies the RGBW bar offers per-segment control by default and a single-segment mode that

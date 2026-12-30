@@ -144,17 +144,15 @@ export async function executePatchWizardCommands(
     }
 
     const batchId = uuidv4().replace(/-/g, "");
-    const consoleStart = state.assignConsoleDmx
-      ? validConsolePatchStart(state)
-      : null;
+    const footprint = computeFixtureChannelCount(options.profileFixture);
+    const consoleStart =
+      state.assignConsoleDmx && footprint > 0
+        ? validConsolePatchStart(state)
+        : null;
     const routeResults = consoleStart
       ? sendConsoleRoutes(
           instances.map(({ id }) => id),
-          layoutConsolePatch(
-            consoleStart,
-            Math.max(computeFixtureChannelCount(options.profileFixture), 1),
-            instances.length,
-          ),
+          layoutConsolePatch(consoleStart, footprint, instances.length),
           batchId,
         )
       : [];
@@ -163,6 +161,7 @@ export async function executePatchWizardCommands(
       buildSequentialFixturePlacementUpdates(
         instances.map(({ id }) => id),
         options.geometry,
+        options.profileFixture.layout,
       ),
       batchId,
     );

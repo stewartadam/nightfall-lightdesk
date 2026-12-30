@@ -87,6 +87,8 @@ pub enum FixtureLayout {
     RotatingWashBeam,
     /// Ten rotating RGBW segments without decorative strips.
     LinearWashBar,
+    /// One virtual projector aperture with no DMX footprint.
+    VirtualLaser,
 }
 
 impl FixtureLayout {
@@ -116,7 +118,8 @@ impl FixtureLayout {
             FixtureLayout::LedBar
             | FixtureLayout::MovingHead
             | FixtureLayout::StrobeMatrix
-            | FixtureLayout::LinearWashBar => None,
+            | FixtureLayout::LinearWashBar
+            | FixtureLayout::VirtualLaser => None,
         }
     }
 }

@@ -11,8 +11,8 @@
 //! The exports cover command-line completion, validation, and statement splitting; spatial
 //! selection parsing, formatting, and resolution; Step FX phase text; transition modes and numeric
 //! fans; sequence lookahead previews and durations; fixture channel evaluation for the
-//! visualizer; color path previews; board placement rules; and output target names. Only the
-//! code these functions reach is compiled into the bridge.
+//! visualizer; virtual laser scans; color path previews; board placement rules; and output
+//! target names. Only the code these functions reach is compiled into the bridge.
 #![allow(clippy::missing_errors_doc)]
 
 use std::{
@@ -36,6 +36,7 @@ use nightfall_io::{
     configured_output_target_ids, NetworkDmxOutputTargets, UsbDmxOutputTargets,
     RESERVED_NETWORK_DMX_TARGET_KEYWORDS, RESERVED_USB_DMX_TARGET_KEYWORDS,
 };
+use nightfall_laser_processing::ReferencePattern;
 use nightfall_lookahead_projection::{
     project_sequence_lookahead as project_sequence_lookahead_impl,
     sequence_duration_summary as sequence_duration_summary_impl, SequenceDurationSummaryRequest,
@@ -54,6 +55,28 @@ mod fan;
 mod fixture_evaluation;
 
 pub use fixture_evaluation::{fixture_reading_stride, FixtureChannelEvaluator};
+
+/// Packs one virtual reference cycle into X, Y and blanking (1 for blanked)
+/// triples, preserving the processor's order and blanked return travel.
+#[wasm_bindgen]
+pub fn laser_reference_scan(pattern: &str) -> Result<Vec<f32>, JsError> {
+    let pattern = match pattern {
+        "fan" => ReferencePattern::Fan,
+        "circle" => ReferencePattern::Circle,
+        "disconnected" => ReferencePattern::Disconnected,
+        _ => return Err(JsError::new("Unknown laser reference pattern")),
+    };
+    let samples = pattern
+        .scan(usize::MAX)
+        .map_err(|_| JsError::new("Laser reference scan exceeded the point budget"))?;
+    Ok(samples
+        .into_iter()
+        .flat_map(|sample| {
+            let [x, y] = sample.position;
+            [x, y, f32::from(sample.blanked)]
+        })
+        .collect())
+}
 
 /// JSON-serializable result for spatial projection through the WASM bridge.
 #[derive(Debug, Serialize)]

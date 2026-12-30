@@ -25,6 +25,7 @@ mod moving_heads;
 mod pixel_bars;
 mod strobes;
 pub mod virtual_dimmer;
+mod virtual_laser;
 
 #[cfg(test)]
 mod tests;

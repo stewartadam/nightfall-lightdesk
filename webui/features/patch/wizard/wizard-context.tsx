@@ -13,9 +13,14 @@ import {
   type ParentComponent,
   useContext,
 } from "solid-js";
+import {
+  computeFixtureChannelCount,
+  libraryDefinitionId,
+} from "../../../lib/fixture-service";
 import { getLogger } from "../../../lib/logger";
+import { useStore } from "../../../lib/use-nanostore";
 import { useSharedStore } from "../../../lib/use-shared-store";
-import { fixtures } from "../../../state/appStores";
+import { fixtureProfile, fixtures } from "../../../state/appStores";
 import type { ConsolePatchProblem } from "../model/console-patch-allocation";
 import {
   type PatchWizardFieldValidity,
@@ -115,7 +120,23 @@ export const PatchWizardProvider: ParentComponent = (props) => {
   const [isOpen, setIsOpen] = createSignal(false);
   const [currentStep, setCurrentStep] =
     createSignal<WizardStep>("fixture-selection");
-  const [state, setState] = createSignal<PatchWizardState>({ ...initialState });
+  const [draft, setState] = createSignal<PatchWizardState>({ ...initialState });
+  const $profile = useStore(fixtureProfile);
+  /** Only suppress address assignment for the matching profile, keeping the user's choice on Back. */
+  const state = createMemo(() => {
+    const current = draft();
+    if (!isOpen() || !current.assignConsoleDmx) return current;
+    const profile = $profile();
+    if (
+      profile?.fixture &&
+      libraryDefinitionId(profile.info) === current.fixtureDefinitionId &&
+      profile.fixture.mode === current.fixtureMode &&
+      computeFixtureChannelCount(profile.fixture) === 0
+    ) {
+      return { ...current, assignConsoleDmx: false };
+    }
+    return current;
+  });
   const [patchProblem, setPatchProblem] =
     createSignal<ConsolePatchProblem | null>(null);
   const $fixtures = useSharedStore(fixtures);

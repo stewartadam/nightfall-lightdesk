@@ -106,6 +106,17 @@ export class SceneManager {
    */
   setBeamsEnabled(enabled: boolean): void {
     this.beamUpdater.setEnabled(enabled);
+    this.syncLaserVisibility();
+  }
+
+  /** Honor the beam switch even when a projector is patched while beams are hidden. */
+  private syncLaserVisibility(): void {
+    for (const instance of this.fixtureManager
+      .getAllFixtureInstances()
+      .values()) {
+      if (instance.laserData)
+        instance.laserData.sweep.visible = this.getBeamsEnabled();
+    }
   }
 
   /**
@@ -140,6 +151,7 @@ export class SceneManager {
     const instances = this.fixtureManager.getAllFixtureInstances();
     const beamSyncStartMs = performance.now();
     this.beamUpdater.syncWithFixtures(instances);
+    this.syncLaserVisibility();
     const beamSyncMs = performance.now() - beamSyncStartMs;
 
     // Update selection highlighter's fixture reference

@@ -14,13 +14,14 @@ use nightfall_fixtures::prelude::FixtureLayout;
 const GOLDEN_ORDER: &str = include_str!("../data/fixture_layout_dmx_element_order.json");
 
 /// Every layout variant, so layouts missing from the golden file must keep declaration order.
-const ALL_LAYOUTS: [FixtureLayout; 6] = [
+const ALL_LAYOUTS: [FixtureLayout; 7] = [
     FixtureLayout::LedBar,
     FixtureLayout::MovingHead,
     FixtureLayout::StrobeMatrix,
     FixtureLayout::RgbStrobeBar,
     FixtureLayout::RotatingWashBeam,
     FixtureLayout::LinearWashBar,
+    FixtureLayout::VirtualLaser,
 ];
 
 /// Pins the engine's wiring-order table to the golden file the web UI also checks, so the

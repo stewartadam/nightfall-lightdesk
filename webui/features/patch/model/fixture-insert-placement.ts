@@ -60,10 +60,22 @@ function getFixtureInsertMetrics(
   };
 }
 
+/** Space virtual apertures across the upstage line and stack other fixtures by model height. */
 export function buildSequentialFixturePlacementUpdates(
   fixtureIds: readonly number[],
   geometry?: types.FixtureGeometry | null,
+  layout?: types.FixtureLayout,
 ): types.FixturePlacementUpdateEntry[] {
+  if (layout === "virtual-laser") {
+    return fixtureIds.map((id, index) => ({
+      id,
+      position: {
+        type: "All",
+        data: { x: (index - (fixtureIds.length - 1) / 2) * 2, y: 3, z: -3 },
+      },
+      rotation: { type: "X", data: 12 },
+    }));
+  }
   const { firstInsertY, step } = getFixtureInsertMetrics(geometry);
 
   return fixtureIds.map((id, index) => {

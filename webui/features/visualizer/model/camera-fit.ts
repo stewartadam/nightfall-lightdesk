@@ -10,6 +10,7 @@ import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js
 import type { PerspectiveCamera } from "three/webgpu";
 import { Box3, type Group, Mesh, Vector3 } from "three/webgpu";
 import { getCameraState, saveCameraState } from "./camera-state";
+import { isExcludedFromSelection } from "./selection-exclusion";
 
 /** Padding factor for zoom-to-fit (1.0 = exact fit, higher = more padding) */
 const ZOOM_PADDING_FACTOR = 1.2;
@@ -37,7 +38,11 @@ export function zoomCameraToGroups(
   for (const group of groups) {
     group.traverse((object) => {
       // Only include Mesh objects with geometry in the bounding box
-      if (object instanceof Mesh && object.geometry) {
+      if (
+        object instanceof Mesh &&
+        object.geometry &&
+        !isExcludedFromSelection(object)
+      ) {
         // Update world matrix to get correct world position
         object.updateWorldMatrix(true, false);
         // Compute bounding box of this mesh's geometry

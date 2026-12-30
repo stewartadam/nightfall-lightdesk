@@ -10,7 +10,7 @@
 
 use super::commands::AvailableFixtureInfo;
 use super::virtual_dimmer::link_virtual_dimmers;
-use super::{moving_heads, normalize_fixture_profile, pixel_bars, strobes};
+use super::{moving_heads, normalize_fixture_profile, pixel_bars, strobes, virtual_laser};
 use crate::prelude::Fixture;
 
 /// Source-format label reported to clients for compiled built-in profiles.
@@ -87,7 +87,7 @@ impl BuiltinFixtureProfile {
 }
 
 /// Built-in profiles available even when no fixture files are installed.
-static BUILTIN_FIXTURE_PROFILES: [BuiltinFixtureProfile; 11] = [
+static BUILTIN_FIXTURE_PROFILES: [BuiltinFixtureProfile; 12] = [
     builtin(
         "100-segment LED Bar",
         "builtin:generic-100-segment-led-bar:v1",
@@ -149,6 +149,11 @@ static BUILTIN_FIXTURE_PROFILES: [BuiltinFixtureProfile; 11] = [
         "Moving Head RGBW",
         "builtin:generic-moving-head-rgbw:v1",
         &[mode("Spot", moving_heads::create_moving_spot)],
+    ),
+    builtin(
+        "Virtual Laser",
+        "builtin:generic-virtual-laser:v1",
+        &[mode("RGB", virtual_laser::create_virtual_laser)],
     ),
 ];
 

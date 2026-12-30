@@ -147,6 +147,7 @@ export function StepConfigure() {
       if (
         assignConsoleDmx &&
         footprint !== null &&
+        footprint > 0 &&
         untrack(state).universeId === null
       ) {
         untrack(fillNextAvailable);
@@ -296,23 +297,32 @@ export function StepConfigure() {
         </Show>
       </div>
 
-      <div>
-        <label class="inline-flex items-center gap-2 text-sm font-medium text-gray-200">
-          <Checkbox
-            checked={state().assignConsoleDmx}
-            onChange={(e) =>
-              handleAssignConsoleDmxChange(
-                (e.target as HTMLInputElement).checked,
-              )
-            }
-          />
-          Assign Console DMX
-        </label>
-        <p class="mt-1 text-sm text-gray-500">
-          Disable for DMX-less patching (fixtures are created without console
-          address assignment).
-        </p>
-      </div>
+      <Show
+        when={channelCount() !== 0}
+        fallback={
+          <p class="text-sm text-gray-400">
+            This fixture uses no DMX channels. No console address is required.
+          </p>
+        }
+      >
+        <div>
+          <label class="inline-flex items-center gap-2 text-sm font-medium text-gray-200">
+            <Checkbox
+              checked={state().assignConsoleDmx}
+              onChange={(e) =>
+                handleAssignConsoleDmxChange(
+                  (e.target as HTMLInputElement).checked,
+                )
+              }
+            />
+            Assign Console DMX
+          </label>
+          <p class="mt-1 text-sm text-gray-500">
+            Disable for DMX-less patching (fixtures are created without console
+            address assignment).
+          </p>
+        </div>
+      </Show>
 
       <Show when={state().assignConsoleDmx}>
         <div>

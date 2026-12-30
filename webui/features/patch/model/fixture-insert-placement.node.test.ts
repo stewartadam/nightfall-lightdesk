@@ -9,13 +9,30 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { FixtureGeometry } from "../../../types";
-import { GeometryType, PrimitiveType } from "../../../types";
+import { FixtureLayout, GeometryType, PrimitiveType } from "../../../types";
 import {
   buildSequentialFixturePlacementUpdates,
   FIRST_INSERT_Y,
   FIXTURE_INSERT_MARGIN,
   FIXTURE_INSERT_STEP,
 } from "./fixture-insert-placement";
+
+/** Virtual projectors start centered on one upstage line, aimed down toward the floor. */
+test("laser placement centers a four-projector rig", () => {
+  const updates = buildSequentialFixturePlacementUpdates(
+    [11, 12, 13, 14],
+    null,
+    FixtureLayout.VirtualLaser,
+  );
+  assert.deepEqual(
+    updates,
+    [-3, -1, 1, 3].map((x, index) => ({
+      id: 11 + index,
+      position: { type: "All", data: { x, y: 3, z: -3 } },
+      rotation: { type: "X", data: 12 },
+    })),
+  );
+});
 
 const IDENTITY_TRANSFORM = {
   elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] as [

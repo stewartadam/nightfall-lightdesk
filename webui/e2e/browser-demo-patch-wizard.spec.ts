@@ -7,11 +7,128 @@
  */
 
 import type { Page } from "@playwright/test";
+import { GPU_TAG } from "./gpu-gate";
 import { expect, frontendOnlyTest as test } from "./playwright-fixtures";
+import { decodePng } from "./png-decode";
 import { waitForDockviewApp } from "./showfile-startup";
 
 const PATCH_PANEL_ID = "panel-PatchEditor-demo-e2e";
 const VISUALIZER_PANEL_ID = "panel-Visualizer";
+
+/** Count cyan scan pixels separately from the neutral grid and fixture bodies. */
+function cyanPixels(image: Buffer): number {
+  const { data, channels } = decodePng(image);
+  let count = 0;
+  for (let i = 0; i < data.length; i += channels) {
+    if (data[i + 1] > data[i] + 30 && data[i + 2] > data[i] + 30) count++;
+  }
+  return count;
+}
+
+/** Patch an addressless projector and verify the programmer changes its rendered scan. */
+test(
+  "virtual laser draws a fan, cone and split fan without console DMX",
+  { tag: GPU_TAG },
+  async ({ page }, testInfo) => {
+    test.setTimeout(120_000);
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await openEmbeddedDemo(page);
+    await openPatchPanel(page);
+    await page
+      .locator(`[data-panel-id="${PATCH_PANEL_ID}"]`)
+      .getByRole("button", { name: "Add fixture", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Patch Wizard" });
+    const next = dialog.getByRole("button", { name: "Next", exact: true });
+    await dialog.getByRole("row").filter({ hasText: "Virtual Laser" }).click();
+    await next.click();
+    await dialog.getByRole("button", { name: "RGB", exact: true }).click();
+    await next.click();
+    await expect(
+      dialog.getByText(/This fixture uses no DMX channels/),
+    ).toBeVisible();
+    await dialog.getByRole("spinbutton", { name: "Quantity" }).fill("3");
+    await dialog
+      .getByRole("textbox", { name: "Label (optional)" })
+      .fill("Upstage laser");
+    const label = "Upstage laser 2";
+    await dialog
+      .locator(".nf-dialog-surface")
+      .screenshot({ path: testInfo.outputPath("laser-patch.png") });
+    await next.click();
+    await dialog.getByRole("button", { name: "Finish", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect
+      .poll(() => readCreatedFixture(page, label))
+      .toMatchObject({
+        model: "Virtual Laser",
+        hasConsoleRoute: false,
+        placementY: 3,
+        intensity: 0,
+      });
+    const fixture = await readCreatedFixture(page, label);
+    if (!fixture) throw new Error("Laser missing after patch");
+    await openVisualizer(page);
+    await page.evaluate((id) => {
+      (window as any).appStores.dockApi.get().getPanel(id).api.maximize();
+      const api = (window as any).visualizerApis[id];
+      api.setCameraState({
+        position: { x: 7, y: 6, z: 13 },
+        target: { x: 0, y: 1.5, z: 2 },
+      });
+    }, VISUALIZER_PANEL_ID);
+    const panel = page.locator(`[data-panel-id="${VISUALIZER_PANEL_ID}"]`);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          async (id) =>
+            (await (window as any).visualizerApis[id].getCameraState()).target
+              .y,
+          VISUALIZER_PANEL_ID,
+        ),
+      )
+      .toBeCloseTo(1.5);
+    const dark = cyanPixels(await panel.screenshot());
+    await submitCommand(page, `fix ${fixture.id} @ 100`);
+    /** Wait for both the render worker and the browser compositor to reflect the command. */
+    async function capture(name: string, minimum: number, maximum = Infinity) {
+      let pixels = 0;
+      await expect(async () => {
+        pixels = cyanPixels(
+          await panel.screenshot({
+            path: testInfo.outputPath(`laser-${name}.png`),
+          }),
+        );
+        expect(pixels).toBeGreaterThan(minimum);
+        expect(pixels).toBeLessThan(maximum);
+      }).toPass({ timeout: 15_000 });
+      return pixels;
+    }
+    const fan = await capture("fan", dark + 500);
+    await submitCommand(page, `fix ${fixture.id} Pattern @ 50`);
+    await capture("circle", fan + 500);
+    await submitCommand(page, `fix ${fixture.id} Pattern @ 100`);
+    await capture("split", dark + 250, fan);
+    await submitCommand(
+      page,
+      `fix ${fixture.id - 1} @ 90 red @ 80 green @ 0 blue @ 100 Pattern @ 50 zoom @ 30`,
+    );
+    await submitCommand(
+      page,
+      `fix ${fixture.id + 1} @ 90 red @ 80 green @ 0 blue @ 100 Pattern @ 50 zoom @ 30`,
+    );
+    await expect
+      .poll(
+        async () =>
+          (await readCreatedFixture(page, "Upstage laser 3"))?.intensity ?? 0,
+      )
+      .toBeGreaterThan(0);
+    await panel.screenshot({ path: testInfo.outputPath("laser-rig.png") });
+    await submitCommand(page, "clear");
+    expect(errors).toEqual([]);
+  },
+);
 
 /** Opens the embedded demo with the patch panel's fixture tab preselected. */
 async function openEmbeddedDemo(page: Page): Promise<void> {
@@ -311,6 +428,19 @@ test("embedded demo patches a built-in fixture through the patch wizard", async 
     path: testInfo.outputPath("demo-patch-wizard-builtins.png"),
   });
 
+  // Visiting an addressless profile must not change the choice for a subsequent spot.
+  await dialog.getByRole("row").filter({ hasText: "Virtual Laser" }).click();
+  await dialog.getByRole("button", { name: "Next", exact: true }).click();
+  await dialog.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(
+    dialog.getByText(/This fixture uses no DMX channels/),
+  ).toBeVisible();
+  const previous = dialog.getByRole("button", {
+    name: "Previous",
+    exact: true,
+  });
+  await previous.click();
+  await previous.click();
   await spotRow.click();
   await dialog.getByRole("button", { name: "Next", exact: true }).click();
   await dialog.getByRole("button", { name: "Spot", exact: true }).click();

@@ -97,6 +97,8 @@ function colorPreviewEmitters(
     updateEmitterColors(instance, elementColors);
   } else {
     updateFixtureColors(instance, elementColors);
+    // Keep the sample fan short enough to see the housing in the library thumbnail.
+    instance.laserData?.sweep.scale.setScalar(0.04);
   }
   return elementColors;
 }
