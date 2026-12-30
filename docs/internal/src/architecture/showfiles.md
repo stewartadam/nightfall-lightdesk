@@ -20,7 +20,7 @@ A showfile stores what you programmed and how the desk is set up. Its JSON snaps
 | Controls | Clips, faders, boards, MIDI devices, MIDI and OSC mappings, variables, and parked parameters. |
 | Settings | Settings sections, each owned by one crate, such as IO, programming, audio, UI, and showfile backups. Also show tempo (BPM, beats per bar, and launch quantize mode) and version metadata. |
 
-The files beside the snapshot hold what doesn't fit in JSON. Each save has a manifest that records its version, its time, and the files it uses, so the show list loads without reading any snapshot. Timeline audio, 3D object bundles, and images on board buttons are copied into the folder, and a show can also package the fixture profiles and FX modules it uses. [The show folder on disk](#the-show-folder-on-disk) lists the exact paths.
+The files beside the snapshot hold what doesn't fit in JSON. Each save has a manifest that records its version, its time, and the files it uses, so the show list loads without reading any snapshot. Timeline audio, 3D object bundles, and images on board buttons are copied into the folder. A save also copies in the fixture profiles and FX modules that the show uses from the shared libraries. [The show folder on disk](#the-show-folder-on-disk) lists the exact paths.
 
 A showfile stores definitions, never live state. These things are not saved:
 
@@ -81,6 +81,12 @@ There is no index of saves. The engine lists the folders under `revisions/` and 
 The engine skips a folder under `revisions/` that has no manifest, so you can delete a save's folder by hand. If the newest save is gone, the show opens at the one before it.
 
 A folder with a snapshot and no `revisions/` folder is a plain show folder: the snapshot and its files under their own names. Exports have this layout, and so does the failover mirror. The engine opens a plain folder from any path, and the first save under a name creates that name's show folder.
+
+### Copies of library files
+
+Fixture profiles and FX modules come from libraries that all shows share. A save copies each one that the show uses into the show, unless the show already holds it. A fixture profile is copied as `fixtures/<file name>-<revision>.gdtf`, and an FX module keeps its file name under `fx-modules/`. The engine reads a show's own copy before the library, so installing, changing or deleting a library file doesn't change a saved show. Deleting a profile in the Fixture Library removes the installed file and leaves the open show's copy, which stays listed as the show's. [ADR 9](https://github.com/stewartadam/nightfall-lightdesk/blob/develop/docs/adr/0009-shows-keep-their-own-copies-of-library-files.md) records the reasons.
+
+The engine thread lists the library files when it captures the snapshot and copies them into the draft before the write starts, because the `showfile-write` thread only reads the draft's assets. A file that is missing from the library is skipped, and the show reports it when it loads. Copies of profiles and modules that the show stops using stay in the show.
 
 ### Shows from earlier versions
 

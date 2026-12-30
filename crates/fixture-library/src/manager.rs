@@ -601,9 +601,11 @@ impl FixtureLibraryManager {
 
     /// Delete one revision of a fixture (the default revision when `revision` is `None`).
     ///
-    /// Removes every file with that revision's contents from disk, so an
-    /// identical copy cannot bring it back. The file watcher will automatically
-    /// detect the removal and trigger a rescan.
+    /// Removes every installed file with that revision's contents from disk, so an
+    /// identical copy cannot bring it back. The open show's own copy stays, because the
+    /// show keeps working when the library changes, and the revision then stays listed as
+    /// the show's. A revision that only the open show holds is removed from the show. The
+    /// file watcher will automatically detect the removal and trigger a rescan.
     pub fn delete_fixture_revision(
         &mut self,
         make: &str,
@@ -624,17 +626,44 @@ impl FixtureLibraryManager {
             )));
         }
 
-        // Remove from our cache first
         let key = (
             make.to_string(),
             model.to_string(),
             profile.revision.clone(),
         );
         let indexed_path = profile.file_path.clone();
-        let file_paths = self
+        let copies = self
             .copies
-            .remove(&key)
+            .get(&key)
+            .cloned()
             .unwrap_or_else(|| vec![indexed_path]);
+        let (installed, held_by_show): (Vec<_>, Vec<_>) = copies
+            .into_iter()
+            .partition(|path| path.starts_with(&self.library_path));
+        if !installed.is_empty() && !held_by_show.is_empty() {
+            for file_path in installed {
+                std::fs::remove_file(&file_path).or_else(|error| match error.kind() {
+                    std::io::ErrorKind::NotFound => Ok(()),
+                    _ => Err(error),
+                })?;
+                tracing::info!(
+                    path = %file_path.display(),
+                    make,
+                    model,
+                    "Deleted fixture file, the open show keeps its own copy"
+                );
+            }
+            // The show's copy takes the revision's place in the index.
+            return self.scan();
+        }
+
+        // Remove from our cache first
+        let file_paths = if installed.is_empty() {
+            held_by_show
+        } else {
+            installed
+        };
+        self.copies.remove(&key);
         self.fixtures.remove(&key);
         self.conversions = ProfileConversions::default();
         let identity = (key.0.clone(), key.1.clone());
@@ -1090,6 +1119,30 @@ mod revision_tests {
         assert!(!dir.path().join("a.gdtf").exists());
         assert!(!dir.path().join("b.gdtf").exists());
         manager.scan().unwrap();
+        assert!(manager.find_fixture("Rev Test", "Fixture").is_none());
+    }
+
+    /// Verifies deleting a revision that the open show also holds removes only the installed
+    /// file, keeps the show's copy indexed as the show's, and that a second delete removes it.
+    #[test]
+    fn deleting_a_revision_keeps_the_open_shows_copy() {
+        let (dir, mut manager) = library(&[("a.gdtf", revision("Body", 0.0, "Dimmer"))]);
+        let show = tempfile::tempdir().unwrap();
+        let held = show.path().join("fixtures/held.gdtf");
+        std::fs::create_dir(held.parent().unwrap()).unwrap();
+        std::fs::copy(dir.path().join("a.gdtf"), &held).unwrap();
+        manager
+            .set_showfile_directory(Some(show.path().to_path_buf()))
+            .unwrap();
+
+        manager.delete_fixture("Rev Test", "Fixture").unwrap();
+        assert!(!dir.path().join("a.gdtf").exists());
+        assert!(held.exists());
+        let profile = manager.find_fixture("Rev Test", "Fixture").unwrap();
+        assert_eq!(profile.package_file.as_deref(), Some("held.gdtf"));
+
+        manager.delete_fixture("Rev Test", "Fixture").unwrap();
+        assert!(!held.exists());
         assert!(manager.find_fixture("Rev Test", "Fixture").is_none());
     }
 

@@ -38,6 +38,9 @@ pub fn handle_events(
     mut commands: Commands,
     mut events: MessageReader<CommandEnvelope<ShowfileCommand>>,
     mut saver: ShowfileSaver,
+    #[cfg(feature = "fixture-library")] fixture_library: Option<
+        Res<nightfall_fixture_library::manager::FixtureLibraryManager>,
+    >,
 ) {
     for event in events.read() {
         // A world swap waits for a running write itself. Everything else here uses its files.
@@ -87,7 +90,16 @@ pub fn handle_events(
                     select_library_show_storage();
                 }
                 let job = ShowSaveJob::new(&showfile_state.p0(), showfile_name.as_deref());
+                #[cfg(feature = "fixture-library")]
+                let job = match fixture_library.as_deref() {
+                    Some(library) => job.with_fixture_profiles(library),
+                    None => job,
+                };
                 if is_current_name && working_draft_is_active(showfile_name.as_deref()) {
+                    let mut job = job;
+                    if let Ok(draft) = showfile_draft_dir_path(showfile_name.as_deref()) {
+                        job.copy_library_files(&draft);
+                    }
                     saver.start(ShowfileSaveJob::Show(job), Some(event.command_id));
                     continue;
                 }

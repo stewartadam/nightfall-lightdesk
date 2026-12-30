@@ -852,6 +852,86 @@ fn save_managed_show(name: &str, snapshot: &ShowfileSnapshot) -> std::path::Path
     saved
 }
 
+/// A save copies the FX module and the fixture profile the show uses from the library into the
+/// show, and later library changes don't reach those copies.
+#[cfg(feature = "fixture-library")]
+#[test]
+fn save_copies_used_library_files_into_the_show() {
+    use nightfall_fixture_library::manager::FixtureLibraryManager;
+    use nightfall_gdtf_import::testing::{GdtfBuilder, GeometrySpec, ModeSpec};
+    let (_guard, root) = managed_show_fixture();
+    let module = root.path().join("fx-modules/sparkle.wasm");
+    let profile = root.path().join("fixtures/spot.gdtf");
+    for path in [&module, &profile] {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    }
+    std::fs::write(&module, "first version").unwrap();
+    std::fs::write(root.path().join("fx-modules/unused.wasm"), "unused").unwrap();
+    GdtfBuilder::new("Library Test", "Spot")
+        .geometry(GeometrySpec::generic("Base"))
+        .mode(ModeSpec::new("Default", "Base"))
+        .write_to(&profile);
+    let profile_bytes = std::fs::read(&profile).unwrap();
+
+    let mut world = setup_world();
+    world
+        .resource_mut::<DataProvider<StoredFxModule>>()
+        .extend([StoredFxModule {
+            identifiers: identifiers(1, "Sparkle"),
+            module_name: "sparkle".to_string(),
+            selection: Default::default(),
+            config: Default::default(),
+        }]);
+    world
+        .resource_mut::<FixtureDataProviderExt>()
+        .inner
+        .add(Fixture {
+            identifiers: identifiers(1, "Spot 1"),
+            make: "Library Test".to_string(),
+            model: "Spot".to_string(),
+            mode: "Default".to_string(),
+            elements: vec![FixtureElement::default()],
+            ..Default::default()
+        })
+        .unwrap();
+    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let save = |world: &mut World| {
+        let library =
+            FixtureLibraryManager::read_from_directories(root.path().join("fixtures"), None)
+                .unwrap();
+        let saved = world
+            .run_system_once(move |state: ShowfileSaveState| {
+                save::ShowSaveJob::new(&state, Some("Tour"))
+                    .with_fixture_profiles(&library)
+                    .run()
+            })
+            .unwrap()
+            .unwrap();
+        assets::share_saved_assets(&saved.draft_dir, saved.stored_assets).unwrap();
+    };
+    let held = |directory: &str| {
+        nightfall_showfile_storage::draft::list(&draft, directory)
+            .unwrap()
+            .into_iter()
+            .map(|(name, path)| (name, std::fs::read(path).unwrap()))
+            .collect::<Vec<_>>()
+    };
+
+    save(&mut world);
+    std::fs::write(&module, "second version").unwrap();
+    std::fs::remove_file(&profile).unwrap();
+    save(&mut world);
+
+    assert_eq!(
+        held("fx-modules"),
+        [("sparkle.wasm".to_string(), b"first version".to_vec())]
+    );
+    let profiles = held("fixtures");
+    assert_eq!(profiles.len(), 1, "{profiles:?}");
+    assert!(profiles[0].0.starts_with("spot-") && profiles[0].0.ends_with(".gdtf"));
+    assert_eq!(profiles[0].1, profile_bytes);
+}
+
 /// A save moves fixture files and FX modules out of the draft into the show's stored assets,
 /// and opening the show again lists them without copying them back.
 #[test]

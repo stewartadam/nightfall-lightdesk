@@ -27,6 +27,8 @@ pub(super) struct ShowSaveJob {
     snapshot: ShowfileSnapshot,
     showfile_name: Option<String>,
     retention: u32,
+    /// Library files the show uses, which the save copies into the show.
+    library_files: library_files::LibraryFiles,
 }
 
 impl ShowSaveJob {
@@ -37,7 +39,12 @@ impl ShowSaveJob {
     ) -> Self {
         let mut snapshot = snapshot_from_save_state(showfile_save_state);
         snapshot.metadata = current_showfile_metadata();
+        let library_files = match nightfall::nightfall_data_dir() {
+            Some(data_dir) => library_files::fx_modules(&snapshot, &data_dir),
+            None => library_files::LibraryFiles::new(),
+        };
         Self {
+            library_files,
             snapshot,
             showfile_name: showfile_name.map(str::to_string),
             retention: showfile_save_state.showfile_settings.as_deref().map_or(
@@ -47,20 +54,43 @@ impl ShowSaveJob {
         }
     }
 
+    /// Adds the library files of the fixture profiles the show uses to the files the save copies.
+    #[cfg(feature = "fixture-library")]
+    pub(super) fn with_fixture_profiles(
+        mut self,
+        library: &nightfall_fixture_library::manager::FixtureLibraryManager,
+    ) -> Self {
+        self.library_files
+            .extend(library_files::fixture_profiles(&self.snapshot, library));
+        self
+    }
+
+    /// Copies the library files the show uses into `draft` on the calling thread.
+    ///
+    /// A save that runs in the background calls this on the engine thread first, because the
+    /// write thread only reads the draft's assets.
+    pub(super) fn copy_library_files(&mut self, draft: &std::path::Path) {
+        library_files::copy_missing(&std::mem::take(&mut self.library_files), draft);
+    }
+
     /// Writes the draft and publishes it as the show's newest save.
     ///
-    /// The draft keeps its assets until the engine thread calls [`assets::share_saved_assets`],
-    /// because systems can read, add and delete those files while this runs.
+    /// The show first takes its own copy of each library file it uses and doesn't hold yet,
+    /// unless [`Self::copy_library_files`] already made the copies. The draft keeps its assets
+    /// until the engine thread calls [`assets::share_saved_assets`], because systems can read,
+    /// add and delete those files while this runs.
     pub(super) fn run(self) -> Result<ShowSaveOutcome, String> {
         let Self {
             mut snapshot,
             showfile_name,
             retention,
+            library_files,
         } = self;
         let showfile_name = showfile_name.as_deref();
         let draft_dir = prepare_working_draft_for_save(showfile_name)?;
         // Rewriting the draft for this save drops the save it was based on, so read it first.
         let based_on = manifest::draft_base_revision(&draft_dir);
+        library_files::copy_missing(&library_files, &draft_dir);
         normalize_scene_object_model_paths_for_showfile(&mut snapshot.scene_objects, &draft_dir);
         let saved_hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata)?;
         let encoded = super::snapshot::EncodedSnapshot::new(&snapshot)?;
