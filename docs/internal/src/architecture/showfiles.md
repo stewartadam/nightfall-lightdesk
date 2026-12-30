@@ -348,17 +348,19 @@ A migration upgrades a showfile by one schema version, working on the raw JSON b
 | Settings sections and how the showfile saves them | `crates/engine/src/settings.rs`, `crates/showfile/src/contributors/desk_state.rs` |
 | Showfile commands, such as save, load, delete, and import | `crates/app-runtime/src/systems/showfile_events/commands.rs` |
 | Folder names and paths | `crates/app-runtime/src/systems/showfile_events/paths.rs` |
-| Reading and writing snapshots and manifests | `crates/app-runtime/src/systems/showfile_events/snapshot_files.rs`, `crates/app-runtime/src/systems/showfile_events/manifest.rs` |
-| Saving to and opening from revisions | `crates/app-runtime/src/systems/showfile_events/saved_show.rs` |
+| Reading and writing snapshots and manifests | `crates/app-runtime/src/systems/showfile_events/snapshot.rs`, `crates/app-runtime/src/systems/showfile_events/manifest.rs` |
+| Saving to and opening from revisions | `crates/app-runtime/src/systems/showfile_events/revisions.rs` |
+| Assets of a show folder: references, removal, sharing with saves, import and export copies | `crates/app-runtime/src/systems/showfile_events/assets.rs` |
+| Copying, staging and replacing whole folders | `crates/app-runtime/src/systems/showfile_events/folders.rs` |
 | Finding a draft's files in the saved show | `crates/common/src/draft_assets.rs` |
 | Saves, stored files, and the writer lock | `crates/showfile-storage/src/lib.rs` |
 | The draft's map of stored files | `crates/common/src/draft_assets.rs` |
 | Converting shows from earlier versions | `crates/app-runtime/src/systems/showfile_events/conversion.rs` |
-| Saving, drafts, and trash | `crates/app-runtime/src/systems/showfile_events/save.rs`, `saved_show.rs`, `draft.rs`, `trash.rs` in the same folder |
+| Saving, drafts, and trash | `crates/app-runtime/src/systems/showfile_events/save.rs`, `revisions.rs`, `draft.rs`, `trash.rs` in the same folder |
 | Board image uploads, import copies, and cleanup | `crates/app-runtime/src/systems/showfile_events/board_images.rs` |
 | Periodic and last-client draft saves | `crates/app-runtime/src/composition.rs` |
 | Draft save status sent to clients | `crates/app-runtime/src/systems/showfile_events/draft_status.rs` |
-| Snapshot hashing for unsaved-change checks | `crates/app-runtime/src/systems/showfile_events/snapshot_files.rs` |
+| Snapshot hashing for unsaved-change checks | `crates/app-runtime/src/systems/showfile_events/snapshot.rs` |
 | Data directory, failover folder, and active show folder | `crates/common/src/lib.rs` |
 | Move from the data directory of earlier versions | `crates/app-runtime/src/data_dir_move.rs` |
 | World factory and bootstrap sources | `crates/app-runtime/src/world_factory.rs` |

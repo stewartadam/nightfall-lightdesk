@@ -18,8 +18,8 @@ use nightfall_showfile::ShowfileSnapshot;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    backup::copy_directory_recursive,
-    snapshot_files::{
+    folders::copy_directory_recursive,
+    snapshot::{
         hash_showfile_snapshot_with_metadata, write_showfile_json_with_manifest_to_dir,
         write_showfile_snapshot_with_manifest_to_dir,
     },
@@ -91,7 +91,7 @@ impl PreparedShowfileExport {
         let staging = tempfile::tempdir_in(parent).map_err(|error| error.to_string())?;
         let staged_show = staging.path().join(&folder);
         copy_directory_recursive(&self.path(), &staged_show)?;
-        let snapshot = super::snapshot_files::read_showfile_snapshot_from_path(&staged_show)?;
+        let snapshot = super::snapshot::read_showfile_snapshot_from_path(&staged_show)?;
         let hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata)?;
         write_showfile_snapshot_with_manifest_to_dir(&snapshot, &staged_show, hash, None)?;
         if destination
@@ -167,14 +167,14 @@ pub fn prepare_showfile_export(
     };
     let destination = prepared.path();
     if policy != ShowfileExportPolicy::ShowfileOnly && source.exists() {
-        if let Some((storage, id)) = super::saved_show::selected(source)? {
+        if let Some((storage, id)) = super::revisions::selected(source)? {
             let manifest = storage.manifest(&id).map_err(|error| error.to_string())?;
             storage
                 .extract(&manifest, &destination)
                 .map_err(|error| error.to_string())?;
         } else {
             copy_directory_recursive(source, &destination)?;
-            super::saved_show::materialize(source, &destination)?;
+            super::assets::materialize(source, &destination)?;
         }
         remove_export_links(&destination, &mut prepared.warnings)?;
     } else {

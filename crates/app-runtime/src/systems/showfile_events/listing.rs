@@ -86,10 +86,10 @@ struct SavedShow {
 
 /// Read the newest save of a show folder without parsing show data.
 fn saved_show(show_dir: &Path) -> Option<SavedShow> {
-    if !super::saved_show::managed(show_dir) {
+    if !super::revisions::managed(show_dir) {
         return None;
     }
-    let storage = match super::saved_show::open(show_dir) {
+    let storage = match super::revisions::open(show_dir) {
         Ok(storage) => storage,
         Err(error) => {
             tracing::warn!("{error}");
@@ -106,8 +106,8 @@ fn saved_show(show_dir: &Path) -> Option<SavedShow> {
 
 /// Return whether a show folder holds a save that cannot be read.
 fn has_unreadable_save(show_dir: &Path) -> bool {
-    super::saved_show::managed(show_dir)
-        && super::saved_show::open(show_dir).is_ok_and(|storage| !storage.damaged().is_empty())
+    super::revisions::managed(show_dir)
+        && super::revisions::open(show_dir).is_ok_and(|storage| !storage.damaged().is_empty())
 }
 
 /// Discover the shows in a root directory.
@@ -232,7 +232,7 @@ fn sort_available_showfiles(showfiles: &mut [AvailableShowfile]) {
 
 /// Return the earlier saves of one show folder in newest-first order.
 fn list_showfile_revisions(show_data_dir: &Path) -> Vec<AvailableShowfileRevision> {
-    let revisions = super::saved_show::revisions(show_data_dir).unwrap_or_else(|error| {
+    let revisions = super::revisions::revisions(show_data_dir).unwrap_or_else(|error| {
         tracing::warn!(
             "Could not list revisions of {}: {error}",
             show_data_dir.display()

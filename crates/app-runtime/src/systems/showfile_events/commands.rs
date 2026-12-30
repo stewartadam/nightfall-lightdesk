@@ -190,7 +190,7 @@ pub fn handle_events(
                         }),
                     ShowfileCommand::LoadShowfileRevision(selection) => {
                         current_showfile_name(Some(&selection.showfile_name)).and_then(|name| {
-                            revision::resolve_showfile_revision_directory(selection)
+                            revisions::resolve_showfile_revision_directory(selection)
                                 .map(|path| (name, path))
                         })
                     }

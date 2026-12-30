@@ -45,13 +45,13 @@ pub(super) fn save_showfile(
         nightfall_showfile::DEFAULT_SHOWFILE_BACKUP_RETENTION,
         |settings| settings.backup_retention,
     );
-    let saved_show::Saved { revision, left_out } = saved_show::save(
+    let revisions::Saved { revision, left_out } = revisions::save(
         &saved_dir, &draft_dir, &encoded, saved_hash, based_on, retention,
     )?;
     if let Err(error) = manifest::set_draft_base_revision(&draft_dir, &revision) {
         tracing::warn!("The draft does not record the save it belongs to: {error}");
     }
-    let stored_assets = saved_show::bind_saved(&saved_dir, &draft_dir).unwrap_or_else(|error| {
+    let stored_assets = assets::bind_saved(&saved_dir, &draft_dir).unwrap_or_else(|error| {
         tracing::warn!("Show saved with local draft assets: {error}");
         vec![]
     });
@@ -144,7 +144,7 @@ pub(crate) fn refresh_clean_snapshot_hash_after_showfile_bootstrap(
     // A copy received from a primary sits inside the show's folder in the failover folder. It is
     // the saved state of that show until this computer saves the show itself.
     let received_copy = nightfall::show_storage_is_failover()
-        && !saved_show::managed(&saved_dir)
+        && !revisions::managed(&saved_dir)
         && source != showfile_draft_dir_path(showfile_name)?
         && source
             .parent()

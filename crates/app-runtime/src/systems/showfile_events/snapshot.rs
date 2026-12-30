@@ -8,16 +8,15 @@
 
 //! Reads and writes a show's snapshot file, `showfile.json` or `showfile.json.gz`.
 //!
-//! Writing serializes a snapshot, writes it with its manifest into a temporary folder, and then
-//! replaces the target folder, so an interrupted write leaves the earlier files in place. Reading
+//! Writing serializes a snapshot and writes it with its manifest. The data goes to a temporary
+//! file that is renamed into place, so an interrupted write leaves the earlier snapshot. Reading
 //! decompresses a snapshot, refuses one larger than the size limit, and parses it. The module
 //! also hashes a snapshot for the unsaved-changes check.
 
 use std::{
     hash::{Hash, Hasher},
     io::{Read, Write},
-    path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
+    path::Path,
 };
 
 use flate2::{Compression, read::MultiGzDecoder, write::GzEncoder};
@@ -43,53 +42,6 @@ fn showfile_size_limit_error(filename: &str, max_bytes: u64) -> String {
         format!("{max_bytes} bytes")
     };
     format!("Showfile {filename} is too large. The maximum uncompressed snapshot size is {limit}.")
-}
-
-/// Replace a show-data directory with a prepared temporary directory.
-pub(super) fn replace_showfile_dir_with_temp(
-    temp_dir: &Path,
-    destination_dir: &Path,
-) -> Result<(), String> {
-    let parent = destination_dir
-        .parent()
-        .ok_or("Missing show directory parent")?;
-    let previous = temporary_showfile_dir(parent, "previous");
-    let existing = destination_dir.try_exists().map_err(|e| e.to_string())?;
-    if existing {
-        std::fs::rename(destination_dir, &previous)
-            .map_err(|e| format!("Could not preserve {}: {e}", destination_dir.display()))?;
-    }
-    if let Err(error) = std::fs::rename(temp_dir, destination_dir) {
-        if existing && let Err(rollback) = std::fs::rename(&previous, destination_dir) {
-            return Err(format!(
-                "Install failed: {error}. Rollback failed: {rollback}. Previous show retained at {}",
-                previous.display()
-            ));
-        }
-        return Err(format!(
-            "Could not install {}: {error}",
-            destination_dir.display()
-        ));
-    }
-    if existing && let Err(error) = std::fs::remove_dir_all(&previous) {
-        tracing::warn!(
-            "Unable to remove old show directory {}: {error}",
-            previous.display()
-        );
-    }
-    Ok(())
-}
-
-/// Build a unique temporary directory path beside a show-data directory.
-pub(super) fn temporary_showfile_dir(parent: &Path, folder_name: &str) -> PathBuf {
-    parent.join(format!(
-        ".{folder_name}.tmp-{}-{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|duration| duration.as_nanos())
-            .unwrap_or(0)
-    ))
 }
 
 /// Write a gzip snapshot and its matching discovery sidecar into a show-data directory.
@@ -230,7 +182,7 @@ pub(crate) fn read_showfile_snapshot_from_path(path: &Path) -> Result<ShowfileSn
     } else {
         path
     };
-    if let Some((storage, id)) = super::saved_show::selected(root)? {
+    if let Some((storage, id)) = super::revisions::selected(root)? {
         return storage.decode(&id).map(|(snapshot, _)| snapshot);
     }
     let path = showfile_snapshot_path_from_path(path);

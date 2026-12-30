@@ -6,18 +6,35 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+//! The assets of a show folder.
+//!
+//! An asset is a file the show uses: timeline audio, a board image, a 3D object, a fixture file or
+//! an FX module. This module finds the assets a snapshot references, removes the ones it no
+//! longer references, copies assets from another show during an import, and copies them out for
+//! an export.
+//!
+//! Assets in a show's `assets` folder never change. The draft's manifest has an `assets` entry
+//! that lists the assets the draft shares with the show's saves, so opening a show copies only
+//! the packages that need real files. A file uploaded to the draft takes precedence over the
+//! entry of the same name.
+
 #[cfg(feature = "object-library")]
 use std::collections::HashMap;
 use std::{
     collections::HashSet,
+    fs, io,
     path::{Component, Path, PathBuf},
 };
 
-use nightfall::prelude::*;
+use nightfall::{
+    draft_assets::{self, Binding, Bindings},
+    prelude::*,
+};
 #[cfg(feature = "object-library")]
 use nightfall_object_library::showfile;
 use nightfall_scene_objects::prelude::*;
 use nightfall_showfile::{ShowfileImportOptions, ShowfileImportPolicy};
+use nightfall_showfile_storage::{Asset, Assets, ShowStorage, missing_assets};
 use nightfall_timeline::prelude::*;
 use uuid::Uuid;
 
@@ -56,8 +73,7 @@ pub(super) fn prepare_imported_showfile_assets(
         })
     };
     let staging = tempfile::tempdir().map_err(|error| error.to_string())?;
-    let source_show_data_dir =
-        super::saved_show::plain_asset_dir(source_show_data_dir, staging.path(), wanted)?;
+    let source_show_data_dir = plain_asset_dir(source_show_data_dir, staging.path(), wanted)?;
     let source_show_data_dir = source_show_data_dir.as_path();
 
     copy_imported_timeline_audio_assets(
@@ -420,4 +436,246 @@ pub(super) fn remove_orphaned_timeline_audio_assets(
 
     remove_orphaned_timeline_audio_entries(show_data_dir, &audio_root, &referenced_audio_paths)?;
     Ok(())
+}
+
+/// Turn a draft's reference to a stored asset into the form a save's manifest uses.
+pub(super) fn asset(binding: &Binding) -> Asset {
+    Asset {
+        file: binding.file.clone(),
+        sha256: binding.sha256.clone(),
+    }
+}
+
+/// Turn a save's stored asset into the form a draft refers to it by.
+pub(super) fn binding(asset: &Asset) -> Binding {
+    Binding {
+        file: asset.file.clone(),
+        sha256: asset.sha256.clone(),
+    }
+}
+
+/// Collect the show-relative names of the files in a draft that belong in a revision.
+///
+/// Snapshots, sidecars and unfinished temporary files are left out. Symbolic links are skipped
+/// with a warning, as they are in exports.
+pub(super) fn files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), String> {
+    let read_error = |error: io::Error| format!("Cannot read {}: {error}", dir.display());
+    for entry in fs::read_dir(dir).map_err(read_error)? {
+        let entry = entry.map_err(read_error)?;
+        let path = entry.path();
+        let kind = entry.file_type().map_err(read_error)?;
+        if kind.is_dir() {
+            files(root, &path, out)?;
+            continue;
+        }
+        if !kind.is_file() {
+            tracing::warn!("Left {} out of the saved show", path.display());
+            continue;
+        }
+        let name = path
+            .strip_prefix(root)
+            .ok()
+            .and_then(Path::to_str)
+            .ok_or_else(|| format!("Invalid show file name {}", path.display()))?
+            .replace(std::path::MAIN_SEPARATOR, "/");
+        let private = matches!(
+            name.as_str(),
+            SHOWFILE_MANIFEST_FILENAME
+                | EARLIER_SHOWFILE_MANIFEST_FILENAME
+                | SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME
+                | SHOWFILE_SNAPSHOT_FILENAME
+                | LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME
+        );
+        if private || entry.file_name().to_string_lossy().starts_with(".tmp") {
+            continue;
+        }
+        out.push(name);
+    }
+    Ok(())
+}
+
+/// Return the show-relative names of the 3D object bundles that scene objects use.
+pub(super) fn model_bundles(snapshot: &ShowfileSnapshot) -> Vec<String> {
+    #[cfg(feature = "object-library")]
+    {
+        use nightfall_object_library::showfile::{imported_model_bundle, scene_object_model_path};
+        let root = Path::new("");
+        snapshot
+            .scene_objects
+            .iter()
+            .filter_map(scene_object_model_path)
+            .filter_map(|token| imported_model_bundle(token, root, root))
+            .filter_map(|bundle| {
+                let name = bundle.source.to_str()?;
+                Some(name.replace(std::path::MAIN_SEPARATOR, "/"))
+            })
+            .collect()
+    }
+    #[cfg(not(feature = "object-library"))]
+    {
+        let _ = snapshot;
+        Vec::new()
+    }
+}
+
+/// Return whether a saved show needs a file.
+///
+/// Only audio, board images and 3D objects the engine stored can be unused. Anything else in the
+/// folder belongs to the user.
+pub(super) fn referenced(snapshot: &ShowfileSnapshot, models: &[String], name: &str) -> bool {
+    let within = |directory: &str| {
+        name.strip_prefix(directory)
+            .and_then(|rest| rest.strip_prefix('/'))
+    };
+    if within(SHOWFILE_TIMELINE_AUDIO_DIR).is_some()
+        && is_showfile_timeline_audio_file(Path::new(name))
+    {
+        return snapshot
+            .timelines
+            .iter()
+            .any(|timeline| timeline.audio_path.trim() == name);
+    }
+    if let Some(image) = within(BOARD_IMAGE_DIR)
+        && is_board_image_id(image)
+    {
+        return snapshot
+            .boards
+            .iter()
+            .flat_map(|board| &board.elements)
+            .any(|element| element.image.as_deref() == Some(image));
+    }
+    #[cfg(feature = "object-library")]
+    if within("scene-objects").is_some() && name.ends_with(".robj") {
+        return models.iter().any(|model| model == name);
+    }
+    let _ = models;
+    true
+}
+
+/// Return the show-relative names of the audio and 3D object bundles that `snapshot` uses and
+/// `assets` does not hold. A save leaves out an asset whose file is gone.
+pub(super) fn assets_without_a_stored_file(
+    snapshot: &ShowfileSnapshot,
+    assets: &Assets,
+) -> Vec<String> {
+    let mut missing = missing_assets(snapshot, assets);
+    let models = model_bundles(snapshot);
+    missing.extend(models.into_iter().filter(|name| !assets.contains_key(name)));
+    missing
+}
+
+/// Bind the draft to the assets of the revision just saved and drop its own copies.
+///
+/// Returns the show-relative names of the copies that were removed, which loaders that remember
+/// file paths have to look up again.
+pub(super) fn bind_saved(root: &Path, draft: &Path) -> io::Result<Vec<String>> {
+    let storage = ShowStorage::open(root)?;
+    let (_, manifest) = storage
+        .newest()
+        .ok_or_else(|| io::Error::other("Missing saved revision"))?;
+    let mut bindings = draft_assets::bindings(draft)?;
+    let saved: Bindings = manifest
+        .assets
+        .iter()
+        .filter(|(name, _)| draft_assets::is_asset_name(name))
+        .map(|(name, stored)| (name.clone(), binding(stored)))
+        .collect();
+    bindings.extend(saved.clone());
+    draft_assets::write_bindings(draft, &bindings)?;
+    let mut removed = vec![];
+    for name in saved.into_keys() {
+        match fs::remove_file(draft.join(&name)) {
+            Ok(()) => removed.push(name),
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            Err(_) => {}
+        }
+    }
+    Ok(removed)
+}
+
+/// Forget assets that a resumed draft no longer uses. Undo starts empty, so nothing can bring it
+/// back.
+pub(super) fn remove_unused_assets(
+    snapshot: &ShowfileSnapshot,
+    draft: &Path,
+) -> Result<(), String> {
+    let models = model_bundles(snapshot);
+    let mut names = vec![];
+    files(draft, draft, &mut names)?;
+    for name in names
+        .iter()
+        .filter(|name| !referenced(snapshot, &models, name))
+    {
+        fs::remove_file(draft.join(name))
+            .map_err(|error| format!("Cannot remove {name}: {error}"))?;
+    }
+    let mut bindings = draft_assets::bindings(draft).map_err(|error| error.to_string())?;
+    let before = bindings.len();
+    bindings.retain(|name, _| referenced(snapshot, &models, name));
+    if bindings.len() != before {
+        draft_assets::write_bindings(draft, &bindings).map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+/// Turn a copy of a draft into a folder that needs nothing from the saved show.
+///
+/// `source` is the draft that was copied to `dest`. Assets that the saved show no longer has
+/// are reported and left out of the copy.
+pub(super) fn materialize(source: &Path, dest: &Path) -> Result<(), String> {
+    let expand = || -> io::Result<()> {
+        // A manifest that cannot be read names no stored files, and the copy must still happen.
+        let bindings = draft_assets::bindings(source).unwrap_or_else(|error| {
+            tracing::warn!(
+                "Cannot read the manifest of {}: {error}. Copied the show without its stored files",
+                source.display()
+            );
+            Default::default()
+        });
+        for name in bindings.keys() {
+            let target = dest.join(name);
+            if target.try_exists()? {
+                continue;
+            }
+            match draft_assets::resolve(source, name) {
+                Ok((_, object)) => {
+                    fs::create_dir_all(target.parent().unwrap_or(dest))?;
+                    fs::copy(object, target)?;
+                }
+                Err(error) => tracing::warn!("Copied the show without {name}: {error}"),
+            }
+        }
+        // The copy holds its files itself, so its manifest lists none.
+        draft_assets::write_bindings(dest, &Default::default())
+    };
+    expand().map_err(|error| format!("Cannot copy show assets: {error}"))
+}
+
+/// Expand the show at `source` into `staging` when its assets are not stored under their own names.
+/// Returns the folder to read the show's files from.
+///
+/// Only the assets of a saved show that `wanted` accepts by name are copied and checked, so a
+/// caller that needs part of a show neither waits for the rest nor fails on its damage.
+pub(super) fn plain_asset_dir(
+    source: &Path,
+    staging: &Path,
+    wanted: impl Fn(&str) -> bool,
+) -> Result<PathBuf, String> {
+    let expanded = staging.join("show");
+    if let Some((storage, id)) = super::revisions::selected(source)? {
+        let manifest = storage.manifest(&id).map_err(|error| error.to_string())?;
+        storage
+            .extract_matching(manifest, &expanded, wanted)
+            .map_err(|error| error.to_string())?;
+        return Ok(expanded);
+    }
+    if draft_assets::bindings(source)
+        .map_err(|error| error.to_string())?
+        .is_empty()
+    {
+        return Ok(source.to_owned());
+    }
+    super::folders::copy_directory_recursive(source, &expanded)?;
+    materialize(source, &expanded)?;
+    Ok(expanded)
 }
