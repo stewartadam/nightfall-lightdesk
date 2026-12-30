@@ -159,7 +159,7 @@ test("an unreadable latest save is not skipped silently", async ({
 
 /**
  * Verifies opening a show with a missing file lists it, and that the show opens
- * once the operator chooses to open it anyway.
+ * once the operator chooses to open it anyway. A double click validates the show only once.
  */
 test("a missing file is listed and the show can open anyway", async ({
   backendSlot,
@@ -176,14 +176,20 @@ test("a missing file is listed and the show can open anyway", async ({
 
   await openAppOnMainStage(page, backendSlot.backendPort);
   const picker = await openPickerOnShow(page, "Club");
+  let validations = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("/api/showfiles/validate")) validations += 1;
+  });
+  // A double click must not start a second validation next to the first.
   await picker
     .getByRole("button", { name: "Open saved showfile Club" })
-    .click();
+    .dblclick();
 
   const message = page.getByRole("dialog", {
     name: "A file of Club is missing or damaged",
   });
   await expect(message).toContainText("timeline-audio/intro.mp3 is missing");
+  expect(validations).toBe(1);
   await page.screenshot({ path: test.info().outputPath("missing-file.png") });
   await message.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(message).toBeHidden();
