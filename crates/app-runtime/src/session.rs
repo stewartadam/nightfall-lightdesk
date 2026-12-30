@@ -23,7 +23,6 @@ use crate::{
     shutdown::monitor_bevy_session,
     startup_commands::{STARTUP_CMDS_ENV, get_stdin, queue_startup_command},
     swap_orchestrator::{PendingWorldSwap, PendingWorldSwapRequest, SwapOrchestrator},
-    systems,
     world_factory::{
         WorldFactory, bootstrap_world_with_fallback, initial_world_bootstrap,
         queue_startup_ui_notifications,
@@ -49,7 +48,7 @@ pub fn run_bevy_session(
     // A scripted start without a window has nobody to answer the conversion prompt, and its
     // commands expect the shows to be there.
     if web_ui.is_none() && (startup_commands.is_some() || stdin_commands.is_some()) {
-        crate::systems::showfile_events::convert_library_unattended();
+        crate::showfiles::convert_library_unattended();
     }
     let bootstrap = initial_world_bootstrap(runtime_config.startup.sample_data);
     let mut factory =
@@ -178,16 +177,16 @@ pub(super) fn save_outgoing_show_draft(bevy_app: &mut App) -> Option<String> {
     /// Saves the draft of the current show when it differs from its clean snapshot, and
     /// records the result in the draft save status.
     fn save_draft(
-        mut draft: systems::showfile_events::OpenShowDraft,
-        mut draft_save_status: bevy_ecs::prelude::ResMut<systems::showfile_events::DraftSaveStatus>,
-    ) -> Result<systems::showfile_events::DraftSaveOutcome, String> {
+        mut draft: crate::showfiles::OpenShowDraft,
+        mut draft_save_status: bevy_ecs::prelude::ResMut<crate::showfiles::DraftSaveStatus>,
+    ) -> Result<crate::showfiles::DraftSaveOutcome, String> {
         let result = draft.save_if_dirty();
-        systems::showfile_events::record_draft_save_result(&mut draft_save_status, &result);
+        crate::showfiles::record_draft_save_result(&mut draft_save_status, &result);
         result
     }
 
     match bevy_app.world_mut().run_system_once(save_draft) {
-        Ok(Ok(systems::showfile_events::DraftSaveOutcome::NoShowOpen)) => None,
+        Ok(Ok(crate::showfiles::DraftSaveOutcome::NoShowOpen)) => None,
         Ok(Ok(outcome)) => {
             tracing::debug!(
                 ?outcome,
@@ -268,7 +267,7 @@ pub(super) fn complete_and_publish_world_swap_success(
 pub(super) fn queue_current_showfile_changed(bevy_app: &mut App, _request: &PendingWorldSwap) {
     let current_showfile = bevy_app
         .world()
-        .get_resource::<systems::showfile_events::CurrentShowfile>()
+        .get_resource::<crate::showfiles::CurrentShowfile>()
         .and_then(|showfile| showfile.name().map(str::to_string));
     let Some(mut pending_ui_notifications) = bevy_app
         .world_mut()

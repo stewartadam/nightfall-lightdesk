@@ -261,7 +261,7 @@ The following table lists common changes and the checks to run locally before yo
 | nextest profiles and timeouts | `.config/nextest.toml` |
 | Shared fixture test helpers | `crates/fixtures/src/testing.rs` |
 | GDTF builder, invariants, and reference decoder | `crates/fixture-library/src/testing.rs` |
-| Showfile round-trip tests | `crates/app-runtime/src/systems/showfile_events/tests.rs` |
+| Showfile round-trip tests | `crates/app-runtime/src/showfiles/tests.rs` |
 | Showfile parse test and fixture | `crates/app-runtime/tests/showfile_data_parse.rs`, `crates/app-runtime/tests/data/` |
 | Schedule split, rerun safety, and packet timing tests | `crates/app-runtime/src/tests/schedule_split.rs`, `crates/app-runtime/src/tests/rerun_safety.rs`, `crates/app-runtime/src/tests/packet_timing.rs` |
 | Web UI node test runner | `scripts/run-webui-node-tests.mjs`, `tsconfig.node-tests.json` |

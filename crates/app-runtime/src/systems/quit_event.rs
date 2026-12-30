@@ -12,7 +12,7 @@ use nightfall_engine::prelude::*;
 
 /// Handle quit commands by requesting shutdown and emitting `AppExit`.
 pub fn handle_events(
-    mut draft: super::showfile_events::OpenShowDraft,
+    mut draft: crate::showfiles::OpenShowDraft,
     mut events: MessageReader<CommandEnvelope<EngineCommand>>,
     mut quit_event: MessageWriter<AppExit>,
     mut responder: CommandResponder,

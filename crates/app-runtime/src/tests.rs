@@ -490,7 +490,7 @@ fn world_factory_empty_bootstrap_starts_initializing_without_showfile() {
     assert_eq!(lifecycle_state(&app), AppState::Initializing);
     assert_eq!(
         app.world()
-            .resource::<super::systems::showfile_events::CurrentShowfile>()
+            .resource::<super::showfiles::CurrentShowfile>()
             .name(),
         None
     );
@@ -569,7 +569,7 @@ fn world_factory_named_empty_bootstrap_starts_ready() {
     assert_eq!(lifecycle_state(&app), AppState::Ready);
     assert_eq!(
         app.world()
-            .resource::<super::systems::showfile_events::CurrentShowfile>()
+            .resource::<super::showfiles::CurrentShowfile>()
             .name(),
         Some("demo")
     );
@@ -754,7 +754,7 @@ async fn world_swap_saves_the_outgoing_show_draft() {
     );
     assert_eq!(
         app.world()
-            .resource::<super::systems::showfile_events::DraftSaveStatus>()
+            .resource::<super::showfiles::DraftSaveStatus>()
             .error,
         None
     );
@@ -801,7 +801,7 @@ async fn world_swap_records_a_failed_outgoing_draft_save() {
 
     assert!(
         app.world()
-            .resource::<super::systems::showfile_events::DraftSaveStatus>()
+            .resource::<super::showfiles::DraftSaveStatus>()
             .error
             .is_some(),
         "a failed swap save should be recorded for clients"
@@ -895,7 +895,7 @@ fn close_showfile_swap_leaves_a_world_waiting_for_a_show() {
     assert_eq!(lifecycle_state(app), AppState::Initializing);
     assert_eq!(
         app.world()
-            .resource::<super::systems::showfile_events::CurrentShowfile>()
+            .resource::<super::showfiles::CurrentShowfile>()
             .name(),
         None
     );
@@ -1978,7 +1978,7 @@ fn startup_world_leaves_the_default_show_draft_alone() {
         .path()
         .join("shows")
         .join("default.nightfall-show/draft");
-    let fixture_count = crate::systems::showfile_events::read_showfile_snapshot_from_path(&draft)
+    let fixture_count = crate::showfiles::read_showfile_snapshot_from_path(&draft)
         .expect("decode default draft")
         .fixtures
         .len();
@@ -1991,15 +1991,10 @@ fn startup_world_leaves_the_default_show_draft_alone() {
     assert_eq!(save_outgoing_show_draft(&mut startup), None);
     let outcome = startup
         .world_mut()
-        .run_system_once(
-            |mut draft: crate::systems::showfile_events::OpenShowDraft| draft.save_if_dirty(),
-        )
+        .run_system_once(|mut draft: crate::showfiles::OpenShowDraft| draft.save_if_dirty())
         .expect("run draft save");
-    assert_eq!(
-        outcome,
-        Ok(crate::systems::showfile_events::DraftSaveOutcome::NoShowOpen)
-    );
-    let after = crate::systems::showfile_events::read_showfile_snapshot_from_path(&draft)
+    assert_eq!(outcome, Ok(crate::showfiles::DraftSaveOutcome::NoShowOpen));
+    let after = crate::showfiles::read_showfile_snapshot_from_path(&draft)
         .expect("decode default draft after startup save");
     assert_eq!(
         after.fixtures.len(),
@@ -2034,7 +2029,7 @@ fn named_sample_show_is_standalone_and_recoverable() {
     assert_eq!(lifecycle_state(&app), AppState::Ready);
     assert_eq!(
         app.world()
-            .resource::<super::systems::showfile_events::CurrentShowfile>()
+            .resource::<super::showfiles::CurrentShowfile>()
             .name(),
         Some("Sample Tour")
     );
@@ -2048,8 +2043,8 @@ fn named_sample_show_is_standalone_and_recoverable() {
         .path()
         .join("shows")
         .join("Sample Tour.nightfall-show/draft");
-    let snapshot = crate::systems::showfile_events::read_showfile_snapshot_from_path(&draft)
-        .expect("decode sample draft");
+    let snapshot =
+        crate::showfiles::read_showfile_snapshot_from_path(&draft).expect("decode sample draft");
     assert!(!snapshot.fixtures.is_empty());
     assert!(!snapshot.cues.is_empty());
     assert!(!snapshot.clips.is_empty());

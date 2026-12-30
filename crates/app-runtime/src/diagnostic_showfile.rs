@@ -58,7 +58,7 @@ pub(crate) fn respond_to_requests(
         Ok(DiagnosticShowfile {
             snapshot,
             showfile_name: world
-                .get_resource::<crate::systems::showfile_events::CurrentShowfile>()
+                .get_resource::<crate::showfiles::CurrentShowfile>()
                 .and_then(|current| current.name().map(str::to_string)),
             asset_root: nightfall::active_show_data_dir().ok_or("No active showfile")?,
             source: LIVE_SOURCE,
@@ -71,7 +71,7 @@ pub(crate) fn respond_to_requests(
 
 /// Reads the latest stored snapshot when startup has not produced an active engine world.
 pub(crate) fn read_stored_showfile(asset_root: PathBuf) -> Result<DiagnosticShowfile, String> {
-    let snapshot = crate::systems::showfile_events::read_showfile_snapshot_from_path(&asset_root)
+    let snapshot = crate::showfiles::read_showfile_snapshot_from_path(&asset_root)
         .map_err(|error| format!("Could not read the stored showfile: {error}"))?;
     Ok(DiagnosticShowfile {
         snapshot,

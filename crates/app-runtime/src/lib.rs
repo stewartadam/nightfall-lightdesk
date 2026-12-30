@@ -39,6 +39,7 @@ mod process_policy;
 mod runtime_config;
 pub mod sample_data;
 mod session;
+mod showfiles;
 mod shutdown;
 mod startup_commands;
 mod swap_orchestrator;
@@ -76,11 +77,12 @@ pub use swap_orchestrator::{
     CommandProcessingState, PendingWorldSwap, PendingWorldSwapRequest, RuntimeOutputState,
     SwapOrchestrator,
 };
-pub use systems::showfile_events::draft_save_failure;
-pub use systems::showfile_events::export::{
+pub use world_factory::{WorldBootstrap, WorldFactory};
+
+pub use crate::showfiles::draft_save_failure;
+pub use crate::showfiles::export::{
     PreparedShowfileExport, ShowfileExportPolicy, prepare_showfile_export,
 };
-pub use world_factory::{WorldBootstrap, WorldFactory};
 
 /// The program hosting the engine, which usage reports name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,7 +103,7 @@ pub fn flush_reports() {
 /// Validate showfile JSON by parsing it through the runtime snapshot loader path.
 #[doc(hidden)]
 pub fn validate_showfile_snapshot_json(json: &str, source: &str) -> Result<(), String> {
-    systems::showfile_events::validate_showfile_snapshot_json(json, source)
+    crate::showfiles::validate_showfile_snapshot_json(json, source)
 }
 
 /// Serialize a standalone world through the same snapshot path used by runtime showfile saves.
@@ -110,10 +112,7 @@ pub fn serialize_showfile_snapshot_json_from_world(
     world: &mut World,
     last_saved_unix_sec: u64,
 ) -> Result<String, String> {
-    systems::showfile_events::serialize_showfile_snapshot_json_from_world(
-        world,
-        last_saved_unix_sec,
-    )
+    crate::showfiles::serialize_showfile_snapshot_json_from_world(world, last_saved_unix_sec)
 }
 
 /// Returns the mutex used to serialize tests that mutate process-wide configuration.

@@ -142,7 +142,7 @@ pub(super) fn init_bevy_with_transport_policy(
         transport_policy,
     ));
     app.insert_resource(PendingWorldSwapRequest::default());
-    app.insert_resource(systems::showfile_events::CurrentShowfile::default());
+    app.insert_resource(crate::showfiles::CurrentShowfile::default());
     app.add_plugins((
         // See https://bevy-cheatbook.github.io/setup/perf.html
         // Defaults split threads between compute (system), async, asset I/O - we are compute heavy
@@ -187,7 +187,7 @@ pub(super) fn init_bevy_with_transport_policy(
             midi_input_port: runtime_config.midi_input_port.clone(),
         },
     });
-    systems::showfile_events::register_showfile_http_routes(
+    crate::showfiles::register_showfile_http_routes(
         &mut app
             .world_mut()
             .resource_mut::<nightfall_websocket::prelude::HttpRouteRegistry>(),
@@ -221,10 +221,10 @@ pub(super) fn init_bevy_with_transport_policy(
             .resource_mut::<nightfall_websocket::prelude::HttpRouteRegistry>(),
     );
 
-    app.init_resource::<systems::showfile_events::ShowfileCleanSnapshotHash>();
+    app.init_resource::<crate::showfiles::ShowfileCleanSnapshotHash>();
     app.init_resource::<PeriodicDraftAutosaveTimer>();
-    app.init_resource::<systems::showfile_events::DraftSaveStatus>();
-    app.add_resource_feed::<systems::showfile_events::DraftSaveStatus>();
+    app.init_resource::<crate::showfiles::DraftSaveStatus>();
+    app.add_resource_feed::<crate::showfiles::DraftSaveStatus>();
     app.insert_state(CommandProcessingState::Running);
     app.insert_state(RuntimeOutputState::Running);
 
@@ -285,7 +285,7 @@ pub(super) fn init_bevy_with_transport_policy(
         (
             // event generation based on showfile
             systems::backup_mirror::leave_backup_role_for_show_loads,
-            systems::showfile_events::handle_events.run_if(disk_storage_available),
+            crate::showfiles::handle_events.run_if(disk_storage_available),
             bevy_ecs::schedule::ApplyDeferred,
             systems::deleted_object_instances::release_deleted_object_instances,
             systems::quit_event::handle_events,
@@ -312,9 +312,9 @@ pub(super) fn init_bevy_with_transport_policy(
     );
     app.add_systems(
         Update,
-        systems::showfile_events::mirror_draft_save_status
+        crate::showfiles::mirror_draft_save_status
             .after(ShowfileHandling)
-            .run_if(resource_changed::<systems::showfile_events::DraftSaveStatus>),
+            .run_if(resource_changed::<crate::showfiles::DraftSaveStatus>),
     );
 
     app
@@ -414,11 +414,11 @@ fn native_runtime_capabilities(
 
 /// Persist a dirty working draft whenever the periodic autosave interval elapses.
 ///
-/// The result is recorded in [`systems::showfile_events::DraftSaveStatus`], which clients
+/// The result is recorded in [`crate::showfiles::DraftSaveStatus`], which clients
 /// follow to warn the operator while saves fail.
 pub(super) fn handle_periodic_draft_autosave(
-    mut draft: systems::showfile_events::OpenShowDraft,
-    mut draft_save_status: ResMut<systems::showfile_events::DraftSaveStatus>,
+    mut draft: crate::showfiles::OpenShowDraft,
+    mut draft_save_status: ResMut<crate::showfiles::DraftSaveStatus>,
     time: Res<Time>,
     mut autosave_timer: ResMut<PeriodicDraftAutosaveTimer>,
 ) {
@@ -427,16 +427,16 @@ pub(super) fn handle_periodic_draft_autosave(
     }
 
     let result = draft.save_if_dirty();
-    systems::showfile_events::record_draft_save_result(&mut draft_save_status, &result);
+    crate::showfiles::record_draft_save_result(&mut draft_save_status, &result);
     match result {
-        Ok(systems::showfile_events::DraftSaveOutcome::NoShowOpen) => {}
-        Ok(systems::showfile_events::DraftSaveOutcome::SavedDirtyDraft) => {
+        Ok(crate::showfiles::DraftSaveOutcome::NoShowOpen) => {}
+        Ok(crate::showfiles::DraftSaveOutcome::SavedDirtyDraft) => {
             tracing::debug!("Periodic showfile draft autosave wrote a dirty draft");
         }
-        Ok(systems::showfile_events::DraftSaveOutcome::NormalizedCleanDraft) => {
+        Ok(crate::showfiles::DraftSaveOutcome::NormalizedCleanDraft) => {
             tracing::debug!("Periodic showfile draft autosave normalized clean draft");
         }
-        Ok(systems::showfile_events::DraftSaveOutcome::SkippedClean) => {
+        Ok(crate::showfiles::DraftSaveOutcome::SkippedClean) => {
             tracing::debug!("Periodic showfile draft autosave skipped clean showfile");
         }
         Err(error) => {
@@ -450,11 +450,11 @@ pub(super) fn handle_periodic_draft_autosave(
 /// With no client left, nobody can save from a UI, so the backend keeps the work in the draft
 /// itself. A tab closing while another stays open saves nothing. Saves use the panel layout
 /// from the showfile's last explicit save, because each client arranges its own panels. The
-/// result is recorded in [`systems::showfile_events::DraftSaveStatus`], which the next client to
+/// result is recorded in [`crate::showfiles::DraftSaveStatus`], which the next client to
 /// connect receives.
 pub(super) fn save_draft_when_last_client_disconnects(
-    mut draft: systems::showfile_events::OpenShowDraft,
-    mut draft_save_status: ResMut<systems::showfile_events::DraftSaveStatus>,
+    mut draft: crate::showfiles::OpenShowDraft,
+    mut draft_save_status: ResMut<crate::showfiles::DraftSaveStatus>,
     mut disconnects: MessageReader<LastClientDisconnected>,
 ) {
     if disconnects.read().count() == 0 || is_process_shutdown_requested() {
@@ -462,9 +462,9 @@ pub(super) fn save_draft_when_last_client_disconnects(
     }
 
     let result = draft.save_if_dirty();
-    systems::showfile_events::record_draft_save_result(&mut draft_save_status, &result);
+    crate::showfiles::record_draft_save_result(&mut draft_save_status, &result);
     match result {
-        Ok(systems::showfile_events::DraftSaveOutcome::NoShowOpen) => {}
+        Ok(crate::showfiles::DraftSaveOutcome::NoShowOpen) => {}
         Ok(outcome) => {
             tracing::info!(
                 ?outcome,

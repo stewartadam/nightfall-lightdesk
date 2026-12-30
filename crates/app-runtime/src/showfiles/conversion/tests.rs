@@ -9,9 +9,7 @@
 use std::io::Read;
 
 use super::*;
-use crate::systems::showfile_events::trash::{
-    list_deleted_showfiles_in_root, restore_trashed_showfile_in_root,
-};
+use crate::showfiles::trash::{list_deleted_showfiles_in_root, restore_trashed_showfile_in_root};
 
 /// Time at which the tests convert, in milliseconds since the Unix epoch.
 const NOW_MS: u64 = 1_800_000_000_000;

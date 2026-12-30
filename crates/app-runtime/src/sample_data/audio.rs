@@ -13,7 +13,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::systems::showfile_events::InitialShowfileAsset;
+use crate::showfiles::InitialShowfileAsset;
 
 /// Associates a packaged audio filename with its show-relative timeline path.
 pub(crate) struct SampleAudio {

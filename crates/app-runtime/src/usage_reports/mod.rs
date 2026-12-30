@@ -38,7 +38,7 @@ use show::{FixtureOrigin, PatchedOutputs, ShowSummary, UsageEvent};
 use crate::telemetry::{GraphicsReport, ReportedGraphics, TelemetryState};
 use crate::{
     HostShell,
-    systems::showfile_events::{CurrentShowfile, ShowfileSaveState},
+    showfiles::{CurrentShowfile, ShowfileSaveState},
     telemetry_outbox::{Endpoint, Outbox, OutboxLimits, OutboxStore},
 };
 

@@ -25,34 +25,26 @@ pub(super) type ShowfileEntityFilter = (
 #[derive(bevy_ecs::system::SystemParam)]
 pub(crate) struct ShowfileLoadState<'w, 's> {
     /// Show stores and settings the shared showfile apply step fills.
-    pub(in crate::systems::showfile_events) apply: ShowfileApplyState<'w>,
-    pub(in crate::systems::showfile_events) active_fx_module_ids:
-        Option<ResMut<'w, ActiveFxModuleIds>>,
-    pub(in crate::systems::showfile_events) all_entities:
-        Query<'w, 's, Entity, ShowfileEntityFilter>,
-    pub(in crate::systems::showfile_events) resolved_input_routes:
-        Option<ResMut<'w, ResolvedInputRoutes>>,
-    pub(in crate::systems::showfile_events) console_dmx_addresses:
-        Option<ResMut<'w, ConsoleDmxAddresses>>,
-    pub(in crate::systems::showfile_events) console_dmx_universes:
-        Option<ResMut<'w, ConsoleDmxUniverses>>,
-    pub(in crate::systems::showfile_events) input_dmx_universes:
-        Option<ResMut<'w, InputDmxUniverses>>,
-    pub(in crate::systems::showfile_events) output_routing: Option<ResMut<'w, OutputRouting>>,
-    pub(in crate::systems::showfile_events) instance_index: Option<ResMut<'w, InstanceIndex>>,
-    pub(in crate::systems::showfile_events) final_layer_attributed_assertions:
+    pub(in crate::showfiles) apply: ShowfileApplyState<'w>,
+    pub(in crate::showfiles) active_fx_module_ids: Option<ResMut<'w, ActiveFxModuleIds>>,
+    pub(in crate::showfiles) all_entities: Query<'w, 's, Entity, ShowfileEntityFilter>,
+    pub(in crate::showfiles) resolved_input_routes: Option<ResMut<'w, ResolvedInputRoutes>>,
+    pub(in crate::showfiles) console_dmx_addresses: Option<ResMut<'w, ConsoleDmxAddresses>>,
+    pub(in crate::showfiles) console_dmx_universes: Option<ResMut<'w, ConsoleDmxUniverses>>,
+    pub(in crate::showfiles) input_dmx_universes: Option<ResMut<'w, InputDmxUniverses>>,
+    pub(in crate::showfiles) output_routing: Option<ResMut<'w, OutputRouting>>,
+    pub(in crate::showfiles) instance_index: Option<ResMut<'w, InstanceIndex>>,
+    pub(in crate::showfiles) final_layer_attributed_assertions:
         Option<ResMut<'w, FinalLayerAttributedAssertions>>,
-    pub(in crate::systems::showfile_events) pending_commands: ResMut<'w, PendingCommandBuffer>,
-    pub(in crate::systems::showfile_events) scheduled_commands:
-        Option<ResMut<'w, DelayedCommandQueue>>,
-    pub(in crate::systems::showfile_events) undo_manager: Option<ResMut<'w, UndoManager>>,
-    pub(in crate::systems::showfile_events) programmer: Option<ResMut<'w, Programmer>>,
-    pub(in crate::systems::showfile_events) controller_mapping_mode:
+    pub(in crate::showfiles) pending_commands: ResMut<'w, PendingCommandBuffer>,
+    pub(in crate::showfiles) scheduled_commands: Option<ResMut<'w, DelayedCommandQueue>>,
+    pub(in crate::showfiles) undo_manager: Option<ResMut<'w, UndoManager>>,
+    pub(in crate::showfiles) programmer: Option<ResMut<'w, Programmer>>,
+    pub(in crate::showfiles) controller_mapping_mode:
         Option<ResMut<'w, nightfall_actions::ControllerMappingMode>>,
-    pub(in crate::systems::showfile_events) control_holds: nightfall_actions::ControlHolds<'w>,
-    pub(in crate::systems::showfile_events) macro_runs:
-        Option<ResMut<'w, nightfall_macros::prelude::MacroRuns>>,
-    pub(in crate::systems::showfile_events) armed_launches:
+    pub(in crate::showfiles) control_holds: nightfall_actions::ControlHolds<'w>,
+    pub(in crate::showfiles) macro_runs: Option<ResMut<'w, nightfall_macros::prelude::MacroRuns>>,
+    pub(in crate::showfiles) armed_launches:
         Option<ResMut<'w, nightfall_clips::launch_quantize::ArmedLaunches>>,
 }
 
