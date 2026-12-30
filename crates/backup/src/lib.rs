@@ -107,6 +107,9 @@ pub enum BackupLinkStatus {
     PairingRequired,
     /// The primary could not be reached; the host keeps the last show it copied.
     Unreachable,
+    /// The primary answers but speaks another protocol, as after only one computer of the pair
+    /// was updated. The host copies nothing from it and does not take over on its own.
+    Incompatible,
 }
 
 /// How the backup of a host running as a primary is doing.
@@ -125,6 +128,9 @@ pub enum BackupPeerState {
     Unreachable,
     /// Runs as a primary too, so both computers send output.
     AlsoPrimary,
+    /// Answers but speaks another protocol, as after only one computer of the pair was updated,
+    /// so it cannot follow this host.
+    Incompatible,
 }
 
 /// The backup of a host running as a primary.
@@ -381,7 +387,7 @@ fn restore_backup_role(
     failover::set_backup_peer(stored.backup_peer.clone());
     // The link checks this host's backup against the stored epoch, so publish it before the
     // link starts rather than waiting for the first frame.
-    failover::publish_host_status(failover::HostStatus {
+    failover::publish_host_status(failover::HostRole {
         following: state.is_backup(),
         epoch: state.epoch,
         sacn_cid: None,
@@ -1016,9 +1022,18 @@ fn sync_backup_link(
         }
         epoch = stored.epoch.max(primary_epoch);
     }
+    // A primary says here why its backup cannot follow it, which the backup's state cannot carry.
+    let peer_incompatibility = if state.is_backup() {
+        None
+    } else {
+        failover::backup_peer().and_then(|address| link.peer_incompatibility(&address))
+    };
     let next = BackupState {
         link: report.status,
-        error: report.error.or_else(|| role_error.0.clone()),
+        error: report
+            .error
+            .or(peer_incompatibility)
+            .or_else(|| role_error.0.clone()),
         showfile_name: report.showfile_name,
         synced_at_ms: report.synced_at_ms,
         latency_ms: if state.is_backup() {
@@ -1052,7 +1067,7 @@ fn sync_backup_link(
     };
     record_state_changes(&next);
     state.set_if_neq(next);
-    failover::publish_host_status(failover::HostStatus {
+    failover::publish_host_status(failover::HostRole {
         following: state.is_backup(),
         epoch: state.epoch,
         sacn_cid: sacn_identity.and_then(|identity| identity.cid),
@@ -1190,14 +1205,20 @@ fn replay_forwarded_commands(world: &mut World) {
 }
 
 /// Plugin that lets a native host follow a primary as its backup.
-pub struct BackupPlugin;
+pub struct BackupPlugin {
+    /// Schema version of the showfiles this host writes. A pair copies its show between the two
+    /// computers, so hosts with different schemas do not pair.
+    pub showfile_schema: u32,
+}
 
 impl Plugin for BackupPlugin {
     /// Registers the backup state feed, the role commands (allowed while read-only so a backup
     /// can always take over or re-pair), and the systems that restore the stored role and turn
-    /// link progress into standby, the ingress gate and show loads.
+    /// link progress into standby, the ingress gate and show loads. Also records the showfile
+    /// schema for the protocol this host reports to other hosts.
     fn build(&self, app: &mut App) {
         tracing::debug!("Registering BackupPlugin");
+        failover::set_showfile_schema(self.showfile_schema);
         app.init_resource::<BackupState>();
         app.init_resource::<RoleError>();
         app.init_resource::<PendingFollow>();

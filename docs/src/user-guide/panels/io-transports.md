@@ -61,7 +61,7 @@ To set one up:
 1. On the backup, open the **Showfiles** dialog, which also appears when Nightfall starts, and enter the primary's address, such as `192.168.1.20:3030`, under **Follow a primary**. Use the port the primary's backend listens on.
 1. Enter the primary's PIN and select **Follow primary**. A primary on the same computer does not need a PIN.
 
-The backup first checks that the primary answers and accepts the PIN. If it does not, the backup stays as it was and says why, such as a wrong PIN or an address it cannot reach. Once it accepts, the two computers share a key that keeps them paired with each other, so neither needs a PIN again, even after a restart, a takeover or **New PIN**. Only **Leave the pair** on either computer ends that.
+The backup first checks that the primary answers, runs a Nightfall version it can pair with, and accepts the PIN. If it does not, the backup stays as it was and says why, such as a wrong PIN, an address it cannot reach, or which computer to update. Once it accepts, the two computers share a key that keeps them paired with each other, so neither needs a PIN again, even after a restart, a takeover or **New PIN**. Only **Leave the pair** on either computer ends that.
 
 While it follows the primary, the backup:
 
@@ -103,7 +103,10 @@ The top of **Failover** lists the pair, one row per role, with **this machine** 
 - **Waiting for a show**: the primary has no show open yet.
 - **Unreachable**: the other computer does not answer.
 - **Also sending as primary**: both computers send output. On the one that should stop, open the **Showfiles** dialog and follow the other as its primary.
+- **Incompatible version**: the two computers run Nightfall versions that cannot pair. **Failover** says which computer to update.
 - **Standalone**: no backup follows this computer.
+
+Update Nightfall on both computers of a pair together. Most updates change what the two exchange, and versions that cannot pair say so instead of working with data they might misread. While the versions differ, the backup copies nothing from the primary and does not take over on its own, even if the primary then stops. **Take over** still works and sends the last show the backup copied. Once both computers run the same version, the backup follows the primary again without a PIN.
 
 A takeover, and an old primary stepping down, also show a message on every connected device. If a device loses its connection to the primary, the connection message offers **Open the backup**, which opens the backup's address.
 

@@ -296,6 +296,8 @@ const ConnectionOverlay = () => {
               <Show
                 when={
                   backupState().backup?.state !== BackupPeerState.Unreachable &&
+                  backupState().backup?.state !==
+                    BackupPeerState.Incompatible &&
                   backupState().backup?.address
                 }
               >

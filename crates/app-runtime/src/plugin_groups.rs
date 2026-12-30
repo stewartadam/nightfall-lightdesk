@@ -52,7 +52,9 @@ impl PluginGroup for NativePlugins {
         .maybe_core_audio()
         .add_after::<FixtureCompositorPlugin>(WebsocketPlugin::new(self.websocket_port))
         .add_after::<WebsocketPlugin>(crate::telemetry::TelemetryCommandsPlugin)
-        .add_after::<crate::telemetry::TelemetryCommandsPlugin>(nightfall_backup::BackupPlugin)
+        .add_after::<crate::telemetry::TelemetryCommandsPlugin>(nightfall_backup::BackupPlugin {
+            showfile_schema: nightfall_showfile::CURRENT_SHOWFILE_VERSION,
+        })
         .add_after::<nightfall_backup::BackupPlugin>(nightfall_agent_mcp::AgentMcpPlugin)
         .maybe_fixture_library()
         .maybe_object_library()

@@ -317,6 +317,16 @@ pub(crate) fn respond_to_live_state_requests(
     }
 }
 
+/// Refuses a backup whose Nightfall cannot pair with this one. The backup's own check of this
+/// host's status tells its operator which computer to update.
+fn incompatible_backup_response() -> Response {
+    (
+        StatusCode::CONFLICT,
+        "This computer runs a Nightfall version that cannot pair with this backup's.",
+    )
+        .into_response()
+}
+
 /// Answers with a checkpoint of this host's live state, and remembers the backup asking for it.
 ///
 /// Pairing already admitted the request, so the backup it names can be trusted to take over.
@@ -335,6 +345,9 @@ async fn current_live_state(
                 "This computer is not paired with this backup. Pair again with its PIN.",
             )
                 .into_response();
+        }
+        Err(nightfall_backup::failover::BackupRefusal::Incompatible) => {
+            return incompatible_backup_response();
         }
     }
     // The world waiting at startup for a show is empty, and its checkpoint would wipe the
@@ -392,7 +405,12 @@ async fn current_live_state(
 ///
 /// Only a capture of the running engine counts: during startup or a stall the stored copy may
 /// be older than what is on stage, so the backup is told to ask again instead.
-async fn current_showfile_revision() -> Response {
+///
+/// A backup that names another protocol is refused, so it never copies a show it may not read.
+async fn current_showfile_revision(headers: HeaderMap) -> Response {
+    if nightfall_backup::failover::speaks_own_protocol(&headers) == Some(false) {
+        return incompatible_backup_response();
+    }
     // The world waiting at startup for a show is empty, and copying it would wipe the backup.
     if !nightfall_backup::failover::host_status().show_open {
         return (

@@ -49,6 +49,23 @@ When a backup first follows a primary, it pairs with the primary's PIN. The prim
 - A primary that leaves answers its backup's checkpoint requests with `410 Gone`, and the backup leaves too.
 - A backup that leaves, or opens a show, tells its primary on `/api/public/backup/leave`, with the key. The primary then forgets it.
 
+### Pair only compatible builds
+
+The two computers exchange the show, live state and every forwarded command, so builds that write these differently cannot work as a pair. Each host's status carries the protocol it speaks:
+
+- A **message version**, which a change to anything the two exchange raises by hand.
+- The **showfile schema version**, since the backup loads the primary's show and the roles swap on a takeover.
+- The Nightfall version, which only messages name.
+
+Hosts pair only when the message version and the schema both match. The host with the lower pair is the one to update.
+
+- **Before following.** The backup reads the primary's status first and refuses to follow a primary that speaks another protocol.
+- **With every copy.** The backup names its protocol when it asks for the show revision or a checkpoint, and the primary refuses a backup that names another, or none. A primary that comes back on another build is therefore never copied from, even before the backup's next heartbeat notices.
+- **In a running pair.** The protocols can come to differ when only one computer is updated. The backup then reports the primary as incompatible, copies nothing more from it, and does not take over on its own, even once the primary stops answering. The primary reports its backup as incompatible. Both say which computer to update.
+- **The status format is frozen.** The role and the epoch read the same in every build, and fields are only ever added. A host can then always tell an incompatible answer from silence, and a primary still steps down for a backup that took over, whatever protocol that backup speaks.
+
+A build from before this check sends no protocol and counts as the earlier one.
+
 A computer that belongs to a pair starts with a **Failover** dialog instead of the show prompt. There it continues as primary, follows its partner, takes over or leaves the pair. **Continue as primary** reopens the pair's show from the `failover` folder when this computer ran it last.
 
 ## Consequences
@@ -61,3 +78,6 @@ A computer that belongs to a pair starts with a **Failover** dialog instead of t
   - A backup that loses its own network cannot tell that apart from the primary failing, and takes over too. When the network returns, the host that took over last keeps the show. Operators who want to decide every takeover can turn automatic takeover off.
   - A device paired with the PIN could ask for the pair key, which **New PIN** does not revoke. **Leave the pair** revokes it. This matches the trust model of pairing, which guards a trusted network against casual use, not a hostile one.
   - The `failover` folder keeps every pair show a computer copied, and never prunes them.
+  - Nothing checks that the message version was raised. A change to a forwarded command or to a crate's live state that forgets it lets two builds pair and then fail to replay or restore that part. The showfile schema catches the most common case on its own, and a test pins the status format.
+  - A build from before the check refuses nothing itself. As the backup of an updated primary, it gets no checkpoints, so it holds the show without the primary's playback, and the primary reports it as incompatible. As the primary of an updated backup, it keeps running and the backup reports it as incompatible.
+  - 0.1.0-beta.2 and earlier cannot read a later status at all. Such a backup takes over from an updated primary after 3 seconds unless it hears the primary's sACN. The updated primary then steps down, so only one computer sends.
