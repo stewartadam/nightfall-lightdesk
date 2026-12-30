@@ -23,12 +23,12 @@ fn audio(asset: &Asset) -> Assets {
 
 /// Save raw bytes as a revision without parsing them.
 fn save(
-    history: &mut ShowStorageWriter,
+    storage: &mut ShowStorageWriter,
     bytes: &[u8],
     assets: Assets,
     keep: u32,
 ) -> io::Result<String> {
-    history.publish(
+    storage.publish(
         NewRevision {
             snapshot: bytes,
             showfile_version: 32,
@@ -45,25 +45,25 @@ fn save(
 
 /// Saving cue edits keeps one copy of the audio and never rewrites it.
 #[test]
-fn cue_edits_preserve_one_media_object_and_reopen() -> io::Result<()> {
+fn cue_edits_preserve_one_asset_and_reopen() -> io::Result<()> {
     let dir = tempfile::tempdir()?;
     let show = dir.path().join("Tour.nightfall-show");
-    let mut history = ShowStorageWriter::open(&show)?;
+    let mut storage = ShowStorageWriter::open(&show)?;
     let size = 16 * 1024 * 1024;
-    let track = history.import("timeline-audio/t1/music.wav", io::repeat(42).take(size))?;
+    let track = storage.import("timeline-audio/t1/music.wav", io::repeat(42).take(size))?;
     let path = show.join("assets").join(&track.file);
     let before = fs::metadata(&path)?;
     for n in 1..=10 {
-        save(&mut history, &[n], audio(&track), 0)?;
+        save(&mut storage, &[n], audio(&track), 0)?;
     }
-    drop(history);
-    let history = ShowStorage::open(&show)?;
-    assert_eq!(history.saved().len(), 10);
+    drop(storage);
+    let storage = ShowStorage::open(&show)?;
+    assert_eq!(storage.saved().len(), 10);
     assert_eq!(fs::read_dir(show.join("assets"))?.count(), 1);
     assert_eq!(before.len(), size);
     assert_eq!(before.modified()?, fs::metadata(path)?.modified()?);
-    let (newest, manifest) = history.newest().unwrap();
-    assert_eq!(history.snapshot(newest)?, [10]);
+    let (newest, manifest) = storage.newest().unwrap();
+    assert_eq!(storage.snapshot(newest)?, [10]);
     assert_eq!(manifest.snapshot_size, 1);
     assert_eq!(manifest.state_hash, "state");
     Ok(())
@@ -72,7 +72,7 @@ fn cue_edits_preserve_one_media_object_and_reopen() -> io::Result<()> {
 /// A stored file is named after the digest of its contents and keeps its extension, so files
 /// with the same contents share one stored file whatever the show calls them.
 #[test]
-fn media_files_are_named_after_their_contents() -> io::Result<()> {
+fn assets_are_named_after_their_contents() -> io::Result<()> {
     let dir = tempfile::tempdir()?;
     let root = dir.path().join("show");
     let mut h = ShowStorageWriter::open(&root)?;
@@ -149,7 +149,7 @@ fn save_succeeds_when_an_expired_save_cannot_be_removed() -> io::Result<()> {
     Ok(())
 }
 
-/// A damaged manifest stops every deletion, and an unsafe media name never becomes a save.
+/// A damaged manifest stops every deletion, and an unsafe asset name never becomes a save.
 #[test]
 fn corrupt_manifest_blocks_all_cleanup() -> io::Result<()> {
     let dir = tempfile::tempdir()?;

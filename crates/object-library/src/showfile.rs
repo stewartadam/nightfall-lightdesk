@@ -17,7 +17,6 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use nightfall_scene_objects::prelude::*;
-use uuid::Uuid;
 
 use crate::manager::{
     ObjectLibraryManager, ObjectModelPathScope, decode_object_path, encode_showfile_object_path,
@@ -59,8 +58,9 @@ pub fn scene_object_model_path_mut(scene_object: &mut SceneObject) -> Option<&mu
 /// Copies a library-scoped bundle into the show and returns the showfile-scoped token for it.
 ///
 /// Returns `Ok(None)` when the token is not a library reference, so callers can pass every
-/// model path through unchanged. Each snapshot gets a unique filename, so two library
-/// revisions of the same bundle never overwrite each other inside one show.
+/// model path through unchanged. A snapshot is named after its contents, so two library
+/// revisions of the same bundle never overwrite each other inside one show, and saving the
+/// same revision again reuses the copy the show already has.
 pub fn snapshot_library_model_path(
     model_path: &str,
     library_path: &Path,
@@ -85,13 +85,19 @@ pub fn snapshot_library_model_path(
         "create object snapshot directory",
         &snapshot_dir,
     ))?;
-    let snapshot_path = snapshot_dir.join(format!(
-        "{}-{}",
-        Uuid::new_v4().simple(),
-        object_model_path.bundle_filename
-    ));
-    std::fs::copy(&source_bundle_path, &snapshot_path)
-        .map_err(bundle_error("copy object bundle to", &snapshot_path))?;
+    let version = crate::manager::object_bundle_version(&source_bundle_path)?;
+    let snapshot_name = format!("{version}-{}", object_model_path.bundle_filename);
+    let snapshot_path = snapshot_dir.join(&snapshot_name);
+    // The show's saves can already store this revision without a copy in the working draft.
+    let stored = nightfall::draft_assets::resolve(
+        show_data_dir,
+        &format!("{SHOWFILE_OBJECT_SNAPSHOTS_DIR}/{snapshot_name}"),
+    )
+    .is_ok_and(|(_, path)| path.is_file());
+    if !stored {
+        std::fs::copy(&source_bundle_path, &snapshot_path)
+            .map_err(bundle_error("copy object bundle to", &snapshot_path))?;
+    }
 
     Ok(Some(encode_showfile_object_path(&snapshot_path)))
 }
@@ -266,6 +272,44 @@ mod tests {
                 .join(decoded.bundle_filename)
                 .exists()
         );
+    }
+
+    /// Verifies saving the same library bundle again reuses the show's copy, and that no copy is
+    /// made in a working draft whose show already stores the bundle.
+    #[test]
+    fn snapshot_library_model_path_keeps_one_copy_per_revision() {
+        use nightfall::draft_assets::{Binding, write_bindings};
+        let temp_root = tempfile::tempdir().expect("create temp root");
+        let library_path = temp_root.path().join("objects");
+        let draft = temp_root.path().join("draft");
+        let assets = temp_root.path().join("assets");
+        for directory in [&library_path, &draft, &assets] {
+            std::fs::create_dir_all(directory).expect("create temp directory");
+        }
+        let bundle = library_path.join("object-a.robj");
+        std::fs::write(&bundle, b"bundle").expect("write temp object bundle");
+        let token = encode_object_path(&bundle);
+        let snapshot = || {
+            snapshot_library_model_path(&token, &library_path, &draft)
+                .expect("snapshot should succeed")
+                .expect("library path should be converted to showfile path")
+        };
+
+        let first = snapshot();
+        assert_eq!(snapshot(), first);
+        let snapshots = draft.join(SHOWFILE_OBJECT_SNAPSHOTS_DIR);
+        assert_eq!(std::fs::read_dir(&snapshots).unwrap().count(), 1);
+
+        let name = decode_object_path(&first).unwrap().bundle_filename;
+        std::fs::rename(snapshots.join(&name), assets.join("object-a-0a1b2c3d.robj")).unwrap();
+        let binding = Binding {
+            file: "object-a-0a1b2c3d.robj".into(),
+            sha256: "0".repeat(64),
+        };
+        let bound = format!("{SHOWFILE_OBJECT_SNAPSHOTS_DIR}/{name}");
+        write_bindings(&draft, &[(bound, binding)].into()).unwrap();
+        assert_eq!(snapshot(), first);
+        assert_eq!(std::fs::read_dir(&snapshots).unwrap().count(), 0);
     }
 
     /// Verifies showfile tokens and unreadable tokens are left for the caller unchanged.

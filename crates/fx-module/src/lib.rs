@@ -16,7 +16,6 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    fs,
     time::Duration,
 };
 
@@ -219,27 +218,15 @@ fn list_available_fx_modules_in(
 ) -> Result<ListAvailableFxModulesResponse, String> {
     let mut modules = HashMap::new();
     for root in show_root.into_iter().chain(std::iter::once(data_dir)) {
-        let module_dir = root.join("fx-modules");
-        let read_dir = match fs::read_dir(&module_dir) {
-            Ok(read_dir) => read_dir,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(error) => {
-                return Err(format!(
-                    "failed to read fx module directory {}: {}",
-                    module_dir.display(),
-                    error
-                ));
-            }
-        };
-        for entry_result in read_dir {
-            let entry = entry_result.map_err(|error| {
-                format!(
-                    "failed to read fx module directory entry in {}: {}",
-                    module_dir.display(),
-                    error
-                )
-            })?;
-            let filename = entry.file_name().to_string_lossy().to_string();
+        // The show's list includes modules its saves store without a copy in the working draft.
+        let files = nightfall::draft_assets::list(root, "fx-modules").map_err(|error| {
+            format!(
+                "failed to read fx module directory {}: {}",
+                root.join("fx-modules").display(),
+                error
+            )
+        })?;
+        for (filename, _) in files {
             let Some(name) = filename.strip_suffix(".wasm") else {
                 continue;
             };

@@ -16,7 +16,7 @@ use std::{
 use nightfall_fixture_model::prelude::fixture_asset_etag;
 use nightfall_object_library::manager::{
     ObjectLibraryManager, ObjectModelPathScope, decode_object_path, extract_model_from_bundle,
-    showfile_object_snapshot_dir,
+    showfile_object_bundle_path,
 };
 use nightfall_scene_objects::prelude::{SceneObject, SceneObjectProperties};
 use uuid::Uuid;
@@ -75,13 +75,15 @@ pub(super) fn append(
         let bytes = match &o.properties {
             SceneObjectProperties::Custom(props) => {
                 let token = decode_object_path(&props.model_path).map_err(io::Error::other)?;
-                let dir = match token.scope {
-                    ObjectModelPathScope::Library => ObjectLibraryManager::get_library_path(),
-                    ObjectModelPathScope::ShowfileData => showfile_object_snapshot_dir(),
+                let bundle = match token.scope {
+                    ObjectModelPathScope::Library => ObjectLibraryManager::get_library_path()
+                        .map(|folder| folder.join(&token.bundle_filename)),
+                    ObjectModelPathScope::ShowfileData => {
+                        showfile_object_bundle_path(&token.bundle_filename)
+                    }
                 }
                 .map_err(io::Error::other)?;
-                let bytes = extract_model_from_bundle(&dir.join(token.bundle_filename))
-                    .map_err(io::Error::other)?;
+                let bytes = extract_model_from_bundle(&bundle).map_err(io::Error::other)?;
                 for axis in matrix.axes.iter_mut().flatten() {
                     *axis *= f64::from(props.scale);
                 }

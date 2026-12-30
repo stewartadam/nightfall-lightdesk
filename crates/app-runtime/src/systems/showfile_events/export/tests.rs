@@ -72,14 +72,14 @@ fn zip_exports_preserve_named_show_contents_and_warning_details() {
     let destination = tempfile::tempdir().unwrap();
     zip.extract(destination.path()).unwrap();
     let show = destination.path().join("Tour.nightfall-show");
-    let loaded = super::super::storage::read_showfile_snapshot_from_path(&show).unwrap();
+    let loaded = super::super::snapshot_files::read_showfile_snapshot_from_path(&show).unwrap();
     assert_eq!(unsaved_marker(&loaded), Some(UNSAVED_MARKER));
     assert_eq!(
         std::fs::read(show.join("asset.bin")).unwrap(),
         b"asset contents"
     );
     assert!(show.join("empty").is_dir());
-    assert!(show.join("showfile-manifest.json").is_file());
+    assert!(show.join("manifest.json").is_file());
     let warnings: Vec<String> = serde_json::from_slice(
         &std::fs::read(destination.path().join("export-warnings.json")).unwrap(),
     )
@@ -108,7 +108,7 @@ fn published_showfiles_survive_staging_and_have_current_manifests() {
     assert_eq!(path, destination.path().join("Tour.nightfall-show"));
     assert!(path.join("showfile.json.gz").is_file());
     assert!(!path.join("showfile.json").exists());
-    let loaded = super::super::storage::read_showfile_snapshot_from_path(&path).unwrap();
+    let loaded = super::super::snapshot_files::read_showfile_snapshot_from_path(&path).unwrap();
     assert_eq!(unsaved_marker(&loaded), Some(UNSAVED_MARKER));
     super::super::manifest::read_current_showfile_manifest_from_dir(&path).unwrap();
     assert_eq!(
@@ -161,7 +161,7 @@ fn policies_preserve_live_state_and_directory_contents_without_saving() {
     std::fs::create_dir_all(source.join("unknown/empty")).unwrap();
     std::fs::write(source.join("unknown/extra.bin"), b"unreferenced asset").unwrap();
     std::fs::write(source.join("showfile.json"), b"stored state").unwrap();
-    std::fs::write(source.join("showfile-manifest.json"), b"stored manifest").unwrap();
+    std::fs::write(source.join("manifest.json"), b"stored manifest").unwrap();
     for policy in [
         ShowfileExportPolicy::ShowfileOnly,
         ShowfileExportPolicy::ShowfileReferences,
@@ -189,7 +189,7 @@ fn policies_preserve_live_state_and_directory_contents_without_saving() {
         b"stored state"
     );
     assert_eq!(
-        std::fs::read(source.join("showfile-manifest.json")).unwrap(),
+        std::fs::read(source.join("manifest.json")).unwrap(),
         b"stored manifest"
     );
     assert!(!directory.path().join("fixtures").exists());

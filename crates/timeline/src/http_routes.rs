@@ -18,7 +18,7 @@ use axum::{
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::storage::{resolve_timeline_audio_path, timeline_audio_relative_path};
+use crate::storage::{timeline_audio_relative_path, timeline_audio_upload_path};
 
 const TIMELINE_AUDIO_UPLOAD_LIMIT_BYTES: usize = 512 * 1024 * 1024;
 
@@ -90,7 +90,7 @@ pub async fn upload_timeline_audio(
         Ok(path) => path,
         Err(error) => return error_response(StatusCode::BAD_REQUEST, error),
     };
-    let absolute_audio_path = match resolve_timeline_audio_path(&relative_audio_path) {
+    let absolute_audio_path = match timeline_audio_upload_path(&relative_audio_path) {
         Ok(path) => path,
         Err(error) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, error),
     };

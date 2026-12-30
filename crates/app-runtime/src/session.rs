@@ -45,8 +45,13 @@ pub fn run_bevy_session(
 ) {
     apply_backend_thread_priority(thread_role);
 
-    let bootstrap = initial_world_bootstrap(runtime_config.startup.sample_data);
     let startup_commands = runtime_config.startup.commands.clone();
+    // A scripted start without a window has nobody to answer the conversion prompt, and its
+    // commands expect the shows to be there.
+    if web_ui.is_none() && (startup_commands.is_some() || stdin_commands.is_some()) {
+        crate::systems::showfile_events::convert_library_unattended();
+    }
+    let bootstrap = initial_world_bootstrap(runtime_config.startup.sample_data);
     let mut factory =
         WorldFactory::for_config(log_config, runtime_config).with_port_reservation(port);
     if let Some(web_ui) = web_ui {

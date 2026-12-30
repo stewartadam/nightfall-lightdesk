@@ -114,7 +114,20 @@ fn resolve_timeline_audio_path_from(
     Ok(show_data_dir.join(relative_path))
 }
 
+/// Find a timeline's audio file for reading: the draft's own copy when it has one, otherwise the
+/// track it shares with the saved show.
 pub(crate) fn resolve_timeline_audio_path(audio_path: &str) -> Result<PathBuf, String> {
+    let root = show_data_dir_path()?;
+    resolve_timeline_audio_path_from(&root, audio_path)?;
+    nightfall::draft_assets::resolve(&root, audio_path)
+        .map(|(_, path)| path)
+        .map_err(|e| e.to_string())
+}
+
+/// Return where an upload is written. It always goes to the draft, so it takes precedence over a
+/// track shared with the saved show instead of changing an existing revision.
+#[cfg(feature = "http")]
+pub(crate) fn timeline_audio_upload_path(audio_path: &str) -> Result<PathBuf, String> {
     resolve_timeline_audio_path_from(&show_data_dir_path()?, audio_path)
 }
 

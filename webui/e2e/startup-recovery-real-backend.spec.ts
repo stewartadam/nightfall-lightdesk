@@ -8,6 +8,7 @@
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { writeShowfileRevisionSync } from "../../scripts/showfile-storage.mjs";
 import { prepareFreshBackendShowfile } from "./backend-showfile";
 import { expect, type Page, test } from "./playwright-fixtures";
 
@@ -25,12 +26,12 @@ type SeededStartupDraft = {
 
 /** Return a stable folder path for one showfile name under the backend data root. */
 function showfileDir(dataRoot: string, name: string): string {
-  return join(dataRoot, `${name}.${SHOWFILE_FOLDER_EXTENSION}`);
+  return join(dataRoot, "shows", `${name}.${SHOWFILE_FOLDER_EXTENSION}`);
 }
 
-/** Return a stable draft folder path for one showfile name under the backend data root. */
+/** Return the working draft folder of one showfile under the backend data root. */
 function draftDir(dataRoot: string, name: string): string {
-  return join(dataRoot, "drafts", `${name}.${SHOWFILE_FOLDER_EXTENSION}`);
+  return join(showfileDir(dataRoot, name), "draft");
 }
 
 /** Write saved and draft showfile folders that the real backend can discover. */
@@ -56,12 +57,11 @@ function seedStartupDraft(dataRoot: string, name: string): SeededStartupDraft {
     },
   };
 
-  mkdirSync(savedDir, { recursive: true });
-  mkdirSync(draftShowfileDir, { recursive: true });
-  writeFileSync(
-    join(savedDir, SHOWFILE_SNAPSHOT_FILENAME),
+  writeShowfileRevisionSync(
+    savedDir,
     `${JSON.stringify(savedSnapshot, null, 2)}\n`,
   );
+  mkdirSync(draftShowfileDir, { recursive: true });
   writeFileSync(
     join(draftShowfileDir, SHOWFILE_SNAPSHOT_FILENAME),
     `${JSON.stringify(draftSnapshot, null, 2)}\n`,
@@ -159,10 +159,14 @@ for (const scenario of [
   }, testInfo) => {
     const seed = seedStartupDraft(backendSlot.dataDir, `startup-${scenario}`);
     await setStartupShowfile(page, seed.name);
-    if (scenario === "draft-only" || scenario === "neither") {
+    if (scenario === "neither") {
       rmSync(seed.savedDir, { recursive: true });
-    }
-    if (scenario === "saved-only" || scenario === "neither") {
+    } else if (scenario === "draft-only") {
+      // A show that was never saved keeps an empty folder for its saves.
+      const revisions = join(seed.savedDir, "revisions");
+      rmSync(revisions, { recursive: true });
+      mkdirSync(revisions);
+    } else if (scenario === "saved-only") {
       rmSync(seed.draftDir, { recursive: true });
     }
     await page.goto("/?startup:draftRecovery=true");

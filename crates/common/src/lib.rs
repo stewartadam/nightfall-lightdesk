@@ -25,6 +25,7 @@ pub mod color_path;
 pub mod command_types;
 pub mod constants;
 pub mod data;
+pub mod draft_assets;
 pub mod engine;
 pub mod fan;
 pub mod macros;
@@ -120,9 +121,8 @@ pub fn set_nightfall_data_dir(path: Option<PathBuf>) {
 /// showfile folder until the user explicitly saves.
 pub fn active_show_data_dir() -> Option<PathBuf> {
     let override_dir = active_show_data_dir_override();
-    override_dir.or_else(|| {
-        nightfall_data_dir().map(|data_dir| data_dir.join(crate::constants::SHOW_DATA_DIR))
-    })
+    override_dir
+        .or_else(|| showfile_library_dir().map(|shows| shows.join(crate::constants::SHOW_DATA_DIR)))
 }
 
 /// Sets the mounted show data directory for showfile-scoped runtime assets.
@@ -143,6 +143,12 @@ pub fn clear_active_show_data_dir() {
     *guard = None;
 }
 
+/// Returns the folder that holds this computer's own showfiles, with their drafts, backups and
+/// trash.
+pub fn showfile_library_dir() -> Option<PathBuf> {
+    nightfall_data_dir().map(|data_dir| data_dir.join(crate::constants::SHOWS_DIR))
+}
+
 /// Returns the folder that holds a failover pair's show and its assets, kept apart from this
 /// computer's own showfiles so a backup never adds to or overwrites them.
 pub fn failover_data_dir() -> Option<PathBuf> {
@@ -150,12 +156,12 @@ pub fn failover_data_dir() -> Option<PathBuf> {
 }
 
 /// Returns the folder that holds the open show's saved copy, working draft and backups: the
-/// failover folder while this computer runs a failover pair's show, otherwise the data directory.
+/// failover folder while this computer runs a failover pair's show, otherwise its own showfiles.
 pub fn show_storage_root() -> Option<PathBuf> {
     if show_storage_is_failover() {
         failover_data_dir()
     } else {
-        nightfall_data_dir()
+        showfile_library_dir()
     }
 }
 

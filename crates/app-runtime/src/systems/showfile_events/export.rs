@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     backup::copy_directory_recursive,
-    storage::{
+    snapshot_files::{
         hash_showfile_snapshot_with_metadata, write_showfile_json_with_manifest_to_dir,
         write_showfile_snapshot_with_manifest_to_dir,
     },
@@ -91,7 +91,7 @@ impl PreparedShowfileExport {
         let staging = tempfile::tempdir_in(parent).map_err(|error| error.to_string())?;
         let staged_show = staging.path().join(&folder);
         copy_directory_recursive(&self.path(), &staged_show)?;
-        let snapshot = super::storage::read_showfile_snapshot_from_path(&staged_show)?;
+        let snapshot = super::snapshot_files::read_showfile_snapshot_from_path(&staged_show)?;
         let hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata)?;
         write_showfile_snapshot_with_manifest_to_dir(&snapshot, &staged_show, hash, None)?;
         if destination
@@ -167,7 +167,15 @@ pub fn prepare_showfile_export(
     };
     let destination = prepared.path();
     if policy != ShowfileExportPolicy::ShowfileOnly && source.exists() {
-        copy_directory_recursive(source, &destination)?;
+        if let Some((storage, id)) = super::saved_show::selected(source)? {
+            let manifest = storage.manifest(&id).map_err(|error| error.to_string())?;
+            storage
+                .extract(&manifest, &destination)
+                .map_err(|error| error.to_string())?;
+        } else {
+            copy_directory_recursive(source, &destination)?;
+            super::saved_show::materialize(source, &destination)?;
+        }
         remove_export_links(&destination, &mut prepared.warnings)?;
     } else {
         std::fs::create_dir(&destination).map_err(|error| error.to_string())?;
@@ -187,8 +195,10 @@ pub fn prepare_showfile_export(
         };
         collect_audio(&mut collector, &mut snapshot)?;
         collect_models(&mut collector, &mut snapshot, app_data)?;
-        collect_modules(&mut collector, &snapshot, source, app_data)?;
-        collect_fixtures(&mut collector, &snapshot, source, app_data)?;
+        // The staged copy holds the show's own modules and profiles under the names the show
+        // uses. A stored show's folder holds them under other names, in its assets folder.
+        collect_modules(&mut collector, &snapshot, &destination, app_data)?;
+        collect_fixtures(&mut collector, &snapshot, &destination, app_data)?;
     }
     let hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata)?;
     write_showfile_json_with_manifest_to_dir(&snapshot, &destination, hash)?;
@@ -264,6 +274,12 @@ impl ReferenceCollector<'_> {
                 return Ok(None);
             }
         };
+        // A file the export already holds stays as it is.
+        if let Ok(root) = self.destination.canonicalize() {
+            if let Ok(relative) = source.strip_prefix(root) {
+                return Ok(Some(relative.to_string_lossy().replace('\\', "/")));
+            }
+        }
         if let Ok(root) = self.source.canonicalize() {
             if let Ok(relative) = source.strip_prefix(root) {
                 if file_name.is_none() && self.destination.join(relative).is_file() {
@@ -452,6 +468,8 @@ fn collect_fixtures(
             // Package the definition the fixture renders with: its own revision,
             // or the compatible fallback used when that revision is gone.
             match library.profile_for_fixture(fixture) {
+                // The show already packages this definition, so the export has it.
+                Some(profile) if profile.package_file.is_some() => {}
                 Some(profile) if !profile.file_path.as_os_str().is_empty() => {
                     collector.copy(Ok(profile.file_path.clone()), "fixtures", None)?;
                 }

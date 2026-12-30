@@ -8,7 +8,10 @@
 
 import { createSignal } from "solid-js";
 import { BackupPairStartupDialog } from "../../../features/io";
-import { OpenShowfileModal } from "../../../features/showfile";
+import {
+  ConvertShowfilesDialog,
+  OpenShowfileModal,
+} from "../../../features/showfile";
 import { markResyncPending } from "../../../lib/engine-runtime";
 import { getLogger } from "../../../lib/logger";
 import {
@@ -25,7 +28,11 @@ import {
   appLifecycle,
   transitionAppLifecycle,
 } from "../../../state/app-lifecycle";
-import { continueStartupAsPrimary } from "./controller";
+import {
+  continueStartupAsPrimary,
+  finishStartupConversion,
+  startupConversion,
+} from "./controller";
 import { EngineStartDialog } from "./engine-start-dialog";
 import { shouldShowStartupSplash, startupPhaseForLifecycle } from "./model";
 import {
@@ -255,10 +262,14 @@ export function StartupOverlaps(props: StartupOverlapsProps) {
     <>
       <StartupSplashTransition
         phase={startupPhaseForLifecycle(lifecycle().phase)}
-        visible={shouldShowStartupSplash(
-          lifecycle().phase,
-          props.hold === true,
-        )}
+        visible={
+          !startupConversion() &&
+          shouldShowStartupSplash(lifecycle().phase, props.hold === true)
+        }
+      />
+      <ConvertShowfilesDialog
+        conversion={startupConversion()}
+        onDone={finishStartupConversion}
       />
       <EngineStartDialog />
       <ShowfileDraftRecoveryModal

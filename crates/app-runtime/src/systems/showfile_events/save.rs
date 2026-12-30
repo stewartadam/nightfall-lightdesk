@@ -10,106 +10,60 @@
 
 use super::*;
 
-/// Saves canonical showfile state to the working draft, then promotes it to a saved folder.
+/// What a completed save hands back to the running show.
+pub(super) struct SavedShowfile {
+    /// Clean baseline matching the save exactly.
+    pub(super) baseline: ShowfileCleanSnapshotHash,
+    /// Show-relative names of files the draft no longer holds, because the save stores them.
+    pub(super) stored_assets: Vec<String>,
+    /// Show-relative names of files the save left out, because a show cannot store their names.
+    pub(super) left_out: Vec<String>,
+}
+
+/// Publish the prepared draft and return its exact clean baseline only after success.
 pub(super) fn save_showfile(
     showfile_save_state: &mut ShowfileSaveState,
     showfile_name: Option<&str>,
-) -> Result<ShowfileSnapshot, String> {
+) -> Result<SavedShowfile, String> {
     let mut showfile_snapshot = snapshot_from_save_state(showfile_save_state);
     showfile_snapshot.metadata = current_showfile_metadata();
 
     let draft_dir = prepare_working_draft_for_save(showfile_name)?;
+    // Rewriting the draft for this save drops the save it was based on, so read it first.
+    let based_on = manifest::draft_base_revision(&draft_dir);
     normalize_scene_object_model_paths_for_showfile(
         &mut showfile_snapshot.scene_objects,
         &draft_dir,
     );
     let saved_hash =
         hash_showfile_snapshot_with_metadata(&showfile_snapshot, &showfile_snapshot.metadata)?;
-    replace_working_draft_with_saved_snapshot(&mut showfile_snapshot, showfile_name, saved_hash)?;
+    let encoded = nightfall_showfile_storage::EncodedSnapshot::new(&showfile_snapshot)?;
+    replace_working_draft_with_saved_snapshot(&encoded, &draft_dir, saved_hash)?;
 
     let saved_dir = showfile_dir_path(showfile_name)?;
-    let saved_parent = saved_dir
-        .parent()
-        .ok_or_else(|| format!("invalid showfile path {}", saved_dir.display()))?;
-    std::fs::create_dir_all(saved_parent).map_err(|error| {
-        format!(
-            "failed to create showfile root directory {}: {}",
-            saved_parent.display(),
-            error
-        )
-    })?;
-    let temp_saved_dir =
-        temporary_showfile_dir(saved_parent, &showfile_folder_name(showfile_name)?);
-    if temp_saved_dir.exists() {
-        std::fs::remove_dir_all(&temp_saved_dir).map_err(|error| {
-            format!(
-                "failed to remove stale save temp directory {}: {}",
-                temp_saved_dir.display(),
-                error
-            )
-        })?;
-    }
-    copy_directory_recursive_excluding_names(
-        &draft_dir,
-        &temp_saved_dir,
-        &[
-            LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME,
-            SHOWFILE_MANIFEST_FILENAME,
-            SHOWFILE_SNAPSHOT_FILENAME,
-            SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME,
-        ],
-    )?;
-    write_showfile_snapshot_with_manifest_to_dir(
-        &showfile_snapshot,
-        &temp_saved_dir,
-        saved_hash,
-        None,
-    )?;
-
-    let had_existing_show_data = saved_dir.exists();
-    if had_existing_show_data {
-        backup_show_data_directory(
-            &saved_dir,
-            showfile_save_state.showfile_settings.as_deref().map_or(
-                nightfall_showfile::DEFAULT_SHOWFILE_BACKUP_RETENTION,
-                |settings| settings.backup_retention,
-            ),
-        )?;
-    }
-    replace_showfile_dir_with_temp(&temp_saved_dir, &saved_dir)?;
-
-    if let Err(error) =
-        remove_orphaned_showfile_object_snapshots(&showfile_snapshot.scene_objects, &saved_dir)
-    {
-        tracing::warn!(
-            "Failed to remove orphaned showfile object snapshots after save: {}",
-            error
-        );
-    }
-
-    // Only the saved copy is cleaned: the running show keeps cleared images so undo can bring
-    // them back.
-    if let Err(error) = remove_orphaned_board_images(&showfile_snapshot.boards, &saved_dir) {
-        tracing::warn!(
-            "Failed to remove orphaned board images after save: {}",
-            error
-        );
-    }
-
-    if let Err(error) =
-        remove_orphaned_timeline_audio_assets_after_save(&showfile_snapshot.timelines, &saved_dir)
-    {
-        tracing::warn!(
-            "Failed to remove orphaned timeline audio assets after save: {}",
-            error
-        );
-    }
-
-    tracing::debug!(
-        "Wrote JSON showfile to file {}",
-        showfile_path(showfile_name)?.display()
+    let retention = showfile_save_state.showfile_settings.as_deref().map_or(
+        nightfall_showfile::DEFAULT_SHOWFILE_BACKUP_RETENTION,
+        |settings| settings.backup_retention,
     );
-    Ok(showfile_snapshot)
+    let saved_show::Saved { revision, left_out } = saved_show::save(
+        &saved_dir, &draft_dir, &encoded, saved_hash, based_on, retention,
+    )?;
+    if let Err(error) = manifest::set_draft_base_revision(&draft_dir, &revision) {
+        tracing::warn!("The draft does not record the save it belongs to: {error}");
+    }
+    let stored_assets = saved_show::bind_saved(&saved_dir, &draft_dir).unwrap_or_else(|error| {
+        tracing::warn!("Show saved with local draft assets: {error}");
+        vec![]
+    });
+    tracing::debug!("Saved {} as {revision}", saved_dir.display());
+    Ok(SavedShowfile {
+        baseline: ShowfileCleanSnapshotHash {
+            hash: Some(saved_hash),
+            metadata: showfile_snapshot.metadata,
+        },
+        stored_assets,
+        left_out,
+    })
 }
 
 /// Updates the clean snapshot hash resource from a snapshot that was loaded or saved.
@@ -125,7 +79,7 @@ pub(super) fn update_clean_snapshot_hash(
     Ok(())
 }
 
-/// Updates the clean snapshot hash from the canonical saved showfile on disk.
+/// Updates the clean snapshot hash from the show's newest save on disk.
 ///
 /// With a settings registry, the saved settings are first filled in the way loading them would,
 /// so a show saved by an older build or one with fewer settings is not dirty as soon as it loads.
@@ -139,16 +93,7 @@ pub(super) fn update_clean_snapshot_hash_from_saved_show(
             if let Some(registry) = settings_registry {
                 snapshot.settings = registry.canonical_saved(&snapshot.settings);
             }
-            update_clean_snapshot_hash(clean_snapshot_hash, &snapshot)?;
-            let saved_hash = clean_snapshot_hash
-                .hash
-                .ok_or_else(|| "clean showfile hash is missing after refresh".to_string())?;
-            repair_showfile_manifest_for_existing_snapshot_to_dir(
-                &showfile_dir_path(showfile_name)?,
-                saved_hash,
-                None,
-            );
-            Ok(())
+            update_clean_snapshot_hash(clean_snapshot_hash, &snapshot)
         }
         Err(error) => {
             clean_snapshot_hash.hash = None;
@@ -195,7 +140,16 @@ pub(crate) fn refresh_clean_snapshot_hash_after_showfile_bootstrap(
     showfile_name: Option<&str>,
     source: &std::path::Path,
 ) -> Result<(), String> {
-    if assets::paths_refer_to_same_file(source, &showfile_dir_path(showfile_name)?) {
+    let saved_dir = showfile_dir_path(showfile_name)?;
+    // A copy received from a primary sits inside the show's folder in the failover folder. It is
+    // the saved state of that show until this computer saves the show itself.
+    let received_copy = nightfall::show_storage_is_failover()
+        && !saved_show::managed(&saved_dir)
+        && source != showfile_draft_dir_path(showfile_name)?
+        && source
+            .parent()
+            .is_some_and(|parent| assets::paths_refer_to_same_file(parent, &saved_dir));
+    if received_copy || assets::paths_refer_to_same_file(source, &saved_dir) {
         refresh_clean_snapshot_hash_from_world(world)
     } else {
         if !world.contains_resource::<ShowfileCleanSnapshotHash>() {

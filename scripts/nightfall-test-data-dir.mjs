@@ -9,22 +9,20 @@
 import { createHash } from "node:crypto";
 import {
   constants,
-  copyFileSync,
   cpSync,
   existsSync,
-  mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
-  statSync,
-  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join, relative, resolve } from "node:path";
+import { basename, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { gzipSync } from "node:zlib";
 import {
-  readShowfileJsonSync,
-  resolveShowfileSnapshotPath,
+  keepOnlyShowfileRevisionSync,
+  saveEditedShowfileSync,
+  showfileHasSaveSync,
+  writeShowfileRevisionSync,
 } from "./showfile-storage.mjs";
 
 import {
@@ -34,16 +32,14 @@ import {
 } from "./worktree-data-dir.mjs";
 
 const SANDBOX_ROOT_DIR = join(tmpdir(), "nightfall-test-data");
-const PLAYWRIGHT_SEED_ENTRIES = new Set([
-  "default.nightfall-show",
-  "fixtures",
-  "fx-modules",
-  "objects",
-  "sample.nightfall-show",
-]);
+const PLAYWRIGHT_SEED_LIBRARIES = ["fixtures", "fx-modules", "objects"];
 const PLAYWRIGHT_SEED_SHOWFILES = [
-  "default.nightfall-show",
-  "sample.nightfall-show",
+  join("shows", "default.nightfall-show"),
+  join("shows", "sample.nightfall-show"),
+];
+const PLAYWRIGHT_SEED_ENTRIES = [
+  ...PLAYWRIGHT_SEED_LIBRARIES,
+  ...PLAYWRIGHT_SEED_SHOWFILES,
 ];
 /**
  * Repository showfile saved as every E2E seed showfile when the source data root lacks them.
@@ -96,44 +92,26 @@ export async function nightfallDataDirForTestProcess(
   return defaultNightfallDataDir(env);
 }
 
-/** Disables physical transports when one copied seed showfile still enables them. */
-export function disablePlaywrightShowfileTransports(showfilePath) {
-  showfilePath = resolveShowfileSnapshotPath(showfilePath);
-  if (!existsSync(showfilePath)) return false;
-  const showfile = JSON.parse(readShowfileJsonSync(showfilePath));
-  if (!showfile.settings || typeof showfile.settings !== "object") return false;
-  if (
-    showfile.settings.network_output_enabled === false &&
-    showfile.settings.network_input_enabled === false &&
-    showfile.settings.usb_output_enabled === false
-  ) {
-    return false;
-  }
-  showfile.settings.network_output_enabled = false;
-  showfile.settings.network_input_enabled = false;
-  showfile.settings.usb_output_enabled = false;
-  const json = `${JSON.stringify(showfile, null, 2)}\n`;
-  writeFileSync(
-    showfilePath,
-    showfilePath.endsWith(".gz") ? gzipSync(json) : json,
-  );
-  return true;
+/**
+ * Leaves one copied seed show with a single save that keeps physical transports off. Its
+ * earlier saves and its working draft are removed, because they can still enable them.
+ */
+export function sanitizePlaywrightShowfile(showfileDir) {
+  const sanitized = saveEditedShowfileSync(showfileDir, (showfile) => {
+    if (!showfile.settings || typeof showfile.settings !== "object") return;
+    showfile.settings.network_output_enabled = false;
+    showfile.settings.network_input_enabled = false;
+    showfile.settings.usb_output_enabled = false;
+  });
+  if (sanitized) keepOnlyShowfileRevisionSync(showfileDir, sanitized);
 }
 
 /**
  * Returns whether a source root contains the saved showfiles required by E2E.
  */
 export function playwrightSeedDataAvailable(sourceDataDir) {
-  return PLAYWRIGHT_SEED_SHOWFILES.every(
-    (entry) =>
-      statSync(
-        resolveShowfileSnapshotPath(
-          join(sourceDataDir, entry, "showfile.json"),
-        ),
-        {
-          throwIfNoEntry: false,
-        },
-      )?.isFile() ?? false,
+  return PLAYWRIGHT_SEED_SHOWFILES.every((entry) =>
+    showfileHasSaveSync(join(sourceDataDir, entry)),
   );
 }
 
@@ -141,10 +119,9 @@ export function playwrightSeedDataAvailable(sourceDataDir) {
  * Saves the repository seed showfile under every E2E seed showfile name in `dataDir`.
  */
 function writeRepositorySeedShowfiles(dataDir) {
+  const seed = readFileSync(REPOSITORY_SEED_SHOWFILE, "utf8");
   for (const showfileName of PLAYWRIGHT_SEED_SHOWFILES) {
-    const showfileDir = join(dataDir, showfileName);
-    mkdirSync(showfileDir, { recursive: true });
-    copyFileSync(REPOSITORY_SEED_SHOWFILE, join(showfileDir, "showfile.json"));
+    writeShowfileRevisionSync(join(dataDir, showfileName), seed);
   }
 }
 
@@ -168,20 +145,20 @@ function copyPlaywrightDataDir(
         mode: constants.COPYFILE_FICLONE,
         filter(sourcePath) {
           const relativePath = relative(sourceDataDir, sourcePath);
-          if (!relativePath) return true;
-          const [topLevelEntry] = relativePath.split(/[\\/]/u);
-          return PLAYWRIGHT_SEED_ENTRIES.has(topLevelEntry);
+          if (!relativePath || relativePath === "shows") return true;
+          return PLAYWRIGHT_SEED_ENTRIES.some(
+            (entry) =>
+              relativePath === entry || relativePath.startsWith(entry + sep),
+          );
         },
       });
       if (sanitizeShowfiles) {
         for (const showfileName of PLAYWRIGHT_SEED_SHOWFILES) {
-          disablePlaywrightShowfileTransports(
-            join(runDataDir, showfileName, "showfile.json"),
-          );
+          sanitizePlaywrightShowfile(join(runDataDir, showfileName));
         }
       }
     } else if (repositoryFallback) {
-      const skippedEntries = [...PLAYWRIGHT_SEED_ENTRIES].filter((entry) =>
+      const skippedEntries = PLAYWRIGHT_SEED_ENTRIES.filter((entry) =>
         existsSync(join(sourceDataDir, entry)),
       );
       if (skippedEntries.length > 0) {
