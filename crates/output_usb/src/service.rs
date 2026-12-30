@@ -585,21 +585,27 @@ pub fn process_usb_dmx_output_service() -> &'static UsbDmxOutputService {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
+    use bevy_app::{App, Update};
+    use bevy_ecs::schedule::IntoScheduleConfigs;
     use nightfall_dmx::prelude::*;
+    use nightfall_fixtures::prelude::*;
 
     use super::*;
     use crate::{
-        UsbDmxTargetStates,
+        AvailableUsbDmxDevices, UsbDmxTargetStates,
+        output::output,
+        targets::resolve_usb_dmx_target_states,
         targets::test_support::{target, udmx_device},
     };
 
-    /// Records writes on a simulated adapter without touching the host USB bus.
-    #[derive(Clone)]
+    /// Records opens and writes on a simulated adapter without touching the host USB bus.
+    #[derive(Clone, Default)]
     struct FakeAdapter {
         port: &'static str,
+        opens: Rc<Cell<usize>>,
         writes: Rc<RefCell<Vec<u8>>>,
     }
 
@@ -619,6 +625,7 @@ mod tests {
 
         /// Gives the worker a handle to this adapter's write log.
         fn open(&self, _: &mut HashSet<Self::Id>) -> Result<Self::Connection, OpenError> {
+            self.opens.set(self.opens.get() + 1);
             Ok(self.writes.clone())
         }
 
@@ -639,41 +646,72 @@ mod tests {
     fn unplug_after_publish_never_writes_to_the_remaining_clone() {
         let adapters = ["1", "2"].map(|port| FakeAdapter {
             port,
-            writes: Default::default(),
+            ..Default::default()
         });
         let inventory = adapters.each_ref().map(|adapter| udmx_device(adapter.port));
-        let targets = [target("left", "1"), target("right", "2")];
-        let states = UsbDmxTargetStates::resolve(&targets, &inventory);
+        let targets = vec![target("left", "1"), target("right", "2")];
+        let frame = |target: &UsbDmxOutputTarget, value| OutputDmxFrame {
+            transport: target.output_transport(),
+            universe: 1,
+            channels: [value; MAX_CHANNELS_PER_UNIVERSE],
+        };
+        let left = frame(&targets[0], 42);
+        let right = frame(&targets[1], 73);
         let client = UsbDmxOutputClient::default();
+        let mut app = App::new();
+        app.insert_resource(client.clone())
+            .insert_resource(UsbDmxOutputTargets { targets })
+            .insert_resource(AvailableUsbDmxDevices(inventory.to_vec()))
+            .init_resource::<UsbDmxTargetStates>()
+            .init_resource::<IoRuntimeSettings>()
+            .init_resource::<OutputDmxFrames>()
+            .add_systems(Update, (resolve_usb_dmx_target_states, output).chain());
+        app.world_mut()
+            .resource_mut::<OutputDmxFrames>()
+            .set(vec![left]);
+        app.update();
+        assert_eq!(client.published().len(), 1);
+        assert_eq!(client.published()[0].device, inventory[0].id);
+
         let (tx, rx) = std::sync::mpsc::channel();
         let mut worker = UsbDmxDevices::<FakeAdapter>::new(Some(rx));
         let [a, b] = &adapters;
-        let frame = |target: &UsbDmxOutputTarget, value| UsbDmxFrame {
-            device: states.output_selector(&target.device).unwrap().to_string(),
-            data: [value; MAX_CHANNELS_PER_UNIVERSE],
-        };
-        client.publish(vec![frame(&targets[0], 42)]);
 
         tx.send(UsbHotplugEvent::DeviceDisconnected(a.id()))
             .unwrap();
         worker.write(&client.published(), || Some(vec![b.clone()]));
-        assert!(
-            b.writes.borrow().is_empty(),
-            "B received {:?}",
-            b.writes.borrow()
-        );
-        assert!(worker.open.is_empty());
-
-        tx.send(UsbHotplugEvent::TargetConnected).unwrap();
-        worker.write(&client.published(), || Some(adapters.to_vec()));
-        assert_eq!(*a.writes.borrow(), [42]);
-        tx.send(UsbHotplugEvent::DeviceDisconnected(a.id()))
-            .unwrap();
-        worker.write(&client.published(), || Some(vec![b.clone()]));
+        assert_eq!(b.opens.get(), 0);
         assert!(b.writes.borrow().is_empty());
 
-        client.publish(vec![frame(&targets[1], 73)]);
+        app.insert_resource(AvailableUsbDmxDevices(vec![inventory[1].clone()]));
+        app.update();
+        assert!(client.published().is_empty());
         worker.write(&client.published(), || Some(vec![b.clone()]));
+        assert_eq!(b.opens.get(), 0);
+        assert!(b.writes.borrow().is_empty());
+
+        tx.send(UsbHotplugEvent::TargetConnected).unwrap();
+        app.insert_resource(AvailableUsbDmxDevices(inventory.to_vec()));
+        app.update();
+        worker.write(&client.published(), || Some(adapters.to_vec()));
+        assert_eq!(a.opens.get(), 1);
+        assert_eq!(*a.writes.borrow(), [42]);
+        assert_eq!(b.opens.get(), 0);
+        assert!(b.writes.borrow().is_empty());
+
+        tx.send(UsbHotplugEvent::DeviceDisconnected(a.id()))
+            .unwrap();
+        worker.write(&client.published(), || Some(vec![b.clone()]));
+        assert_eq!(b.opens.get(), 0);
+        assert!(b.writes.borrow().is_empty());
+
+        app.insert_resource(AvailableUsbDmxDevices(vec![inventory[1].clone()]));
+        app.world_mut()
+            .resource_mut::<OutputDmxFrames>()
+            .set(vec![right]);
+        app.update();
+        worker.write(&client.published(), || Some(vec![b.clone()]));
+        assert_eq!(b.opens.get(), 1);
         assert_eq!(*b.writes.borrow(), [73]);
     }
 
@@ -682,7 +720,7 @@ mod tests {
     fn worker_rejects_unresolved_selectors() {
         let adapter = FakeAdapter {
             port: "2",
-            writes: Default::default(),
+            ..Default::default()
         };
         for device in [
             "",
@@ -695,7 +733,7 @@ mod tests {
                 data: [42; MAX_CHANNELS_PER_UNIVERSE],
             };
             worker.write(&[frame], || Some(vec![adapter.clone()]));
-            assert!(worker.open.is_empty());
+            assert_eq!(adapter.opens.get(), 0);
             assert!(adapter.writes.borrow().is_empty());
         }
     }
