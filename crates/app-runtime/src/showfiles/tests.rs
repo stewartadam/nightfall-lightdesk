@@ -189,8 +189,7 @@ fn store_raw_test_revision(show_dir: &std::path::Path, bytes: &[u8], state_hash:
 
 /// Add a save of `snapshot` to a show folder and return the save's ID.
 fn store_test_revision(show_dir: &std::path::Path, snapshot: &ShowfileSnapshot) -> String {
-    let encoded =
-        nightfall_showfile_storage::EncodedSnapshot::new(snapshot).expect("encode test show");
+    let encoded = super::snapshot::EncodedSnapshot::new(snapshot).expect("encode test show");
     let hash =
         hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata).expect("hash test show");
     store_raw_test_revision(
@@ -801,7 +800,7 @@ fn saved_baseline_matches_draft_revision_and_discovery() {
             .unwrap()
             .unwrap();
         let (storage, head) = revisions::selected(&saved).unwrap().unwrap();
-        let (snapshot, _) = storage.decode(&head).unwrap();
+        let (snapshot, _) = super::revisions::decode(&storage, &head).unwrap();
         assert_eq!(snapshot.cues.len(), id as usize);
         let mut expected = ShowfileCleanSnapshotHash::default();
         update_clean_snapshot_hash(&mut expected, &snapshot).unwrap();
@@ -840,7 +839,7 @@ fn save_managed_show(name: &str, snapshot: &ShowfileSnapshot) -> std::path::Path
     let draft = showfile_draft_dir_path(Some(name)).unwrap();
     std::fs::create_dir_all(&draft).unwrap();
     let hash = hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata).unwrap();
-    let encoded = nightfall_showfile_storage::EncodedSnapshot::new(snapshot).unwrap();
+    let encoded = super::snapshot::EncodedSnapshot::new(snapshot).unwrap();
     let based_on = manifest::draft_base_revision(&draft);
     replace_working_draft_with_saved_snapshot(&encoded, &draft, hash).unwrap();
     revisions::save(&saved, &draft, &encoded, hash, based_on, 5).unwrap();
@@ -864,7 +863,7 @@ fn fixture_files_and_fx_modules_stay_in_stored_assets() {
     let saved = save_managed_show("Tour", &snapshot);
 
     let listed = |directory: &str| {
-        nightfall::draft_assets::list(&draft, directory)
+        nightfall_showfile_storage::draft::list(&draft, directory)
             .unwrap()
             .into_iter()
             .map(|(name, path)| (name, std::fs::read_to_string(path).unwrap()))
@@ -913,7 +912,7 @@ fn file_with_an_unstorable_name_is_left_out_and_reported() {
     std::fs::write(draft.join("fixtures/spot.gdtf"), b"profile").unwrap();
     let snapshot = collect_snapshot(&mut setup_world());
     let hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata).unwrap();
-    let encoded = nightfall_showfile_storage::EncodedSnapshot::new(&snapshot).unwrap();
+    let encoded = super::snapshot::EncodedSnapshot::new(&snapshot).unwrap();
 
     let result = revisions::save(&saved, &draft, &encoded, hash, None, 5).unwrap();
     assert_eq!(result.left_out, ["fixtures/spot: v2.gdtf"]);
@@ -938,14 +937,17 @@ fn draft_manifest_keeps_both_writers_fields() {
     std::fs::write(draft.join("timeline-audio/track.wav"), b"audio").unwrap();
     let snapshot = snapshot_with_audio("timeline-audio/track.wav");
     save_managed_show("Tour", &snapshot);
-    let stored = nightfall::draft_assets::bindings(&draft).unwrap();
+    let stored = nightfall_showfile_storage::draft::shared_assets(&draft).unwrap();
     assert_eq!(stored.len(), 1);
 
     write_test_showfile_manifest(&draft, Some(1), 2);
-    assert_eq!(nightfall::draft_assets::bindings(&draft).unwrap(), stored);
+    assert_eq!(
+        nightfall_showfile_storage::draft::shared_assets(&draft).unwrap(),
+        stored
+    );
 
-    nightfall::draft_assets::write_bindings(&draft, &Default::default()).unwrap();
-    let fields = nightfall::draft_assets::read_manifest(&draft).unwrap();
+    nightfall_showfile_storage::draft::write_shared_assets(&draft, &Default::default()).unwrap();
+    let fields = nightfall_showfile_storage::read_folder_manifest(&draft).unwrap();
     assert!(!fields.contains_key("assets"));
     assert_eq!(
         fields["based_on"]["state_hash"],
@@ -1289,7 +1291,7 @@ fn history_reuses_audio_and_restores_the_selected_asset() {
     });
     let save = |snapshot: &ShowfileSnapshot| {
         let hash = hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata).unwrap();
-        let encoded = nightfall_showfile_storage::EncodedSnapshot::new(snapshot).unwrap();
+        let encoded = super::snapshot::EncodedSnapshot::new(snapshot).unwrap();
         replace_working_draft_with_saved_snapshot(&encoded, &draft, hash).unwrap();
         revisions::save(&saved, &draft, &encoded, hash, None, 2).unwrap();
         assets::bind_saved(&saved, &draft).unwrap();
@@ -1337,9 +1339,13 @@ fn history_reuses_audio_and_restores_the_selected_asset() {
     let restored = prepare_showfile_session(&source, None).unwrap();
     assert_eq!(restored.cues[0].identifiers.label, "Original cue");
     assert_eq!(
-        std::fs::metadata(nightfall::draft_assets::resolve(&draft, audio).unwrap().1)
-            .unwrap()
-            .len(),
+        std::fs::metadata(
+            nightfall_showfile_storage::draft::resolve(&draft, audio)
+                .unwrap()
+                .1
+        )
+        .unwrap()
+        .len(),
         16 * 1024 * 1024
     );
     assert_eq!(
@@ -1350,14 +1356,19 @@ fn history_reuses_audio_and_restores_the_selected_asset() {
     );
     assert!(!draft.join(audio).exists());
     assert_eq!(
-        std::fs::read(nightfall::draft_assets::resolve(&draft, audio).unwrap().1).unwrap(),
+        std::fs::read(
+            nightfall_showfile_storage::draft::resolve(&draft, audio)
+                .unwrap()
+                .1
+        )
+        .unwrap(),
         b"new"
     );
     let exported = root.path().join("export");
     assets::materialize(&draft, &exported).unwrap();
     assert_eq!(std::fs::read(exported.join(audio)).unwrap(), b"new");
     assert!(
-        nightfall::draft_assets::bindings(&exported)
+        nightfall_showfile_storage::draft::shared_assets(&exported)
             .unwrap()
             .is_empty()
     );

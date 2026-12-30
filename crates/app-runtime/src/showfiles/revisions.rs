@@ -18,16 +18,19 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use nightfall::draft_assets::{self, Bindings};
 use nightfall_showfile::ShowfileRevisionSelection;
 use nightfall_showfile_storage::{
-    Assets, BasedOn, EncodedSnapshot, Manifest, REVISIONS, ShowStorage, ShowStorageWriter,
+    Assets, BasedOn, Manifest, NewRevision, REVISIONS, ShowStorage, ShowStorageWriter,
+    draft::{is_asset_name, shared_assets, write_shared_assets},
 };
 
 use super::{
-    assets::{asset, assets_without_a_stored_file, binding, files, model_bundles, referenced},
+    ShowfileSnapshot,
+    assets::{assets_without_a_stored_file, files, model_bundles, referenced},
     manifest::snapshot_hash_label,
     paths::*,
+    snapshot::{EncodedSnapshot, parse_compressed_snapshot},
+    validate_showfile_asset_versions,
 };
 
 /// Return whether a folder is laid out as a show that keeps its own saves.
@@ -54,6 +57,51 @@ pub(super) fn open(root: &Path) -> Result<ShowStorage, String> {
         );
     }
     Ok(storage)
+}
+
+/// Parse and migrate a revision the same way as a standalone show. Its assets are not checked.
+pub(super) fn decode(
+    storage: &ShowStorage,
+    id: &str,
+) -> Result<(ShowfileSnapshot, Manifest), String> {
+    let manifest = storage.manifest(id).map_err(|e| e.to_string())?.clone();
+    let bytes = storage.snapshot(id).map_err(|e| e.to_string())?;
+    Ok((parse_compressed_snapshot(&bytes, id)?, manifest))
+}
+
+/// Save an encoded snapshot together with the assets it uses, and return the revision's ID.
+///
+/// The save is parsed back from disk before it is published, and earlier saves beyond
+/// `retention` expire only after that.
+pub(super) fn publish_snapshot(
+    storage: &mut ShowStorageWriter,
+    encoded: &EncodedSnapshot<'_>,
+    state_hash: &str,
+    assets: Assets,
+    based_on: Option<BasedOn>,
+    retention: u32,
+) -> Result<String, String> {
+    let snapshot = encoded.snapshot();
+    validate_showfile_asset_versions(snapshot)?;
+    storage
+        .publish(
+            NewRevision {
+                snapshot: encoded.bytes(),
+                showfile_version: snapshot.metadata.showfile_version,
+                nightfall_version: &snapshot.metadata.nightfall_version,
+                state_hash,
+                assets,
+                saved_at_ms: None,
+                based_on,
+            },
+            retention,
+            |bytes| {
+                parse_compressed_snapshot(bytes, "the new save")
+                    .map(drop)
+                    .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+            },
+        )
+        .map_err(|e| e.to_string())
 }
 
 /// What [`save`] did.
@@ -83,11 +131,11 @@ pub(super) fn save(
         .map_err(|error| format!("Cannot open the show for saving: {error}"))?;
 
     let models = model_bundles(snapshot);
-    let bindings = draft_assets::bindings(draft).map_err(|error| error.to_string())?;
+    let bindings = shared_assets(draft).map_err(|error| error.to_string())?;
     let mut assets: Assets = bindings
         .iter()
         .filter(|(name, _)| referenced(snapshot, &models, name))
-        .map(|(name, binding)| (name.clone(), asset(binding)))
+        .map(|(name, shared)| (name.clone(), shared.clone()))
         .collect();
     let mut names = vec![];
     let mut left_out = vec![];
@@ -120,7 +168,8 @@ pub(super) fn save(
     }
 
     let based_on = based_on.map(|revision| BasedOn { revision });
-    let id = storage.publish_snapshot(
+    let id = publish_snapshot(
+        &mut storage,
         encoded,
         &snapshot_hash_label(hash),
         assets,
@@ -177,7 +226,7 @@ pub(super) fn checkout(
     draft: &Path,
 ) -> io::Result<()> {
     fs::create_dir(draft)?;
-    let mut bindings = Bindings::new();
+    let mut bindings = Assets::new();
     for (name, stored) in &manifest.assets {
         let object = match storage.asset_path(stored) {
             Ok(object) => object,
@@ -186,15 +235,15 @@ pub(super) fn checkout(
                 continue;
             }
         };
-        if owns_draft && draft_assets::is_asset_name(name) {
-            bindings.insert(name.clone(), binding(stored));
+        if owns_draft && is_asset_name(name) {
+            bindings.insert(name.clone(), stored.clone());
         } else {
             let path = draft.join(name);
             fs::create_dir_all(path.parent().unwrap_or(draft))?;
             fs::copy(object, path)?;
         }
     }
-    draft_assets::write_bindings(draft, &bindings)
+    write_shared_assets(draft, &bindings)
 }
 
 /// Return the part of a save's folder name that gives its save time, such as `20261224T100947Z`.
@@ -278,3 +327,6 @@ pub(super) fn resolve_showfile_revision_directory(
         .map(|(_, path, _)| path)
         .ok_or_else(|| format!("showfile revision not found: {revision_name}"))
 }
+
+#[cfg(test)]
+mod tests;

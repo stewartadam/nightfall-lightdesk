@@ -352,9 +352,10 @@ A migration upgrades a showfile by one schema version, working on the raw JSON b
 | Saving to and opening from revisions | `crates/app-runtime/src/showfiles/revisions.rs` |
 | Assets of a show folder: references, removal, sharing with saves, import and export copies | `crates/app-runtime/src/showfiles/assets.rs` |
 | Copying, staging and replacing whole folders | `crates/app-runtime/src/showfiles/folders.rs` |
-| Finding a draft's files in the saved show | `crates/common/src/draft_assets.rs` |
-| Saves, stored files, and the writer lock | `crates/showfile-storage/src/lib.rs` |
-| The draft's map of stored files | `crates/common/src/draft_assets.rs` |
+| Saves and the writer lock | `crates/showfile-storage/src/revisions.rs` |
+| Stored assets, their names and digests | `crates/showfile-storage/src/assets.rs` |
+| Manifests of saves and of plain show folders | `crates/showfile-storage/src/manifest.rs` |
+| The assets a draft shares with the saves, and finding a draft's files | `crates/showfile-storage/src/draft.rs` |
 | Converting shows from earlier versions | `crates/app-runtime/src/showfiles/conversion.rs` |
 | Saving, drafts, and trash | `crates/app-runtime/src/showfiles/save.rs`, `revisions.rs`, `draft.rs`, `trash.rs` in the same folder |
 | Board image uploads, import copies, and cleanup | `crates/app-runtime/src/showfiles/board_images.rs` |

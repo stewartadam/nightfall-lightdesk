@@ -219,13 +219,14 @@ fn list_available_fx_modules_in(
     let mut modules = HashMap::new();
     for root in show_root.into_iter().chain(std::iter::once(data_dir)) {
         // The show's list includes modules its saves store without a copy in the working draft.
-        let files = nightfall::draft_assets::list(root, "fx-modules").map_err(|error| {
-            format!(
-                "failed to read fx module directory {}: {}",
-                root.join("fx-modules").display(),
-                error
-            )
-        })?;
+        let files =
+            nightfall_showfile_storage::draft::list(root, "fx-modules").map_err(|error| {
+                format!(
+                    "failed to read fx module directory {}: {}",
+                    root.join("fx-modules").display(),
+                    error
+                )
+            })?;
         for (filename, _) in files {
             let Some(name) = filename.strip_suffix(".wasm") else {
                 continue;

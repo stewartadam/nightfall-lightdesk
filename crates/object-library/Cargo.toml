@@ -9,6 +9,7 @@ axum.workspace = true
 bevy_app.workspace = true
 bevy_ecs.workspace = true
 base64.workspace = true
+nightfall-showfile-storage = { path = "../showfile-storage" }
 notify.workspace = true
 nightfall = { path = "../common" }
 nightfall-engine = { path = "../engine" }

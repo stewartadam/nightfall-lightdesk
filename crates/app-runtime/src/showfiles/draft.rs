@@ -182,7 +182,7 @@ pub(super) fn prepare_showfile_session(
     }
     let selected = super::revisions::selected(source_dir)?;
     let (snapshot, checkout) = if let Some((storage, id)) = selected {
-        let (snapshot, manifest) = storage.decode(&id)?;
+        let (snapshot, manifest) = super::revisions::decode(&storage, &id)?;
         (snapshot, Some((storage, manifest, id)))
     } else {
         (read_showfile_snapshot_from_path(source_dir)?, None)
@@ -359,7 +359,7 @@ pub(super) fn save_initial_draft_showfile_snapshot(
 
 /// Write the already normalized snapshot without changing any hashed paths.
 pub(super) fn replace_working_draft_with_saved_snapshot(
-    encoded: &nightfall_showfile_storage::EncodedSnapshot<'_>,
+    encoded: &super::snapshot::EncodedSnapshot<'_>,
     draft_dir: &std::path::Path,
     snapshot_hash: u64,
 ) -> Result<(), String> {

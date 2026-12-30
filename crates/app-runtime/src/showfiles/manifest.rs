@@ -10,14 +10,13 @@
 //!
 //! A draft, an export and a show folder from outside each hold `showfile.json` and a
 //! `manifest.json` beside it. The manifest uses the field names of a save's manifest. A draft's
-//! manifest also lists the stored files the draft uses, which `nightfall::draft_assets` owns.
+//! manifest also lists the stored files the draft uses, which the `draft` module of the `nightfall-showfile-storage` crate owns.
 
 use std::{
     path::Path,
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use nightfall::draft_assets;
 use nightfall_showfile_storage::VERSION as CONTAINER_VERSION;
 use serde::{Deserialize, Serialize};
 
@@ -211,9 +210,9 @@ fn write_manifest_file(show_data_dir: &Path, manifest: &ShowfileManifest) -> Res
     else {
         return Err("failed to serialize showfile manifest".to_owned());
     };
-    draft_assets::update_manifest(show_data_dir, |current| {
-        if let Some(assets) = current.remove(draft_assets::ASSETS_KEY) {
-            fields.insert(draft_assets::ASSETS_KEY.to_owned(), assets);
+    nightfall_showfile_storage::update_folder_manifest(show_data_dir, |current| {
+        if let Some(assets) = current.remove(nightfall_showfile_storage::ASSETS_KEY) {
+            fields.insert(nightfall_showfile_storage::ASSETS_KEY.to_owned(), assets);
         }
         *current = fields;
     })

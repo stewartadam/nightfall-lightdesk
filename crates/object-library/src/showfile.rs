@@ -89,7 +89,7 @@ pub fn snapshot_library_model_path(
     let snapshot_name = format!("{version}-{}", object_model_path.bundle_filename);
     let snapshot_path = snapshot_dir.join(&snapshot_name);
     // The show's saves can already store this revision without a copy in the working draft.
-    let stored = nightfall::draft_assets::resolve(
+    let stored = nightfall_showfile_storage::draft::resolve(
         show_data_dir,
         &format!("{SHOWFILE_OBJECT_SNAPSHOTS_DIR}/{snapshot_name}"),
     )
@@ -226,7 +226,7 @@ mod tests {
     /// made in a working draft whose show already stores the bundle.
     #[test]
     fn snapshot_library_model_path_keeps_one_copy_per_revision() {
-        use nightfall::draft_assets::{Binding, write_bindings};
+        use nightfall_showfile_storage::{Asset, draft::write_shared_assets};
         let temp_root = tempfile::tempdir().expect("create temp root");
         let library_path = temp_root.path().join("objects");
         let draft = temp_root.path().join("draft");
@@ -250,12 +250,12 @@ mod tests {
 
         let name = decode_object_path(&first).unwrap().bundle_filename;
         std::fs::rename(snapshots.join(&name), assets.join("object-a-0a1b2c3d.robj")).unwrap();
-        let binding = Binding {
+        let shared = Asset {
             file: "object-a-0a1b2c3d.robj".into(),
             sha256: "0".repeat(64),
         };
         let bound = format!("{SHOWFILE_OBJECT_SNAPSHOTS_DIR}/{name}");
-        write_bindings(&draft, &[(bound, binding)].into()).unwrap();
+        write_shared_assets(&draft, &[(bound, shared)].into()).unwrap();
         assert_eq!(snapshot(), first);
         assert_eq!(std::fs::read_dir(&snapshots).unwrap().count(), 0);
     }

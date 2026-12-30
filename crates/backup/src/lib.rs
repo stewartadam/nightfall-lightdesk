@@ -542,7 +542,7 @@ fn open_failover_show(state: &BackupState) -> Result<MirroredShowfileReady, Stri
     let folder = show.folder_name();
     // A draft holds the work done here since taking over, so it wins over the primary's copy.
     let show_dir = root.join(&folder);
-    let draft = show_dir.join(nightfall::draft_assets::DRAFT_DIR);
+    let draft = show_dir.join(nightfall_showfile_storage::draft::DRAFT_DIR);
     let has_show_data = |directory: &std::path::Path| {
         ["showfile.json.gz", "showfile.json"]
             .iter()

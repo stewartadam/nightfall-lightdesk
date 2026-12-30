@@ -37,7 +37,7 @@ pub(super) fn save_showfile(
     );
     let saved_hash =
         hash_showfile_snapshot_with_metadata(&showfile_snapshot, &showfile_snapshot.metadata)?;
-    let encoded = nightfall_showfile_storage::EncodedSnapshot::new(&showfile_snapshot)?;
+    let encoded = super::snapshot::EncodedSnapshot::new(&showfile_snapshot)?;
     replace_working_draft_with_saved_snapshot(&encoded, &draft_dir, saved_hash)?;
 
     let saved_dir = showfile_dir_path(showfile_name)?;

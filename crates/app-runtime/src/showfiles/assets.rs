@@ -26,15 +26,15 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-use nightfall::{
-    draft_assets::{self, Binding, Bindings},
-    prelude::*,
-};
+use nightfall::prelude::*;
 #[cfg(feature = "object-library")]
 use nightfall_object_library::showfile;
 use nightfall_scene_objects::prelude::*;
 use nightfall_showfile::{ShowfileImportOptions, ShowfileImportPolicy};
-use nightfall_showfile_storage::{Asset, Assets, ShowStorage, missing_assets};
+use nightfall_showfile_storage::{
+    Assets, ShowStorage,
+    draft::{is_asset_name, resolve, shared_assets, write_shared_assets},
+};
 use nightfall_timeline::prelude::*;
 use uuid::Uuid;
 
@@ -308,22 +308,6 @@ pub(super) fn is_showfile_timeline_audio_file(path: &Path) -> bool {
         })
 }
 
-/// Turn a draft's reference to a stored asset into the form a save's manifest uses.
-pub(super) fn asset(binding: &Binding) -> Asset {
-    Asset {
-        file: binding.file.clone(),
-        sha256: binding.sha256.clone(),
-    }
-}
-
-/// Turn a save's stored asset into the form a draft refers to it by.
-pub(super) fn binding(asset: &Asset) -> Binding {
-    Binding {
-        file: asset.file.clone(),
-        sha256: asset.sha256.clone(),
-    }
-}
-
 /// Collect the show-relative names of the files in a draft that belong in a revision.
 ///
 /// Snapshots, sidecars and unfinished temporary files are left out. Symbolic links are skipped
@@ -422,6 +406,29 @@ pub(super) fn referenced(snapshot: &ShowfileSnapshot, models: &[String], name: &
     true
 }
 
+/// List the timeline audio and board images that a show refers to but `assets` lacks.
+///
+/// A show can lose assets before it reaches the show's storage, for example when it comes from
+/// an export without assets. Callers report these instead of refusing to save.
+pub(super) fn missing_assets(snapshot: &ShowfileSnapshot, assets: &Assets) -> Vec<String> {
+    let audio = snapshot
+        .timelines
+        .iter()
+        .map(|timeline| timeline.audio_path.trim())
+        .filter(|path| path.starts_with("timeline-audio/"))
+        .map(str::to_owned);
+    let images = snapshot
+        .boards
+        .iter()
+        .flat_map(|board| &board.elements)
+        .filter_map(|element| element.image.as_ref())
+        .map(|image| format!("board-images/{image}"));
+    audio
+        .chain(images)
+        .filter(|name| !assets.contains_key(name))
+        .collect()
+}
+
 /// Return the show-relative names of the audio and 3D object bundles that `snapshot` uses and
 /// `assets` does not hold. A save leaves out an asset whose file is gone.
 pub(super) fn assets_without_a_stored_file(
@@ -443,15 +450,15 @@ pub(super) fn bind_saved(root: &Path, draft: &Path) -> io::Result<Vec<String>> {
     let (_, manifest) = storage
         .newest()
         .ok_or_else(|| io::Error::other("Missing saved revision"))?;
-    let mut bindings = draft_assets::bindings(draft)?;
-    let saved: Bindings = manifest
+    let mut bindings = shared_assets(draft)?;
+    let saved: Assets = manifest
         .assets
         .iter()
-        .filter(|(name, _)| draft_assets::is_asset_name(name))
-        .map(|(name, stored)| (name.clone(), binding(stored)))
+        .filter(|(name, _)| is_asset_name(name))
+        .map(|(name, stored)| (name.clone(), stored.clone()))
         .collect();
     bindings.extend(saved.clone());
-    draft_assets::write_bindings(draft, &bindings)?;
+    write_shared_assets(draft, &bindings)?;
     let mut removed = vec![];
     for name in saved.into_keys() {
         match fs::remove_file(draft.join(&name)) {
@@ -502,11 +509,11 @@ pub(super) fn remove_unreferenced_assets(
             let _ = fs::remove_dir(parent);
         }
     }
-    let mut bindings = draft_assets::bindings(folder).map_err(|error| error.to_string())?;
+    let mut bindings = shared_assets(folder).map_err(|error| error.to_string())?;
     let before = bindings.len();
     bindings.retain(|name, _| !unreferenced(name));
     if bindings.len() != before {
-        draft_assets::write_bindings(folder, &bindings).map_err(|error| error.to_string())?;
+        write_shared_assets(folder, &bindings).map_err(|error| error.to_string())?;
     }
     Ok(())
 }
@@ -518,7 +525,7 @@ pub(super) fn remove_unreferenced_assets(
 pub(super) fn materialize(source: &Path, dest: &Path) -> Result<(), String> {
     let expand = || -> io::Result<()> {
         // A manifest that cannot be read names no stored files, and the copy must still happen.
-        let bindings = draft_assets::bindings(source).unwrap_or_else(|error| {
+        let bindings = shared_assets(source).unwrap_or_else(|error| {
             tracing::warn!(
                 "Cannot read the manifest of {}: {error}. Copied the show without its stored files",
                 source.display()
@@ -530,7 +537,7 @@ pub(super) fn materialize(source: &Path, dest: &Path) -> Result<(), String> {
             if target.try_exists()? {
                 continue;
             }
-            match draft_assets::resolve(source, name) {
+            match resolve(source, name) {
                 Ok((_, object)) => {
                     fs::create_dir_all(target.parent().unwrap_or(dest))?;
                     fs::copy(object, target)?;
@@ -539,7 +546,7 @@ pub(super) fn materialize(source: &Path, dest: &Path) -> Result<(), String> {
             }
         }
         // The copy holds its files itself, so its manifest lists none.
-        draft_assets::write_bindings(dest, &Default::default())
+        write_shared_assets(dest, &Default::default())
     };
     expand().map_err(|error| format!("Cannot copy show assets: {error}"))
 }
@@ -562,7 +569,7 @@ pub(super) fn plain_asset_dir(
             .map_err(|error| error.to_string())?;
         return Ok(expanded);
     }
-    if draft_assets::bindings(source)
+    if shared_assets(source)
         .map_err(|error| error.to_string())?
         .is_empty()
     {

@@ -12,6 +12,7 @@ nightfall = { path = "../common" }
 nightfall-actions = { path = "../actions" }
 nightfall-engine = { path = "../engine" }
 nightfall-io = { path = "../io", features = ["ecs"] }
+nightfall-showfile-storage = { path = "../showfile-storage" }
 nightfall-websocket = { path = "../websocket" }
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 serde.workspace = true

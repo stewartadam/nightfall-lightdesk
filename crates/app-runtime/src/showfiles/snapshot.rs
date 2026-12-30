@@ -29,6 +29,7 @@ use super::{
         SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME, SHOWFILE_SNAPSHOT_FILENAME, showfile_dir_path,
         showfile_snapshot_path_from_path,
     },
+    validate_showfile_asset_versions,
 };
 
 /// Maximum decoded JSON size for one snapshot, shared by plain files and all gzip members.
@@ -71,7 +72,7 @@ pub(super) fn write_showfile_json_with_manifest_to_dir(
 
 /// Publish the exact gzip bytes used by the selected revision, with per-destination metadata.
 pub(super) fn write_encoded_snapshot_to_dir(
-    encoded: &nightfall_showfile_storage::EncodedSnapshot<'_>,
+    encoded: &EncodedSnapshot<'_>,
     show_data_dir: &Path,
     state_hash: u64,
     based_on_state_hash: Option<u64>,
@@ -174,6 +175,56 @@ pub(super) fn read_showfile_snapshot(name: Option<&str>) -> Result<ShowfileSnaps
     read_showfile_snapshot_from_path(&showfile_dir_path(name)?)
 }
 
+/// A single save's compressed payload, tied to the immutable state used for asset validation.
+pub(crate) struct EncodedSnapshot<'a> {
+    snapshot: &'a ShowfileSnapshot,
+    bytes: Vec<u8>,
+}
+
+impl<'a> EncodedSnapshot<'a> {
+    /// Encode once before publishing the draft, immutable object and discovery copy.
+    pub(crate) fn new(snapshot: &'a ShowfileSnapshot) -> Result<Self, String> {
+        let json = serialize_showfile_snapshot_json(snapshot)?;
+        if json.len() as u64 > MAX_SHOWFILE_JSON_BYTES {
+            return Err("showfile exceeds 1 GiB".into());
+        }
+        let mut gzip = GzEncoder::new(Vec::new(), Compression::default());
+        gzip.write_all(json.as_bytes()).map_err(|e| e.to_string())?;
+        Ok(Self {
+            snapshot,
+            bytes: gzip.finish().map_err(|e| e.to_string())?,
+        })
+    }
+
+    /// Resolve asset references from exactly the state represented by the payload.
+    pub(crate) fn snapshot(&self) -> &'a ShowfileSnapshot {
+        self.snapshot
+    }
+
+    /// Borrow the complete gzip stream for a single destination.
+    pub(crate) fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+}
+
+/// Decompress and parse a stored snapshot, migrating it the same way as a standalone show.
+pub(super) fn parse_compressed_snapshot(
+    bytes: &[u8],
+    source: &str,
+) -> Result<ShowfileSnapshot, String> {
+    let mut json = String::new();
+    MultiGzDecoder::new(bytes)
+        .take(MAX_SHOWFILE_JSON_BYTES + 1)
+        .read_to_string(&mut json)
+        .map_err(|e| e.to_string())?;
+    if json.len() as u64 > MAX_SHOWFILE_JSON_BYTES {
+        return Err("showfile exceeds 1 GiB".into());
+    }
+    let snapshot = parse_showfile_snapshot_json(&json, source)?;
+    validate_showfile_asset_versions(&snapshot)?;
+    Ok(snapshot)
+}
+
 /// Read and deserialize a showfile snapshot from an explicit path.
 pub(crate) fn read_showfile_snapshot_from_path(path: &Path) -> Result<ShowfileSnapshot, String> {
     // Never combine a stale discovery snapshot with a newer set of assets.
@@ -183,7 +234,7 @@ pub(crate) fn read_showfile_snapshot_from_path(path: &Path) -> Result<ShowfileSn
         path
     };
     if let Some((storage, id)) = super::revisions::selected(root)? {
-        return storage.decode(&id).map(|(snapshot, _)| snapshot);
+        return super::revisions::decode(&storage, &id).map(|(snapshot, _)| snapshot);
     }
     let path = showfile_snapshot_path_from_path(path);
     let filename = path.display().to_string();

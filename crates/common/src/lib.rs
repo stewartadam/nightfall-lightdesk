@@ -25,7 +25,6 @@ pub mod color_path;
 pub mod command_types;
 pub mod constants;
 pub mod data;
-pub mod draft_assets;
 pub mod engine;
 pub mod fan;
 pub mod macros;

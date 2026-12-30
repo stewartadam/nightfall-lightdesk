@@ -26,6 +26,7 @@ nightfall-playback-planner = { path = "../playback-planner" }
 nightfall-instances = { path = "../instances" }
 nightfall-selection = { path = "../selection" }
 nightfall-selection-runtime = { path = "../selection-runtime" }
+nightfall-showfile-storage = { path = "../showfile-storage" }
 nightfall-timecode = { path = "../timecode" }
 nightfall-undo = { path = "../undo" }
 nightfall-websocket = { path = "../websocket", optional = true }

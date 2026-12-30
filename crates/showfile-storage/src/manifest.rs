@@ -164,3 +164,58 @@ pub(crate) fn read_manifest(folder: &Path, id: &str) -> io::Result<Manifest> {
     check_names(&manifest.assets)?;
     Ok(manifest)
 }
+
+/// Entry of a plain show folder's manifest that lists the assets a draft shares with the show's
+/// saves, by the names the show uses for them.
+pub const ASSETS_KEY: &str = "assets";
+
+/// A manifest as the JSON object it is stored as.
+pub type ManifestFields = serde_json::Map<String, serde_json::Value>;
+
+/// Held while a manifest is read, changed and written back. The show data and the file list
+/// are written by different code, and neither may drop what the other wrote.
+static MANIFEST_WRITES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Read the manifest of a plain show folder at `root`, such as a draft or an export. A folder
+/// without one has no fields.
+pub fn read_folder_manifest(root: &Path) -> io::Result<ManifestFields> {
+    let path = root.join(MANIFEST);
+    match path.symlink_metadata() {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(ManifestFields::new()),
+        Err(e) => return Err(e),
+        Ok(m) if !m.is_file() => return Err(io::Error::other("Invalid manifest")),
+        _ => {}
+    }
+    Ok(serde_json::from_slice(&fs::read(path)?)?)
+}
+
+/// Change the manifest of the plain show folder `root` and replace the file in one step, so a reader
+/// never sees part of it. `edit` gets the current fields, or none when the manifest is missing
+/// or unreadable. A manifest that ends up without fields is removed.
+pub fn update_folder_manifest(
+    root: &Path,
+    edit: impl FnOnce(&mut ManifestFields),
+) -> io::Result<()> {
+    let _guard = MANIFEST_WRITES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut fields = read_folder_manifest(root).unwrap_or_default();
+    edit(&mut fields);
+    let path = root.join(MANIFEST);
+    if fields.is_empty() {
+        return match fs::remove_file(path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        };
+    }
+    let temporary = root.join(format!(".tmp-manifest-{}.json", std::process::id()));
+    let written = fs::File::create(&temporary).and_then(|file| {
+        serde_json::to_writer_pretty(&file, &fields)?;
+        file.sync_all()
+    });
+    let result = written.and_then(|()| fs::rename(&temporary, path));
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
+}

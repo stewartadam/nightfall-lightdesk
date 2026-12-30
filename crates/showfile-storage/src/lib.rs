@@ -21,16 +21,20 @@
 //!
 //! [`ShowStorage`] reads a show without locking it, because published objects never change.
 //! [`ShowStorageWriter`] holds the show's writer lock for as long as it lives.
+//!
+//! The [`draft`] module covers the working draft inside a show folder and the assets it shares
+//! with the saves. The crate knows the layout of the folder and not the contents of a snapshot,
+//! so it depends on no engine crate.
 
 mod assets;
 mod disk;
-#[cfg(feature = "engine")]
-mod engine;
+pub mod draft;
 mod manifest;
 mod revisions;
 
 pub use assets::{ASSETS, asset_file_name, file_digest, reader_digest, valid_asset_file};
-#[cfg(feature = "engine")]
-pub use engine::{EncodedSnapshot, missing_assets};
-pub use manifest::{Asset, Assets, BasedOn, MANIFEST, Manifest, NewRevision, NewerSave, VERSION};
+pub use manifest::{
+    ASSETS_KEY, Asset, Assets, BasedOn, MANIFEST, Manifest, ManifestFields, NewRevision, NewerSave,
+    VERSION, read_folder_manifest, update_folder_manifest,
+};
 pub use revisions::{REVISIONS, SNAPSHOT, ShowStorage, ShowStorageWriter, valid_revision_id};
