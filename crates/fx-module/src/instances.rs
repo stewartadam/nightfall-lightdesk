@@ -1621,6 +1621,72 @@ mod tests {
         });
     }
 
+    /// A stopped module must stay released on subsequent renders after a clip source edit.
+    #[test]
+    fn stop_clip_after_retarget_does_not_reattach_the_rendered_module() {
+        use nightfall_clips::{ClipSourceOperation, Source};
+        use nightfall_instances::ClipInstanceStartContext;
+
+        with_test_module_data_dir("sparkle", |module_name| {
+            let mut app = setup_playback_app(module_name);
+            app.add_message::<EngineOperationEnvelope<ClipSourceOperation>>();
+            app.add_systems(
+                Update,
+                crate::events::handle_clip_commands.before(cleanup_inactive_fx_module),
+            );
+            let uid = app
+                .world()
+                .resource::<DataProvider<StoredFxModule>>()
+                .from_id(1)
+                .unwrap()
+                .identifiers
+                .uid;
+            app.world_mut()
+                .write_message(EngineOperationEnvelope::detached(
+                    ClipSourceOperation::Start {
+                        source: Source::FxModule(uid),
+                        context: ClipInstanceStartContext {
+                            clip_id: 31,
+                            clip_uid: Uuid::new_v4(),
+                            priority: Default::default(),
+                            timing: None,
+                            instance_options: None,
+                            attached_instance: None,
+                            auto_release_on_stop: false,
+                        },
+                    },
+                ));
+            app.update();
+            assert_eq!(active_layer_absolute_value(&mut app), 5.0);
+            let attachment = app
+                .world_mut()
+                .resource_mut::<Messages<EventEnvelope<ClipInstanceAttachment>>>()
+                .drain()
+                .next()
+                .expect("the first render should attach the module")
+                .event;
+
+            app.world_mut()
+                .write_message(EngineOperationEnvelope::detached(
+                    ClipSourceOperation::Stop {
+                        clip_id: 31,
+                        source: Some(Source::Fx(Uuid::new_v4())),
+                        attached_instances: vec![attachment.instance_id],
+                        timing: None,
+                    },
+                ));
+            for _ in 0..2 {
+                app.update();
+                assert!(
+                    app.world()
+                        .resource::<Messages<EventEnvelope<ClipInstanceAttachment>>>()
+                        .is_empty()
+                );
+                assert!(app.world_mut().query_filtered::<&Layer, (With<ActiveFxModuleLayer>, Without<ReleaseMarker>)>().iter(app.world()).next().is_none());
+            }
+        });
+    }
+
     /// Verifies moving a live runtime preserves its guest state and layer entity.
     #[test]
     fn moved_runtime_preserves_state_and_layer() {
