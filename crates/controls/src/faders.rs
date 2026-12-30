@@ -1150,8 +1150,12 @@ pub fn expand_fader_button_commands(
             // Flash buttons never reach dispatch, where commands are recorded for a backup and
             // the session history.
             if let Some(command) = envelope.payload.as_any().downcast_ref::<FaderCommand>() {
-                let forwarded_sequence = result
-                    .is_ok()
+                // Replay has one holder for the primary. Suppress releases while another
+                // holder remains, but let a late release clear a hold after a local reset.
+                let still_held = matches!(input, FaderButtonInput::Release(index)
+                    if faders.fader(index).and_then(|fader| fader.flash.as_ref())
+                        .is_some_and(|flash| !flash.holders.is_empty()));
+                let forwarded_sequence = (result.is_ok() && !still_held)
                     .then(|| forwarding.as_mut()?.record_command(command, None))
                     .flatten();
                 let origin = responder
@@ -1475,6 +1479,7 @@ pub fn end_released_flashes(
     mut faders: ResMut<Faders>,
     mut disconnects: MessageReader<ClientDisconnected>,
     mut flash_outputs: FlashOutputs,
+    mut forwarding: Option<ResMut<CommandForwarding>>,
 ) {
     let disconnected: Vec<ClientId> = disconnects.read().map(|event| event.client).collect();
     let disconnected_holder = |holder: &ButtonHolder| matches!(holder, ButtonHolder::Client(client) if disconnected.contains(client));
@@ -1491,10 +1496,18 @@ pub fn end_released_flashes(
         let Some(mut flash) = fader.flash.take() else {
             continue;
         };
+        let was_held = !flash.holders.is_empty();
         flash.holders.retain(|holder| !disconnected_holder(holder));
         if flash.still_held_on(fader) {
             fader.flash = Some(flash);
         } else if let Ok(fader_index) = u32::try_from(index + 1) {
+            // A disconnect has no button command for the backup to replay.
+            if was_held
+                && flash.holders.is_empty()
+                && let Some(forwarding) = forwarding.as_mut()
+            {
+                forwarding.record_command(&FaderCommand::ReleaseButton { fader_index }, None);
+            }
             ended.push((fader_index, flash));
         }
     }
@@ -2431,8 +2444,131 @@ mod tests {
         assert_eq!(take_clip_operations(&mut app), [(false, 5)]);
     }
 
+    /// Replays the primary's recorded commands through the backup's command decoder in one frame.
+    fn replay_buttons(primary: &mut App, backup: &mut App) {
+        let recorded = primary
+            .world_mut()
+            .resource_mut::<CommandForwarding>()
+            .take_recorded();
+        for record in recorded {
+            let bytes = serde_json::to_vec(&record.entry).unwrap();
+            let entry = serde_json::from_slice(&bytes).unwrap();
+            apply_forwarded_entry(backup.world_mut(), entry, record.sequence).unwrap();
+        }
+        backup.update();
+    }
+
+    /// Builds two desks with the same idle clip and the backup ready to decode button commands.
+    fn paired_faders(mode: FaderButtonMode) -> (App, App) {
+        let mut primary = flash_app(FaderAssignment::Clip(5), mode);
+        let mut backup = flash_app(FaderAssignment::Clip(5), mode);
+        for app in [&mut primary, &mut backup] {
+            spawn_clip(app, 5, Some(Source::Fx(uuid::Uuid::nil())), false);
+        }
+        primary
+            .forward_commands_to_backup::<FaderCommand>(&["PressButton", "ReleaseButton"])
+            .world_mut()
+            .resource_mut::<CommandForwarding>()
+            .set_recording(true);
+        backup.init_resource::<CommandIngressRouter>();
+        backup.init_resource::<CommandDecoderRegistry>();
+        register_client_command::<FaderCommand>(&mut backup, Undo::Captured);
+        (primary, backup)
+    }
+
+    /// Two clients press in the same frame. Neither desk should stop the clip on the first release.
+    #[test]
+    fn backup_flash_lasts_until_both_clients_release() {
+        let (mut primary, mut backup) = paired_faders(FaderButtonMode::Flash);
+        let second = ClientId(8);
+        for client in [WEB_CLIENT, second] {
+            queue_button(
+                &mut primary,
+                FaderCommand::PressButton { fader_index: 1 },
+                CommandOrigin::WebUi,
+                Some(client),
+            );
+        }
+        primary.update();
+        replay_buttons(&mut primary, &mut backup);
+        assert_eq!(take_clip_operations(&mut primary), [(true, 5)]);
+        assert_eq!(take_clip_operations(&mut backup), [(true, 5)]);
+
+        release_web(&mut primary);
+        replay_buttons(&mut primary, &mut backup);
+        assert!(is_flashing(&primary));
+        assert!(
+            is_flashing(&backup),
+            "the second client still holds the button"
+        );
+        assert!(take_clip_operations(&mut backup).is_empty());
+
+        send_button(
+            &mut primary,
+            FaderCommand::ReleaseButton { fader_index: 1 },
+            CommandOrigin::WebUi,
+            Some(second),
+        );
+        replay_buttons(&mut primary, &mut backup);
+        for app in [&mut primary, &mut backup] {
+            assert!(!is_flashing(app));
+            assert_eq!(take_clip_operations(app), [(false, 5)]);
+        }
+    }
+
+    /// A late release clears a backup that missed the primary's local reset of held buttons.
+    #[test]
+    fn backup_releases_after_primary_clears_its_holds() {
+        let (mut primary, mut backup) = paired_faders(FaderButtonMode::Flash);
+        press_web(&mut primary);
+        replay_buttons(&mut primary, &mut backup);
+        assert!(is_flashing(&backup));
+
+        submit_fader_command(&mut primary, FaderCommand::ReleaseHeldButtons);
+        primary.update();
+        primary.update();
+        assert!(!is_flashing(&primary));
+
+        release_web(&mut primary);
+        replay_buttons(&mut primary, &mut backup);
+        assert!(!is_flashing(&backup));
+    }
+
+    /// A surface release leaves the client's Swop held until the client disconnects.
+    #[test]
+    fn backup_swop_ends_when_the_last_client_disconnects() {
+        let (mut primary, mut backup) = paired_faders(FaderButtonMode::Swop);
+        press_web(&mut primary);
+        send_button(
+            &mut primary,
+            FaderCommand::PressButton { fader_index: 1 },
+            midi_origin(),
+            None,
+        );
+        replay_buttons(&mut primary, &mut backup);
+        assert_eq!(take_clip_operations(&mut backup), [(true, 5)]);
+
+        send_button(
+            &mut primary,
+            FaderCommand::ReleaseButton { fader_index: 1 },
+            midi_origin(),
+            None,
+        );
+        replay_buttons(&mut primary, &mut backup);
+        assert!(is_flashing(&backup));
+        assert!(take_clip_operations(&mut backup).is_empty());
+
+        primary
+            .world_mut()
+            .write_message(ClientDisconnected { client: WEB_CLIENT });
+        primary.update();
+        replay_buttons(&mut primary, &mut backup);
+        assert!(!is_flashing(&backup));
+        assert_eq!(take_clip_operations(&mut backup), [(false, 5)]);
+    }
+
     /// A forgotten hold must release its own Swop through the registry and command tracker,
-    /// without releasing a second pad with the same label or a web client.
+    /// without releasing a second pad with the same label or a web client on either desk.
     #[test]
     fn forgotten_pad_releases_only_its_own_swop() {
         use nightfall_actions::{
@@ -2440,7 +2576,7 @@ mod tests {
             ControlBehavior, SourceEdgeStates, SourceSignal,
         };
 
-        let mut app = flash_app(FaderAssignment::Clip(5), FaderButtonMode::Swop);
+        let (mut app, mut backup) = paired_faders(FaderButtonMode::Swop);
         app.add_plugins(ActionsPlugin);
         app.add_message::<FaderUpdate>();
         app.configure_sets(
@@ -2448,7 +2584,6 @@ mod tests {
             ActionInvocationHandling.before(expand_fader_button_commands),
         );
         crate::actions::register_control_actions(&mut app);
-        spawn_clip(&mut app, 5, Some(Source::Fx(uuid::Uuid::nil())), false);
         let first = uuid::Uuid::from_u128(1);
         let second = uuid::Uuid::from_u128(2);
         let pad = |app: &mut App, binding: uuid::Uuid, pressed: bool| {
@@ -2475,23 +2610,34 @@ mod tests {
         pad(&mut app, first, true);
         assert!(is_flashing(&app));
         pad(&mut app, second, true);
+        replay_buttons(&mut app, &mut backup);
+        assert!(is_flashing(&backup));
         app.world_mut()
             .resource_mut::<SourceEdgeStates>()
             .forget(first);
         app.update();
         assert!(is_flashing(&app));
+        replay_buttons(&mut app, &mut backup);
+        assert!(is_flashing(&backup), "the second pad still holds Swop");
         pad(&mut app, second, false);
         assert!(!is_flashing(&app));
+        replay_buttons(&mut app, &mut backup);
+        assert!(!is_flashing(&backup));
 
         press_web(&mut app);
         pad(&mut app, first, true);
+        replay_buttons(&mut app, &mut backup);
         app.world_mut()
             .resource_mut::<SourceEdgeStates>()
             .forget(first);
         app.update();
         assert!(is_flashing(&app));
+        replay_buttons(&mut app, &mut backup);
+        assert!(is_flashing(&backup), "the web client still holds Swop");
         release_web(&mut app);
         assert!(!is_flashing(&app));
+        replay_buttons(&mut app, &mut backup);
+        assert!(!is_flashing(&backup));
     }
 
     /// Verifies a client that disconnects while holding a flash lets go of it.
