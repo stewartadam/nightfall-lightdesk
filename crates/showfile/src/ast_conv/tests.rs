@@ -56,6 +56,27 @@ fn test_named_save_conversion() {
     }
 }
 
+/// Only an explicit trailing /f opts the named save out of confirmation.
+#[test]
+fn forced_save_conversion_preserves_the_name_and_requires_the_flag() {
+    for (input, expected, force) in [
+        (r#"save "foo bar" /f"#, "foo bar", true),
+        ("save Tour-1 /F", "Tour-1", true),
+        (r#"save "foo bar""#, "foo bar", false),
+        ("save Tour-1", "Tour-1", false),
+    ] {
+        let ast = generate_ast(input).unwrap();
+        let commands = ShowfileAstConverter::convert(&ast).unwrap();
+        match commands[0].as_any().downcast_ref::<ShowfileCommand>() {
+            Some(ShowfileCommand::ForceSaveNamedShowfile(name)) if force => {
+                assert_eq!(name, expected)
+            }
+            Some(ShowfileCommand::SaveNamedShowfile(name)) if !force => assert_eq!(name, expected),
+            other => panic!("Unexpected command for {input}: {other:?}"),
+        }
+    }
+}
+
 /// Verifies a bare `load` loads the current show.
 #[test]
 fn test_load_conversion() {

@@ -26,6 +26,7 @@ const TOKEN_SPECS: &[TokenSpec] = &[
     spec(TokenId::Stale, "stale"),
     spec(TokenId::Inputs, "inputs"),
     spec(TokenId::Save, "save"),
+    spec(TokenId::ForceSave, "/f"),
     spec(TokenId::Load, "load"),
     spec(TokenId::New, "new"),
     spec(TokenId::Showfile, "showfile"),

@@ -82,6 +82,34 @@ fn simple_general_parser_accepts_named_showfile_commands() {
     assert!(parse_simple_general_command("save demo extra").is_none());
 }
 
+/// A force flag needs a named save. Quotes delimit the name and keep spaces inside it.
+#[test]
+fn forced_showfile_save_requires_a_separate_flag_after_the_name() {
+    for input in [r#"save "foo bar" /f"#, r#"save "foo bar""#] {
+        assert!(
+            matches!(
+                parse_strict(input),
+                Ok(CommandAst::General(GeneralCommandAst::Save(save)))
+                    if save.name.as_ref().is_some_and(|name| name.0 == "foo bar")
+            ),
+            "{input}"
+        );
+    }
+    for input in [
+        "save /f",
+        "save /f Tour",
+        "save Tour /f /f",
+        "save Tour /foo",
+        "load Tour /f",
+        r#"save "" /f"#,
+        r#"save "   " /f"#,
+        r#"save "foo bar /f"#,
+        r#"save "foo bar"/f"#,
+    ] {
+        assert!(parse_strict(input).is_err(), "{input}");
+    }
+}
+
 /// Verifies the new-show command form is accepted without an inline name.
 #[test]
 fn simple_general_parser_accepts_new_show_command() {

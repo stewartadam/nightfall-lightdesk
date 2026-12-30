@@ -36,6 +36,7 @@ pub enum SlotId {
     ReleaseInputsKeyword,
     CueOverwrite,
     ShowfileName,
+    ForceSave,
     NewShowfileType,
     CommandHead,
     SelectionType,
@@ -723,6 +724,24 @@ const CLEAR_RULES: &ClauseRules = &ClauseRules {
         SlotId::ClearTarget,
         ClauseCondition::Not(&has(ClauseId::ClearAttributes)),
     )],
+    ..DEFAULT_RULES
+};
+
+/// Only a named save can opt out of the replacement prompt.
+const SHOWFILE_RULES: &ClauseRules = &ClauseRules {
+    slots: &[
+        slot_when(
+            SlotId::ForceSave,
+            ClauseCondition::All(&[
+                own_is(SlotId::CommandHead, &[TokenId::Save]),
+                own_filled(SlotId::ShowfileName),
+            ]),
+        ),
+        slot_when(
+            SlotId::ShowfileName,
+            ClauseCondition::Not(&own_filled(SlotId::ForceSave)),
+        ),
+    ],
     ..DEFAULT_RULES
 };
 
@@ -2320,11 +2339,17 @@ const CLAUSE_SCHEMAS: &[ClauseSchema] = &[
         label: "Showfile",
         parent: None,
         children: EMPTY_CHILDREN,
-        slots: &[ClauseSlotSpec {
-            slot: SlotId::ShowfileName,
-            cardinality: SlotCardinality::Repeated,
-        }],
-        rules: NO_RULES,
+        slots: &[
+            ClauseSlotSpec {
+                slot: SlotId::ShowfileName,
+                cardinality: SlotCardinality::Repeated,
+            },
+            ClauseSlotSpec {
+                slot: SlotId::ForceSave,
+                cardinality: SlotCardinality::Optional,
+            },
+        ],
+        rules: SHOWFILE_RULES,
         entry: ClauseEntryKind::RootCommandHead(&[TokenId::Save, TokenId::Load]),
     },
     ClauseSchema {

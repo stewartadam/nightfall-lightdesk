@@ -136,6 +136,7 @@ function currentShowfileNameFromCommand(
     case "LoadNamedShowfile":
     case "LoadDraftShowfile":
     case "SaveNamedShowfile":
+    case "ForceSaveNamedShowfile":
       return typeof command.data === "string"
         ? {
             name: normalizedShowfileName(command.data),

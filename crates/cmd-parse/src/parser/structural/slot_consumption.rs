@@ -27,6 +27,16 @@ pub(in crate::parser) fn consume_slot<'i>(
         .filter(|item| item.clause == clause && item.slot.slot == slot_id)
         .collect::<Vec<_>>();
     let existing_fills = slot_fills.len();
+    if slot_id == SlotId::ShowfileName && token.text.eq_ignore_ascii_case("/f") {
+        return None;
+    }
+    if slot_id == SlotId::ForceSave
+        && branch.consumed_items.last().is_none_or(|fill| {
+            fill.slot.slot != SlotId::ShowfileName || fill.source_span.end >= token.span.start
+        })
+    {
+        return None;
+    }
     if slot_id == SlotId::ShowfileName
         && slot_fills
             .last()

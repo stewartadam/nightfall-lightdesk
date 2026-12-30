@@ -24,6 +24,9 @@ impl AstConvert for ShowfileAstConverter {
         };
         let command = match general {
             ast::GeneralCommandAst::Save(save_ast) => match save_ast.name.as_ref() {
+                Some(name) if save_ast.force => {
+                    ShowfileCommand::ForceSaveNamedShowfile(name.0.to_string())
+                }
                 Some(name) => ShowfileCommand::SaveNamedShowfile(name.0.to_string()),
                 None => ShowfileCommand::SaveShowfile,
             },

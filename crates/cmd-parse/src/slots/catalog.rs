@@ -84,6 +84,7 @@ pub fn slot_spec(slot_id: SlotId) -> SlotSpec {
             false,
         ),
         SlotId::ShowfileName => slot(slot_id, &[], Some(ValueKind::Text), NONE_SUPPRESS, false),
+        SlotId::ForceSave => slot(slot_id, &[TokenId::ForceSave], None, NONE_SUPPRESS, false),
         SlotId::NewShowfileType => slot(slot_id, &[TokenId::Showfile], None, NONE_SUPPRESS, false),
         SlotId::CueOverwrite => slot(slot_id, &[TokenId::Overwrite], None, NONE_SUPPRESS, false),
         SlotId::ReleaseStaleKeyword => slot(slot_id, &[TokenId::Stale], None, NONE_SUPPRESS, false),

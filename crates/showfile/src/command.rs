@@ -215,6 +215,8 @@ pub enum ShowfileCommand {
     SaveShowfile,
     /// Save showfile to a named `.nightfall-show` folder.
     SaveNamedShowfile(String),
+    /// Save under an explicit name, moving any displaced show to Trash without a prompt.
+    ForceSaveNamedShowfile(String),
     /// Retry a named save after the operator confirms replacing the existing show.
     OverwriteShowfile {
         /// Existing show name returned by the engine.

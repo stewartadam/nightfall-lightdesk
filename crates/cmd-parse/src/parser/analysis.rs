@@ -123,6 +123,7 @@ pub enum TokenId {
     Stale,
     Inputs,
     Save,
+    ForceSave,
     Load,
     New,
     Showfile,
