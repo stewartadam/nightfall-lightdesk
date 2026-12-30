@@ -10,6 +10,7 @@ import { createSignal } from "solid-js";
 import { BackupPairStartupDialog } from "../../../features/io";
 import {
   ConvertShowfilesDialog,
+  confirmShowfileOpen,
   OpenShowfileModal,
 } from "../../../features/showfile";
 import { markResyncPending } from "../../../lib/engine-runtime";
@@ -62,6 +63,7 @@ export function StartupOverlaps(props: StartupOverlapsProps) {
   const [startupShowfilePickerOpen, setStartupShowfilePickerOpen] =
     createSignal(false);
   let e2eAutoOpenStarted = false;
+  let startupChoiceValidationRunning = false;
 
   /** Returns whether startup is waiting for an explicit showfile selection. */
   const isStartupShowfilePrompt = () =>
@@ -71,10 +73,41 @@ export function StartupOverlaps(props: StartupOverlapsProps) {
   const showStartupShowfilePicker = () =>
     startupShowfilePickerOpen() || isStartupShowfilePrompt();
 
+  /**
+   * Validates the stored files behind a choice made on the draft prompt. Returns whether that
+   * choice should go ahead as it is. When the operator picked another save or the draft while
+   * answering what the validation found, that opens instead and this returns `false`.
+   */
+  const confirmValidatedStartupChoice = async (
+    selection: OpenShowfileSelection,
+  ): Promise<boolean> => {
+    // The prompt stays up while the validation runs, so a second click must not start another.
+    if (startupChoiceValidationRunning) return false;
+    startupChoiceValidationRunning = true;
+    let validated: OpenShowfileSelection | null;
+    try {
+      validated = await confirmShowfileOpen(selection);
+    } finally {
+      startupChoiceValidationRunning = false;
+    }
+    if (validated === selection) return true;
+    if (validated) {
+      void openStartupShowfileSelection(validated).catch(() => {
+        // The prompt it returns to shows the error.
+      });
+    }
+    return false;
+  };
+
   /** Loads a recoverable draft and reveals the app after canonical resync. */
   const loadDraft = async () => {
     const draft = appLifecycle.get().draftRecovery;
     if (!draft?.hasDraft) return;
+    const validated = await confirmValidatedStartupChoice({
+      type: "draft",
+      showfileName: draft.showfileName,
+    });
+    if (!validated) return;
 
     transitionAppLifecycle({ type: "loading-draft" });
     try {
@@ -102,6 +135,12 @@ export function StartupOverlaps(props: StartupOverlapsProps) {
   const keepSaved = async () => {
     const draft = appLifecycle.get().draftRecovery;
     if (!draft?.hasSavedSnapshot) return;
+    const validated = await confirmValidatedStartupChoice({
+      type: "showfile",
+      name: draft.showfileName,
+      discardDraft: draft.hasDraft,
+    });
+    if (!validated) return;
 
     transitionAppLifecycle({ type: "loading-saved" });
     try {

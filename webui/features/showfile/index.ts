@@ -9,6 +9,10 @@
 export { ConvertShowfilesDialog } from "./dialogs/convert-showfiles";
 export { default as ShowfileDialogs } from "./dialogs/host";
 export { OpenShowfileModal } from "./dialogs/open-showfile";
+export {
+  confirmShowfileOpen,
+  ShowfileOpenValidationHost,
+} from "./dialogs/open-validation";
 export type {
   AvailableShowfilesResponse,
   PendingShowfileConversion,

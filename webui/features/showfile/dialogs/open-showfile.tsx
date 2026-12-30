@@ -73,6 +73,7 @@ import {
   showfileRevisionPathLabel,
 } from "../model/showfile-discovery";
 import { ConvertShowfilesDialog } from "./convert-showfiles";
+import { confirmShowfileOpen } from "./open-validation";
 
 const log = getLogger(import.meta.url);
 
@@ -218,10 +219,15 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
     });
   };
 
-  /** Send the selected showfile or revision through the load flow. */
+  /**
+   * Validates the selected show's stored files, then sends what the operator settled on through
+   * the load flow. The picker stays open when the validation ends with nothing to open.
+   */
   const openSelection = async (selection: OpenShowfileSelection) => {
     try {
-      await props.onOpen(selection);
+      const validated = await confirmShowfileOpen(selection, props.onClose);
+      if (!validated) return;
+      await props.onOpen(validated);
       props.onClose();
     } catch (caught) {
       log.warn("failed to open showfile selection", caught);

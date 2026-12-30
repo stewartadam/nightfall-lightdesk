@@ -37,6 +37,8 @@ Use the application menu's **Save Showfile** action. **Open Showfile** opens the
 
 If startup offers to resume unsaved work, **Load Draft** restores the draft and **Keep Saved** discards it in favor of the saved show, and **Manage showfiles** opens the showfile picker to create or open a different show. Read the show name and timestamps before choosing. A backup revision can be opened from the showfile picker; use a named save such as `save recovered-show` if you want to preserve the current version too.
 
+Before a show opens, Nightfall validates its saved files. For a large show this can take a while, and **Open anyway** opens the show without waiting. If the latest save is damaged, a message offers the save before it. If audio, images, or other files the show uses are missing or have changed, the message lists the files, and **Open anyway** opens the show so that you can replace them.
+
 To delete a show, hover its row in **Showfiles** and click the trash icon. The show, its draft, and its earlier saves move to **Recently deleted** at the bottom of the picker, where **Restore** brings them back for 7 days. If another show has taken the name since, Nightfall offers to restore the show under the next free name. **Empty trash** removes deleted shows permanently right away. The show that is currently open cannot be deleted; open another show first.
 
 Shows from earlier versions of Nightfall are converted the first time this version starts. Nightfall asks first, and keeps the originals in **Recently deleted** for 7 days under names such as "Tour, before conversion". Earlier versions of Nightfall cannot open converted shows.

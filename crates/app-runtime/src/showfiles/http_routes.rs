@@ -8,7 +8,10 @@
 
 //! HTTP routes for showfile discovery, revision restore, and draft persistence.
 
-use std::path::{Component, Path, PathBuf};
+use std::{
+    ops::ControlFlow,
+    path::{Component, Path, PathBuf},
+};
 
 use axum::{
     Json,
@@ -30,12 +33,14 @@ use super::{
     },
     paths::{show_data_dir_path, showfile_library_root_path},
     trash::{list_deleted_showfiles_in_root, now_ms},
+    validation::{ValidationTarget, validate_show},
 };
 
 /// Register showfile-owned HTTP endpoints with the shared route registry.
 pub(crate) fn register_showfile_http_routes(registry: &mut HttpRouteRegistry) {
     registry.register("/api/showfiles", get(list_available_showfiles));
     registry.register("/api/showfiles/validate-new-name", get(validate_new_name));
+    registry.register("/api/showfiles/validate", get(validate_showfile));
     registry.register("/api/showfiles/convert", post(convert_old_showfiles));
     registry.register(
         "/api/showfiles/trash/restore",
@@ -111,6 +116,105 @@ async fn restore_deleted_showfile(
             showfile_resource_error(StatusCode::INTERNAL_SERVER_ERROR, "Restore failed")
         }
     }
+}
+
+/// What the client is about to open.
+#[derive(serde::Deserialize)]
+struct ShowfileValidationQuery {
+    /// Name of the show.
+    name: String,
+    /// Name of one earlier save, as the list of shows gives it. The newest save is validated when
+    /// this is left out.
+    revision: Option<String>,
+    /// Whether the working draft is about to open instead of a save.
+    #[serde(default)]
+    draft: bool,
+}
+
+/// One line of the validation's answer.
+#[derive(serde::Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum ShowfileValidationLine {
+    /// How many bytes of assets have been read so far.
+    Progress { bytes_done: u64, bytes_total: u64 },
+    /// What the validation found. This is the last line.
+    Result {
+        validation: super::validation::ShowValidation,
+    },
+    /// Why the validation could not run. This is the last line.
+    Failed { message: String },
+}
+
+/// Bytes of assets read between two progress lines.
+const VALIDATION_PROGRESS_STEP_BYTES: u64 = 4 * 1024 * 1024;
+
+/// Validates the stored files of a show that is about to open and streams the answer as one JSON
+/// value per line: progress while assets are read, then the result.
+///
+/// The validation runs on a blocking thread, so the show that is open keeps running. It stops
+/// reading when the client ends the request.
+async fn validate_showfile(Query(query): Query<ShowfileValidationQuery>) -> Response {
+    let show_dir = match super::paths::library_showfile_dir_path(Some(&query.name)) {
+        Ok(show_dir) => show_dir,
+        Err(error) => return showfile_resource_error(StatusCode::BAD_REQUEST, error),
+    };
+    let target = match (query.draft, query.revision) {
+        (true, _) => ValidationTarget::Draft,
+        (false, Some(revision)) => {
+            let selection = nightfall_showfile::ShowfileRevisionSelection {
+                showfile_name: query.name.clone(),
+                revision_name: revision,
+            };
+            let id = super::revisions::resolve_showfile_revision_directory(&selection)
+                .ok()
+                .and_then(|path| Some(path.file_name()?.to_str()?.to_owned()));
+            match id {
+                Some(id) => ValidationTarget::Revision(id),
+                None => {
+                    return showfile_resource_error(
+                        StatusCode::NOT_FOUND,
+                        "This save is no longer available",
+                    );
+                }
+            }
+        }
+        (false, None) => ValidationTarget::Latest,
+    };
+    let (lines, receiver) = tokio::sync::mpsc::unbounded_channel::<ShowfileValidationLine>();
+    tokio::task::spawn_blocking(move || {
+        let mut reported = 0;
+        let result = validate_show(&show_dir, &target, |bytes_done, bytes_total| {
+            // The client stopped waiting, so reading the rest would only keep the disk busy.
+            if lines.is_closed() {
+                return ControlFlow::Break(());
+            }
+            let step_reached = bytes_done >= reported + VALIDATION_PROGRESS_STEP_BYTES;
+            if bytes_done == 0 || bytes_done == bytes_total || step_reached {
+                reported = bytes_done;
+                let _ = lines.send(ShowfileValidationLine::Progress {
+                    bytes_done,
+                    bytes_total,
+                });
+            }
+            ControlFlow::Continue(())
+        });
+        let _ = lines.send(match result {
+            Ok(validation) => ShowfileValidationLine::Result { validation },
+            Err(message) => ShowfileValidationLine::Failed { message },
+        });
+    });
+    let stream = futures_util::stream::unfold(receiver, |mut receiver| async {
+        let line = receiver.recv().await?;
+        let mut json = serde_json::to_vec(&line).unwrap_or_default();
+        json.push(b'\n');
+        Some((Ok::<_, std::convert::Infallible>(json), receiver))
+    });
+    without_showfile_resource_cache(
+        Response::builder()
+            .header(header::CONTENT_TYPE, "application/x-ndjson")
+            .body(Body::from_stream(stream))
+            .expect("showfile validation response should be valid"),
+    )
 }
 
 /// Name proposed by the new-show dialog.

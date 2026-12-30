@@ -58,6 +58,7 @@ mod save;
 mod snapshot;
 mod state;
 mod trash;
+mod validation;
 
 #[cfg(all(test, feature = "object-library"))]
 use assets::copy_imported_scene_object_assets;
