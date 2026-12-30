@@ -52,6 +52,22 @@ function withLatency(status: string, latencyMs?: number | null): string {
   return latencyMs == null ? status : `${status}, ${latencyMs} ms latency`;
 }
 
+/**
+ * Names the primary this computer follows: its machine name once it has given one, and its
+ * address until then. Returns nothing while this computer follows no primary.
+ */
+function primaryLabel(state: BackupState): string | undefined {
+  return state.primary_name ?? state.primary_address ?? undefined;
+}
+
+/**
+ * Names this computer's backup: its machine name once it has given one, and its address until
+ * then.
+ */
+function peerLabel(peer: BackupPeer): string {
+  return peer.name ?? peer.address;
+}
+
 /** Describes the link to the primary in a few words, with its latency while it answers. */
 export function describeBackupLink(state: BackupState): string {
   switch (state.link) {
@@ -180,7 +196,8 @@ export function BackupBanner() {
           data-testid="backup-banner"
         >
           <span>
-            Backup of {address()}: {describeBackupLink(state())}.{" "}
+            Backup of {primaryLabel(state()) ?? address()}:{" "}
+            {describeBackupLink(state())}.{" "}
             <Show
               when={
                 state().link === BackupLinkStatus.Incompatible && state().error
@@ -313,7 +330,8 @@ function PairRoleRows() {
                 tone={linkTone(state().link)}
                 testId="backup-link-status"
               >
-                {primary()}: {describeBackupLink(state())}
+                {primaryLabel(state()) ?? primary()}:{" "}
+                {describeBackupLink(state())}
               </RoleRow>
               <RoleRow
                 label="Backup"
@@ -340,7 +358,7 @@ function PairRoleRows() {
                 tone={peerTone(backup().state)}
                 testId="backup-peer"
               >
-                {backup().address}: {describeBackupPeer(backup())}
+                {peerLabel(backup())}: {describeBackupPeer(backup())}
               </RoleRow>
             </>
           )}
@@ -487,8 +505,8 @@ export function FollowPrimarySection(props: { onFollowed?: () => void }) {
                   Backup
                 </Badge>
                 <span>
-                  Following {primary()}: {describeBackupLink(state())}. Opening
-                  a show stops following.
+                  Following {primaryLabel(state()) ?? primary()}:{" "}
+                  {describeBackupLink(state())}. Opening a show stops following.
                 </span>
               </p>
             </div>
@@ -764,8 +782,9 @@ export function BackupPairStartupDialog(props: {
                       </>
                     )}
                   </Show>
-                  which {backup().address} then follows. If {backup().address}{" "}
-                  took over and should keep the show, follow it instead.
+                  which {peerLabel(backup())} then follows. If{" "}
+                  {peerLabel(backup())} took over and should keep the show,
+                  follow it instead.
                 </>
               )}
             </Match>
@@ -806,7 +825,7 @@ export function BackupPairStartupDialog(props: {
                   >
                     {state().checking_address
                       ? "Connecting…"
-                      : `Follow ${backup().address}`}
+                      : `Follow ${peerLabel(backup())}`}
                   </Button>
                   <Button
                     size="compact"

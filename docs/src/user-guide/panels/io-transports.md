@@ -96,7 +96,7 @@ The backup checks on the primary twice a second. When **Take over automatically*
 
 A backup only takes over on its own after it has reached the primary and loaded its show since it last started.
 
-The top of **Failover** lists the pair, one row per role, with **this machine** in place of this computer's address and the other computer's state and latency, for example `BACKUP 192.168.1.21:3030: synchronized, 2 ms latency`:
+The top of **Failover** lists the pair, one row per role, with **this machine** for this computer and the other computer's name, state and latency, for example `BACKUP Booth Mac: synchronized, 2 ms latency`. A row shows the other computer's address until that computer answers with its name, or when both computers have the same name:
 
 - **Synchronized**: the backup holds the primary's current show and live state.
 - **Pending sync**: the backup answers but has not copied the primary's live state recently, as while it loads a show; the time it was last in step follows.

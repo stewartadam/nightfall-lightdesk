@@ -172,6 +172,9 @@ struct LinkShared {
     peer_checked: bool,
     /// The backup last checked and what the check found.
     peer_check: Option<(String, failover::PeerCheck)>,
+    /// The machine name the backup last checked gave when it last answered, kept while it is
+    /// silent.
+    peer_name: Option<String>,
     /// Why the backup last checked cannot pair with this host, if it cannot.
     peer_incompatible: Option<String>,
     /// How long the backup last checked took to answer, if it answered.
@@ -382,6 +385,25 @@ impl BackupLink {
             .as_ref()
             .filter(|(checked, _)| checked == address)
             .and(shared.peer_latency)
+    }
+
+    /// Returns the machine name of the backup at `address`, once it has answered a check with a
+    /// name that tells it apart from this host.
+    pub(crate) fn peer_name(&self, address: &str) -> Option<String> {
+        let shared = self.shared.lock().ok()?;
+        shared
+            .peer_check
+            .as_ref()
+            .filter(|(checked, _)| checked == address)
+            .and(shared.peer_name.clone())
+    }
+
+    /// Returns the primary's machine name, once it has answered a heartbeat with a name that
+    /// tells it apart from this host.
+    pub(crate) fn primary_name(&self) -> Option<String> {
+        let shared = self.shared.lock().ok()?;
+        let (_, status) = shared.heartbeat.as_ref()?;
+        failover::peer_name(status)
     }
 
     /// Returns why the backup at `address` cannot pair with this host, when its last check found
@@ -620,6 +642,7 @@ async fn watch_backup_peer(shared: &Mutex<LinkShared>) {
         let mut check = None;
         let mut latency = None;
         let mut incompatible = None;
+        let mut answered_name = None;
         if let Some(peer) = failover::backup_peer().filter(|_| !own.following) {
             let base = format!("http://{peer}");
             let sent_at = Instant::now();
@@ -627,6 +650,7 @@ async fn watch_backup_peer(shared: &Mutex<LinkShared>) {
             if let Ok(status) = &answer {
                 latency = Some(sent_at.elapsed());
                 incompatible = failover::incompatibility(status, failover::PeerLabel::Paired);
+                answered_name = Some(failover::peer_name(status));
             }
             // The role and epoch read the same in every build, so a takeover by a backup that
             // speaks another protocol still makes this host step down rather than send over it.
@@ -678,6 +702,16 @@ async fn watch_backup_peer(shared: &Mutex<LinkShared>) {
             if rejoin.is_some() {
                 shared.rejoin = rejoin;
             }
+            // A silent backup keeps the name it last gave. Another backup starts without one.
+            let same_peer = match (&shared.peer_check, &check) {
+                (Some((before, _)), Some((now, _))) => before == now,
+                _ => false,
+            };
+            shared.peer_name = match answered_name {
+                Some(name) => name,
+                None if same_peer => shared.peer_name.take(),
+                None => None,
+            };
             shared.peer_check = check;
             shared.peer_incompatible = incompatible;
             shared.peer_latency = latency;

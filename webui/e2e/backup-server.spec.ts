@@ -710,6 +710,11 @@ type HostRelay = {
    * later, or absent as from a build that reports none.
    */
   build: "same" | "later" | "earlier";
+  /**
+   * Machine name the host reports through the relay instead of its own. Both hosts of a test
+   * run on one computer and share its name, which a host does not show for the other.
+   */
+  machineName?: string;
   /** Whether the relay drops every request, as when the host stops. */
   silent: boolean;
   /** Port to name in a backup's requests instead of its own, so its primary checks it here. */
@@ -757,7 +762,10 @@ async function startHostRelay(targetPort: number): Promise<HostRelay> {
         headers,
       },
       (answer) => {
-        if (incoming.url !== HOST_STATUS_PATH || relay.build === "same") {
+        if (
+          incoming.url !== HOST_STATUS_PATH ||
+          (relay.build === "same" && !relay.machineName)
+        ) {
           outgoing.writeHead(answer.statusCode ?? 502, answer.headers);
           answer.pipe(outgoing);
           return;
@@ -767,7 +775,8 @@ async function startHostRelay(targetPort: number): Promise<HostRelay> {
         answer.on("end", () => {
           const status = JSON.parse(Buffer.concat(chunks).toString());
           if (relay.build === "later") status.protocol.version += 1;
-          else delete status.protocol;
+          else if (relay.build === "earlier") delete status.protocol;
+          if (relay.machineName) status.name = relay.machineName;
           outgoing.writeHead(200, { "content-type": "application/json" });
           outgoing.end(JSON.stringify(status));
         });
@@ -854,18 +863,29 @@ test("a pair whose versions differ says so and does not take over", async ({
       },
     );
 
+    // Each row shows the other machine's address until that machine gives a name of its own.
+    toPrimary.machineName = "FOH Mac";
+    toBackup.machineName = "Booth Mac";
+    await expect(peer).toContainText("Booth Mac: synchronized", {
+      timeout: 15_000,
+    });
+    await expect(peer).not.toContainText("127.0.0.1");
+    await expect(banner).toContainText("Backup of FOH Mac: synchronized", {
+      timeout: 15_000,
+    });
+
     toPrimary.build = "later";
     await expect(banner).toContainText(
       "incompatible version, no automatic takeover",
       { timeout: 15_000 },
     );
     await expect(banner).toContainText(
-      /The paired machine runs a later build of Nightfall \S+ than this machine, and the two builds cannot pair\. Update Nightfall on this machine\./,
+      /FOH Mac runs a later build of Nightfall \S+ than this machine, and the two builds cannot pair\. Update Nightfall on this machine\./,
     );
     await openPanel(page, "I/O Transports");
     const settings = page.getByTestId("backup-server-settings");
     await expect(settings.getByTestId("backup-link-status")).toContainText(
-      `127.0.0.1:${toPrimary.port}: incompatible version`,
+      "FOH Mac: incompatible version",
     );
     await settings.scrollIntoViewIfNeeded();
     // Move off the toolbar, whose tooltip would cover the banner.
@@ -876,15 +896,14 @@ test("a pair whose versions differ says so and does not take over", async ({
 
     toBackup.build = "earlier";
     await expect(peer).toContainText(
-      `127.0.0.1:${toBackup.port}: incompatible version, not following`,
+      "Booth Mac: incompatible version, not following",
       { timeout: 15_000 },
     );
     const primarySettings = primaryPage.getByTestId("backup-server-settings");
-    // Both hosts run on this computer and share its name, so the backup is called the paired
-    // machine. It is never called by its address.
+    // The backup is called by its machine name, never by its address.
     const reason = primarySettings.getByRole("alert");
     await expect(reason).toHaveText(
-      /^The paired machine runs an earlier Nightfall version, which cannot pair with Nightfall \S+ on this machine\. Update Nightfall on the paired machine\.$/,
+      /^Booth Mac runs an earlier Nightfall version, which cannot pair with Nightfall \S+ on this machine\. Update Nightfall on Booth Mac\.$/,
     );
     await expect(reason).not.toContainText("127.0.0.1");
     await primarySettings.scrollIntoViewIfNeeded();

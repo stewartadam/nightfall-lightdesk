@@ -203,6 +203,12 @@ pub(crate) fn incompatibility(status: &HostStatus, fallback: PeerLabel) -> Optio
     own_protocol().incompatibility_with(&status.protocol, name, fallback)
 }
 
+/// Returns the name to show for the host that answered with `status`, when its machine name
+/// tells it apart from this one.
+pub(crate) fn peer_name(status: &HostStatus) -> Option<String> {
+    distinct_peer_name(status.name.as_deref(), machine_name().as_deref()).map(str::to_string)
+}
+
 /// Returns the other host's machine name when it tells that host apart from this one, whose name
 /// is `own`. A name both share, as on computers set up from one image, or a placeholder such as
 /// `localhost` would point the operator at the wrong computer.
@@ -658,6 +664,7 @@ pub(crate) fn peer_health(address: String, check: Option<PeerCheck>) -> BackupPe
     let state = peer_state(check, last_request.map(|(since, _)| since));
     BackupPeer {
         address,
+        name: None,
         state,
         last_seen_ms: (state != BackupPeerState::InStep)
             .then_some(last_request.map(|(_, at_ms)| at_ms))
@@ -875,6 +882,13 @@ mod tests {
         );
         assert_eq!(distinct_peer_name(Some("localhost"), Some("FOH Mac")), None);
         assert_eq!(distinct_peer_name(None, Some("FOH Mac")), None);
+        // The rows of the pair show the same name, taken from the other machine's status.
+        let named = HostStatus {
+            name: Some("Booth Mac".into()),
+            ..HostStatus::default()
+        };
+        assert_eq!(peer_name(&named), Some("Booth Mac".to_string()));
+        assert_eq!(peer_name(&HostStatus::default()), None);
         // A machine that reports no name is never called by its address.
         assert_eq!(
             own.incompatibility_with(&protocol(1, 38, "1.0.0"), None, PeerLabel::Paired)

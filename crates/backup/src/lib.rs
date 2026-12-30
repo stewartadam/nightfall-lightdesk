@@ -139,6 +139,9 @@ pub enum BackupPeerState {
 pub struct BackupPeer {
     /// `host:port` of the backup.
     pub address: String,
+    /// The backup's machine name, once it has answered a check with a name that tells it apart
+    /// from this host.
+    pub name: Option<String>,
     /// How the backup is doing.
     pub state: BackupPeerState,
     /// Unix time in milliseconds of the backup's last copy of this host's live state, while it is
@@ -157,6 +160,9 @@ pub struct BackupState {
     pub available: bool,
     /// `host:port` of the primary this host follows, or `None` when it runs on its own.
     pub primary_address: Option<String>,
+    /// The primary's machine name, once it has answered a heartbeat with a name that tells it
+    /// apart from this host.
+    pub primary_name: Option<String>,
     /// Where the connection to the primary stands.
     pub link: BackupLinkStatus,
     /// Why the link is not synced, or why the role could not be stored.
@@ -207,6 +213,7 @@ impl BackupState {
                     .filter(|backup| &backup.address == peer)
                     .unwrap_or_else(|| BackupPeer {
                         address: peer.clone(),
+                        name: None,
                         state: BackupPeerState::Checking,
                         last_seen_ms: None,
                         latency_ms: None,
@@ -1034,6 +1041,11 @@ fn sync_backup_link(
             .error
             .or(peer_incompatibility)
             .or_else(|| role_error.0.clone()),
+        primary_name: if state.is_backup() {
+            link.primary_name()
+        } else {
+            None
+        },
         showfile_name: report.showfile_name,
         synced_at_ms: report.synced_at_ms,
         latency_ms: if state.is_backup() {
@@ -1056,6 +1068,7 @@ fn sync_backup_link(
                     .and_then(|backup| backup.latency_ms);
                 let latency = steady_latency(shown, link.peer_latency(&address).map(latency_ms));
                 BackupPeer {
+                    name: link.peer_name(&address),
                     latency_ms: latency,
                     ..failover::peer_health(address, check)
                 }
