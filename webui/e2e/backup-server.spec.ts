@@ -7,6 +7,13 @@
  */
 
 import { existsSync, readdirSync, rmSync } from "node:fs";
+import {
+  createServer,
+  request as httpRequest,
+  type IncomingHttpHeaders,
+  type Server,
+} from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import type { Browser, Page } from "@playwright/test";
 import {
@@ -650,6 +657,280 @@ test("an unreachable primary is not followed", async ({ page }, testInfo) => {
   await page.screenshot({
     path: testInfo.outputPath("14-unreachable-primary.png"),
   });
+});
+
+/** Path every host answers with its role and the protocol it speaks. */
+const HOST_STATUS_PATH = "/api/public/backup/status";
+
+/** Header in which a backup names the port its own server listens on. */
+const BACKUP_PORT_HEADER = "x-nightfall-backup-port";
+
+/** Starts `server` on a free local port and returns that port. */
+async function listenOnFreePort(server: Server): Promise<number> {
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return (server.address() as AddressInfo).port;
+}
+
+/**
+ * Stands in for a host running a Nightfall build from before hosts reported their protocol: it
+ * answers the status route the way those builds do, with no protocol and the older field names.
+ */
+async function startEarlierBuildHost(): Promise<{
+  port: number;
+  close: () => Promise<void>;
+}> {
+  const server = createServer((request, response) => {
+    if (request.url !== HOST_STATUS_PATH) {
+      response.writeHead(404).end();
+      return;
+    }
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(
+      JSON.stringify({
+        following: false,
+        epoch: 0,
+        sacnCid: null,
+        showOpen: true,
+      }),
+    );
+  });
+  const port = await listenOnFreePort(server);
+  return {
+    port,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
+/** A relay in front of a real host, which can make that host look like another build. */
+type HostRelay = {
+  /** Port the relay listens on, which the other host uses as this host's address. */
+  port: number;
+  /**
+   * How the host's reported protocol reads through the relay: as it is, one message version
+   * later, or absent as from a build that reports none.
+   */
+  build: "same" | "later" | "earlier";
+  /**
+   * Machine name the host reports through the relay instead of its own. Both hosts of a test
+   * run on one computer and share its name, which a host does not show for the other.
+   */
+  machineName?: string;
+  /** Whether the relay drops every request, as when the host stops. */
+  silent: boolean;
+  /** Port to name in a backup's requests instead of its own, so its primary checks it here. */
+  backupPort?: number;
+  close: () => Promise<void>;
+};
+
+/**
+ * Relays requests to the host on `targetPort`. Two real hosts always run the same build, so a
+ * pair whose builds differ is staged by following a primary through a relay that rewrites its
+ * status. The pairing cookie is named for the port a host listens on, so the relay renames it
+ * from its own port to the host's.
+ */
+async function startHostRelay(targetPort: number): Promise<HostRelay> {
+  const relay: HostRelay = {
+    port: 0,
+    build: "same",
+    silent: false,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+  const server = createServer((incoming, outgoing) => {
+    if (relay.silent) {
+      incoming.socket.destroy();
+      return;
+    }
+    const headers: IncomingHttpHeaders = {
+      ...incoming.headers,
+      host: `127.0.0.1:${targetPort}`,
+    };
+    if (headers.cookie) {
+      headers.cookie = headers.cookie.replaceAll(
+        `nightfall_pairing_${relay.port}=`,
+        `nightfall_pairing_${targetPort}=`,
+      );
+    }
+    if (relay.backupPort && headers[BACKUP_PORT_HEADER]) {
+      headers[BACKUP_PORT_HEADER] = String(relay.backupPort);
+    }
+    const forwarded = httpRequest(
+      {
+        host: "127.0.0.1",
+        port: targetPort,
+        method: incoming.method,
+        path: incoming.url,
+        headers,
+      },
+      (answer) => {
+        if (
+          incoming.url !== HOST_STATUS_PATH ||
+          (relay.build === "same" && !relay.machineName)
+        ) {
+          outgoing.writeHead(answer.statusCode ?? 502, answer.headers);
+          answer.pipe(outgoing);
+          return;
+        }
+        const chunks: Buffer[] = [];
+        answer.on("data", (chunk: Buffer) => chunks.push(chunk));
+        answer.on("end", () => {
+          const status = JSON.parse(Buffer.concat(chunks).toString());
+          if (relay.build === "later") status.protocol.version += 1;
+          else if (relay.build === "earlier") delete status.protocol;
+          if (relay.machineName) status.name = relay.machineName;
+          outgoing.writeHead(200, { "content-type": "application/json" });
+          outgoing.end(JSON.stringify(status));
+        });
+      },
+    );
+    forwarded.on("error", () => outgoing.destroy());
+    incoming.pipe(forwarded);
+  });
+  relay.port = await listenOnFreePort(server);
+  return relay;
+}
+
+/**
+ * A host running a build that cannot pair with this one is not followed, and the reason names
+ * the computer to update.
+ */
+test("a primary running an earlier version is not followed", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const earlier = await startEarlierBuildHost();
+  try {
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await page.goto("/?e2e=1");
+    await waitForDockviewApp(page);
+    await openPanel(page, "I/O Transports");
+    await page.getByTestId("backup-open-showfiles").click();
+    const dialog = page.getByRole("dialog", { name: "Open Showfile" });
+    const section = dialog.getByTestId("showfiles-follow-primary");
+    const address = `127.0.0.1:${earlier.port}`;
+    await section.getByTestId("backup-primary-address").fill(address);
+    await section.getByTestId("backup-follow").click();
+    // The stand-in reports no machine name, and the message never falls back to its address.
+    const error = section.getByTestId("backup-follow-error");
+    await expect(error).toHaveText(
+      /^The other machine runs an earlier Nightfall version, which cannot pair with Nightfall \S+ on this machine\. Update Nightfall on the other machine\.$/,
+      { timeout: 20_000 },
+    );
+    await expect(error).not.toContainText(address);
+    await expect(dialog).toBeVisible();
+    await expect(page.getByTestId("backup-banner")).toHaveCount(0);
+    await section.scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: testInfo.outputPath("24-earlier-version-not-followed.png"),
+    });
+  } finally {
+    await earlier.close();
+  }
+});
+
+/**
+ * Two computers on builds that cannot pair are not a pair, even when they were paired before one
+ * was updated. Each stops treating the other as its primary or backup and names the computer to
+ * update. The backup closes the copied show and the primary keeps its show. Once the builds
+ * match, the backup follows the primary again.
+ */
+test("computers whose versions cannot pair do not stay paired", async ({
+  page,
+  browser,
+  backendSlot,
+}, testInfo) => {
+  test.setTimeout(300_000);
+  const primary = await startPrimary(backendSlot);
+  const toPrimary = await startHostRelay(primary.backend.backendPort);
+  const toBackup = await startHostRelay(backendSlot.backendPort);
+  toPrimary.backupPort = toBackup.port;
+  try {
+    await prepareFreshBackendShowfile(primary.backend.backendPort);
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await followPrimary(page, toPrimary.port);
+    const banner = page.getByTestId("backup-banner");
+
+    const primaryPage = await openBackendPage(
+      browser,
+      backendSlot.baseURL,
+      primary.backend.backendPort,
+    );
+    await primaryPage.setViewportSize({ width: 1600, height: 1000 });
+    await openPanel(primaryPage, "I/O Transports");
+    const peer = primaryPage.getByTestId("backup-peer");
+    await expect(peer).toContainText(
+      `127.0.0.1:${toBackup.port}: synchronized`,
+      {
+        timeout: 30_000,
+      },
+    );
+
+    // Each row shows the other machine's address until that machine gives a name of its own.
+    toPrimary.machineName = "FOH Mac";
+    toBackup.machineName = "Booth Mac";
+    await expect(peer).toContainText("Booth Mac: synchronized", {
+      timeout: 15_000,
+    });
+    await expect(peer).not.toContainText("127.0.0.1");
+    await expect(banner).toContainText("Backup of FOH Mac: synchronized", {
+      timeout: 15_000,
+    });
+
+    // Each computer finds the other on a build that it cannot pair with, as after an update of
+    // only one of them.
+    toPrimary.build = "later";
+    toBackup.build = "earlier";
+
+    // The backup is no longer paired, closes the copied show and says which computer to update.
+    const welcome = page.getByRole("dialog", { name: "Open Showfile" });
+    await expect(welcome).toBeVisible({ timeout: 30_000 });
+    await expect(banner).toBeHidden();
+    const follow = welcome.getByTestId("showfiles-follow-primary");
+    const backupReason = follow.getByTestId("backup-follow-error");
+    await expect(backupReason).toHaveText(
+      /^FOH Mac runs a later build of Nightfall \S+ than this machine, and the two builds cannot pair\. Update Nightfall on this machine\.$/,
+    );
+    await follow.scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: testInfo.outputPath("25-backup-cannot-pair.png"),
+    });
+
+    // The primary is no longer paired either and keeps its show. It calls the backup by its machine
+    // name, never by its address.
+    const primarySettings = primaryPage.getByTestId("backup-server-settings");
+    await expect(
+      primarySettings.getByTestId("backup-this-machine"),
+    ).toContainText("this machine, not paired", { timeout: 15_000 });
+    await expect(peer).toHaveCount(0);
+    const primaryReason = primarySettings.getByRole("alert");
+    await expect(primaryReason).toHaveText(
+      /^Booth Mac runs an earlier Nightfall version, which cannot pair with Nightfall \S+ on this machine\. Update Nightfall on Booth Mac\.$/,
+    );
+    await expect(primaryReason).not.toContainText("127.0.0.1");
+    await expect(
+      primaryPage.getByRole("dialog", { name: "Open Showfile" }),
+    ).toBeHidden();
+    await primarySettings.scrollIntoViewIfNeeded();
+    await primaryPage.screenshot({
+      path: testInfo.outputPath("26-primary-cannot-pair.png"),
+    });
+
+    // Once both run builds that pair, the backup follows the primary again.
+    toPrimary.build = "same";
+    toBackup.build = "same";
+    await follow
+      .getByTestId("backup-primary-address")
+      .fill(`127.0.0.1:${toPrimary.port}`);
+    await follow.getByTestId("backup-follow").click();
+    await expect(banner).toContainText("synchronized", { timeout: 60_000 });
+    await expect(peer).toContainText("synchronized", { timeout: 30_000 });
+    await expect(primarySettings.getByRole("alert")).toHaveCount(0);
+    await primaryPage.context().close();
+  } finally {
+    await toPrimary.close();
+    await toBackup.close();
+    await stopPlaywrightTestBackend(primary.backend);
+    stopPlaywrightWorkerSlot(primary.workerSlot);
+  }
 });
 
 /**

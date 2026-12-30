@@ -4668,6 +4668,7 @@ dependencies = [
  "bevy_app",
  "bevy_ecs",
  "bevy_state",
+ "hostname",
  "nightfall",
  "nightfall-actions",
  "nightfall-engine",

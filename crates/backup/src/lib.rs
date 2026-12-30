@@ -133,6 +133,9 @@ pub enum BackupPeerState {
 pub struct BackupPeer {
     /// `host:port` of the backup.
     pub address: String,
+    /// The backup's machine name, once it has answered a check with a name that tells it apart
+    /// from this host.
+    pub name: Option<String>,
     /// How the backup is doing.
     pub state: BackupPeerState,
     /// Unix time in milliseconds of the backup's last copy of this host's live state, while it is
@@ -151,6 +154,9 @@ pub struct BackupState {
     pub available: bool,
     /// `host:port` of the primary this host follows, or `None` when it runs on its own.
     pub primary_address: Option<String>,
+    /// The primary's machine name, once it has answered a heartbeat with a name that tells it
+    /// apart from this host.
+    pub primary_name: Option<String>,
     /// Where the connection to the primary stands.
     pub link: BackupLinkStatus,
     /// Why the link is not synced, or why the role could not be stored.
@@ -201,6 +207,7 @@ impl BackupState {
                     .filter(|backup| &backup.address == peer)
                     .unwrap_or_else(|| BackupPeer {
                         address: peer.clone(),
+                        name: None,
                         state: BackupPeerState::Checking,
                         last_seen_ms: None,
                         latency_ms: None,
@@ -381,7 +388,7 @@ fn restore_backup_role(
     failover::set_backup_peer(stored.backup_peer.clone());
     // The link checks this host's backup against the stored epoch, so publish it before the
     // link starts rather than waiting for the first frame.
-    failover::publish_host_status(failover::HostStatus {
+    failover::publish_host_status(failover::HostRole {
         following: state.is_backup(),
         epoch: state.epoch,
         sacn_cid: None,
@@ -678,6 +685,14 @@ enum LeftShow {
 /// runs on its own, remembers neither its primary nor a backup nor their shared key, and keeps
 /// its epoch.
 fn leave_pair(show: LeftShow) -> RoleChange {
+    tracing::info!("Left the backup pair; running on its own");
+    record_backup_event("Left the backup pair; running on its own.".to_string());
+    forget_pair(show)
+}
+
+/// Forgets the pair this host belongs to and returns the new role, without recording why. See
+/// [`leave_pair`] for what the host forgets.
+fn forget_pair(show: LeftShow) -> RoleChange {
     let (stored, save_error) =
         preferences::update(preferences::preferences_path().as_deref(), |stored| {
             stored.primary_address = None;
@@ -689,8 +704,6 @@ fn leave_pair(show: LeftShow) -> RoleChange {
         });
     failover::set_backup_peer(None);
     failover::share_pair_key(None);
-    tracing::info!("Left the backup pair; running on its own");
-    record_backup_event("Left the backup pair; running on its own.".to_string());
     let link = link::process_backup_link();
     link.cancel_probe("Stopped following before the primary was checked.");
     link.set_target(None);
@@ -933,6 +946,50 @@ fn leave_when_primary_left(
     ));
 }
 
+/// Forgets the pairing with a host that speaks another protocol, as after only one of the two
+/// computers was updated, and tells every client why the two cannot pair. To the operator the
+/// two computers never paired, so the notice does not speak of leaving a pair.
+///
+/// A backup closes the copied show without ever sending it. A primary keeps its show and
+/// answers the other host's requests as one that belongs to no pair. Neither tells the other,
+/// because each one finds the same mismatch in the other's status.
+fn drop_incompatible_pairing(
+    mut state: ResMut<BackupState>,
+    mut role_error: ResMut<RoleError>,
+    mut closing: ResMut<ClosingCopiedShow>,
+    mut close: MessageWriter<CopiedShowClosing>,
+    mut notifications: MessageWriter<UiNotification>,
+) {
+    let link = link::process_backup_link();
+    let (reason, (stored, save_error)) = if state.is_backup() {
+        let Some(reason) = link.primary_incompatibility() else {
+            return;
+        };
+        closing.0 = true;
+        close.write(CopiedShowClosing);
+        (reason, forget_pair(LeftShow::Closed))
+    } else {
+        let Some(reason) =
+            failover::backup_peer().and_then(|address| link.take_peer_incompatibility(&address))
+        else {
+            return;
+        };
+        failover::note_left_pair();
+        (reason, forget_pair(LeftShow::Kept))
+    };
+    state.apply_preferences(&stored);
+    failover::set_took_over_automatically_at(None);
+    state.took_over_automatically_at_ms = None;
+    role_error.0 = save_error;
+    tracing::warn!(
+        %reason,
+        "The other host speaks another protocol; not paired with it and running on its own"
+    );
+    record_backup_event(reason.clone());
+    failover::set_cannot_pair_reason(Some(reason.clone()));
+    notifications.write(UiNotification::toast(ToastLevel::Warning, reason));
+}
+
 /// Forgets this primary's backup once that backup said it left the pair, and tells every client.
 fn forget_backup_that_left(
     mut state: ResMut<BackupState>,
@@ -1030,9 +1087,21 @@ fn sync_backup_link(
         }
         epoch = stored.epoch.max(primary_epoch);
     }
+    // Why this host cannot pair stays on screen until it belongs to a pair again.
+    if state.is_backup() || failover::backup_peer().is_some() {
+        failover::set_cannot_pair_reason(None);
+    }
     let next = BackupState {
         link: report.status,
-        error: report.error.or_else(|| role_error.0.clone()),
+        error: report
+            .error
+            .or_else(|| role_error.0.clone())
+            .or_else(failover::cannot_pair_reason),
+        primary_name: if state.is_backup() {
+            link.primary_name()
+        } else {
+            None
+        },
         showfile_name: report.showfile_name,
         synced_at_ms: report.synced_at_ms,
         latency_ms: if state.is_backup() {
@@ -1055,6 +1124,7 @@ fn sync_backup_link(
                     .and_then(|backup| backup.latency_ms);
                 let latency = steady_latency(shown, link.peer_latency(&address).map(latency_ms));
                 BackupPeer {
+                    name: link.peer_name(&address),
                     latency_ms: latency,
                     ..failover::peer_health(address, check)
                 }
@@ -1066,7 +1136,7 @@ fn sync_backup_link(
     };
     record_state_changes(&next);
     state.set_if_neq(next);
-    failover::publish_host_status(failover::HostStatus {
+    failover::publish_host_status(failover::HostRole {
         following: state.is_backup(),
         epoch: state.epoch,
         sacn_cid: sacn_identity.and_then(|identity| identity.cid),
@@ -1204,14 +1274,20 @@ fn replay_forwarded_commands(world: &mut World) {
 }
 
 /// Plugin that lets a native host follow a primary as its backup.
-pub struct BackupPlugin;
+pub struct BackupPlugin {
+    /// Schema version of the showfiles this host writes. A pair copies its show between the two
+    /// computers, so hosts with different schemas do not pair.
+    pub showfile_schema: u32,
+}
 
 impl Plugin for BackupPlugin {
     /// Registers the backup state feed, the role commands (allowed while read-only so a backup
     /// can always take over or re-pair), and the systems that restore the stored role and turn
-    /// link progress into standby, the ingress gate and show loads.
+    /// link progress into standby, the ingress gate and show loads. Also records the showfile
+    /// schema for the protocol this host reports to other hosts.
     fn build(&self, app: &mut App) {
         tracing::debug!("Registering BackupPlugin");
+        failover::set_showfile_schema(self.showfile_schema);
         app.init_resource::<BackupState>();
         app.init_resource::<RoleError>();
         app.init_resource::<PendingFollow>();
@@ -1239,6 +1315,7 @@ impl Plugin for BackupPlugin {
                 handle_backup_commands,
                 finish_pending_follow,
                 take_over_when_primary_is_lost,
+                drop_incompatible_pairing,
                 rejoin_when_backup_took_over,
                 leave_when_primary_left,
                 forget_backup_that_left,

@@ -14,12 +14,16 @@
 //! sACN still arrives. Each takeover raises the epoch past both hosts' last one, so when the old
 //! primary comes back and finds its backup answering as a primary with a newer epoch, it rejoins
 //! as that host's backup instead of transmitting over it.
+//!
+//! The status also carries the [`PairProtocol`] each host speaks. Two hosts whose protocols differ
+//! do not pair, and a pair that ends up with different protocols, as after only one computer was
+//! updated, stops copying and never takes an answer it cannot use for silence.
 
 use std::{
     net::IpAddr,
     sync::{
         Mutex,
-        atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU16, AtomicU32, AtomicU64, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -47,10 +51,181 @@ pub(crate) const FAILOVER_TIMEOUT: Duration = Duration::from_secs(3);
 /// Time between a primary's checks of whether its backup took over.
 pub(crate) const PEER_CHECK_INTERVAL: Duration = Duration::from_secs(2);
 
+/// Version of the messages a primary and its backup exchange after the status: the show revision,
+/// the show export, live state checkpoints, forwarded commands and the pair key.
+///
+/// Raise it with every change after which a build with the earlier number would fail to read, or
+/// would misread, what this build sends. That includes renaming a field of a forwarded command or
+/// of a crate's live state. Hosts with different numbers refuse to pair. The showfile schema
+/// travels beside it in [`PairProtocol`], so a schema change needs no new number.
+pub const PAIR_PROTOCOL_VERSION: u32 = 1;
+
+/// What two hosts must have in common to work as a pair.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PairProtocol {
+    /// The host's [`PAIR_PROTOCOL_VERSION`], or 0 from a build that sends none.
+    pub version: u32,
+    /// Schema version of the showfiles the host writes. A backup loads its primary's show, and the
+    /// roles swap on a takeover, so both hosts must read and write the same schema.
+    pub showfile_schema: u32,
+    /// The host's Nightfall version, which only messages for the operator name.
+    pub nightfall_version: Option<String>,
+}
+
+/// Which host of a pair with different protocols runs the earlier one and needs the update.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Outdated {
+    /// This host.
+    ThisHost,
+    /// The other host.
+    Peer,
+}
+
+impl PairProtocol {
+    /// Returns which host is behind when this host and one speaking `peer` cannot pair, or `None`
+    /// when they can. The message version decides first, then the showfile schema.
+    pub(crate) fn outdated_against(&self, peer: &Self) -> Option<Outdated> {
+        let own = (self.version, self.showfile_schema);
+        match (peer.version, peer.showfile_schema).cmp(&own) {
+            std::cmp::Ordering::Less => Some(Outdated::Peer),
+            std::cmp::Ordering::Equal => None,
+            std::cmp::Ordering::Greater => Some(Outdated::ThisHost),
+        }
+    }
+
+    /// Tells the operator why this host cannot pair with a host that speaks `peer_protocol`, and
+    /// which of the two to update. Returns `None` when they can pair.
+    ///
+    /// The other host goes by its machine name when `peer_name` gives one, never by its network
+    /// address, and otherwise as the other machine. Both Nightfall versions are named when the
+    /// other host reports its own. Two builds of one version can still differ, and then the
+    /// message says which build is earlier.
+    pub(crate) fn incompatibility_with(
+        &self,
+        peer_protocol: &Self,
+        peer_name: Option<&str>,
+    ) -> Option<String> {
+        let outdated = self.outdated_against(peer_protocol)?;
+        let (subject, object) = match peer_name {
+            Some(name) => (name, name),
+            None => ("The other machine", "the other machine"),
+        };
+        let own = self.nightfall_version.as_deref().unwrap_or("unknown");
+        let age = match outdated {
+            Outdated::Peer => "an earlier",
+            Outdated::ThisHost => "a later",
+        };
+        let problem = match peer_protocol.nightfall_version.as_deref() {
+            Some(theirs) if theirs != own => format!(
+                "{subject} runs Nightfall {theirs}, which cannot pair with Nightfall {own} on \
+                 this machine."
+            ),
+            Some(theirs) => format!(
+                "{subject} runs {age} build of Nightfall {theirs} than this machine, and the \
+                 two builds cannot pair."
+            ),
+            None => format!(
+                "{subject} runs {age} Nightfall version, which cannot pair with Nightfall {own} \
+                 on this machine."
+            ),
+        };
+        let fix = match outdated {
+            Outdated::Peer => format!("Update Nightfall on {object}."),
+            Outdated::ThisHost => "Update Nightfall on this machine.".to_string(),
+        };
+        Some(format!("{problem} {fix}"))
+    }
+}
+
+/// Request header in which a backup names the protocol it speaks, as written by
+/// [`PairProtocol::header_value`]. The primary refuses to send a show or live state to a backup
+/// that names another, which also covers the moment between a primary coming back on another
+/// build and the backup's next heartbeat noticing.
+pub const PAIR_PROTOCOL_HEADER: &str = "x-nightfall-pair-protocol";
+
+impl PairProtocol {
+    /// Formats the message version and showfile schema for [`PAIR_PROTOCOL_HEADER`].
+    pub(crate) fn header_value(&self) -> String {
+        format!("{}/{}", self.version, self.showfile_schema)
+    }
+}
+
+/// Returns whether the request names this host's protocol in [`PAIR_PROTOCOL_HEADER`], or `None`
+/// when it names no protocol, as a client's request or one from a build before the check.
+pub fn speaks_own_protocol(headers: &reqwest::header::HeaderMap) -> Option<bool> {
+    let named = headers.get(PAIR_PROTOCOL_HEADER)?;
+    Some(named.to_str().ok() == Some(own_protocol().header_value().as_str()))
+}
+
+/// Schema version of the showfiles this host writes, as the app that owns the format set it.
+static SHOWFILE_SCHEMA: AtomicU32 = AtomicU32::new(0);
+
+/// Records the schema version of the showfiles this host writes.
+pub(crate) fn set_showfile_schema(schema: u32) {
+    SHOWFILE_SCHEMA.store(schema, Ordering::Relaxed);
+}
+
+/// Returns the protocol this build speaks.
+pub fn own_protocol() -> PairProtocol {
+    PairProtocol {
+        version: PAIR_PROTOCOL_VERSION,
+        showfile_schema: SHOWFILE_SCHEMA.load(Ordering::Relaxed),
+        nightfall_version: Some(env!("CARGO_PKG_VERSION").to_string()),
+    }
+}
+
+/// Returns why this host cannot pair with the host that answered `status`, in words for the
+/// operator, or `None` when the two can pair. The message calls that host by the machine name in
+/// its status, or the other machine when it reports none.
+pub(crate) fn incompatibility(status: &HostStatus) -> Option<String> {
+    let name = distinct_peer_name(status.name.as_deref(), machine_name().as_deref());
+    own_protocol().incompatibility_with(&status.protocol, name)
+}
+
+/// Returns the name to show for the host that answered with `status`, when its machine name
+/// tells it apart from this one.
+pub(crate) fn peer_name(status: &HostStatus) -> Option<String> {
+    distinct_peer_name(status.name.as_deref(), machine_name().as_deref()).map(str::to_string)
+}
+
+/// Returns the other host's machine name when it tells that host apart from this one, whose name
+/// is `own`. A name both share, as on computers set up from one image, or a placeholder such as
+/// `localhost` would point the operator at the wrong computer.
+fn distinct_peer_name<'a>(peer: Option<&'a str>, own: Option<&str>) -> Option<&'a str> {
+    peer.filter(|peer| is_real_machine_name(peer))
+        .filter(|peer| own.is_none_or(|own| !own.eq_ignore_ascii_case(peer)))
+}
+
+/// Returns whether `name` names a particular computer, rather than being empty or the
+/// `localhost` placeholder some systems report.
+fn is_real_machine_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.eq_ignore_ascii_case("localhost")
+        && !name.eq_ignore_ascii_case("localhost.localdomain")
+}
+
+/// Returns this computer's name as its operating system reports it, without a `.local` suffix,
+/// so messages on the other host of a pair can say which machine they mean.
+fn machine_name() -> Option<String> {
+    static NAME: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    NAME.get_or_init(|| {
+        let name = hostname::get().ok()?;
+        let name = name.to_string_lossy();
+        let name = name.trim().trim_end_matches(".local");
+        is_real_machine_name(name).then(|| name.to_string())
+    })
+    .clone()
+}
+
 /// A host's role as other hosts see it.
 ///
-/// The aliases are the names earlier builds send. Two hosts updated one at a time must still read
-/// each other's status, or both could end up transmitting after a takeover.
+/// This format is frozen, because a host must be able to read the status of any other build: an
+/// unreadable status looks like a host that stopped answering, and then both could end up
+/// transmitting. Never rename, remove or retype a field. A new field needs `#[serde(default)]`,
+/// and everything that may change later belongs behind [`PairProtocol`] instead.
+///
+/// The aliases are the names builds before the protocol check send.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HostStatus {
     /// Whether the host follows a primary as its backup.
@@ -58,20 +233,39 @@ pub struct HostStatus {
     /// The host's takeover epoch, which every takeover raises.
     pub epoch: u64,
     /// CID the host transmits sACN under, if it transmits sACN.
-    #[serde(alias = "sacnCid")]
+    #[serde(default, alias = "sacnCid")]
     pub sacn_cid: Option<[u8; 16]>,
     /// Whether the host has a show open, rather than waiting at startup for one to be picked.
-    #[serde(alias = "showOpen")]
+    #[serde(default, alias = "showOpen")]
     pub show_open: bool,
+    /// The protocol the host speaks. A build that sends none cannot pair with this one.
+    #[serde(default)]
+    pub protocol: PairProtocol,
+    /// The computer's name, which messages on the other host use in place of its address.
+    #[serde(default)]
+    pub name: Option<String>,
 }
 
-/// This host's status, as the world last published it.
-static HOST_STATUS: Mutex<HostStatus> = Mutex::new(HostStatus {
+/// This host's role, as the world last published it. [`host_status`] adds the protocol.
+static HOST_STATUS: Mutex<HostRole> = Mutex::new(HostRole {
     following: false,
     epoch: 0,
     sacn_cid: None,
     show_open: false,
 });
+
+/// The part of this host's [`HostStatus`] that changes while it runs.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct HostRole {
+    /// Whether the host follows a primary as its backup.
+    pub following: bool,
+    /// The host's takeover epoch.
+    pub epoch: u64,
+    /// CID the host transmits sACN under, if it transmits sACN.
+    pub sacn_cid: Option<[u8; 16]>,
+    /// Whether the host has a show open.
+    pub show_open: bool,
+}
 
 /// `host:port` of the backup that last followed this host, if any.
 static BACKUP_PEER: Mutex<Option<String>> = Mutex::new(None);
@@ -132,6 +326,28 @@ pub(crate) enum PeerCheck {
     Unreachable,
 }
 
+/// Why this host is no longer paired with the host it was paired with, when it found that host
+/// speaking another protocol. Kept for the process, since the world that closes a copied show
+/// starts its state over.
+static CANNOT_PAIR_REASON: Mutex<Option<String>> = Mutex::new(None);
+
+/// Records why this host cannot pair with the host it was paired with, or clears it with `None`
+/// once this host belongs to a pair again.
+pub(crate) fn set_cannot_pair_reason(reason: Option<String>) {
+    *CANNOT_PAIR_REASON
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = reason;
+}
+
+/// Returns why this host cannot pair with the host it was paired with, if it has not joined a
+/// pair since.
+pub(crate) fn cannot_pair_reason() -> Option<String> {
+    CANNOT_PAIR_REASON
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
+
 /// Whether this host left its pair since it last issued a pair key, so the backup that still
 /// follows it is told to stop.
 static LEFT_PAIR: AtomicBool = AtomicBool::new(false);
@@ -153,19 +369,27 @@ pub(crate) fn took_over_automatically_at() -> Option<u64> {
     Some(TOOK_OVER_AUTOMATICALLY_AT_MS.load(Ordering::Relaxed)).filter(|at| *at != 0)
 }
 
-/// Replaces the status this host reports to other hosts.
-pub(crate) fn publish_host_status(status: HostStatus) {
+/// Replaces the role this host reports to other hosts.
+pub(crate) fn publish_host_status(role: HostRole) {
     *HOST_STATUS
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = status;
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = role;
 }
 
-/// Returns the status this host reports to other hosts.
+/// Returns the status this host reports to other hosts: its role and the protocol it speaks.
 pub fn host_status() -> HostStatus {
-    HOST_STATUS
+    let role = HOST_STATUS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone()
+        .clone();
+    HostStatus {
+        following: role.following,
+        epoch: role.epoch,
+        sacn_cid: role.sacn_cid,
+        show_open: role.show_open,
+        protocol: own_protocol(),
+        name: machine_name(),
+    }
 }
 
 /// Records the port this host's server listens on.
@@ -389,6 +613,9 @@ pub enum BackupRefusal {
     /// The request does not carry the key this host shares with its backup, as after another
     /// backup paired; the backup must pair again.
     NotPaired,
+    /// The backup speaks another protocol, or names none as builds before the check do, so what
+    /// this host would send could be misread.
+    Incompatible,
 }
 
 /// Checks a request from a host following this one as its backup. Requests from anything else
@@ -402,6 +629,9 @@ pub fn check_backup_request(headers: &reqwest::header::HeaderMap) -> Result<(), 
     }
     if LEFT_PAIR.load(Ordering::Relaxed) {
         return Err(BackupRefusal::LeftPair);
+    }
+    if !speaks_own_protocol(headers).unwrap_or(false) {
+        return Err(BackupRefusal::Incompatible);
     }
     let Some(port) = own_port() else {
         return Ok(());
@@ -433,6 +663,7 @@ pub(crate) fn peer_health(address: String, check: Option<PeerCheck>) -> BackupPe
     let state = peer_state(check, last_request.map(|(since, _)| since));
     BackupPeer {
         address,
+        name: None,
         state,
         last_seen_ms: (state != BackupPeerState::InStep)
             .then_some(last_request.map(|(_, at_ms)| at_ms))
@@ -498,7 +729,8 @@ mod tests {
         assert_eq!(takeover_epoch(7, Some(5)), 8);
     }
 
-    /// A host reads the status an earlier build sends, so it can still rejoin that peer.
+    /// A host reads the status a build from before the protocol check sends, so it can still
+    /// rejoin that peer, and finds that it cannot pair with it.
     #[test]
     fn reads_the_status_of_an_earlier_build() {
         let status: HostStatus = serde_json::from_str(
@@ -507,6 +739,154 @@ mod tests {
         .expect("status should parse");
         assert!(status.show_open);
         assert!(should_rejoin(1, &status));
+        assert_eq!(status.protocol, PairProtocol::default());
+        assert_eq!(status.name, None);
+        let own = env!("CARGO_PKG_VERSION");
+        assert_eq!(
+            incompatibility(&status),
+            Some(format!(
+                "The other machine runs an earlier Nightfall version, which cannot pair with \
+                 Nightfall {own} on this machine. Update Nightfall on the other machine."
+            ))
+        );
+    }
+
+    /// A host reads the role in a status from a later build, whatever that build added or left
+    /// out, so it can still tell a takeover from silence.
+    #[test]
+    fn reads_the_status_of_a_later_build() {
+        let status: HostStatus = serde_json::from_str(
+            r#"{
+                "following": false,
+                "epoch": 4,
+                "protocol": {"version": 9, "showfile_schema": 80, "added_later": [1]},
+                "added_later": {"nested": true}
+            }"#,
+        )
+        .expect("status should parse");
+        assert!(should_rejoin(3, &status));
+        assert_eq!(status.protocol.version, 9);
+        assert_eq!(status.sacn_cid, None);
+    }
+
+    /// The status keeps the field names every build reads. A failure here means the frozen
+    /// format changed, which strands pairs that are updated one computer at a time.
+    #[test]
+    fn status_format_is_frozen() {
+        let status = HostStatus {
+            following: true,
+            epoch: 3,
+            sacn_cid: None,
+            show_open: true,
+            protocol: PairProtocol {
+                version: 1,
+                showfile_schema: 38,
+                nightfall_version: Some("1.2.3".into()),
+            },
+            name: Some("Booth Mac".into()),
+        };
+        assert_eq!(
+            serde_json::to_value(&status).unwrap(),
+            serde_json::json!({
+                "following": true,
+                "epoch": 3,
+                "sacn_cid": null,
+                "show_open": true,
+                "protocol": {
+                    "version": 1,
+                    "showfile_schema": 38,
+                    "nightfall_version": "1.2.3",
+                },
+                "name": "Booth Mac",
+            })
+        );
+        assert_eq!(host_status().protocol.version, PAIR_PROTOCOL_VERSION);
+    }
+
+    /// Hosts pair only when their message version and showfile schema both match. The message
+    /// calls the other host by its machine name, never its address, names both Nightfall versions
+    /// and says which machine to update.
+    #[test]
+    fn pairs_only_with_the_same_protocol() {
+        let protocol = |version, showfile_schema, nightfall: &str| PairProtocol {
+            version,
+            showfile_schema,
+            nightfall_version: Some(nightfall.into()),
+        };
+        let own = protocol(2, 38, "1.1.0");
+        assert_eq!(own.outdated_against(&protocol(2, 38, "1.1.1")), None);
+        let named = |peer: &PairProtocol| own.incompatibility_with(peer, Some("Booth Mac"));
+        assert_eq!(named(&own), None);
+        assert_eq!(
+            own.outdated_against(&protocol(1, 38, "1.0.0")),
+            Some(Outdated::Peer)
+        );
+        assert_eq!(
+            own.outdated_against(&protocol(2, 37, "1.0.0")),
+            Some(Outdated::Peer)
+        );
+        assert_eq!(
+            own.outdated_against(&protocol(2, 39, "1.2.0")),
+            Some(Outdated::ThisHost)
+        );
+        // A newer message version outweighs an older schema.
+        assert_eq!(
+            own.outdated_against(&protocol(3, 30, "1.2.0")),
+            Some(Outdated::ThisHost)
+        );
+        assert_eq!(
+            named(&protocol(1, 38, "1.0.0")).as_deref(),
+            Some(
+                "Booth Mac runs Nightfall 1.0.0, which cannot pair with Nightfall 1.1.0 on this \
+                 machine. Update Nightfall on Booth Mac."
+            )
+        );
+        assert_eq!(
+            named(&protocol(3, 38, "1.2.0")).as_deref(),
+            Some(
+                "Booth Mac runs Nightfall 1.2.0, which cannot pair with Nightfall 1.1.0 on this \
+                 machine. Update Nightfall on this machine."
+            )
+        );
+        // Two builds of one version can differ too, and then the message says which is earlier.
+        assert_eq!(
+            named(&protocol(3, 38, "1.1.0")).as_deref(),
+            Some(
+                "Booth Mac runs a later build of Nightfall 1.1.0 than this machine, and the two \
+                 builds cannot pair. Update Nightfall on this machine."
+            )
+        );
+        // A name that does not tell the two machines apart is not used.
+        assert_eq!(
+            distinct_peer_name(Some("Booth Mac"), Some("FOH Mac")),
+            Some("Booth Mac")
+        );
+        assert_eq!(
+            distinct_peer_name(Some("Booth Mac"), None),
+            Some("Booth Mac")
+        );
+        assert_eq!(
+            distinct_peer_name(Some("booth mac"), Some("Booth Mac")),
+            None
+        );
+        assert_eq!(distinct_peer_name(Some("localhost"), Some("FOH Mac")), None);
+        assert_eq!(distinct_peer_name(None, Some("FOH Mac")), None);
+        // The rows of the pair show the same name, taken from the other machine's status.
+        let named = HostStatus {
+            name: Some("Booth Mac".into()),
+            ..HostStatus::default()
+        };
+        assert_eq!(peer_name(&named), Some("Booth Mac".to_string()));
+        assert_eq!(peer_name(&HostStatus::default()), None);
+        // A machine that reports no name is never called by its address.
+        assert_eq!(
+            own.incompatibility_with(&protocol(1, 38, "1.0.0"), None)
+                .as_deref(),
+            Some(
+                "The other machine runs Nightfall 1.0.0, which cannot pair with Nightfall 1.1.0 \
+                 on this machine. Update Nightfall on the other machine."
+            )
+        );
     }
 
     /// A primary rejoins only a peer that runs as a primary with a newer epoch.
@@ -515,8 +895,8 @@ mod tests {
         let peer = |following, epoch| HostStatus {
             following,
             epoch,
-            sacn_cid: None,
             show_open: true,
+            ..HostStatus::default()
         };
         assert!(should_rejoin(1, &peer(false, 2)));
         assert!(!should_rejoin(2, &peer(false, 2)));
@@ -533,8 +913,8 @@ mod tests {
         let host = |following, epoch| HostStatus {
             following,
             epoch,
-            sacn_cid: None,
             show_open: true,
+            ..HostStatus::default()
         };
         assert!(should_ask_to_step_down(2, &host(false, 1)));
         assert!(!should_ask_to_step_down(2, &host(false, 2)));
@@ -582,8 +962,27 @@ mod tests {
             let mut headers = reqwest::header::HeaderMap::new();
             headers.insert(BACKUP_PORT_HEADER, "3001".parse().unwrap());
             headers.insert(reqwest::header::COOKIE, cookie.parse().unwrap());
+            headers.insert(
+                PAIR_PROTOCOL_HEADER,
+                own_protocol().header_value().parse().unwrap(),
+            );
             headers
         };
+        // A backup that names another protocol, or none as earlier builds do, is refused even
+        // with the key, while a client's request names none and is not this check's business.
+        let mut other_build = request("nightfall_pairing_3000=pair-key");
+        other_build.insert(PAIR_PROTOCOL_HEADER, "0/0".parse().unwrap());
+        assert_eq!(
+            check_backup_request(&other_build),
+            Err(BackupRefusal::Incompatible)
+        );
+        assert_eq!(speaks_own_protocol(&other_build), Some(false));
+        other_build.remove(PAIR_PROTOCOL_HEADER);
+        assert_eq!(
+            check_backup_request(&other_build),
+            Err(BackupRefusal::Incompatible)
+        );
+        assert_eq!(speaks_own_protocol(&other_build), None);
         assert_eq!(
             check_backup_request(&request("a=b; nightfall_pairing_3000=pair-key")),
             Ok(())

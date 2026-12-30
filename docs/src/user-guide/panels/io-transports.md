@@ -61,7 +61,7 @@ To set one up:
 1. On the backup, open the **Showfiles** dialog, which also appears when Nightfall starts, and enter the primary's address, such as `192.168.1.20:3030`, under **Follow a primary**. Use the port the primary's backend listens on.
 1. Enter the primary's PIN and select **Follow primary**. A primary on the same computer does not need a PIN.
 
-The backup first checks that the primary answers and accepts the PIN. If it does not, the backup stays as it was and says why, such as a wrong PIN or an address it cannot reach. Once it accepts, the two computers share a key that keeps them paired with each other, so neither needs a PIN again, even after a restart, a takeover or **New PIN**. Only **Leave the pair** on either computer ends that.
+The backup first checks that the primary answers, runs a Nightfall version it can pair with, and accepts the PIN. If it does not, the backup stays as it was and says why, such as a wrong PIN, an address it cannot reach, or which computer to update. Once it accepts, the two computers share a key that keeps them paired with each other, so neither needs a PIN again, even after a restart, a takeover or **New PIN**. Only **Leave the pair** on either computer ends that.
 
 While it follows the primary, the backup:
 
@@ -96,7 +96,7 @@ The backup checks on the primary twice a second. When **Take over automatically*
 
 A backup only takes over on its own after it has reached the primary and loaded its show since it last started.
 
-The top of **Failover** lists the pair, one row per role, with **this machine** in place of this computer's address and the other computer's state and latency, for example `BACKUP 192.168.1.21:3030: synchronized, 2 ms latency`:
+The top of **Failover** lists the pair, one row per role, with **this machine** for this computer and the other computer's name, state and latency, for example `BACKUP Booth Mac: synchronized, 2 ms latency`. A row shows the other computer's address until that computer answers with its name, or when both computers have the same name:
 
 - **Synchronized**: the backup holds the primary's current show and live state.
 - **Pending sync**: the backup answers but has not copied the primary's live state recently, as while it loads a show; the time it was last in step follows.
@@ -104,6 +104,8 @@ The top of **Failover** lists the pair, one row per role, with **this machine** 
 - **Unreachable**: the other computer does not answer.
 - **Also sending as primary**: both computers send output. On the one that should stop, open the **Showfiles** dialog and follow the other as its primary.
 - **Standalone**: no backup follows this computer.
+
+Update Nightfall on both computers of a pair together, and not during a show. Most updates change what the two exchange, and two versions that cannot pair are not a pair, even if the computers were paired before the update. As soon as each finds the other on such a version, it stops treating it as its primary or backup and says which computer to update. The backup closes its copy of the show and returns to the welcome screen, and the primary keeps running its show without a backup. Once both run versions that pair, follow the primary from the backup again with the PIN.
 
 A takeover, and an old primary stepping down, also show a message on every connected device. If a device loses its connection to the primary, the connection message offers **Open the backup**, which opens the backup's address.
 
