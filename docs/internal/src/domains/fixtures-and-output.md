@@ -332,6 +332,10 @@ A console universe is Nightfall's internal 512-channel address space, numbered f
 
 A saved USB target names its adapter by serial number and USB port. Whenever the saved targets or the attached adapters change, the USB output plugin resolves every saved target against them and sends each target's status to clients. A target follows its adapter to another port only when no other attached adapter reports the same serial and no other unresolved target wants it. Some cloned adapters report the same serial, so the plugin can tell them apart only by port. When one such adapter could belong to two saved targets, both wait, and a notification asks the operator which output it drives. The built-in `udmx` target uses the first uDMX interface that no other target claims or waits for.
 
+The USB service scans at startup and when devices connect or disconnect. A periodic scan catches changes the operating system missed. The service gives each attachment a temporary ID and sends the engine the device list and IDs together. The engine labels each frame with the ID it chose from that list. The worker opens the adapter on its first frame and reuses the handle while output continues.
+
+When the service detects a disconnect, it drops the handle and retires the ID. An adapter plugged into the same port gets a new ID, even if it reports the same serial number. The worker discards frames with retired IDs until the engine publishes a frame for the new attachment.
+
 The `ConsoleDmxUniverses` resource holds two numbering spaces:
 
 - Console universes, keyed by console universe number. They hold fixture values at their console addresses, manual `channel` writes, and input routed to the console.
@@ -470,6 +474,7 @@ An intensity master at 50% on `Par 1` would halve the intensity to 63.75, which 
 | Stale input handling | `crates/fixtures/src/stale_inputs.rs` |
 | Combining several senders of one input universe | `crates/io/src/input/source_merge.rs` |
 | USB DMX drivers | `crates/output_usb/src/driver.rs`, `udmx.rs`, `usb_pro.rs`, `open_dmx.rs` in the same folder |
+| USB discovery and attachment lifetimes | `crates/output_usb/src/service.rs`, `crates/output_usb/src/device_list.rs` |
 | Resolving saved USB targets to attached adapters | `crates/output_usb/src/targets.rs`, `crates/output_usb/src/target_alerts.rs` |
 | Output transports and target IDs | `crates/io/src/lib.rs` |
 | Input signal loss and universe sync settings | `crates/io/src/settings.rs` |

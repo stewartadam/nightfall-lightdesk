@@ -33,7 +33,7 @@ impl IngressCommand for UsbDmxCommand {}
 /// Applies USB DMX commands to the showfile's USB outputs and finishes each command.
 pub(crate) fn handle_usb_dmx_commands(
     mut commands: MessageReader<CommandEnvelope<UsbDmxCommand>>,
-    devices: Res<AvailableUsbDmxDevices>,
+    inventory: Res<AvailableUsbDmxDevices>,
     states: Res<UsbDmxTargetStates>,
     mut settings: ResMut<IoRuntimeSettings>,
     mut responder: CommandResponder,
@@ -41,7 +41,7 @@ pub(crate) fn handle_usb_dmx_commands(
     for envelope in commands.read() {
         let response = match &envelope.command {
             UsbDmxCommand::AssignDevice(assignment) => {
-                match assign_device(assignment, &devices.0, &states, &settings) {
+                match assign_device(assignment, &inventory.devices, &states, &settings) {
                     Ok(updated) => {
                         settings.usb_dmx_outputs = updated;
                         responder.succeed(envelope.command_id)

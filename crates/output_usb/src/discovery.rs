@@ -82,7 +82,7 @@ pub(crate) fn discover_devices() -> Option<Vec<DiscoveredDevice>> {
         Err(error) => {
             tracing::warn!(
                 ?error,
-                "Could not enumerate USB DMX devices; treating none as connected"
+                "Could not enumerate USB DMX devices; retrying discovery"
             );
             return None;
         }

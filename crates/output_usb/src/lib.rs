@@ -13,10 +13,9 @@
 
 #![warn(missing_docs)]
 
-use std::sync::mpsc::{Receiver, TryRecvError};
-
 use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
+use device_list::refresh_available_usb_dmx_devices;
 use nightfall_engine::prelude::*;
 use nightfall_io::prelude::{IoRuntimeSettings, IoStateSync, TransportRuntimePolicy};
 
@@ -50,55 +49,10 @@ pub mod prelude {
 /// Plugin for adding USB DMX output to the app
 pub struct OutputUsbDmxPlugin;
 
-/// Receiver for compatible USB DMX hotplug notifications from the output service.
-struct UsbDmxHotplugNotifications {
-    event_rx: Receiver<()>,
-    disconnected: bool,
-}
-
 /// Retimes the USB DMX output worker whenever IO settings change, including a showfile load
 /// replacing them, so USB devices are written on the same ticks as network DMX output.
 fn sync_usb_dmx_output_rate(settings: Res<IoRuntimeSettings>) {
     service::process_usb_dmx_output_service().sync_with_settings(&settings);
-}
-
-/// Refreshes the USB DMX device list after output-service hotplug events.
-fn refresh_available_usb_dmx_devices(
-    mut available_usb_dmx_devices: ResMut<AvailableUsbDmxDevices>,
-    mut notifications: NonSendMut<UsbDmxHotplugNotifications>,
-) {
-    if notifications.disconnected {
-        return;
-    }
-
-    let mut saw_event = false;
-    loop {
-        match notifications.event_rx.try_recv() {
-            Ok(()) => saw_event = true,
-            Err(TryRecvError::Empty) => break,
-            Err(TryRecvError::Disconnected) => {
-                tracing::warn!(
-                    "USB hotplug notification stream disconnected; USB device list will not auto-refresh"
-                );
-                notifications.disconnected = true;
-                break;
-            }
-        }
-    }
-
-    if !saw_event {
-        return;
-    }
-
-    let next_devices = AvailableUsbDmxDevices::scan();
-    if *available_usb_dmx_devices != next_devices {
-        tracing::info!(
-            previous_count = available_usb_dmx_devices.0.len(),
-            current_count = next_devices.0.len(),
-            "USB DMX devices changed"
-        );
-        *available_usb_dmx_devices = next_devices;
-    }
 }
 
 impl Plugin for OutputUsbDmxPlugin {
@@ -110,11 +64,8 @@ impl Plugin for OutputUsbDmxPlugin {
         app.init_resource::<TransportRuntimePolicy>();
         let usb_service = service::process_usb_dmx_output_service();
         let _ = usb_service.ensure_started();
-        app.insert_resource(AvailableUsbDmxDevices::scan());
-        app.insert_non_send(UsbDmxHotplugNotifications {
-            event_rx: usb_service.subscribe_hotplug_events(),
-            disconnected: false,
-        });
+        app.init_resource::<AvailableUsbDmxDevices>();
+        app.insert_resource(usb_service.subscribe_inventory());
         app.insert_resource(usb_service.client());
         app.init_resource::<UsbDmxTargetStates>();
         register_client_command::<UsbDmxCommand>(app, Undo::Skipped);
@@ -124,7 +75,7 @@ impl Plugin for OutputUsbDmxPlugin {
                 .in_set(EventHandling)
                 .before(IoStateSync),
         );
-        // Device scans are polled once per update, not on every rerun of the command schedule.
+        // Resolve targets against one snapshot for the whole update and render.
         app.add_systems(
             Update,
             refresh_available_usb_dmx_devices.after(CommandApplication),
