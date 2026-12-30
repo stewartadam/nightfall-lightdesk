@@ -99,6 +99,46 @@ test("named save asks before replacing another show", async ({
   }
 });
 
+/** An explicit /f saves without a dialog and still leaves the previous show recoverable. */
+test("forced save replaces a quoted name without prompting", async ({
+  backendSlot,
+  page,
+}) => {
+  const source = await prepareFreshBackendShowfile(backendSlot.backendPort);
+  await page.addInitScript((name) => {
+    window.localStorage.setItem("nightfall.currentShowfileName", name);
+  }, source);
+  await page.goto("/?startup:draftRecovery=false");
+  await waitForDockviewApp(page);
+  const input = page.getByRole("textbox", {
+    name: "Command input",
+    exact: true,
+  });
+  for (const [command, name] of [
+    ['save "foo bar"', "foo bar"],
+    ["save rehearsal", "rehearsal"],
+    ['save "foo bar" /f', "foo bar"],
+  ]) {
+    await input.fill(command);
+    await input.press("Enter");
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          localStorage.getItem("nightfall.currentShowfileName"),
+        ),
+      )
+      .toBe(name);
+    await expect(page.getByRole("dialog", { name: /Replace/ })).toBeHidden();
+  }
+  const dialog = await openShowfileDialog(page);
+  await expect(
+    dialog.getByRole("button", { name: "Restore showfile foo bar" }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: test.info().outputPath("forced-save.png"),
+  });
+});
+
 /** Verifies deleting, restoring, and emptying the trash against a real backend. */
 test("deletes, restores, and empties showfile trash", async ({
   backendSlot,

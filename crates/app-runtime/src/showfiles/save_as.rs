@@ -151,7 +151,9 @@ impl OverwriteApprovals {
             }
             return Err(save_error(CHANGED));
         }
-        if destination.previous.is_none() {
+        if destination.previous.is_none()
+            || matches!(event.command, ShowfileCommand::ForceSaveNamedShowfile(_))
+        {
             return Ok(destination);
         }
         let token = uuid::Uuid::new_v4().to_string();

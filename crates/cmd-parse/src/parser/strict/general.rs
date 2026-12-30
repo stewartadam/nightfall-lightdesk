@@ -1035,10 +1035,24 @@ pub(super) fn materialize_utility_ast<'i>(
         .consumed_items
         .iter()
         .find(|item| item.slot.slot == SlotId::CommandHead)?;
-    let name = merged_slot_span(ctx.branch, SlotId::ShowfileName)
-        .map(|span| WordAst(&ctx.command_str[span]));
+    let name = if let Some(span) = merged_slot_span(ctx.branch, SlotId::ShowfileName) {
+        let raw = &ctx.command_str[span];
+        let name = match raw.strip_prefix('"') {
+            Some(quoted) => quoted.strip_suffix('"')?,
+            None => raw,
+        };
+        if name.trim().is_empty() || name.contains('"') {
+            return None;
+        }
+        Some(WordAst(name))
+    } else {
+        None
+    };
     let command = match crate::lexicon::tokens::token_id_for_text(head.surface.as_str())? {
-        TokenId::Save => GeneralCommandAst::Save(SaveCommandAst { name }),
+        TokenId::Save => GeneralCommandAst::Save(SaveCommandAst {
+            name,
+            force: merged_slot_span(ctx.branch, SlotId::ForceSave).is_some(),
+        }),
         TokenId::Load => GeneralCommandAst::Load(LoadCommandAst { name }),
         TokenId::New
             if ctx

@@ -220,7 +220,7 @@ flowchart TB
   clean --> bind[Point the draft at the stored files]
 ```
 
-When you save under a different name, Nightfall asks before replacing another show, even if that show has only a draft. If you cancel, both shows stay as they were.
+When you save under a different name, Nightfall asks before replacing another show, even if that show has only a draft. If you cancel, both shows stay as they were. An explicit `/f` after the name skips this question for one save. The engine still stages and checks the replacement.
 
 The engine prepares the new show in a temporary folder with its own copy of the draft and media. It checks the destination again before moving the previous show, including its saves, draft and media, to **Recently deleted** for 7 days. If the final move fails, the engine tries to put the previous show back. The new draft becomes active only after the move succeeds.
 

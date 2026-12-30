@@ -1045,6 +1045,62 @@ fn named_save_after_a_draft_copy_keeps_the_original_mount() {
     nightfall::set_nightfall_data_dir(None);
 }
 
+/// Forcing a named save bypasses only the prompt. Failure preserves both shows and a successful
+/// replacement stays recoverable, while saving the same name adds a revision.
+#[test]
+fn forced_save_keeps_recovery_and_normal_save_behavior() {
+    let (_guard, _root) = managed_show_fixture();
+    let mut world = setup_world();
+    let target = save_managed_show("foo bar", &collect_snapshot(&mut world));
+    let root = target.parent().unwrap();
+    let old = draft_dir_in_show(&target).join("old");
+    std::fs::write(&old, b"original").unwrap();
+    let active = showfile_draft_dir_path(None).unwrap();
+    std::fs::create_dir_all(&active).unwrap();
+    nightfall::set_active_show_data_dir(&active);
+    let mut send = save_commands(&mut world);
+    let command = ShowfileCommand::ForceSaveNamedShowfile("foo bar".into());
+    let writer = nightfall_showfile_storage::ShowStorageWriter::open(&target).unwrap();
+    assert!(matches!(
+        send(&mut world, command.clone()),
+        CommandOutcome::Failed(_)
+    ));
+    assert_eq!(show_data_dir_path().unwrap(), active);
+    assert_eq!(std::fs::read(&old).unwrap(), b"original");
+    assert!(!root.join("trash").exists());
+    drop(writer);
+    for _ in 0..2 {
+        assert!(matches!(
+            send(&mut world, command.clone()),
+            CommandOutcome::Succeeded { .. }
+        ));
+    }
+    assert_eq!(world.resource::<CurrentShowfile>().name(), Some("foo bar"));
+    assert_eq!(revisions::open(&target).unwrap().saved().count(), 2);
+    let entries = trash::list_deleted_showfiles_in_root(root, trash::now_ms()).unwrap();
+    assert_eq!(entries.len(), 1);
+    assert!(matches!(
+        send(
+            &mut world,
+            ShowfileCommand::ForceSaveNamedShowfile(" ".into())
+        ),
+        CommandOutcome::Failed(_)
+    ));
+    let restored =
+        restore_trashed_showfile_in_root(root, &entries[0].id, Some("Original")).unwrap();
+    assert_eq!(
+        std::fs::read(
+            showfile_draft_dir_path(Some(&restored))
+                .unwrap()
+                .join("old")
+        )
+        .unwrap(),
+        b"original"
+    );
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
 /// A free name needs no approval. Later plain and same-name saves append revisions as usual.
 #[test]
 fn named_save_preserves_ordinary_saves() {

@@ -24,6 +24,12 @@ pub(super) fn effective_save_showfile_name(
     match command {
         ShowfileCommand::SaveNamedShowfile(name)
         | ShowfileCommand::OverwriteShowfile { name, .. } => current_showfile_name(Some(name)),
+        ShowfileCommand::ForceSaveNamedShowfile(name) => {
+            if name.trim().is_empty() {
+                return Err("Give the show a name before using /f.".into());
+            }
+            current_showfile_name(Some(name))
+        }
         ShowfileCommand::SaveShowfile => Ok(current_showfile.name().map(str::to_string)),
         _ => Ok(None),
     }
@@ -76,6 +82,7 @@ pub fn handle_events(
 
             ShowfileCommand::SaveShowfile
             | ShowfileCommand::SaveNamedShowfile(_)
+            | ShowfileCommand::ForceSaveNamedShowfile(_)
             | ShowfileCommand::OverwriteShowfile { .. } => {
                 if *app_state.get() != AppState::Ready {
                     fail_showfile_command(

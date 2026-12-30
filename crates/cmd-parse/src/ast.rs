@@ -737,6 +737,8 @@ pub struct HelpCommandAst;
 #[derive(Debug, Clone, PartialEq)]
 pub struct SaveCommandAst<'i> {
     pub name: Option<WordAst<'i>>,
+    /// An explicit /f allows replacing another show without waiting for confirmation.
+    pub force: bool,
 }
 
 /// Command that loads a showfile.

@@ -72,4 +72,6 @@ redo
 
 Clear removes programmer state; inspect Programmer to confirm values have been released. The Programmer toolbar additionally exposes a staged clear action that clears selection before values. Saving persists the current showfile. Undo and redo apply to recorded editing operations, not every live playback action.
 
+Use `save "foo bar"` to save under a name that contains spaces. If another show has that name, Nightfall asks before replacing it. Use `save "foo bar" /f` to skip the question for this save. You can restore the previous show, including its draft and media, from **Recently deleted** for seven days.
+
 Console keeps command history and reports errors. Use the UI's completion suggestions for less common commands rather than guessing object names or option syntax. The application menu's **Keyboard Shortcuts** reference shows the active shortcuts for your platform.
