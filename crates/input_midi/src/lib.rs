@@ -387,10 +387,11 @@ fn handle_midi_events(
         };
         for mapping in mappings.lookup(event.device, event.source) {
             tracing::debug!(?event, action = ?mapping.action, "MIDI mapping matched");
-            let Some((action, input)) = edges.resolve(
+            let Some(invocation) = edges.resolve(
                 &registry,
                 mapping.id,
                 ActionSurface::Midi,
+                || format!("MIDI {}", connected.name),
                 &mapping.action,
                 mapping.behavior,
                 event.signal,
@@ -398,11 +399,7 @@ fn handle_midi_events(
             ) else {
                 continue;
             };
-            invocations.write(
-                ActionInvocation::new(action, ActionSurface::Midi, input)
-                    .with_source(format!("MIDI {}", connected.name))
-                    .with_received_at(event.received_at),
-            );
+            invocations.write(invocation.with_received_at(event.received_at));
         }
     }
 }
@@ -1205,8 +1202,28 @@ mod tests {
         app.world_mut()
             .resource_mut::<Messages<ActionInvocation>>()
             .drain()
-            .map(|invocation| (invocation.action.id.as_str().to_string(), invocation.input))
+            .map(|invocation| {
+                assert_eq!(invocation.surface, ActionSurface::Midi);
+                assert_eq!(invocation.source.as_deref(), Some("MIDI Pad"));
+                assert!(invocation.hold_id.is_some());
+                (invocation.action.id.as_str().to_string(), invocation.input)
+            })
             .collect()
+    }
+
+    /// Deleting a pressed mapping must release the same holder even after lookup stops matching.
+    #[test]
+    fn deleting_a_held_mapping_releases_it() {
+        let mut app = midi_dispatch_app(vec![hold_mapping(4)]);
+        play_notes(&mut app, &[(0x90, 100)]);
+        submit_command(&mut app, MidiCommand::DeleteMapping(Uuid::from_u128(4)));
+        app.update();
+        take_result(&mut app);
+        assert_eq!(
+            dispatched_releases(&mut app),
+            vec![("test.stop".to_string(), ActionInput::Trigger)]
+        );
+        assert!(play_notes(&mut app, &[(0x80, 0)]).is_empty());
     }
 
     /// Verifies editing a held pad's mapping, such as its LED colour, runs the release

@@ -243,10 +243,12 @@ fn handle_osc_events(
     for event in events.read() {
         let osc_event = &event.event;
         for mapping in mappings.lookup(osc_event) {
-            let Some((action, input)) = edges.resolve(
+            let host = sender_host(&osc_event.source);
+            let Some(invocation) = edges.resolve(
                 &registry,
-                EdgeKey::new(mapping.id).with_sender(sender_host(&osc_event.source)),
+                EdgeKey::new(mapping.id).with_sender(&host),
                 ActionSurface::Osc,
+                || format!("OSC {host}"),
                 &mapping.action,
                 mapping.behavior,
                 mapping.signal(osc_event),
@@ -254,11 +256,7 @@ fn handle_osc_events(
             ) else {
                 continue;
             };
-            invocations.write(
-                ActionInvocation::new(action, ActionSurface::Osc, input)
-                    .with_source(format!("OSC {}", sender_host(&osc_event.source)))
-                    .with_received_at(event.received_at),
-            );
+            invocations.write(invocation.with_received_at(event.received_at));
         }
     }
 }
@@ -799,6 +797,54 @@ mod tests {
                 nightfall_actions::ActionInput::Trigger
             )]
         );
+    }
+
+    /// Removing a shared OSC mapping releases each hold with its own sender and press ID.
+    #[test]
+    fn deleting_a_flash_mapping_releases_each_sender() {
+        let id = Uuid::from_u128(5);
+        let mut app = osc_dispatch_app(vec![OscMapping {
+            id,
+            arg_index: Some(0),
+            action: nightfall_actions::ActionReference::new("test.level", serde_json::json!({})),
+            behavior: nightfall_actions::ControlBehavior::Flash,
+            ..test_mapping()
+        }]);
+        for source in ["10.0.0.1:9000", "10.0.0.2:9000"] {
+            app.world_mut().write_message(OscInput {
+                event: OscLastEvent {
+                    source: source.to_owned(),
+                    ..test_event(OscType::Float(1.0))
+                },
+                received_at: std::time::Instant::now(),
+            });
+        }
+        app.update();
+        let presses = app
+            .world_mut()
+            .resource_mut::<Messages<ActionInvocation>>()
+            .drain()
+            .collect::<Vec<_>>();
+        assert_eq!(presses.len(), 2);
+        assert_ne!(presses[0].source, presses[1].source);
+        submit_command(&mut app, OscCommand::DeleteMapping(id));
+        app.update();
+        take_result(&mut app);
+        app.add_systems(Update, nightfall_actions::dispatch_forgotten_releases);
+        app.update();
+        let releases = app
+            .world_mut()
+            .resource_mut::<Messages<ActionInvocation>>()
+            .drain()
+            .collect::<Vec<_>>();
+        assert_eq!(releases.len(), 2);
+        for press in presses {
+            assert!(releases.iter().any(|release| {
+                release.input == nightfall_actions::ActionInput::Release
+                    && release.source == press.source
+                    && release.hold_id == Some(press.invocation_id)
+            }));
+        }
     }
 
     /// Verifies two senders pressing and releasing a source-less Release binding in an

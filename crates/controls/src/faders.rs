@@ -2259,6 +2259,7 @@ mod tests {
         CommandOrigin::Automation {
             surface: "MIDI".to_string(),
             source: Some("pad".to_string()),
+            hold_id: Some(uuid::Uuid::from_u128(1)),
         }
     }
 
@@ -2428,6 +2429,69 @@ mod tests {
         );
         assert!(!is_flashing(&app));
         assert_eq!(take_clip_operations(&mut app), [(false, 5)]);
+    }
+
+    /// A forgotten hold must release its own Swop through the registry and command tracker,
+    /// without releasing a second pad with the same label or a web client.
+    #[test]
+    fn forgotten_pad_releases_only_its_own_swop() {
+        use nightfall_actions::{
+            ActionInvocationHandling, ActionRegistry, ActionSurface, ActionsPlugin,
+            ControlBehavior, SourceEdgeStates, SourceSignal,
+        };
+
+        let mut app = flash_app(FaderAssignment::Clip(5), FaderButtonMode::Swop);
+        app.add_plugins(ActionsPlugin);
+        app.add_message::<FaderUpdate>();
+        app.configure_sets(
+            Update,
+            ActionInvocationHandling.before(expand_fader_button_commands),
+        );
+        crate::actions::register_control_actions(&mut app);
+        spawn_clip(&mut app, 5, Some(Source::Fx(uuid::Uuid::nil())), false);
+        let first = uuid::Uuid::from_u128(1);
+        let second = uuid::Uuid::from_u128(2);
+        let pad = |app: &mut App, binding: uuid::Uuid, pressed: bool| {
+            let invocation =
+                app.world_mut()
+                    .resource_scope(|world, mut edges: Mut<SourceEdgeStates>| {
+                        edges
+                            .resolve(
+                                world.resource::<ActionRegistry>(),
+                                binding,
+                                ActionSurface::Midi,
+                                || if pressed { "MIDI Pad" } else { "MIDI Renamed" }.to_owned(),
+                                &crate::actions::fader_button_action(1),
+                                ControlBehavior::Hold,
+                                SourceSignal::Button(pressed),
+                                false,
+                            )
+                            .unwrap()
+                    });
+            app.world_mut().write_message(invocation);
+            app.update();
+        };
+
+        pad(&mut app, first, true);
+        assert!(is_flashing(&app));
+        pad(&mut app, second, true);
+        app.world_mut()
+            .resource_mut::<SourceEdgeStates>()
+            .forget(first);
+        app.update();
+        assert!(is_flashing(&app));
+        pad(&mut app, second, false);
+        assert!(!is_flashing(&app));
+
+        press_web(&mut app);
+        pad(&mut app, first, true);
+        app.world_mut()
+            .resource_mut::<SourceEdgeStates>()
+            .forget(first);
+        app.update();
+        assert!(is_flashing(&app));
+        release_web(&mut app);
+        assert!(!is_flashing(&app));
     }
 
     /// Verifies a client that disconnects while holding a flash lets go of it.

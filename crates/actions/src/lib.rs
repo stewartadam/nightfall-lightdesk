@@ -539,6 +539,7 @@ mod tests {
             CommandOrigin::Automation {
                 surface: "OSC".to_string(),
                 source: Some("OSC 127.0.0.1:9000".to_string()),
+                hold_id: None,
             }
         );
     }
@@ -724,6 +725,7 @@ mod tests {
                     world.resource::<ActionRegistry>(),
                     binding,
                     ActionSurface::Midi,
+                    || "MIDI Pad".to_owned(),
                     &action,
                     ControlBehavior::Flash,
                     SourceSignal::Button(pressed),
@@ -731,12 +733,8 @@ mod tests {
                 )
             },
         );
-        if let Some((action, input)) = resolved {
-            app.world_mut().write_message(ActionInvocation::new(
-                action,
-                ActionSurface::Midi,
-                input,
-            ));
+        if let Some(invocation) = resolved {
+            app.world_mut().write_message(invocation);
         }
         app.update();
     }

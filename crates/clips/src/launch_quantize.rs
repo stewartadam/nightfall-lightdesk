@@ -334,11 +334,13 @@ mod tests {
         assert!(origin_follows_launch_quantize(&CommandOrigin::Automation {
             surface: ActionSurface::Midi.label().to_owned(),
             source: None,
+            hold_id: None,
         }));
         assert!(!origin_follows_launch_quantize(
             &CommandOrigin::Automation {
                 surface: ActionSurface::Timeline.label().to_owned(),
                 source: None,
+                hold_id: None,
             }
         ));
         assert!(!origin_follows_launch_quantize(&CommandOrigin::Remote(

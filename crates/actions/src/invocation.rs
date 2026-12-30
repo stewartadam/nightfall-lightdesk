@@ -159,6 +159,8 @@ pub struct ActionInvocation {
     pub input: ActionInput,
     /// Optional human-readable source detail for diagnostics and UI feedback.
     pub source: Option<String>,
+    /// The press shared by a controller's paired invocations, even across a device rename.
+    pub hold_id: Option<InvocationId>,
     /// When the surface received the input that produced this invocation, if it recorded
     /// it. Timing-sensitive actions such as tap tempo use it instead of the frame time at
     /// which the invocation is dispatched.
@@ -176,6 +178,7 @@ impl ActionInvocation {
             surface,
             input,
             source: None,
+            hold_id: None,
             received_at: None,
             completes_command: None,
         }

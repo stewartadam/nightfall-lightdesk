@@ -144,6 +144,9 @@ pub enum CommandOrigin {
         surface: String,
         /// Optional detail identifying the specific source, such as a device or mapping.
         source: Option<String>,
+        /// The live press being held or released. Holds never cross a show load.
+        #[serde(skip)]
+        hold_id: Option<Uuid>,
     },
 }
 

@@ -216,7 +216,9 @@ pub fn origin_label(origin: &CommandOrigin) -> String {
         CommandOrigin::WebUi => "Web UI".to_string(),
         CommandOrigin::Cli => "Command line".to_string(),
         CommandOrigin::Remote(source) => source.clone(),
-        CommandOrigin::Automation { surface, source } => match source {
+        CommandOrigin::Automation {
+            surface, source, ..
+        } => match source {
             Some(source) => format!("{surface}: {source}"),
             None => surface.clone(),
         },
