@@ -26,6 +26,7 @@ pub mod commands;
 mod export;
 pub mod geometry;
 pub mod http;
+mod ids;
 pub mod placement;
 pub mod plan;
 pub mod preview;

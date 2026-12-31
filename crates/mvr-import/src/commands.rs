@@ -24,11 +24,11 @@ use nightfall_scene_objects::prelude::*;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::plan::{ImportPlan, ShowFixture, ShowFixtures, ShowGroup, plan_import};
-use crate::preview::{RigImportOptions, RigImportPreview};
+use crate::plan::{IdExhausted, ImportPlan, ShowFixture, ShowFixtures, ShowGroup, plan_import};
+use crate::preview::{DroppedKind, RigImportOptions, RigImportPreview};
 use crate::rig::{RigFile, RigPatch, RigScenery};
 use crate::scenery::{PlannedScenery, ShowSceneObject};
-use crate::sessions::RigImportSessions;
+use crate::sessions::{RigImportSessions, ShowRevisions};
 
 /// Commands for importing a rig the upload route has read.
 #[derive(Debug, Clone, Serialize, Deserialize, EnginePayload)]
@@ -87,6 +87,33 @@ pub struct ShowState<'w> {
 }
 
 impl ShowState<'_> {
+    /// Records the starting point for checking edits to existing import targets.
+    fn revisions(&self) -> ShowRevisions {
+        ShowRevisions {
+            fixtures: self.fixtures.inner.revision(),
+            groups: self.groups.revision(),
+            scenery: self.scene_objects.revision(),
+        }
+    }
+
+    /// Two previews can both say "moved" even if someone moved the fixture again.
+    fn updates_changed(&self, since: ShowRevisions, rig: &RigFile, plan: &ImportPlan) -> bool {
+        let fixtures = self.fixtures.inner.changes_since(since.fixtures);
+        let scenery = self.scene_objects.changes_since(since.scenery);
+        plan.updates
+            .iter()
+            .any(|update| fixtures.contains(&rig.fixtures[update.index].uid))
+            || plan
+                .remove_fixtures
+                .iter()
+                .any(|uid| fixtures.contains(uid))
+            || plan
+                .scenery
+                .objects
+                .iter()
+                .any(|object| object.existing && scenery.contains(&rig.scenery[object.index].uid))
+    }
+
     /// Reads the fixtures with their console patch, and the groups.
     fn snapshot(&self) -> ShowFixtures {
         let mut patches: std::collections::HashMap<Uuid, (Vec<RigPatch>, bool)> =
@@ -227,17 +254,37 @@ fn log_lifecycle(result: Result<(), CommandLifecycleError>) {
 
 /// Plans importing a read rig with `options` against the current show and stages the plan
 /// as the session's only committable one, returning its preview with the new plan ID.
-/// Returns `None` when the session is unknown or was dropped.
+/// Fails if the session expired or the show cannot fit the requested objects.
 pub fn stage_plan(
     session: Uuid,
     options: &RigImportOptions,
     sessions: &RigImportSessions,
     library: &FixtureLibraryManager,
     show: &ShowState,
-) -> Option<RigImportPreview> {
-    let rig = sessions.get(session)?;
-    let plan = plan_import(session, &rig, library, &show.snapshot(), options);
-    sessions.stage(session, options.clone(), plan.preview)
+) -> Result<RigImportPreview, CommandError> {
+    let rig = sessions
+        .get(session)
+        .ok_or_else(|| unknown_session(session))?;
+    let plan = plan_import(session, &rig, library, &show.snapshot(), options).map_err(|error| {
+        sessions.unstage(session);
+        ids_exhausted(error)
+    })?;
+    sessions
+        .stage(session, options.clone(), plan.preview, show.revisions())
+        .ok_or_else(|| unknown_session(session))
+}
+
+/// Reports numbering failure before any changes are dispatched.
+fn ids_exhausted(error: IdExhausted) -> CommandError {
+    CommandError::new("rig_import.ids_exhausted", error.to_string())
+}
+
+/// Asks for another preview when the staged targets no longer match the show.
+fn show_changed() -> CommandError {
+    CommandError::new(
+        "rig_import.show_changed",
+        "The show changed since this preview. Review the import again.",
+    )
 }
 
 /// Returns whether two previews show the same import, comparing them as the client sees
@@ -264,8 +311,8 @@ pub fn handle_rig_import_commands(
         let result = match &event.command {
             RigImportCommand::Preview { session, options } => {
                 match stage_plan(*session, options, &sessions, &library, &show) {
-                    Some(preview) => responder.succeed_with_output(event.command_id, &preview),
-                    None => responder.fail(event.command_id, unknown_session(*session)),
+                    Ok(preview) => responder.succeed_with_output(event.command_id, &preview),
+                    Err(error) => responder.fail(event.command_id, error),
                 }
             }
             RigImportCommand::Discard { session } => {
@@ -302,12 +349,71 @@ impl DeferredGroupStores {
 
 /// The group stores one commit queues once its fixtures are imported.
 struct DeferredGroups {
+    /// Existing objects and free numbers that must still match the preview.
+    targets: DeferredTargets,
     /// Undo group of the commit, which the group stores join.
     undo_id: UndoId,
     /// Commands queued ahead of the groups, whose outcomes all arrive before the groups go.
     queued_first: usize,
     /// One `StoreGroup` command per group.
     stores: Vec<DynEnginePayload>,
+}
+
+/// Group writes and removals can wait a frame for fixture patching. Keep the identities
+/// behind their numeric IDs so a later edit cannot redirect a write or its undo.
+struct DeferredTargets {
+    /// The last changes visible to the preview.
+    since: ShowRevisions,
+    /// Group name to its number and, for updates, the identity being replaced.
+    groups: HashMap<String, (u32, Option<Uuid>)>,
+    /// Scene objects and groups selected for removal.
+    removed: Vec<(DroppedKind, Uuid)>,
+}
+
+impl DeferredTargets {
+    /// Keeps only the targets of commands that may have to wait.
+    fn new(since: ShowRevisions, plan: &ImportPlan) -> Self {
+        Self {
+            since,
+            groups: plan
+                .groups
+                .iter()
+                .map(|group| (group.name.clone(), (group.id, group.existing)))
+                .collect(),
+            removed: plan
+                .preview
+                .dropped
+                .iter()
+                .filter(|row| row.remove && row.kind != DroppedKind::Fixture)
+                .map(|row| (row.kind, row.uid))
+                .collect(),
+        }
+    }
+
+    /// Checks only the affected objects. Unrelated edits can proceed.
+    fn changed(&self, show: &ShowState) -> bool {
+        let groups = show.groups.changes_since(self.since.groups);
+        let scenery = show.scene_objects.changes_since(self.since.scenery);
+        // A new group with the same label would make a previously unique match ambiguous.
+        if !groups.is_empty()
+            && show.groups.iter().any(|group| {
+                groups.contains(&group.identifiers.uid)
+                    && self.groups.contains_key(&group.identifiers.label)
+            })
+        {
+            return true;
+        }
+        self.groups.values().any(|(id, existing)| match existing {
+            Some(uid) => groups.contains(uid),
+            None => show.groups.from_id(*id).is_ok(),
+        }) || self.removed.iter().any(|(kind, uid)| match kind {
+            DroppedKind::Group => {
+                groups.contains(uid) || !show.group_references.dependents(*uid).is_empty()
+            }
+            DroppedKind::SceneObject => scenery.contains(uid),
+            DroppedKind::Fixture => false,
+        })
+    }
 }
 
 /// Replaces each queued rig import commit with a `PatchRig` fixture command and a scene
@@ -328,7 +434,7 @@ pub fn expand_rig_import_commits(
     mut responder: CommandResponder,
 ) {
     // Commits in one frame are planned against what earlier commits will change.
-    let mut show = show_state.snapshot();
+    let mut snapshot = None;
     for envelope in pending.drain() {
         let Some(RigImportCommand::Commit { plan: plan_id }) = envelope
             .payload
@@ -350,16 +456,21 @@ pub fn expand_rig_import_commits(
             continue;
         };
         let options = staged.options;
-        let mut plan = plan_import(staged.session, &rig, &*library, &show, &options);
+        let show = snapshot.get_or_insert_with(|| show_state.snapshot());
+        let mut plan = match plan_import(staged.session, &rig, &*library, show, &options) {
+            Ok(plan) => plan,
+            Err(error) => {
+                log_lifecycle(responder.fail(envelope.command_id, ids_exhausted(error)));
+                continue;
+            }
+        };
         plan.preview.plan = plan_id;
-        if !same_preview(&plan.preview, &staged.preview) {
-            log_lifecycle(responder.fail(
-                envelope.command_id,
-                CommandError::new(
-                    "rig_import.show_changed",
-                    "The show changed since this preview; review the import again",
-                ),
-            ));
+        let targets = DeferredTargets::new(staged.revisions, &plan);
+        if !same_preview(&plan.preview, &staged.preview)
+            || show_state.updates_changed(staged.revisions, &rig, &plan)
+            || targets.changed(&show_state)
+        {
+            log_lifecycle(responder.fail(envelope.command_id, show_changed()));
             continue;
         }
         let commands = match build_import(&rig, &plan, &mut library, &show_state, &options) {
@@ -394,6 +505,7 @@ pub fn expand_rig_import_commits(
             deferred.0.insert(
                 envelope.command_id,
                 DeferredGroups {
+                    targets,
                     undo_id: envelope.undo_id,
                     queued_first: now.len(),
                     stores: after_fixtures,
@@ -418,6 +530,7 @@ pub fn expand_rig_import_commits(
 pub fn release_deferred_group_stores(
     mut pending: ResMut<PendingCommandBuffer>,
     mut deferred: ResMut<DeferredGroupStores>,
+    show: ShowState,
     mut responder: CommandResponder,
 ) {
     let waiting = std::mem::take(&mut deferred.0);
@@ -429,16 +542,23 @@ pub fn release_deferred_group_stores(
             deferred.0.insert(command_id, groups);
             continue;
         }
-        if command.first_error().is_some() {
-            // The commit reports the first error it received, from the fixtures or scenery.
+        let error = if command.first_error().is_some() {
+            Some(CommandError::new(
+                "rig_import.groups_skipped",
+                "Groups and removals were skipped because the import failed",
+            ))
+        } else if groups.targets.changed(&show) {
+            Some(CommandError::new(
+                "rig_import.show_changed",
+                "The show changed during import. Earlier changes were applied. \
+                 Group changes and scene object removals were skipped. Review the import again.",
+            ))
+        } else {
+            None
+        };
+        if let Some(error) = error {
             for _ in &groups.stores {
-                log_lifecycle(responder.fail(
-                    command_id,
-                    CommandError::new(
-                        "rig_import.groups_skipped",
-                        "Groups and removals were skipped because the fixtures could not be imported",
-                    ),
-                ));
+                log_lifecycle(responder.fail(command_id, error.clone()));
             }
             continue;
         }

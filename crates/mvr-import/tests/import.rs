@@ -15,7 +15,7 @@ use std::path::Path;
 use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
 use bevy_ecs::system::RunSystemOnce;
-use nightfall::prelude::{Group, Identifiers};
+use nightfall::prelude::{Group, Identifiers, SelectionExpr, SpatialSelection};
 use nightfall_engine::prelude::*;
 use nightfall_fixture_library::FixtureLibraryManager;
 use nightfall_fixtures::fixture_events::crud_events;
@@ -182,7 +182,8 @@ fn preview_numbers_and_flags_fixtures() {
         &library,
         &show,
         &RigImportOptions::default(),
-    );
+    )
+    .unwrap();
     let preview = &plan.preview;
     assert_eq!(preview.new_fixtures, 2);
     assert_eq!(preview.fixture_types[0].status, FixtureTypeStatus::Embedded);
@@ -222,6 +223,7 @@ fn missing_types_resolve_from_the_library_by_name() {
             &ShowFixtures::default(),
             &RigImportOptions::default(),
         )
+        .unwrap()
         .preview
     };
 
@@ -322,7 +324,8 @@ fn reimport_updates_changed_fixtures() {
         &library,
         &show,
         &RigImportOptions::default(),
-    );
+    )
+    .unwrap();
     let preview = &plan.preview;
     let statuses: Vec<_> = preview.fixtures.iter().map(|f| f.status).collect();
     assert_eq!(
@@ -348,7 +351,7 @@ fn reimport_updates_changed_fixtures() {
         groups: RigGroupSource::Layers,
         ..RigImportOptions::default()
     };
-    let plan = plan_import(Uuid::new_v4(), &rig, &library, &show, &options);
+    let plan = plan_import(Uuid::new_v4(), &rig, &library, &show, &options).unwrap();
     assert_eq!(
         plan.preview.fixtures[0].status,
         FixtureImportStatus::AlreadyInShow
@@ -416,8 +419,9 @@ fn lists_what_the_file_dropped_and_removes_only_picked() {
         ..group(11, "Old boom", Some("plot v1.mvr".into()))
     });
     show.groups[0].rig_source = Some("plot v1.mvr".into());
-    let plan_with =
-        |options: RigImportOptions| plan_import(Uuid::new_v4(), &rig, &library, &show, &options);
+    let plan_with = |options: RigImportOptions| {
+        plan_import(Uuid::new_v4(), &rig, &library, &show, &options).unwrap()
+    };
 
     let kept = plan_with(RigImportOptions::default());
     let rows: Vec<_> = kept
@@ -498,6 +502,7 @@ fn removed_fixture_frees_its_id() {
     );
     let spot_id = |options: RigImportOptions| {
         plan_import(Uuid::new_v4(), &rig, &library, &show, &options)
+            .unwrap()
             .preview
             .fixtures[0]
             .fixture_id
@@ -533,14 +538,13 @@ struct Dispatched {
 #[derive(Resource, Default)]
 struct FailFixtureCommands(bool);
 
-/// Stands in for the engine's dispatch of queued commands: forwards fixture commands to the
-/// fixture handler under their commit's IDs, or fails them when [`FailFixtureCommands`] is
-/// set, and records group and scene object stores and deletes and reports them done.
+/// Records what each commit dispatches and forwards it to the domain handlers, except
+/// when a test injects a fixture failure.
 fn dispatch_pending(
     mut pending: ResMut<PendingCommandBuffer>,
     mut dispatched: ResMut<Dispatched>,
     fail: Res<FailFixtureCommands>,
-    mut fixture_commands: MessageWriter<CommandEnvelope<FixtureCommand>>,
+    mut commands: Commands,
     mut responder: CommandResponder,
 ) {
     for envelope in pending.drain() {
@@ -556,41 +560,37 @@ fn dispatch_pending(
                     .unwrap();
                 continue;
             }
-            fixture_commands.write(CommandEnvelope {
-                command_id: envelope.command_id,
-                undo_id: envelope.undo_id,
-                origin: CommandOrigin::Cli,
-                reply_target: ReplyTarget::Detached,
-                command: command.clone(),
-            });
         } else if let Some(GroupCommand::StoreGroup(group)) = payload.downcast_ref::<GroupCommand>()
         {
             dispatched.groups.push(group.clone());
-            responder.succeed(envelope.command_id).unwrap();
         } else if let Some(GroupCommand::DeleteGroup(id)) = payload.downcast_ref::<GroupCommand>() {
             dispatched.deleted_groups.push(*id);
-            responder.succeed(envelope.command_id).unwrap();
         } else if let Some(SceneObjectCommand::StoreSceneObject(object)) =
             payload.downcast_ref::<SceneObjectCommand>()
         {
             dispatched.scenery.push(object.clone());
-            responder.succeed(envelope.command_id).unwrap();
         } else if let Some(SceneObjectCommand::DeleteSceneObject(id)) =
             payload.downcast_ref::<SceneObjectCommand>()
         {
             dispatched.deleted_scenery.push(*id);
-            responder.succeed(envelope.command_id).unwrap();
         } else {
             panic!("unexpected command");
         }
+        commands.queue(envelope);
     }
 }
 
-/// Builds an app that expands rig import commits, dispatches the commands they turn into
-/// and runs fixture commands, all in one frame.
+/// Runs import expansion and the fixture, group and scene object handlers in order.
 fn import_app(library: FixtureLibraryManager, sessions: RigImportSessions) -> App {
     let mut app = App::new();
+    let mut router = CommandIngressRouter::new();
+    router.register_ingress::<FixtureCommand>();
+    router.register_ingress::<GroupCommand>();
+    router.register_ingress::<SceneObjectCommand>();
+    app.insert_resource(router);
     app.add_message::<CommandEnvelope<FixtureCommand>>();
+    app.add_message::<CommandEnvelope<GroupCommand>>();
+    app.add_message::<CommandEnvelope<SceneObjectCommand>>();
     app.add_message::<CommandResult>();
     app.add_message::<CommandReply>();
     app.add_message::<FinishedCommand>();
@@ -624,6 +624,8 @@ fn import_app(library: FixtureLibraryManager, sessions: RigImportSessions) -> Ap
             expand_rig_import_commits,
             dispatch_pending,
             crud_events,
+            nightfall_programming::groups::events::crud_events,
+            nightfall_scene_objects::events::crud_events,
         )
             .chain(),
     );
@@ -704,17 +706,7 @@ fn preview_wraps_layer_group_ids() {
     let session = sessions.insert(rig);
     let mut app = import_app(empty_library(root.path()), sessions);
     for id in [u32::MAX, 1] {
-        app.world_mut()
-            .resource_mut::<DataProvider<Group>>()
-            .add(Group {
-                identifiers: Identifiers {
-                    id,
-                    uid: Uuid::new_v4(),
-                    label: format!("Existing {id}"),
-                },
-                ..Default::default()
-            })
-            .unwrap();
+        add_group(&mut app, id, &format!("Existing {id}"));
     }
 
     let preview = stage(&mut app, session, RigImportOptions::default());
@@ -730,6 +722,133 @@ fn preview_wraps_layer_group_ids() {
     let groups = &app.world().resource::<Dispatched>().groups;
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].identifiers.id, 2);
+    let stored = app.world().resource::<DataProvider<Group>>();
+    assert_eq!(stored.from_id(2).unwrap().identifiers.label, "Rig");
+}
+
+/// Adds a plain group with an empty selection, returning its permanent identity.
+fn add_group(app: &mut App, id: u32, label: &str) -> Uuid {
+    let uid = Uuid::new_v4();
+    app.world_mut()
+        .resource_mut::<DataProvider<Group>>()
+        .add(Group {
+            identifiers: Identifiers {
+                id,
+                uid,
+                label: label.into(),
+            },
+            selection: SpatialSelection::identity(SelectionExpr::Resolved(Vec::new())),
+            ..Default::default()
+        })
+        .unwrap();
+    uid
+}
+
+/// A duplicate name must never pick a group based on provider iteration order.
+#[test]
+fn preview_skips_ambiguous_group_names() {
+    let root = tempfile::tempdir().unwrap();
+    let sessions = RigImportSessions::default();
+    let session = sessions.insert(read_rig(Cursor::new(rig_bytes()), "test.mvr").unwrap());
+    let mut app = import_app(empty_library(root.path()), sessions);
+    add_group(&mut app, 3, "LX 1");
+    add_group(&mut app, 7, "LX 1");
+
+    let preview = stage(&mut app, session, RigImportOptions::default());
+    assert!(preview.groups.is_empty());
+    assert!(
+        preview
+            .warnings
+            .iter()
+            .any(|message| message.contains("LX 1"))
+    );
+    let command_id = submit_plan(&mut app, preview.plan);
+    run_until_finished(&mut app, command_id);
+    assert!(app.world().resource::<Dispatched>().groups.is_empty());
+}
+
+/// A different group can have exactly the same public preview.
+#[test]
+fn commit_rejects_a_replaced_group() {
+    let root = tempfile::tempdir().unwrap();
+    let sessions = RigImportSessions::default();
+    let session = sessions.insert(read_rig(Cursor::new(rig_bytes()), "test.mvr").unwrap());
+    let mut app = import_app(empty_library(root.path()), sessions);
+    let uid = add_group(&mut app, 3, "LX 1");
+    let preview = stage(&mut app, session, RigImportOptions::default());
+    assert!(preview.groups[0].existing);
+    app.world_mut()
+        .resource_mut::<DataProvider<Group>>()
+        .remove(&uid)
+        .unwrap();
+    add_group(&mut app, 3, "LX 1");
+
+    let command_id = submit_plan(&mut app, preview.plan);
+    run_until_finished(&mut app, command_id);
+    assert_eq!(
+        failure(&mut app, command_id).code,
+        "rig_import.show_changed"
+    );
+    assert!(app.world().resource::<Dispatched>().fixtures.is_empty());
+}
+
+/// A group created while patching must never be targeted by the import or its undo.
+#[test]
+fn deferred_store_rejects_a_taken_group_id() {
+    let root = tempfile::tempdir().unwrap();
+    let sessions = RigImportSessions::default();
+    let session = sessions.insert(read_rig(Cursor::new(rig_bytes()), "test.mvr").unwrap());
+    let mut app = import_app(empty_library(root.path()), sessions);
+    let command_id = submit_commit(&mut app, session);
+    app.update();
+    add_group(&mut app, 1, "Someone else's group");
+
+    run_until_finished(&mut app, command_id);
+    assert_eq!(
+        failure(&mut app, command_id).code,
+        "rig_import.show_changed"
+    );
+    assert!(app.world().resource::<Dispatched>().groups.is_empty());
+    assert!(app.world().resource::<DeferredGroupStores>().is_empty());
+}
+
+/// An edit to another group does not invalidate the unique match, even while patching.
+#[test]
+fn deferred_store_keeps_the_previewed_group() {
+    let root = tempfile::tempdir().unwrap();
+    let sessions = RigImportSessions::default();
+    let session = sessions.insert(read_rig(Cursor::new(rig_bytes()), "test.mvr").unwrap());
+    let mut app = import_app(empty_library(root.path()), sessions);
+    let original = add_group(&mut app, 7, "LX 1");
+    let command_id = submit_commit(&mut app, session);
+    app.update();
+    add_group(&mut app, 9, "Unrelated");
+    run_until_finished(&mut app, command_id);
+
+    let groups = app.world().resource::<DataProvider<Group>>();
+    let group = groups.from_id(7).unwrap();
+    assert_eq!(group.identifiers.uid, original);
+    assert!(matches!(&group.selection.source, SelectionExpr::Resolved(refs) if refs.len() == 1));
+}
+
+/// A previously unique name can become ambiguous while the fixtures are being patched.
+#[test]
+fn deferred_store_rejects_a_new_duplicate_name() {
+    let root = tempfile::tempdir().unwrap();
+    let sessions = RigImportSessions::default();
+    let session = sessions.insert(read_rig(Cursor::new(rig_bytes()), "test.mvr").unwrap());
+    let mut app = import_app(empty_library(root.path()), sessions);
+    add_group(&mut app, 7, "LX 1");
+    let command_id = submit_commit(&mut app, session);
+    app.update();
+    add_group(&mut app, 9, "LX 1");
+    run_until_finished(&mut app, command_id);
+
+    assert_eq!(
+        failure(&mut app, command_id).code,
+        "rig_import.show_changed"
+    );
+    assert!(app.world().resource::<Dispatched>().groups.is_empty());
 }
 
 /// A commit installs the file's GDTF into the show package and turns into one `PatchRig`
@@ -935,6 +1054,38 @@ fn commit_is_refused_when_the_show_changed() {
     assert!(app.world().resource::<Dispatched>().fixtures.is_empty());
 }
 
+/// Both positions differ from the file, so the visible change stays "moved" even though
+/// committing the old preview would now overwrite another operator's edit.
+#[test]
+fn commit_rejects_a_second_move_of_a_fixture() {
+    let root = tempfile::tempdir().unwrap();
+    let sessions = RigImportSessions::default();
+    let session = sessions.insert(read_rig(Cursor::new(rig_bytes()), "test.mvr").unwrap());
+    let mut app = import_app(empty_library(root.path()), sessions);
+    let first = submit_commit(&mut app, session);
+    run_until_finished(&mut app, first);
+
+    let uid = uuid(SPOT_UUID);
+    let move_spot = |app: &mut App, x| {
+        let mut provider = app.world_mut().resource_mut::<FixtureDataProviderExt>();
+        let mut fixture = provider.inner.get(uid).unwrap().clone();
+        fixture.placement.position.x = x;
+        provider.inner.add(fixture).unwrap();
+    };
+    move_spot(&mut app, 2.0);
+    let preview = stage(&mut app, session, RigImportOptions::default());
+    assert_eq!(preview.fixtures[0].changes, ["moved"]);
+    move_spot(&mut app, 3.0);
+    let command_id = submit_plan(&mut app, preview.plan);
+    run_until_finished(&mut app, command_id);
+    assert_eq!(
+        failure(&mut app, command_id).code,
+        "rig_import.show_changed"
+    );
+    let provider = app.world().resource::<FixtureDataProviderExt>();
+    assert_eq!(provider.inner.get(uid).unwrap().placement.position.x, 3.0);
+}
+
 /// Re-importing with dropped objects picked removes them: the fixture through the same
 /// `PatchRig` as the rest of the fixture change, and the scene object and group each with a
 /// delete, all under the commit.
@@ -1112,9 +1263,17 @@ fn plans_scenery_objects() {
     let root = tempfile::tempdir().unwrap();
     let library = empty_library(root.path());
     let mut show = ShowFixtures::default();
-    show.scenery.ids.insert(4);
+    show.scenery.ids.extend([u32::MAX, 1]);
     let options = RigImportOptions::default();
-    let plan = plan_import(Uuid::new_v4(), &rig, &library, &show, &options);
+    let wrapped = plan_import(Uuid::new_v4(), &rig, &library, &show, &options).unwrap();
+    assert_eq!(wrapped.scenery.objects[0].id, 2);
+    assert_eq!(wrapped.scenery.objects[1].id, 3);
+    assert_eq!(wrapped.preview.scenery[0].scene_object_id, Some(2));
+    assert_eq!(wrapped.preview.scenery[1].scene_object_id, Some(3));
+
+    show.scenery.ids.clear();
+    show.scenery.ids.insert(4);
+    let plan = plan_import(Uuid::new_v4(), &rig, &library, &show, &options).unwrap();
     let rows: Vec<_> = plan
         .preview
         .scenery
@@ -1131,7 +1290,7 @@ fn plans_scenery_objects() {
     assert_eq!(plan.preview.scenery_changes, 2);
 
     show.apply(&rig, &plan);
-    let again = plan_import(Uuid::new_v4(), &rig, &library, &show, &options);
+    let again = plan_import(Uuid::new_v4(), &rig, &library, &show, &options).unwrap();
     assert!(again.is_empty());
     assert!(
         again
@@ -1148,7 +1307,7 @@ fn plans_scenery_objects() {
         .placement
         .position
         .x += 1.0;
-    let moved = plan_import(Uuid::new_v4(), &rig, &library, &show, &options);
+    let moved = plan_import(Uuid::new_v4(), &rig, &library, &show, &options).unwrap();
     assert_eq!(moved.scenery.objects.len(), 1);
     assert_eq!(moved.preview.scenery[0].status, SceneryImportStatus::Update);
     assert_eq!(moved.preview.scenery[0].changes, ["moved"]);
@@ -1162,7 +1321,8 @@ fn plans_scenery_objects() {
             scenery: false,
             ..RigImportOptions::default()
         },
-    );
+    )
+    .unwrap();
     assert!(skipped.scenery.objects.is_empty());
     assert!(
         skipped
@@ -1194,7 +1354,8 @@ fn plans_capture_demo_show() {
         &library,
         &ShowFixtures::default(),
         &RigImportOptions::default(),
-    );
+    )
+    .unwrap();
     let not_new: Vec<_> = plan
         .preview
         .fixtures
@@ -1241,7 +1402,8 @@ fn plans_vectorworks_scene_objects() {
         &library,
         &ShowFixtures::default(),
         &RigImportOptions::default(),
-    );
+    )
+    .unwrap();
     assert_eq!(
         plan.preview.new_fixtures, 72,
         "{:#?}",
@@ -1298,7 +1460,7 @@ fn commit_session(
 
 /// The whole Capture demo show imports: its five GDTFs convert, all 76 fixtures are stored
 /// with every break patched without route conflicts, and a group is made per layer.
-/// Importing it again finds every fixture unchanged and only refreshes the groups.
+/// Previewing the same file again finds the fixtures, groups and scenery unchanged.
 #[test]
 #[ignore = "requires NIGHTFALL_MVR_SAMPLES_DIR"]
 fn imports_capture_demo_show() {
@@ -1318,12 +1480,17 @@ fn imports_capture_demo_show() {
         .unwrap()
         .count();
     assert_eq!(bundles, 17);
-    {
-        let mut stored = app.world_mut().resource_mut::<SceneObjectDataProvider>();
-        for object in scenery {
-            stored.add(object).unwrap();
-        }
-    }
+    assert_eq!(
+        app.world().resource::<DataProvider<Group>>().iter().count(),
+        groups
+    );
+    assert_eq!(
+        app.world()
+            .resource::<SceneObjectDataProvider>()
+            .iter()
+            .count(),
+        17
+    );
 
     assert_eq!(
         app.world()
@@ -1335,11 +1502,9 @@ fn imports_capture_demo_show() {
     );
     assert_eq!(app.world().resource::<OutputRoutes>().routes.len(), routes);
 
-    let (command, regrouped, rescenery) = commit_session(&mut app, session);
-    assert!(rescenery.is_empty(), "the scenery is unchanged");
-    assert!(
-        command.is_none(),
-        "nothing changed, so no fixture is touched"
-    );
-    assert_eq!(regrouped, groups);
+    let preview = stage(&mut app, session, RigImportOptions::default());
+    assert_eq!(preview.new_fixtures, 0);
+    assert_eq!(preview.updated_fixtures, 0);
+    assert_eq!(preview.scenery_changes, 0);
+    assert!(preview.groups.is_empty());
 }

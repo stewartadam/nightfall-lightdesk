@@ -18,6 +18,7 @@ use nightfall_fixture_model::prelude::fixture_name_key;
 use nightfall_fixtures::prelude::FixturePlacement;
 use uuid::Uuid;
 
+use crate::ids;
 use crate::preview::{
     DroppedKind, DroppedPreview, FixtureImportStatus, FixtureNumbering, FixturePreview,
     FixtureTypePreview, FixtureTypeStatus, GroupPreview, PatchPreview, RigGroupSource,
@@ -410,7 +411,7 @@ fn plan_dropped(
             remove: picked,
         });
     }
-    let made: HashSet<String> = rig
+    let made: HashSet<&str> = rig
         .fixtures
         .iter()
         .filter_map(|fixture| group_key(group_source, fixture))
@@ -419,7 +420,7 @@ fn plan_dropped(
         .groups
         .iter()
         .filter(|_| group_source != RigGroupSource::None)
-        .filter(|group| !made.contains(&group.label))
+        .filter(|group| !made.contains(group.label.as_str()))
         .filter_map(|group| Some((group, group.rig_source.as_ref()?)))
         .collect();
     groups.sort_by_key(|(group, _)| group.id);
@@ -448,6 +449,17 @@ fn plan_dropped(
     plan
 }
 
+/// The show has no room to number every requested fixture or scene object.
+#[derive(Debug, thiserror::Error)]
+pub enum IdExhausted {
+    /// At least one new fixture would have no ID.
+    #[error("There are not enough free fixture IDs for this import")]
+    Fixtures,
+    /// At least one new scene object would have no ID.
+    #[error("There are not enough free scene object IDs for this import")]
+    Scenery,
+}
+
 /// Plans an import of `rig` into a show that already holds `show`.
 pub fn plan_import(
     session: Uuid,
@@ -455,7 +467,7 @@ pub fn plan_import(
     library: &impl LibraryLookup,
     show: &ShowFixtures,
     options: &RigImportOptions,
-) -> ImportPlan {
+) -> Result<ImportPlan, IdExhausted> {
     let mut warnings = rig.warnings.clone();
     let mut type_previews = Vec::new();
     let mut sources: Vec<(String, Option<TypeSource>)> = Vec::new();
@@ -578,7 +590,7 @@ pub fn plan_import(
             used_ids.remove(&fixture.id);
         }
     }
-    let ids = assign_ids(&wanted, &used_ids, options.numbering);
+    let ids = assign_ids(&wanted, used_ids, options.numbering)?;
     let mut fixtures = Vec::with_capacity(importable.len());
     for ((index, source), id) in importable.into_iter().zip(ids) {
         let preview = &mut previews[index];
@@ -593,9 +605,9 @@ pub fn plan_import(
     }
 
     let groups = plan_groups(rig, &previews, group_source, show, &mut warnings);
-    let scenery = plan_scenery(rig, &show.scenery, options);
+    let scenery = plan_scenery(rig, &show.scenery, options)?;
 
-    ImportPlan {
+    Ok(ImportPlan {
         preview: RigImportPreview {
             session,
             plan: Uuid::nil(),
@@ -628,7 +640,7 @@ pub fn plan_import(
         remove_fixtures: dropped.fixtures,
         remove_scenery: dropped.scenery,
         remove_groups: dropped.groups,
-    }
+    })
 }
 
 /// Compares a fixture already in the show with the file and returns the update that makes
@@ -722,11 +734,11 @@ fn resolve_group_source(rig: &RigFile, source: RigGroupSource) -> RigGroupSource
 
 /// Names the group a fixture belongs in: its hanging position, layer or class, depending on
 /// `source`, or `None` when it has no non-blank name there or groups are not made.
-fn group_key(source: RigGroupSource, fixture: &RigFixture) -> Option<String> {
+fn group_key(source: RigGroupSource, fixture: &RigFixture) -> Option<&str> {
     match source {
-        RigGroupSource::HangingPositions => fixture.hanging_position.clone(),
-        RigGroupSource::Layers => Some(fixture.layer.clone()),
-        RigGroupSource::Classes => fixture.class.clone(),
+        RigGroupSource::HangingPositions => fixture.hanging_position.as_deref(),
+        RigGroupSource::Layers => Some(fixture.layer.as_str()),
+        RigGroupSource::Classes => fixture.class.as_deref(),
         RigGroupSource::Auto | RigGroupSource::None => None,
     }
     .filter(|name| !name.trim().is_empty())
@@ -745,7 +757,9 @@ fn plan_groups(
     show: &ShowFixtures,
     warnings: &mut Vec<String>,
 ) -> Vec<PlannedGroup> {
-    let mut members: Vec<(String, Vec<(u32, Uuid)>)> = Vec::new();
+    // Keep first appearance order even though lookups use a hash table.
+    let mut names = Vec::new();
+    let mut members = HashMap::new();
     for (fixture, preview) in rig.fixtures.iter().zip(previews) {
         let in_show = matches!(
             preview.status,
@@ -759,19 +773,43 @@ fn plan_groups(
         else {
             continue;
         };
-        match members.iter_mut().find(|(candidate, _)| *candidate == name) {
-            Some((_, list)) => list.push((id, fixture.uid)),
-            None => members.push((name, vec![(id, fixture.uid)])),
-        }
+        members
+            .entry(name)
+            .or_insert_with(|| {
+                names.push(name);
+                Vec::new()
+            })
+            .push((id, fixture.uid));
     }
 
-    let used: HashSet<u32> = show.groups.iter().map(|group| group.id).collect();
-    let mut ids = free_ids(&used, None);
+    if names.is_empty() {
+        return Vec::new();
+    }
+    let mut by_name = HashMap::new();
+    let mut used = HashSet::new();
+    for group in &show.groups {
+        used.insert(group.id);
+        by_name
+            .entry(group.label.as_str())
+            .and_modify(|entry| *entry = None)
+            .or_insert(Some(group));
+    }
+    let mut ids = ids::after_highest(&used);
     let mut planned = Vec::new();
-    for (name, mut list) in members {
+    for name in names {
+        let existing = match by_name.get(name) {
+            Some(None) => {
+                warnings.push(format!(
+                    "Skipped group {name:?} because several groups have that name"
+                ));
+                continue;
+            }
+            Some(Some(group)) => Some(*group),
+            None => None,
+        };
+        let mut list = members.remove(name).unwrap_or_default();
         list.sort_unstable_by_key(|(id, _)| *id);
         let members: Vec<Uuid> = list.into_iter().map(|(_, uid)| uid).collect();
-        let existing = show.groups.iter().find(|group| group.label == name);
         let (id, uid) = match existing {
             Some(group) => match &group.members {
                 Some(current) if *current == members => continue,
@@ -795,7 +833,7 @@ fn plan_groups(
             }
         };
         planned.push(PlannedGroup {
-            name,
+            name: name.to_owned(),
             id,
             uid,
             existing: existing.map(|group| group.uid),
@@ -1027,48 +1065,35 @@ fn label_for(name: &str, spec: Option<&str>, source: Option<&TypeSource>) -> Str
     }
 }
 
-/// Yields each free positive ID once, starting after the highest used ID unless a
-/// start is given. Wrapping to 1 stops just before the first candidate.
-fn free_ids(used: &HashSet<u32>, start: Option<u32>) -> impl Iterator<Item = u32> {
-    let start = start
-        .or_else(|| used.iter().max()?.checked_add(1))
-        .unwrap_or(1)
-        .max(1);
-    (start..=u32::MAX)
-        .chain(1..start)
-        .filter(|id| !used.contains(id))
-}
-
 /// Assigns a fixture ID to each imported fixture, in order.
 ///
-/// `wanted` holds each fixture's ID from the file. IDs in `taken` and IDs given to an
+/// `wanted` holds each fixture's ID from the file. IDs in `used` and IDs given to an
 /// earlier fixture are never reused; fixtures left without an ID are numbered after the
 /// highest ID in use.
-pub fn assign_ids(
+fn assign_ids(
     wanted: &[Option<u32>],
-    taken: &HashSet<u32>,
+    mut used: HashSet<u32>,
     numbering: FixtureNumbering,
-) -> Vec<u32> {
-    let wanted: Vec<Option<u32>> = match numbering {
-        FixtureNumbering::FromFile => wanted.to_vec(),
-        FixtureNumbering::Offset { by } => wanted
+) -> Result<Vec<u32>, IdExhausted> {
+    if let FixtureNumbering::Sequential { start } = numbering {
+        let mut free = ids::starting_at(&used, start);
+        return wanted
             .iter()
-            .map(|id| id.and_then(|id| id.checked_add(by)))
-            .collect(),
-        FixtureNumbering::Sequential { .. } => vec![None; wanted.len()],
-    };
-    let mut used = taken.clone();
+            .map(|_| free.next().ok_or(IdExhausted::Fixtures))
+            .collect();
+    }
+    // Reserve all usable file numbers before filling gaps earlier in the file.
     let ids: Vec<Option<u32>> = wanted
         .iter()
+        .map(|id| match numbering {
+            FixtureNumbering::Offset { by } => id.and_then(|id| id.checked_add(by)),
+            _ => *id,
+        })
         .map(|id| id.filter(|id| *id > 0 && used.insert(*id)))
         .collect();
-    let start = match numbering {
-        FixtureNumbering::Sequential { start } => Some(start),
-        _ => None,
-    };
-    let mut free = free_ids(&used, start);
+    let mut free = ids::after_highest(&used);
     ids.into_iter()
-        .map(|id| id.or_else(|| free.next()).expect("no free fixture IDs"))
+        .map(|id| id.or_else(|| free.next()).ok_or(IdExhausted::Fixtures))
         .collect()
 }
 
@@ -1106,9 +1131,10 @@ mod tests {
     fn from_file_keeps_free_ids() {
         let ids = assign_ids(
             &[Some(11), None, Some(12), Some(11), Some(5)],
-            &taken(&[5]),
+            taken(&[5]),
             FixtureNumbering::FromFile,
-        );
+        )
+        .unwrap();
         assert_eq!(ids, [11, 13, 12, 14, 15]);
     }
 
@@ -1117,9 +1143,10 @@ mod tests {
     fn offset_moves_file_ids() {
         let ids = assign_ids(
             &[Some(1), Some(2), None],
-            &taken(&[]),
+            taken(&[]),
             FixtureNumbering::Offset { by: 100 },
-        );
+        )
+        .unwrap();
         assert_eq!(ids, [101, 102, 103]);
     }
 
@@ -1128,9 +1155,10 @@ mod tests {
     fn sequential_skips_taken_ids() {
         let ids = assign_ids(
             &[Some(50), None, None],
-            &taken(&[201]),
+            taken(&[201]),
             FixtureNumbering::Sequential { start: 200 },
-        );
+        )
+        .unwrap();
         assert_eq!(ids, [200, 202, 203]);
     }
 
@@ -1139,9 +1167,10 @@ mod tests {
     fn numbering_wraps_past_the_largest_id() {
         let ids = assign_ids(
             &[Some(u32::MAX), None, Some(u32::MAX)],
-            &taken(&[1]),
+            taken(&[1]),
             FixtureNumbering::FromFile,
-        );
+        )
+        .unwrap();
         assert_eq!(ids, [u32::MAX, 2, 3]);
     }
 
@@ -1150,9 +1179,10 @@ mod tests {
     fn sequential_wraps_after_assigning_the_largest_id() {
         let ids = assign_ids(
             &[None, None, None],
-            &taken(&[1]),
+            taken(&[1]),
             FixtureNumbering::Sequential { start: u32::MAX },
-        );
+        )
+        .unwrap();
         assert_eq!(ids, [u32::MAX, 2, 3]);
     }
 
