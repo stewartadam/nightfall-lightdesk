@@ -153,7 +153,15 @@ Run `cargo test -p nightfall-laser-processing --test frame_api`. The real 0.14.3
 | Disarm while blocked | The mock received shutter close before any retry. The session requested backend stop at teardown. Previously accepted data was outside the mock's control. |
 | Simulated disconnect | With reconnect disabled, a write error ended the session as disconnected. |
 
-Reject a filter-only design. The [Ether Dream backend](https://docs.rs/crate/laser-dac/0.14.3/source/src/protocols/ether_dream/backend.rs) implements shutter changes as a no-op. Its stop command is separate. Before live use require freshness and session checks at every write attempt including retries, a deadline covering queued playback and stop time, and independent cancellation with measured hardware behavior. A streaming callback alone cannot establish these properties either. Evaluate a guarded backend or the protocol layer next. This experiment does not cover Helios frame swaps.
+Reject a filter-only design. The [Ether Dream backend](https://docs.rs/crate/laser-dac/0.14.3/source/src/protocols/ether_dream/backend.rs) implements shutter changes as a no-op. Its stop command is separate. A streaming callback alone cannot establish cancellation either.
+
+### Guarded FIFO experiment
+
+The same test command runs the control and guarded cases. The wrapper checks each attempted write against one immutable publication, including retries after the scheduler has cached the points. It checks the session's revocation flag, exact sample order, fixed rate and remaining time. The queue estimate counts all accepted points because this mock has no drain feedback. A blocked attempt consumes no space. The simulation caps chunks at 300 points at 30 kpps and reserves a synthetic 5 ms for stop. These values are test inputs only.
+
+The guarded sink received no expired or revoked retries. It rejected a changed cycle without a new publication and preserved fresh points across a loop. With a 25 ms deadline the first 10 ms chunk fit. A second 10 ms chunk plus the 5 ms stop allowance reached the deadline exactly, so the wrapper rejected it. Disarm during backpressure explicitly requested backend stop before shutter close and teardown. A simulated link error also triggered both requests.
+
+An in-flight write could still return success after expiry. The wrapper then requested cancellation, with one lit chunk already accepted. A blocked call cannot be interrupted by a check running on the same thread. Live use remains blocked pending independent cancellation, measured stop and queue behavior, and reliable attribution of mixed-publication chunks. The Frame API hands the FIFO untagged samples. Identical samples alone cannot prove publication identity. Compare the lower-level transport with this guard before choosing a production path. Helios frame swaps remain untested.
 
 ### Streaming API review
 

@@ -32,6 +32,9 @@ const RATE: u32 = 30_000;
 const WAIT: Duration = Duration::from_secs(3);
 const AGE_MS: u64 = 50;
 
+#[path = "frame_api/guarded.rs"]
+mod guarded;
+
 /// The publication clock is independent of the crate's scheduler thread.
 struct Deadline {
     clock: Arc<AtomicU64>,
@@ -154,6 +157,14 @@ struct Probe {
 impl Probe {
     /// Present the supplied cycle verbatim with all seam planning owned by Nightfall.
     fn new(points: Vec<LaserPoint>) -> Self {
+        Self::start(points, |sink, _| Box::new(sink))
+    }
+
+    /// Run the same scheduler and filter against either the original or guarded FIFO.
+    fn start(
+        points: Vec<LaserPoint>,
+        backend: impl FnOnce(MemoryDac, Arc<AtomicU64>) -> Box<dyn FifoBackend>,
+    ) -> Self {
         let (tx, events) = mpsc::channel();
         let (responses, rx) = mpsc::channel();
         let clock = Arc::new(AtomicU64::new(0));
@@ -167,7 +178,10 @@ impl Probe {
             open: false,
             accepted_lit: 0,
         };
-        let dac = Dac::new(info, BackendKind::fifo(Box::new(sink)).unwrap());
+        let dac = Dac::new(
+            info,
+            BackendKind::fifo(backend(sink, clock.clone())).unwrap(),
+        );
         let config = FrameSessionConfig::new(RATE)
             .with_startup_blank(Duration::ZERO)
             .with_color_delay(Duration::ZERO)
