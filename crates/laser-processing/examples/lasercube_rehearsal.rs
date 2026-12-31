@@ -51,7 +51,7 @@ fn main() {
             assert!((a.position[0] - b.position[1]).abs() < 1e-6);
             assert!((a.position[1] + b.position[0]).abs() < 1e-6);
         }
-        audit(advanced, &vec![[0, 200, 255]; advanced.len()], 1000, 0, 0).expect("advanced wave");
+        audit(advanced, &vec![[0, 200, 255]; advanced.len()], 1000, 0).expect("advanced wave");
     }
     let mut pair = [1, 2].map(|device| {
         let mut sink = VirtualTransport::new(Binding {
@@ -102,7 +102,7 @@ fn main() {
                 assert_eq!(sink.status().binding.projector, index as u64 + 1);
                 assert_eq!(points, *source);
                 let rgb = vec![[0, 200, 255]; points.len()];
-                let result = audit(&points, &rgb, 1000, 255, 255).expect("wire round trip");
+                let result = audit(&points, &rgb, 1000, 255).expect("wire round trip");
                 println!("Simulated route {} · {result:?}", index + 1);
             }
         }

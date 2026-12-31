@@ -56,7 +56,7 @@ To qualify integrated performance, repeat the same rig in native and embedded bu
 
 ## LaserCube status
 
-On the same network as an emission-inhibited device, run `node scripts/lasercube-status.mjs <device-ipv4>` with a single address. The diagnostic sends one byte (`0x77`) to UDP port 45457. It accepts a successful version 0 full-info response of at least 64 bytes. It never sends point data, rate changes or output commands. The result includes the serial number, so redact it before sharing. An output flag cannot confirm the physical interlock or emission state.
+On the same network as an emission-inhibited device, run `node scripts/lasercube-status.mjs <device-ipv4>` with a single address. The diagnostic sends one byte (`0x77`) to UDP port 45457. It accepts a successful version 0 full-info response of exactly 64 bytes. It never sends point data, rate changes or output commands. The result includes the serial number, so redact it before sharing. An output flag cannot confirm the physical interlock or emission state.
 
 The cloud workspace received connection refusals and no device reply. The loopback test uses synthetic data and checks the outgoing command. Both MK2s still need local identification, firmware and buffer readings and a sanitized real response. Before commissioning, separately measure stop latency with queued points, failover behavior and device watchdog protection under qualified supervision.
 
@@ -70,7 +70,13 @@ In the offline rehearsal each synthetic route produced 363 points, including 34 
 
 Run these commands on a computer attached to the same Ethernet network as the physically inhibited device. Store the inventory outside the repository. Use a private directory on a local disk. The record contains IP addresses and serial numbers. The tool creates a new file exclusively and refuses to overwrite it. Standard output contains a shareable summary without those identifiers. The endpoint must answer the LaserCube UDP status protocol. HTTP reachability alone cannot establish that.
 
+The first LAN run timed out after one request. The cause remains unknown. The [manufacturer's Ultra MK2 UDP specification](https://wiki.laseros.com/developers/udp-streaming-protocol.pdf) §§2–4 requires **Control Mode → LaserOS** for this protocol, including over Ethernet. The [MK2 manual](https://wiki.laseros.com/docs/guides/ultra-mk2-pro-manual/) describes Ether Dream as a separate control mode. A working web interface does not imply that the UDP service is active.
+
 Set `CUBE_IP` to the device's Ethernet IPv4 address and use Node.js 24.2 or later.
+
+Check the control mode on the display first. With output physically inhibited and other controllers disconnected, test liveness with `node scripts/lasercube-status.mjs --ping "$CUBE_IP"`. This sends only the stateless 0x27 ping to UDP 45456, with up to three retries on silence. A positive response confirms only a discovery reply. If it times out in LaserOS mode, check the selected network, local network permissions and firewall.
+
+Full-info reads clear the device's packet-error count on firmware 2.2 and later. On earlier firmware both output state and packet errors are unknown and enrollment is refused. Avoid polling during another controller's session.
 
 ```sh
 node scripts/lasercube-commission.mjs record "$HOME/cube-single.json" "$CUBE_IP"
@@ -79,7 +85,7 @@ node scripts/lasercube-commission.mjs check "$HOME/cube-single.json" "$CUBE_IP"
 
 For an address-change test, use the new address in the check command. A match requires the same serial in the same role. A changed model, firmware, rate or FIFO capacity requires investigation. For the pair, create a separate private file using both addresses in left, right order and supply both in that same order on every check. Never assign by discovery order.
 
-Each run requests full-info v0 up to three times per endpoint with a 250 ms pause between rounds. No discovery broadcast, point stream, enable, stop or rate command is sent. The inventory requires stable, distinct identities, an MK2 model label, Ethernet mode, sufficient reported maximum rate for 30 kpps, a nonzero valid current rate, an empty reported FIFO, disabled output and no reported thermal or packet fault. An unrecognized model string requires independent verification. Firmware earlier than 0.13 uses the older interlock and temperature flag positions. The reported interlock bit is recorded without inferring the physical state. These checks cannot establish exclusive control, beam termination or permission to operate.
+Three full-info sampling rounds pause for 250 ms and stop on any failed sample. No discovery broadcast, point stream, enable, stop or rate command is sent. The inventory requires stable, distinct identities, an MK2 model label, Ethernet mode, sufficient reported maximum rate for 30 kpps, a nonzero valid current rate, an empty reported FIFO, disabled output and no reported thermal or packet fault. An unrecognized model string requires independent verification. The reported interlock bit is recorded without inferring the physical state. These checks cannot establish exclusive control, beam termination or permission to operate.
 
 ### Offline rehearsal
 
@@ -88,7 +94,7 @@ node --test scripts/lasercube-*.node.test.mjs
 cargo run -p nightfall-laser-processing --example lasercube_rehearsal
 ```
 
-The rehearsal sends nothing to a device. It uses the same wave as the scan processor on two synthetic routes, with a horizontal reflection followed by a quarter turn on the right. It checks the 12-bit XYRGB round trip in memory, forces dark RGB for blanked travel, checks the full cycle after rounding and refuses a partial FIFO fit. Packet size and counter behavior follow [laser-dac 0.14.3](https://docs.rs/crate/laser-dac/0.14.3/source/src/protocols/lasercube_network/transport/worker.rs). Both counters advance per packet in that reference. Confirm counter behavior against the actual firmware before implementing a sender. A full-scale fan can exceed the current virtual step limit after rounding. Keep this rejection visible instead of relaxing the scanner checks.
+The rehearsal sends nothing to a device. It uses the same wave as the scan processor on two synthetic routes, with a horizontal reflection followed by a quarter turn on the right. It checks the 12-bit XYRGB round trip in memory, forces dark RGB for blanked travel, checks the full cycle after rounding and refuses a partial FIFO fit. The rehearsal uses conservative 140-point packets. The Ultra MK2 UDP specification §5.1 reserves header bytes 1 and 3 as zero. Only byte 2 advances for each sample-bearing packet. This differs from the laser-dac 0.14.3 packetizer. A full-scale fan can exceed the current virtual step limit after rounding. Keep this rejection visible instead of relaxing the scanner checks.
 
 The fixture disconnects with a write awaiting acknowledgement and a second cycle queued. The independent peer retains its session until the group check. Group failure then revokes both, and a late receipt after reconnect cannot revive the previous session. These are simulated conditions.
 

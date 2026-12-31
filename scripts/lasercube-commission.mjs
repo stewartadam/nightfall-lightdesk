@@ -36,6 +36,8 @@ function problems(s) {
     faults.push("missing serial");
   if (!/\bmk\s*2\b/i.test(s.model)) faults.push("unconfirmed MK2 model");
   if (!s.connection.startsWith("Ethernet ")) faults.push("non-Ethernet link");
+  if (s.outputEnabled == null)
+    faults.push("firmware cannot confirm output state");
   if (s.outputEnabled) faults.push("output flag enabled");
   if (s.temperatureWarning || s.overTemperature)
     faults.push("temperature fault");
@@ -107,8 +109,8 @@ export async function inspectCubes(
           const issue =
             error?.code === "ECONNREFUSED"
               ? "connection refused"
-              : error?.message?.startsWith("No LaserCube")
-                ? "no status reply"
+              : error?.code === "ETIMEDOUT"
+                ? "no status reply · check Control Mode → LaserOS and run --ping"
                 : "invalid response or unavailable endpoint";
           unit.issues.add(issue);
           unit.samples.push({ at: new Date().toISOString(), issue });

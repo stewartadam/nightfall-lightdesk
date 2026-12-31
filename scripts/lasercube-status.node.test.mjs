@@ -14,12 +14,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { commission } from "./lasercube-commission.mjs";
-import { decodeStatus, queryStatus } from "./lasercube-status.mjs";
+import { decodeStatus, ping, queryStatus } from "./lasercube-status.mjs";
 
 /** Build a synthetic v0 reply with distinct rate and capacity fields. */
 function reply() {
   const packet = Buffer.alloc(64);
-  packet.set([0x77, 0, 0, 1, 13, 2]);
+  packet.set([0x77, 0, 0, 2, 2, 2]);
   packet.writeUInt32LE(30000, 10);
   packet.writeUInt32LE(40000, 14);
   packet.writeUInt16LE(1536, 19);
@@ -45,7 +45,7 @@ test("status sends only one full-info request", async (t) => {
     model: "Virtual cube",
     modelNumber: 7,
     serial: "010203040506",
-    firmware: "1.13",
+    firmware: "2.2",
     connection: "Ethernet client",
     outputEnabled: false,
     interlockFlag: true,
@@ -58,6 +58,37 @@ test("status sends only one full-info request", async (t) => {
     bufferPoints: { free: 1536, capacity: 2000 },
   });
   assert.deepEqual(commands, [[0x77]]);
+});
+
+/** Simulate dropped discovery packets and verify that only stateless pings are retried. */
+test("MK2 discovery retries without full-info reads", async (t) => {
+  const device = createSocket("udp4");
+  device.bind(45456, "127.0.0.1");
+  await once(device, "listening");
+  t.after(() => device.close());
+  const commands = [];
+  device.on("message", (data, source) => {
+    commands.push([...data]);
+    if (commands.length >= 3)
+      device.send(Buffer.from([0x27, 0]), source.port, source.address);
+  });
+  assert.deepEqual(await ping("127.0.0.1"), {
+    alive: true,
+    attempts: ["ETIMEDOUT", "ETIMEDOUT", "alive"],
+  });
+  assert.deepEqual(commands, [[0x27], [0x27], [0x27]]);
+});
+
+/** Never interpret a malformed discovery datagram as proof of availability. */
+test("MK2 discovery checks the exact reply", async (t) => {
+  const device = createSocket("udp4");
+  device.bind(45456, "127.0.0.1");
+  await once(device, "listening");
+  t.after(() => device.close());
+  device.on("message", (_, source) =>
+    device.send(Buffer.from([0x27, 1]), source.port, source.address),
+  );
+  assert.equal((await ping("127.0.0.1")).alive, false);
 });
 
 /** Exercise actual UDP enrollment and prove a later run cannot replace the private evidence. */
@@ -117,18 +148,19 @@ test("rejects malformed or unsuccessful replies", () => {
 /** Verify legacy and current firmware flags independently of the emission bit. */
 test("status decodes firmware-specific fault information", () => {
   const packet = reply();
-  packet.set([0, 12, 0x38], 3);
+  packet.set([2, 1, 0x0e], 3);
   packet.writeInt8(-3, 24);
   const old = decodeStatus(packet);
   assert.equal(old.temperatureC, -3);
   assert.equal(old.packetErrors, null);
+  assert.equal(old.outputEnabled, null);
   assert.ok(
     old.interlockFlag &&
       old.temperatureWarning &&
       old.overTemperature &&
       !old.outputEnabled,
   );
-  packet.set([0, 13, 0xae], 3);
+  packet.set([2, 2, 0xae], 3);
   const modern = decodeStatus(packet);
   assert.equal(modern.packetErrors, 10);
   assert.ok(

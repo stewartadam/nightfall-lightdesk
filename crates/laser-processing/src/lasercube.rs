@@ -7,7 +7,7 @@
  */
 
 //! Offline LaserCube Network sample audit. No device commands or sockets.
-//! Wire layout follows laser-dac 0.14.3, protocols/lasercube_network.
+//! Wire layout follows Wicked Lasers UDP DAC Streaming Protocol v1.0 §5.1.
 //! Only a summary leaves this module. Actual device behavior requires measurement.
 
 use crate::{
@@ -47,9 +47,9 @@ fn grid(v: f32, inverted: bool) -> u16 {
 }
 
 /// Serialize a single in-memory datagram in commanded order, forcing blanked RGB to zero.
-fn packet(points: &[Sample], colors: &[[u8; 3]], sequence: u8, transfer: u8) -> Vec<u8> {
+fn packet(points: &[Sample], colors: &[[u8; 3]], sequence: u8) -> Vec<u8> {
     let mut data = Vec::with_capacity(4 + 10 * points.len());
-    data.extend_from_slice(&[0xa9, 0, sequence, transfer]);
+    data.extend_from_slice(&[0xa9, 0, sequence, 0]);
     for (point, rgb) in points.iter().zip(colors) {
         let [x, y] = point.position;
         let [r, g, b] = if point.blanked {
@@ -68,11 +68,10 @@ fn packet(points: &[Sample], colors: &[[u8; 3]], sequence: u8, transfer: u8) -> 
 fn decode(
     data: &[u8],
     sequence: u8,
-    transfer: u8,
     expected: impl ExactSizeIterator<Item = [u8; 3]>,
     output: &mut Vec<Sample>,
 ) -> Result<(), Rejection> {
-    if data.get(..4) != Some(&[0xa9, 0, sequence, transfer]) {
+    if data.get(..4) != Some(&[0xa9, 0, sequence, 0]) {
         return Err(Rejection::CorruptPacket);
     }
     let (records, rest) = data[4..].as_chunks::<10>();
@@ -112,7 +111,6 @@ pub fn audit(
     colors: &[[u8; 3]],
     free: u16,
     sequence: u8,
-    transfer: u8,
 ) -> Result<Audit, Rejection> {
     if points.is_empty()
         || points.len() != colors.len()
@@ -140,16 +138,14 @@ pub fn audit(
         .enumerate()
     {
         let index = sequence.wrapping_add(i as u8);
-        // Match the 0.14.3 FIFO implementation for this offline comparison.
-        let transfer = transfer.wrapping_add(i as u8);
-        let data = packet(chunk, rgb, index, transfer);
+        let data = packet(chunk, rgb, index);
         bytes += data.len();
         packets += 1;
         let expected = chunk
             .iter()
             .zip(rgb)
             .map(|(p, c)| if p.blanked { [0; 3] } else { *c });
-        decode(&data, index, transfer, expected, &mut output)?;
+        decode(&data, index, expected, &mut output)?;
     }
     if output.len() != points.len()
         || points.iter().zip(&output).any(|(a, b)| {
@@ -175,7 +171,7 @@ mod tests {
     use super::*;
     use crate::{ReferencePattern, optimizer::optimize};
 
-    /// Verify little-endian XYRGB, inverted Y, zero blanking and exact header counter order.
+    /// Verify little-endian XYRGB, inverted Y, zero blanking and reserved header bytes.
     #[test]
     fn wire_layout() {
         let p = Sample {
@@ -183,21 +179,21 @@ mod tests {
             blanked: false,
         };
         let off = Sample { blanked: true, ..p };
-        let bytes = packet(&[p, off], &[[255, 128, 1]; 2], 255, 7);
+        let bytes = packet(&[p, off], &[[255, 128, 1]; 2], 255);
         assert_eq!(
             bytes,
             [
-                169, 0, 255, 7, 0, 0, 255, 15, 255, 15, 8, 8, 16, 0, 0, 0, 255, 15, 0, 0, 0, 0, 0,
+                169, 0, 255, 0, 0, 0, 255, 15, 255, 15, 8, 8, 16, 0, 0, 0, 255, 15, 0, 0, 0, 0, 0,
                 0
             ]
         );
         let mut out = vec![];
         let expected = [[255, 128, 1], [0; 3]];
-        assert!(decode(&bytes, 0, 7, expected.into_iter(), &mut out).is_err());
-        assert!(decode(&bytes[..23], 255, 7, expected.into_iter(), &mut out).is_err());
+        assert!(decode(&bytes, 0, expected.into_iter(), &mut out).is_err());
+        assert!(decode(&bytes[..23], 255, expected.into_iter(), &mut out).is_err());
         let mut corrupt = bytes;
         corrupt[8] ^= 1;
-        assert!(decode(&corrupt, 255, 7, expected.into_iter(), &mut out).is_err());
+        assert!(decode(&corrupt, 255, expected.into_iter(), &mut out).is_err());
         assert!(out.is_empty());
     }
 
@@ -225,7 +221,6 @@ mod tests {
                 &[start, point, last, end, start],
                 &[[255, 0, 0]; 5],
                 1000,
-                0,
                 0
             ),
             Err(Rejection::Quantized(ScanError::StationaryStroke(_)))
@@ -240,17 +235,17 @@ mod tests {
             .samples;
         let colors = vec![[0, 255, 255]; points.len()];
         assert!(matches!(
-            audit(&points, &colors, 1000, 255, 0),
+            audit(&points, &colors, 1000, 255),
             Err(Rejection::Quantized(ScanError::InvalidStep(_)))
         ));
         for p in &mut points {
             p.position[0] *= 0.75;
         }
         assert_eq!(
-            audit(&points, &colors, 100, 255, 0),
+            audit(&points, &colors, 100, 255),
             Err(Rejection::InsufficientSpace)
         );
-        let report = audit(&points, &colors, 1000, 255, 0).unwrap();
+        let report = audit(&points, &colors, 1000, 255).unwrap();
         assert_eq!(report.packets, 2);
         assert_eq!(report.points, points.len());
         assert_eq!(report.bytes, 8 + 10 * points.len());
