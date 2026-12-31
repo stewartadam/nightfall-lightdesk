@@ -196,7 +196,7 @@ The engine saves the draft when the show has changed since the last load or save
 
 Drafts and saves are [written in the background](#writing-in-the-background), so the look on stage keeps moving while the storage works.
 
-The engine keeps the result of the latest draft save in `DraftSaveStatus` and publishes it to every client, including clients that connect later. While draft saves fail, the web UI keeps an error toast up and asks for confirmation before the page closes, and the desktop app asks before it quits.
+The engine keeps the result of the latest draft save in `DraftSaveStatus` and publishes it to every client, including clients that connect later. While draft saves fail, the web UI warns before the page closes. Quitting or closing the last desktop window starts output shutdown immediately. The engine waits for any running write to finish, then attempts a fresh draft save. If that write fails, the desktop app or the headless engine's web clients offer **Retry**, **Cancel** and **Discard**. Retrying saves the current edits again. Cancelling keeps the show open and resumes permitted output with fresh frames once the workers stop. Discarding quits without replacing the previous draft.
 
 The draft's manifest records the save the draft started from and the hash of that save's contents. When you open the list of shows, a draft counts as recoverable unless it started from the show's newest save and has not changed since. The native backend doesn't open a show by itself at startup. Unless `NIGHTFALL_SAMPLE_DATA` asks for the sample show, it starts with an empty world, and the web UI offers to recover the last show's draft or to open a show. Both choices load the show through a world swap.
 

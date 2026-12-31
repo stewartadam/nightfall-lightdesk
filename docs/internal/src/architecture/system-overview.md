@@ -131,7 +131,7 @@ The `nightfall-app` binary is a [Tauri](https://tauri.app/) shell. Tauri shows w
 - Native menus, file dialogs, and commands to export a showfile or a diagnostics bundle.
 - More windows. Each window is a separate client of the same engine.
 - An updater that downloads new versions and installs them only after the engine has stopped, so an update never interrupts a running show.
-- An orderly quit. Quitting asks the engine to save the draft and stop, and waits up to 10 seconds for it before exiting anyway.
+- An orderly quit. Quitting pauses DMX output and saves the draft. If the write fails, the operator can retry, cancel or discard the unsaved edits. After a successful save or discard, the shell reports a stall after 10 seconds and keeps waiting for the backend to stop.
 
 Release builds embed the web UI's files in the executable. The shell also hands those files to the engine's HTTP server, so a phone or tablet on the network can load the UI from the console. Development builds load the UI from the Vite dev server and embed nothing.
 

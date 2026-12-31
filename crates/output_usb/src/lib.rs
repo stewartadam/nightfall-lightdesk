@@ -47,6 +47,13 @@ pub mod prelude {
     };
 }
 
+/// Withdraws cached frames before the host waits for the service on a background thread.
+pub fn withdraw_output() -> impl FnOnce() + Send + 'static {
+    let service = service::process_usb_dmx_output_service();
+    service.client().publish(Vec::new());
+    move || service.shutdown()
+}
+
 /// Plugin for adding USB DMX output to the app
 pub struct OutputUsbDmxPlugin;
 
@@ -60,6 +67,14 @@ struct UsbDmxHotplugNotifications {
 /// replacing them, so USB devices are written on the same ticks as network DMX output.
 fn sync_usb_dmx_output_rate(settings: Res<IoRuntimeSettings>) {
     service::process_usb_dmx_output_service().sync_with_settings(&settings);
+}
+
+/// Restarts USB discovery after all stops finish. The output system checks permissions and
+/// standby state on the next fresh frame before publishing any device data.
+fn resume_usb_output(shutdown: Res<FinalSave>) {
+    if !shutdown.active() && !shutdown.is_added() {
+        service::process_usb_dmx_output_service().ensure_started();
+    }
 }
 
 /// Refreshes the USB DMX device list after output-service hotplug events.
@@ -116,6 +131,11 @@ impl Plugin for OutputUsbDmxPlugin {
             disconnected: false,
         });
         app.insert_resource(usb_service.client());
+        app.init_resource::<FinalSave>();
+        app.add_systems(
+            Update,
+            resume_usb_output.run_if(resource_changed::<FinalSave>),
+        );
         app.init_resource::<UsbDmxTargetStates>();
         register_client_command::<UsbDmxCommand>(app, Undo::Skipped);
         app.add_systems(

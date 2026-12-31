@@ -41,6 +41,7 @@ pub fn run_bevy_session(
     port: PortReservation,
     stdin_commands: Option<String>,
     web_ui: Option<SharedWebUiAssets>,
+    desktop_quit: Option<crate::DesktopQuit>,
 ) {
     apply_backend_thread_priority(thread_role);
 
@@ -53,6 +54,7 @@ pub fn run_bevy_session(
     let bootstrap = initial_world_bootstrap(runtime_config.startup.sample_data);
     let mut factory =
         WorldFactory::for_config(log_config, runtime_config).with_port_reservation(port);
+    factory.desktop_quit = desktop_quit;
     if let Some(web_ui) = web_ui {
         factory = factory.with_web_ui(web_ui);
     }
@@ -329,6 +331,7 @@ pub async fn run_headless(log_config: LogConfig, runtime_config: RuntimeConfig) 
             runtime_config,
             reservation,
             stdin_commands,
+            None,
             None,
         )
     });

@@ -60,6 +60,8 @@ pub struct WorldFactory {
     pub(super) transport_policy: TransportRuntimePolicy,
     pub(super) runtime_config: RuntimeConfig,
     pub(super) client_transport: ClientTransport,
+    /// Native prompt shared by the desktop session across show changes.
+    pub(super) desktop_quit: Option<crate::DesktopQuit>,
     /// Host telemetry preferences shared by every world; `None` for tests and offline tools,
     /// which must never read or write the operator's real choices.
     pub(super) telemetry: Option<crate::telemetry::TelemetryHost>,
@@ -70,6 +72,7 @@ impl WorldFactory {
     pub fn for_config(log_config: LogConfig, runtime_config: RuntimeConfig) -> Self {
         Self {
             log_config,
+            desktop_quit: None,
             transport_policy: TransportRuntimePolicy::new(
                 runtime_config.transports.network_output_enabled,
                 runtime_config.transports.network_input_enabled,
@@ -101,6 +104,7 @@ impl WorldFactory {
         };
         Self {
             log_config,
+            desktop_quit: None,
             transport_policy: TransportRuntimePolicy::new(
                 network_output_enabled,
                 network_input_enabled,
@@ -137,6 +141,9 @@ impl WorldFactory {
             &self.runtime_config,
             &self.client_transport,
         );
+        if let Some(desktop) = &self.desktop_quit {
+            bevy_app.insert_resource(desktop.clone());
+        }
         if let Some(host) = &self.telemetry {
             bevy_app.add_plugins(crate::telemetry::TelemetryPlugin { host: host.clone() });
         }

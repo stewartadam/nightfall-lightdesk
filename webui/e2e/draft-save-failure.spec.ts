@@ -65,6 +65,42 @@ test("failed draft saves warn until a save works", async ({
   expect(await leavingIsBlocked(page)).toBe(false);
 });
 
+/** A first failed quit offers a fresh retry and lets the operator return to work. */
+test("quit waits for a decision after the first failed write", async ({
+  page,
+  backendSlot,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  await openApp(page);
+  const draft = join(
+    backendSlot.dataDir,
+    "shows",
+    "default.nightfall-show",
+    "draft",
+  );
+  await rm(draft, { force: true, recursive: true });
+  await writeFile(draft, "not a folder");
+  const input = page.locator("#header-cmdline");
+  await input.fill("quit");
+  await input.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Couldn't save the draft" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Discard" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("quit-save-failure.png") });
+  await dialog.getByRole("button", { name: "Retry" }).click();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeEnabled();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(input).toBeEditable();
+  expect(await leavingIsBlocked(page)).toBe(true);
+  await expect(
+    page
+      .locator('[data-component="Toast"]')
+      .filter({ hasText: "Couldn't save the show's draft" }),
+  ).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath("quit-cancelled.png") });
+});
+
 /** Returns whether the page's leave handlers would ask the browser to confirm closing. */
 async function leavingIsBlocked(page: Page): Promise<boolean> {
   return page.evaluate(() => {

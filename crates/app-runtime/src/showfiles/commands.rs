@@ -33,6 +33,7 @@ pub fn handle_events(
     mut showfile_state: ParamSet<(ShowfileSaveState, ShowfileLoadState)>,
     mut pending_world_swap_request: Option<ResMut<crate::PendingWorldSwapRequest>>,
     mut current_showfile: ResMut<CurrentShowfile>,
+    shutdown: Option<Res<FinalSave>>,
     settings_registry: Option<Res<SettingsRegistry>>,
     app_state: Res<bevy_state::state::State<AppState>>,
     mut commands: Commands,
@@ -43,6 +44,14 @@ pub fn handle_events(
     >,
 ) {
     for event in events.read() {
+        if shutdown.as_ref().is_some_and(|shutdown| shutdown.active()) {
+            fail_showfile_command(
+                &mut saver.responder,
+                event.command_id,
+                "Cancel quitting before changing shows.".into(),
+            );
+            continue;
+        }
         // A world swap waits for a running write itself. Everything else here uses its files.
         if pending_world_swap_request.is_none() || !opens_a_show(&event.command) {
             saver.finish();

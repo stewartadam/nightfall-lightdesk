@@ -2845,6 +2845,7 @@ mod macros;
 #[cfg(all(feature = "artnet", feature = "sacn"))]
 mod packet_timing;
 mod park;
+mod quit;
 mod rerun_safety;
 mod schedule_split;
 mod timeline_undo;

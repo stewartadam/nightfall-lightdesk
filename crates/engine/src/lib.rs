@@ -142,8 +142,8 @@ pub mod prelude {
     pub use crate::parse_command_string;
     #[cfg(not(target_arch = "wasm32"))]
     pub use crate::process_shutdown::{
-        DebugPanicTarget, debug_panic_target_names, init_process_shutdown,
-        is_graceful_exit_requested, is_process_shutdown_requested,
+        DebugPanicTarget, FinalSave, cancel_graceful_exit, debug_panic_target_names,
+        init_process_shutdown, is_graceful_exit_requested, is_process_shutdown_requested,
         maybe_trigger_debug_worker_panic, parse_debug_panic_target, process_shutdown_grace_period,
         process_shutdown_reason, request_debug_worker_panic, request_graceful_exit,
         request_process_shutdown, subscribe_process_shutdown,
@@ -200,7 +200,7 @@ pub mod prelude {
         DeskEventSet, DmxOutput, EventHandling, InputHandling, LayerGeneration, OutputProcessing,
         PendingCommandExpansion, PendingCommandProcessing, ResyncHandling, StartupFrameCounter,
     };
-    pub use crate::{EngineCommand, register_engine_operation};
+    pub use crate::{EngineCommand, QuitDecision, register_engine_operation};
     pub use crate::{register_client_update_deserializer, register_update_deserializer};
 }
 
@@ -465,6 +465,18 @@ pub fn register_client_update_deserializer(
         .register(module, deserializer);
 }
 
+/// An operator's answer to a failed final draft save.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[typeshare::typeshare]
+pub enum QuitDecision {
+    /// Save the current edits again before exiting.
+    Retry,
+    /// Keep the show open and resume permitted output.
+    Cancel,
+    /// Quit without writing again, leaving the last good draft intact.
+    Discard,
+}
+
 /// User-facing commands owned by engine infrastructure.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "type", content = "data")]
@@ -473,6 +485,13 @@ pub fn register_client_update_deserializer(
 pub enum EngineCommand {
     /// Quit the application
     Quit,
+    /// Answer only the failed write shown in the client's prompt.
+    ResolveQuit {
+        /// Identifies a single failed write, including retries.
+        attempt: String,
+        /// Action the operator chose.
+        decision: QuitDecision,
+    },
     /// Request that all plugins resend their full state
     ResyncState,
     /// Set the FPS upper-bound

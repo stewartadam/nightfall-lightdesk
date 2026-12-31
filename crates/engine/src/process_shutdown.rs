@@ -21,6 +21,27 @@ use tokio::sync::broadcast;
 
 const DEFAULT_FATAL_SHUTDOWN_GRACE: Duration = Duration::from_millis(1500);
 
+/// Whether the native host is holding the current show for a quit decision or teardown.
+#[derive(Default, PartialEq, Eq, bevy_ecs::prelude::Resource)]
+pub enum FinalSave {
+    /// The show can change and output follows the normal transport policy.
+    #[default]
+    Idle,
+    /// Saving or waiting for a decision about a failed write.
+    Deciding,
+    /// Cancelled, awaiting safe resumption of output.
+    Cancelling,
+    /// Saved or discarded, awaiting confirmation that all output stopped.
+    Committed,
+}
+
+impl FinalSave {
+    /// Keeps background saves, world replacement and DMX publication out of an active quit.
+    pub fn active(&self) -> bool {
+        *self != Self::Idle
+    }
+}
+
 /// Named worker targets for debug panic injection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DebugPanicTarget {
@@ -243,6 +264,13 @@ pub fn request_graceful_exit(reason: &str) -> bool {
 /// Returns true once a graceful backend exit has been requested.
 pub fn is_graceful_exit_requested() -> bool {
     process_shutdown().exit_requested.load(Ordering::Acquire)
+}
+
+/// Accepts fresh requests after Cancel. Fatal shutdown has a separate, irreversible latch.
+pub fn cancel_graceful_exit() {
+    process_shutdown()
+        .exit_requested
+        .store(false, Ordering::Release);
 }
 
 #[cfg(test)]

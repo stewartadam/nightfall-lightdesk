@@ -30,6 +30,7 @@ mod engine_log_time;
 mod error_reports;
 mod feature_integration;
 mod logging;
+mod output_quit;
 mod plugin_groups;
 #[cfg_attr(
     all(target_os = "macos", not(target_arch = "aarch64")),
@@ -68,6 +69,7 @@ pub use diagnostic_logs::{DiagnosticLogMode, DiagnosticLogPage, collect_diagnost
 pub use diagnostic_showfile::{DiagnosticShowfile, capture_showfile};
 pub use engine_log_time::EngineLogTimer;
 pub use logging::{RuntimeGuard, initialize};
+pub use output_quit::{OutputQuit, begin_output_shutdown};
 pub use runtime_config::load_runtime_config;
 pub use session::{run_bevy_session, run_headless};
 pub use shutdown::install_panic_shutdown_hook;
@@ -77,9 +79,9 @@ pub use swap_orchestrator::{
     CommandProcessingState, PendingWorldSwap, PendingWorldSwapRequest, RuntimeOutputState,
     SwapOrchestrator,
 };
+pub use systems::quit_event::{DesktopQuit, DesktopQuitEvent};
 pub use world_factory::{WorldBootstrap, WorldFactory};
 
-pub use crate::showfiles::draft_save_failure;
 pub use crate::showfiles::export::{
     PreparedShowfileExport, ShowfileExportPolicy, prepare_showfile_export,
 };

@@ -63,10 +63,21 @@ pub(crate) fn opens_a_show(command: &ShowfileCommand) -> bool {
 /// runs, so the world it loads starts as a normal desk.
 pub(crate) fn leave_backup_role_for_show_loads(
     mut commands: MessageReader<CommandEnvelope<ShowfileCommand>>,
+    mut engine: MessageReader<CommandEnvelope<EngineCommand>>,
+    shutdown: Res<FinalSave>,
     state: Option<ResMut<BackupState>>,
     closing: Option<ResMut<nightfall_backup::ClosingCopiedShow>>,
     mut notifications: MessageWriter<UiNotification>,
 ) {
+    // The show command will be refused. Staying on standby also keeps Cancel from
+    // turning an attempted show switch into permission to start output.
+    let quitting = engine
+        .read()
+        .any(|event| matches!(event.command, EngineCommand::Quit));
+    if shutdown.active() || quitting || is_graceful_exit_requested() {
+        commands.clear();
+        return;
+    }
     let (Some(mut state), Some(mut closing)) = (state, closing) else {
         return;
     };
@@ -449,6 +460,37 @@ async fn current_showfile_revision(headers: HeaderMap) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A load refused in the same update as Quit must leave the backup on standby.
+    #[test]
+    fn simultaneous_quit_and_load_keep_the_backup_role() {
+        use bevy_app::{App, Update};
+
+        let _guard = crate::process_config_lock().lock().unwrap();
+        let mut app = App::new();
+        app.init_resource::<FinalSave>();
+        app.init_resource::<nightfall_backup::ClosingCopiedShow>();
+        app.insert_resource(BackupState {
+            primary_address: Some("test.invalid".into()),
+            ..Default::default()
+        });
+        app.add_message::<UiNotification>();
+        app.add_message::<CommandEnvelope<EngineCommand>>();
+        app.add_message::<CommandEnvelope<ShowfileCommand>>();
+        app.add_systems(Update, leave_backup_role_for_show_loads);
+        app.world_mut().write_message(CommandEnvelope::new(
+            ShowfileCommand::NewShowfile,
+            CommandOrigin::Cli,
+            ReplyTarget::Detached,
+        ));
+        app.world_mut().write_message(CommandEnvelope::new(
+            EngineCommand::Quit,
+            CommandOrigin::Cli,
+            ReplyTarget::Detached,
+        ));
+        app.update();
+        assert!(app.world().resource::<BackupState>().is_backup());
+    }
 
     /// Every command that opens or creates a show is a show load, and its `type` tag is in
     /// [`SHOW_LOAD_COMMANDS`], which a backup accepts while read-only; saving is neither.

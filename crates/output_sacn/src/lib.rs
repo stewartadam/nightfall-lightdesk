@@ -30,6 +30,13 @@ pub mod prelude {
     pub use crate::OutputSacnPlugin;
 }
 
+/// Withdraws cached frames before the host waits for the service on a background thread.
+pub fn withdraw_output() -> impl FnOnce() + Send + 'static {
+    let service = service::process_sacn_output_service();
+    service.client().publish(Vec::new());
+    move || service.shutdown()
+}
+
 fn sync_sacn_output_identity(
     sacn_client: Option<Res<service::SacnOutputClient>>,
     sacn_output_identity: Option<ResMut<SacnOutputIdentity>>,
@@ -45,6 +52,7 @@ fn sync_sacn_output_identity(
 }
 
 fn sync_sacn_output_binding(
+    shutdown: Res<FinalSave>,
     settings: Option<Res<IoRuntimeSettings>>,
     network_interface_state: Option<Res<NetworkInterfaceState>>,
     transport_policy: Option<Res<TransportRuntimePolicy>>,
@@ -54,7 +62,11 @@ fn sync_sacn_output_binding(
     else {
         return;
     };
-    if !settings.is_changed() && !network_interface_state.is_changed() {
+    if shutdown.active()
+        || (!settings.is_changed()
+            && !network_interface_state.is_changed()
+            && !shutdown.is_changed())
+    {
         return;
     }
 
@@ -125,11 +137,12 @@ impl Plugin for OutputSacnPlugin {
         output_sacn::register_diagnostics(app);
         let sacn_service = service::process_sacn_output_service();
         let _ = sacn_service.configure_network_output_enabled(self.network_output_enabled);
-        let sacn_client = sacn_service.client();
-        let source_cid = sacn_client.source_cid();
+        let client = sacn_service.client();
+        let source_cid = client.source_cid();
         let sacn_output_identity = SacnOutputIdentity { cid: source_cid };
 
-        app.insert_resource(sacn_client);
+        app.insert_resource(client);
+        app.init_resource::<FinalSave>();
         app.insert_resource(sacn_output_identity);
         app.add_systems(Update, sync_sacn_output_identity.in_set(InputHandling));
         // The priority is applied before the worker binds, so a standby node's first packet

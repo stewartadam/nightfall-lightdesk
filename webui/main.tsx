@@ -11,6 +11,7 @@ import "./lib/report-uncaught-errors";
 import "./lib/idle-callback";
 import { createSignal, lazy, onCleanup, onMount, Suspense } from "solid-js";
 import { render } from "solid-js/web";
+import { QuitSaveDialog } from "./components/overlays/quit-save-dialog";
 import DiagnosticsRuntime from "./components/shell/runtime/diagnostics";
 import EngineConnection from "./components/shell/runtime/engine-connection";
 import { StartupController, StartupOverlaps } from "./components/shell/startup";
@@ -219,6 +220,7 @@ function App() {
       </div>
       <NewShowfileNameModal />
       <ShowfileOpenValidationHost />
+      <QuitSaveDialog />
     </div>
   );
 }
