@@ -79,6 +79,18 @@ Initial enrollment established a private baseline. Identity after an address cha
 
 The [MK2 manual](https://wiki.laseros.com/docs/guides/ultra-mk2-pro-manual/#ether-dream-control-mode) says Ether Dream mode applies on-device image setup, colour balance and Safety Zone to incoming points. Verify the resulting geometry and masks against Nightfall's preview before qualification. Record each mode separately. The [Ether Dream protocol](https://ether-dream.com/protocol.html) defines initial status on TCP connection and discovery metadata over UDP. Check which fields the MK2 implements before assuming parity with a dedicated DAC or reusing a LaserOS identity. Keep the native LaserOS inventory as evidence for that mode only.
 
+With emission physically inhibited and other controllers disconnected, select Ether-Dream on the MK2. The unit restarts. Confirm the displayed address and set `CUBE_IP` accordingly. Run from the same LAN with Node.js 24.2 or later.
+
+```sh
+node scripts/etherdream-status.mjs "$CUBE_IP" "$HOME/cube-single.json"
+```
+
+Omit the file argument to skip the local LaserOS comparison. The probe listens for a 36-byte UDP announcement on port 7654 from the specified IP for up to 3.5 seconds. It briefly occupies a TCP connection on port 7765 to read the initial 22-byte greeting without sending commands. The report excludes IP and hardware addresses. Either missing channel produces a nonzero exit code with the other channel's findings intact. A missing broadcast can reflect LAN filtering or device behavior. Treat a different identifier as a reason for independent verification. Never bind across modes by IP alone.
+
+In standard status replies, light engine 0 means ready and playback 0 means idle. Point rate can be zero while idle. Compare the advertised maximum rate and capacity to the native baseline instead. Neither channel proves emission state, blackout latency, control of buffered points or safe reconnect behavior.
+
+### Virtual results
+
 In the offline rehearsal each synthetic route produced 363 points, including 34 blanked points, in three in-memory datagrams (3,642 bytes per route). Maximum dwell was one sample. These results describe the virtual scanner only.
 
 ### Read-only Ethernet inventory
