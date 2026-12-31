@@ -8,7 +8,8 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** Run the same pnpm executable that started setup, including on Windows. */
 function pnpm(...args) {
@@ -20,9 +21,14 @@ function pnpm(...args) {
   }
 }
 
-/** Keep Git LFS as prek's legacy hook when repairing an existing checkout. */
-function installHooks() {
+/** Refresh all five hooks with the installed dependency and preserve Git LFS chaining. */
+export function installHooks({ cwd = process.cwd(), env } = {}) {
+  const options = { cwd, env, stdio: "inherit" };
+  // Resolve after pnpm install so a cached checkout uses the new launcher.
+  const prek = fileURLToPath(import.meta.resolve("@j178/prek/bin/prek.js"));
   const hooks = execFileSync("git", ["rev-parse", "--git-path", "hooks"], {
+    cwd,
+    env,
     encoding: "utf8",
   }).trim();
   const types = [
@@ -34,17 +40,19 @@ function installHooks() {
   ];
   const flags = types.flatMap((type) => ["-t", type]);
   const hasLfs = ["pre-push", "pre-push.legacy"].some((name) => {
-    const path = join(hooks, name);
+    const path = resolve(cwd, hooks, name);
     return (
       existsSync(path) &&
       readFileSync(path, "utf8").includes("git lfs pre-push")
     );
   });
   if (!hasLfs) {
-    pnpm("exec", "prek", "uninstall", ...flags);
-    execFileSync("git", ["lfs", "install", "--local"], { stdio: "inherit" });
+    execFileSync(process.execPath, [prek, "uninstall", ...flags], options);
+    execFileSync("git", ["lfs", "install", "--local"], options);
   }
-  pnpm("exec", "prek", "install", ...flags);
+  // Existing shims can point at an old version. A normal install refreshes
+  // their binary paths and leaves the .legacy hooks in place.
+  execFileSync(process.execPath, [prek, "install", ...flags], options);
 }
 
 /** Fetch tracked assets even on machines without global Git LFS filters. */

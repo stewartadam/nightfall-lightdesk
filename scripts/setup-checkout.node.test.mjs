@@ -18,10 +18,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { pullAssets } from "./setup-checkout.mjs";
+import { installHooks, pullAssets } from "./setup-checkout.mjs";
 
-/** A first pull must replace pointers even when Git LFS has never installed its filters. */
-test("checkout materializes cached LFS assets without replacing existing hooks", (t) => {
+/** Isolate hook installation from the repository running the test. */
+function checkout(t) {
   const cwd = mkdtempSync(join(tmpdir(), "nightfall-checkout-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const env = { ...process.env };
@@ -33,6 +33,12 @@ test("checkout materializes cached LFS assets without replacing existing hooks",
   /** Keep the fixture independent of the caller's repository and signing settings. */
   const git = (args, input) => execFileSync("git", args, { cwd, env, input });
   git(["init", "--quiet"]);
+  return { cwd, env, git };
+}
+
+/** A first pull must replace pointers even when Git LFS has never installed its filters. */
+test("checkout materializes cached LFS assets without replacing existing hooks", (t) => {
+  const { cwd, env, git } = checkout(t);
   writeFileSync(join(cwd, ".gitattributes"), "*.bin filter=lfs -text\n");
   const asset = join(cwd, "sample.bin");
   writeFileSync(asset, git(["lfs", "clean", "sample.bin"], "sample data"));
@@ -55,4 +61,37 @@ test("checkout materializes cached LFS assets without replacing existing hooks",
   pullAssets({ cwd, env });
   assert.equal(readFileSync(asset, "utf8"), "sample data");
   assert.equal(readFileSync(hook, "utf8"), "existing hook");
+});
+
+/** Simulate a cached checkout after pnpm has removed an older prek binary. */
+test("repeat setup refreshes all five stale hooks and keeps both Git LFS chains", (t) => {
+  const { cwd, env, git } = checkout(t);
+  writeFileSync(join(cwd, ".pre-commit-config.yaml"), "repos: []\n");
+  git(["lfs", "install", "--local"]);
+  const hooks = join(cwd, ".git", "hooks");
+  /** Read the actual installed shim or chained hook for comparison. */
+  const read = (name) => readFileSync(join(hooks, name), "utf8");
+  const push = read("pre-push");
+  const merge = read("post-merge");
+  installHooks({ cwd, env });
+  const originals = new Map();
+  for (const name of [
+    "pre-commit",
+    "commit-msg",
+    "pre-push",
+    "post-merge",
+    "post-rewrite",
+  ]) {
+    const shim = read(name);
+    assert.match(shim, /^PREK=/m);
+    originals.set(name, shim);
+    writeFileSync(
+      join(hooks, name),
+      shim.replace(/^PREK=.*$/m, 'PREK="missing/prek@0.5.10/prek"'),
+    );
+  }
+  installHooks({ cwd, env });
+  for (const [name, shim] of originals) assert.equal(read(name), shim, name);
+  assert.equal(read("pre-push.legacy"), push);
+  assert.equal(read("post-merge.legacy"), merge);
 });

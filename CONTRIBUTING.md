@@ -212,18 +212,23 @@ their containers need:
 | Claude Code | `.claude/hooks/cloud-session-start.sh` | Native libraries, `cargo-binstall`, smaller Rust builds, Playwright browsers and the beads database. |
 | Codex Cloud | `.codex/hooks/cloud-setup.sh` | Playwright browsers. |
 
-In Codex Cloud, install the Linux dependencies and general tools in the
-environment's install script. Then run the following command from the repository
-root. Codex needs this explicit step to run the hook before the agent starts.
+In Codex Cloud, provide the [general tools](#general-dependencies), Bash,
+the [Linux dependencies](#linux) and the Playwright system libraries.
+Make the toolchain and writable caches available both during installation
+and in later shells. Set `PREK_HOME` to a persistent, writable directory if
+the default cache is read-only. Configure Git signing and Beads separately.
+
+Run this command from the repository root on fresh and restored checkouts,
+including after dependency updates.
 
 ```sh
-bash .codex/hooks/cloud-setup.sh
+.codex/hooks/cloud-setup.sh
 ```
 
-If the environment provides `/workspace/nightfall-cloud-env.sh`, the hook
-loads it to find the toolchain, caches and native libraries. Source that file
-in later shells too. Other environments can provide those paths directly.
-Configure Beads separately if you need it in Codex.
+The hook runs `pnpm run setup --skip-wasm` and installs the browsers. Call
+the shared command directly for a checkout that doesn't need browsers.
+Run setup even if the hooks exist. Cached hooks can still point to a version
+of prek that pnpm removed.
 
 In Claude Code, the environment's setup script starts in the
 directory that holds the checkouts and can't read the environment's variables:
@@ -256,8 +261,10 @@ commits, and `git push`; the LFS pre-push hook uploads its contents.
 #### Git hooks
 
 This project uses [prek](https://prek.j178.dev) to enforce quality gates during development.
-`pnpm run setup` installs the hooks and keeps the Git LFS hooks working
-alongside them. Run it again to repair the hooks of an existing checkout.
+`pnpm run setup` refreshes `pre-commit`, `commit-msg`, `pre-push`, `post-merge`
+and `post-rewrite` on each run. It preserves the Git LFS hooks that prek
+chains to `pre-push` and `post-merge`. Avoid `prek install --force` because
+it removes the chained hooks.
 
 If you wish to also use beads, ensure hooks are chained. `config/optional-tools.json`
 pins the `bd` version that cloud sessions install too. Install it from npm, and

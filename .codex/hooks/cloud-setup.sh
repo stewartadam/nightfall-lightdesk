@@ -12,8 +12,9 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
-# Some Cloud images keep the toolchain and native libraries outside HOME.
-if [[ -f /workspace/nightfall-cloud-env.sh ]]; then
+# Older images expose the toolchain only through a shell file. Keep the
+# environment's exported paths when it already provides the toolchain.
+if ! command -v rustup >/dev/null && [[ -f /workspace/nightfall-cloud-env.sh ]]; then
   source /workspace/nightfall-cloud-env.sh
 fi
 
