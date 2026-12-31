@@ -48,12 +48,26 @@ if ! dpkg -s "${apt_packages[@]}" >/dev/null 2>&1; then
   DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${apt_packages[@]}"
 fi
 
+# Extracts files from a release archive only if its SHA-256 matches the pin, so
+# a replaced download never runs. Extra arguments go to tar.
+install_release() {
+  local url=$1 sha256=$2 archive
+  shift 2
+  archive=$(mktemp)
+  curl -fsSL -o "$archive" "$url"
+  echo "$sha256  $archive" | sha256sum --check --strict
+  tar xzf "$archive" "$@"
+  rm "$archive"
+}
+
 # setup:tools downloads release binaries with cargo-binstall instead of
 # compiling each tool, which keeps setup short enough for the environment cache.
+# Update each checksum together with its version.
 binstall_version=1.31.0
+binstall_sha256=de50c507b1af1c336d4d2f509af572a432a635d5555168d9990648a537ad4e1a
 if [ "$(cargo binstall -V 2>/dev/null)" != "$binstall_version" ]; then
-  curl -fsSL "https://github.com/cargo-bins/cargo-binstall/releases/download/v$binstall_version/cargo-binstall-x86_64-unknown-linux-musl.tgz" |
-    tar xzf - -C "${CARGO_HOME:-$HOME/.cargo}/bin" cargo-binstall
+  install_release "https://github.com/cargo-bins/cargo-binstall/releases/download/v$binstall_version/cargo-binstall-x86_64-unknown-linux-musl.tgz" \
+    "$binstall_sha256" -C "${CARGO_HOME:-$HOME/.cargo}/bin" cargo-binstall
 fi
 
 # pnpm switches to the packageManager version without running that wrapper's
@@ -86,10 +100,11 @@ env -u PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD pnpm run playwright:install
 # migrate the shared database's schema past what older clients read.
 if [ -n "${BEADS_SYNC_REMOTE:-}" ]; then
   dolt_version=2.7.2
+  dolt_sha256=72825a65d96bf0a0967ec408ad43bc21afc9b1c899b84cb84344a35f567fb11f
   pnpm run setup:tools bd
   if ! dolt version 2>/dev/null | grep -qF "dolt version $dolt_version"; then
-    curl -fsSL "https://github.com/dolthub/dolt/releases/download/v$dolt_version/dolt-linux-amd64.tar.gz" |
-      tar xzf - -C /usr/local --strip-components=1 dolt-linux-amd64/bin/dolt
+    install_release "https://github.com/dolthub/dolt/releases/download/v$dolt_version/dolt-linux-amd64.tar.gz" \
+      "$dolt_sha256" -C /usr/local --strip-components=1 dolt-linux-amd64/bin/dolt
   fi
   # A container that already holds a clone pulls what changed since instead.
   if [ ! -d .beads/embeddeddolt/beads ]; then
