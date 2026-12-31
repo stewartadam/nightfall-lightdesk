@@ -11,7 +11,7 @@
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::ops::ControlFlow;
-use std::sync::mpsc::{Receiver as StdReceiver, Sender as StdSender};
+use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -25,15 +25,17 @@ use nightfall_io::prelude::*;
 use nightfall_service_host::prelude::{
     FixedRatePeriod, FixedRateWorker, WorkerSlot, process_singleton,
 };
+use tokio::sync::{Notify, watch};
 
+use crate::device_list::{AttachmentId, AvailableUsbDmxDevices, UsbInventoryUpdates};
 use crate::discovery::{DiscoveredDevice, discover_devices};
 use crate::driver::{OpenError, Universe, UsbDmxConnection, UsbDmxFamily, WriteOutcome};
 
 /// One universe the worker writes to its USB device on every tick.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UsbDmxFrame {
-    /// Exact adapter selector resolved against the full inventory before publication.
-    pub device: String,
+    /// Attachment chosen from the same inventory that the engine resolved targets against.
+    pub attachment: AttachmentId,
     /// Channel values.
     pub data: Universe,
 }
@@ -64,23 +66,17 @@ impl UsbDmxOutputClient {
     }
 }
 
-/// Wait before trying again to open a device that was missing or failed to open.
+/// Retry a driver that may still be binding to the attached adapter.
 const OPEN_RETRY_INTERVAL: Duration = Duration::from_millis(500);
 
-/// Device-presence changes observed by the USB hotplug listener.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum UsbHotplugEvent<DeviceId = nusb::DeviceId> {
-    TargetConnected,
-    DeviceDisconnected(DeviceId),
-}
+/// Reconcile missed notifications off the output thread, polling faster without a watcher.
+const RECONCILE_INTERVAL: Duration = Duration::from_secs(5);
 
-/// An open USB DMX device and the OS device ID hotplug events name it by.
-struct OpenedDevice<DeviceId = nusb::DeviceId, Connection = UsbDmxConnection> {
-    id: DeviceId,
-    connection: Connection,
+/// Retire a device before scanning, even if the next scan reports the same OS ID and selector.
+enum InventoryEvent<D: UsbAdapter> {
+    Retire(D::Id),
+    Snapshot(Vec<D>),
 }
-
-type UsbHotplugSubscribers = Arc<Mutex<Vec<StdSender<()>>>>;
 
 /// Thread handle and shutdown signal for the USB hotplug watcher.
 struct UsbHotplugListener {
@@ -104,25 +100,27 @@ impl UsbHotplugListener {
 /// hotplug watcher that reports device changes to it.
 pub(crate) struct UsbDmxWorker {
     worker: FixedRateWorker,
-    hotplug_listener: Option<UsbHotplugListener>,
+    hotplug_listener: UsbHotplugListener,
 }
 
 impl UsbDmxWorker {
     /// Starts the hotplug watcher and a worker that writes `client`'s published frames on
     /// every tick of `period`.
     pub(crate) fn spawn(
-        hotplug_subscribers: UsbHotplugSubscribers,
+        inventory: watch::Sender<AvailableUsbDmxDevices>,
         client: UsbDmxOutputClient,
         period: FixedRatePeriod,
     ) -> Option<Self> {
-        let (hotplug_event_rx, hotplug_listener) = spawn_hotplug_listener(hotplug_subscribers);
-        let mut devices = UsbDmxDevices::<DiscoveredDevice>::new(hotplug_event_rx);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let rescan = Arc::new(Notify::new());
+        let hotplug_listener = spawn_hotplug_listener(tx, rescan.clone())?;
+        let mut devices = UsbDmxDevices::new(rx, inventory, rescan);
         let spawned = FixedRateWorker::spawn("usb-dmx-service", period, move || {
             maybe_trigger_debug_worker_panic(DebugPanicTarget::OutputUsbThread);
             if is_process_shutdown_requested() {
                 return ControlFlow::Break(());
             }
-            devices.write(&client.published(), discover_devices);
+            devices.write(&client.published());
             ControlFlow::Continue(())
         });
         match spawned {
@@ -139,9 +137,7 @@ impl UsbDmxWorker {
                     "Could not start USB DMX output worker; USB DMX output disabled"
                 );
                 let mut hotplug_listener = hotplug_listener;
-                if let Some(listener) = hotplug_listener.as_mut() {
-                    listener.shutdown();
-                }
+                hotplug_listener.shutdown();
                 None
             }
         }
@@ -150,15 +146,18 @@ impl UsbDmxWorker {
     /// Stops the output worker and the hotplug watcher and waits for both to exit.
     pub(crate) fn shutdown(&mut self) {
         self.worker.shutdown();
-        if let Some(hotplug_listener) = self.hotplug_listener.as_mut() {
-            hotplug_listener.shutdown();
-        }
+        self.hotplug_listener.shutdown();
         tracing::debug!("USB DMX service worker exited");
     }
 
     /// Returns whether the output worker is still running.
     pub(crate) fn is_alive(&self) -> bool {
         self.worker.is_alive()
+            && self
+                .hotplug_listener
+                .join_handle
+                .as_ref()
+                .is_some_and(|handle| !handle.is_finished())
     }
 }
 
@@ -170,11 +169,14 @@ trait UsbAdapter {
     /// Identifies the adapter in hotplug notifications.
     fn id(&self) -> Self::Id;
 
-    /// Returns the selector that distinguishes this adapter from same-serial devices.
-    fn physical_selector(&self) -> Option<String>;
+    /// Describes this adapter for saved-target resolution and the client list.
+    fn device_info(&self) -> UsbDmxDeviceInfo;
 
-    /// Opens this adapter and remembers failed probes until it disconnects.
-    fn open(&self, probe_failed: &mut HashSet<Self::Id>) -> Result<Self::Connection, OpenError>;
+    /// Indicates whether the OS provides enough information for exact matching.
+    fn has_physical_selector(&self) -> bool;
+
+    /// Opens this attachment, remembering a failed USB Pro probe until it disconnects.
+    fn open(&self, probe_failed: &mut bool) -> Result<Self::Connection, OpenError>;
 
     /// Sends the changes since the last successful write.
     fn write(
@@ -193,17 +195,20 @@ impl UsbAdapter for DiscoveredDevice {
         self.info.id()
     }
 
+    /// Exposes the same identity used to build the physical selector.
+    fn device_info(&self) -> UsbDmxDeviceInfo {
+        self.to_device_info()
+    }
+
     /// Without a location, a serial alone cannot identify the adapter across a disconnect.
-    fn physical_selector(&self) -> Option<String> {
-        (self.location_key.is_some() || self.serial_number.is_none()).then(|| self.selector())
+    fn has_physical_selector(&self) -> bool {
+        self.location_key.is_some() || self.serial_number.is_none()
     }
 
     /// Skips the USB Pro probe for adapters already identified as Open DMX.
-    fn open(&self, probe_failed: &mut HashSet<Self::Id>) -> Result<Self::Connection, OpenError> {
-        let connection = UsbDmxConnection::open(self, probe_failed.contains(&self.id()))?;
-        if matches!(connection, UsbDmxConnection::OpenDmx(_)) {
-            probe_failed.insert(self.id());
-        }
+    fn open(&self, probe_failed: &mut bool) -> Result<Self::Connection, OpenError> {
+        let connection = UsbDmxConnection::open(self, *probe_failed)?;
+        *probe_failed = matches!(connection, UsbDmxConnection::OpenDmx(_));
         tracing::info!(
             selector = self.selector(),
             protocol = connection.protocol_name(),
@@ -222,187 +227,191 @@ impl UsbAdapter for DiscoveredDevice {
     }
 }
 
-/// Open USB DMX devices and what was last written to each, owned by the output worker thread.
+/// All state that expires together when an adapter goes away.
+struct Attachment<D: UsbAdapter> {
+    device: D,
+    selector: String,
+    connection: Option<D::Connection>,
+    written: Option<Universe>,
+    retry_at: Option<Instant>,
+    probe_failed: bool,
+}
+
+impl<D: UsbAdapter> Attachment<D> {
+    /// Opens lazily and retries driver binding without enumerating USB again.
+    fn open(&mut self) {
+        if self.retry_at.is_some_and(|retry| Instant::now() < retry) {
+            return;
+        }
+        match self.device.open(&mut self.probe_failed) {
+            Ok(connection) => {
+                self.connection = Some(connection);
+                self.retry_at = None;
+            }
+            Err(OpenError::Unavailable | OpenError::Unsupported) => {
+                if self.retry_at.is_none() {
+                    tracing::warn!(
+                        selector = self.selector,
+                        "USB DMX device could not be opened; retrying"
+                    );
+                }
+                self.retry_at = Some(Instant::now() + OPEN_RETRY_INTERVAL);
+            }
+        }
+    }
+}
+
+/// Finds keys that cannot safely select one device in this inventory.
+fn duplicates<T: Eq + Hash + Copy>(keys: impl Iterator<Item = T>) -> HashSet<T> {
+    let mut seen = HashSet::new();
+    keys.filter(|key| !seen.insert(*key)).collect()
+}
+
+/// The service owns the inventory and open handles. Frames can only name a live attachment.
 struct UsbDmxDevices<D: UsbAdapter> {
-    /// Devices currently open, by physical selector.
-    open: HashMap<String, OpenedDevice<D::Id, D::Connection>>,
-    /// Earliest time a device that failed to open is tried again, by physical selector.
-    next_retry_at: HashMap<String, Instant>,
-    /// Channel values each open device is known to hold, by physical selector. Missing
-    /// after a device opens or a write fails, so the next write sends every channel.
-    written: HashMap<String, Universe>,
-    /// Attached FTDI devices that did not answer the USB Pro probe and were opened as Open DMX,
-    /// reopened without probing again until unplugged, since each probe writes to the device and
-    /// blocks the worker for the probe timeout.
-    usb_pro_probe_failed: HashSet<D::Id>,
-    /// Selectors whose device was found but could not be opened, already reported once.
-    unavailable_reported: HashSet<String>,
-    /// Device attach and detach notifications from the hotplug watcher.
-    hotplug_event_rx: Option<StdReceiver<UsbHotplugEvent<D::Id>>>,
+    attached: HashMap<AttachmentId, Attachment<D>>,
+    events: Receiver<InventoryEvent<D>>,
+    inventory: watch::Sender<AvailableUsbDmxDevices>,
+    rescan: Arc<Notify>,
 }
 
 impl<D: UsbAdapter> UsbDmxDevices<D> {
-    /// Creates an empty device set fed by `hotplug_event_rx`.
-    fn new(hotplug_event_rx: Option<StdReceiver<UsbHotplugEvent<D::Id>>>) -> Self {
+    /// Receives discovery results and publishes complete inventories to engine worlds.
+    fn new(
+        events: Receiver<InventoryEvent<D>>,
+        inventory: watch::Sender<AvailableUsbDmxDevices>,
+        rescan: Arc<Notify>,
+    ) -> Self {
         Self {
-            open: HashMap::new(),
-            next_retry_at: HashMap::new(),
-            written: HashMap::new(),
-            usb_pro_probe_failed: HashSet::new(),
-            unavailable_reported: HashSet::new(),
-            hotplug_event_rx,
+            attached: HashMap::new(),
+            events,
+            inventory,
+            rescan,
         }
     }
 
-    /// Writes one tick's frames, opening devices as needed and leaving to each protocol what
-    /// it must send for the device to show the frame.
-    ///
-    /// Devices no frame names any more, because their target was removed or USB output was
-    /// turned off, are closed so other programs can use them. A write that runs past the next
-    /// tick makes the worker skip that tick instead of queueing frames.
-    fn write(&mut self, frames: &[UsbDmxFrame], discover: impl FnOnce() -> Option<Vec<D>>) {
-        let devices_changed = handle_hotplug_events(
-            &mut self.open,
-            &mut self.usb_pro_probe_failed,
-            &self.hotplug_event_rx,
-        );
-        if devices_changed {
-            self.next_retry_at.clear();
-        }
-        self.open
-            .retain(|selector, _| frames.iter().any(|frame| &frame.device == selector));
-        self.written
-            .retain(|selector, _| self.open.contains_key(selector));
-        self.open_due(frames, devices_changed, discover);
-
-        for frame in frames {
-            let selector = &frame.device;
-            let Some(device) = self.open.get_mut(selector) else {
-                continue;
-            };
-            let written = self.written.get(selector);
-            if written == Some(&frame.data) {
+    /// Keeps handles for unchanged devices only. An ambiguous selector never gets an output ID.
+    fn reconcile(&mut self, devices: Vec<D>) {
+        let mut previous = std::mem::take(&mut self.attached)
+            .into_iter()
+            .map(|(id, attachment)| (attachment.device.id(), (id, attachment)))
+            .collect::<HashMap<_, _>>();
+        let mut snapshot = AvailableUsbDmxDevices {
+            devices: devices.iter().map(D::device_info).collect(),
+            attachments: HashMap::new(),
+        };
+        let ambiguous_ids = duplicates(devices.iter().map(D::id));
+        let ambiguous_selectors = duplicates(snapshot.devices.iter().map(|info| info.id.as_str()));
+        for (device, info) in devices.into_iter().zip(&snapshot.devices) {
+            if !device.has_physical_selector()
+                || ambiguous_ids.contains(&device.id())
+                || ambiguous_selectors.contains(info.id.as_str())
+            {
                 continue;
             }
-            match D::write(&mut device.connection, written, &frame.data) {
-                WriteOutcome::Written => {
-                    self.written.insert(selector.clone(), frame.data);
+            let (id, attachment) = match previous.remove(&device.id()) {
+                Some((id, mut attachment)) if attachment.selector == info.id => {
+                    attachment.device = device;
+                    (id, attachment)
                 }
-                WriteOutcome::Failed => {
-                    self.written.remove(selector);
+                _ => (
+                    AttachmentId::new(),
+                    Attachment {
+                        device,
+                        selector: info.id.clone(),
+                        connection: None,
+                        written: None,
+                        retry_at: None,
+                        probe_failed: false,
+                    },
+                ),
+            };
+            snapshot.attachments.insert(info.id.clone(), id);
+            self.attached.insert(id, attachment);
+        }
+        snapshot
+            .devices
+            .sort_by(|a, b| a.label.cmp(&b.label).then(a.id.cmp(&b.id)));
+        self.inventory.send_if_modified(|current| {
+            if *current == snapshot {
+                return false;
+            }
+            *current = snapshot;
+            true
+        });
+    }
+
+    /// Apply disconnects before opening or writing. Only a full scan can authorize a new ID.
+    fn refresh(&mut self) {
+        loop {
+            match self.events.try_recv() {
+                Ok(InventoryEvent::Retire(id)) => self.attached.retain(|_, a| a.device.id() != id),
+                Ok(InventoryEvent::Snapshot(devices)) => self.reconcile(devices),
+                Err(TryRecvError::Empty) => return,
+                Err(TryRecvError::Disconnected) => {
+                    if !self.inventory.borrow().devices.is_empty() {
+                        tracing::warn!("USB discovery stopped; suspending USB DMX output");
+                        self.reconcile(Vec::new());
+                    }
+                    return;
                 }
+            }
+        }
+    }
+
+    /// Releases idle handles and writes changed frames through their original attachment.
+    fn write(&mut self, frames: &[UsbDmxFrame]) {
+        self.refresh();
+        for (id, device) in &mut self.attached {
+            if !frames.iter().any(|frame| frame.attachment == *id) {
+                device.connection = None;
+                device.written = None;
+            }
+        }
+        for frame in frames {
+            let id = frame.attachment;
+            // A slow write on another adapter may have spanned a disconnect.
+            self.refresh();
+            let Some(mut device) = self.attached.get_mut(&id) else {
+                continue;
+            };
+            if device.connection.is_none() {
+                device.open();
+                // A slow serial probe can span a disconnect too.
+                self.refresh();
+                let Some(current) = self.attached.get_mut(&id) else {
+                    continue;
+                };
+                device = current;
+            }
+            let Some(connection) = device.connection.as_mut() else {
+                continue;
+            };
+            if device.written.as_ref() == Some(&frame.data) {
+                continue;
+            }
+            match D::write(connection, device.written.as_ref(), &frame.data) {
+                WriteOutcome::Written => device.written = Some(frame.data),
+                WriteOutcome::Failed => device.written = None,
                 WriteOutcome::Disconnected => {
                     tracing::warn!(
-                        selector,
-                        "USB DMX device disconnected; waiting for reconnect"
+                        selector = device.selector,
+                        "USB DMX device disconnected; refreshing inventory"
                     );
-                    self.open.remove(selector);
-                    self.next_retry_at.remove(selector);
-                    self.written.remove(selector);
-                }
-            }
-        }
-    }
-
-    /// Opens the devices for every selector that is not open and whose retry time has come,
-    /// enumerating USB devices once for all of them.
-    ///
-    /// Only the engine sees all saved targets, including those with no frame this tick.
-    /// Repeating serial or automatic selection here could give a stale frame to another adapter.
-    fn open_due(
-        &mut self,
-        frames: &[UsbDmxFrame],
-        devices_changed: bool,
-        discover: impl FnOnce() -> Option<Vec<D>>,
-    ) {
-        let now = Instant::now();
-        let is_due = |devices: &Self, selector: &String| {
-            !devices.open.contains_key(selector)
-                && devices
-                    .next_retry_at
-                    .get(selector)
-                    .is_none_or(|retry_at| now >= *retry_at)
-        };
-        if !devices_changed && !frames.iter().any(|frame| is_due(self, &frame.device)) {
-            return;
-        }
-        let Some(devices) = discover() else {
-            return;
-        };
-        let mut attached = HashMap::new();
-        for device in &devices {
-            let Some(selector) = device.physical_selector() else {
-                continue;
-            };
-            // If the OS cannot tell two adapters apart, neither can safely receive this frame.
-            attached
-                .entry(selector)
-                .and_modify(|entry| *entry = None)
-                .or_insert(Some(device));
-        }
-
-        for frame in frames {
-            let selector = &frame.device;
-            let device = attached.get(selector).copied().flatten();
-            if self
-                .open
-                .get(selector)
-                .is_some_and(|opened| Some(opened.id) != device.map(D::id))
-            {
-                self.open.remove(selector);
-                self.written.remove(selector);
-                self.next_retry_at.remove(selector);
-            }
-            if !is_due(self, selector) {
-                continue;
-            }
-            self.next_retry_at
-                .insert(selector.clone(), now + OPEN_RETRY_INTERVAL);
-            let Some(device) = device else {
-                continue;
-            };
-            let id = device.id();
-            if self.open.values().any(|opened| opened.id == id) {
-                continue;
-            }
-            match device.open(&mut self.usb_pro_probe_failed) {
-                Ok(connection) => {
-                    self.unavailable_reported.remove(selector);
-                    self.open
-                        .insert(selector.clone(), OpenedDevice { id, connection });
-                }
-                Err(OpenError::Unavailable | OpenError::Unsupported) => {
-                    if self.unavailable_reported.insert(selector.clone()) {
-                        tracing::warn!(
-                            selector,
-                            "USB DMX device is present but could not be opened; retrying"
-                        );
-                    }
+                    self.attached.remove(&id);
+                    self.rescan.notify_one();
                 }
             }
         }
     }
 }
 
-/// Starts the nusb hotplug listener used by output reconnects and UI discovery refresh.
+/// Scans on startup and hotplug, with periodic reconciliation for missed notifications.
+/// Keeps routine inventory scans off the engine and output threads.
 fn spawn_hotplug_listener(
-    hotplug_subscribers: UsbHotplugSubscribers,
-) -> (
-    Option<std::sync::mpsc::Receiver<UsbHotplugEvent>>,
-    Option<UsbHotplugListener>,
-) {
-    let watch = match nusb::watch_devices() {
-        Ok(watch) => watch,
-        Err(error) => {
-            tracing::warn!(
-                "failed to start USB hotplug listener; newly plugged devices are only found when an output retries: {}",
-                error
-            );
-            return (None, None);
-        }
-    };
-
-    let (event_tx, event_rx) = std::sync::mpsc::channel();
+    updates: Sender<InventoryEvent<DiscoveredDevice>>,
+    rescan: Arc<Notify>,
+) -> Option<UsbHotplugListener> {
     let (stop_tx, stop_rx) = tokio::sync::oneshot::channel();
     let join_handle = thread::Builder::new()
         .name("nightfall-usb-hotplug-listener".to_string())
@@ -411,110 +420,85 @@ fn spawn_hotplug_listener(
                 .enable_all()
                 .build()
                 .expect("failed to build USB hotplug listener");
-            runtime.block_on(async move {
-                let mut watch = watch;
-                let mut stop_rx = stop_rx;
-                loop {
-                    tokio::select! {
-                        _ = &mut stop_rx => break,
-                        maybe_event = watch.next() => {
-                            let Some(event) = maybe_event else {
-                                break;
-                            };
+            runtime.block_on(watch_inventory(updates, rescan, stop_rx));
+        })
+        .map_err(|error| tracing::warn!(%error, "Could not start USB discovery; USB DMX disabled"))
+        .ok()?;
+    Some(UsbHotplugListener {
+        stop_tx: Some(stop_tx),
+        join_handle: Some(join_handle),
+    })
+}
 
-                            let relay_result = match event {
-                                nusb::hotplug::HotplugEvent::Connected(device)
-                                    if UsbDmxFamily::from_usb_id(
-                                        device.vendor_id(),
-                                        device.product_id(),
-                                    )
-                                    .is_some() =>
-                                {
-                                    notify_hotplug_subscribers(&hotplug_subscribers);
-                                    event_tx.send(UsbHotplugEvent::TargetConnected)
-                                }
-                                nusb::hotplug::HotplugEvent::Disconnected(device_id) => {
-                                    notify_hotplug_subscribers(&hotplug_subscribers);
-                                    event_tx.send(UsbHotplugEvent::DeviceDisconnected(device_id))
-                                }
-                                _ => continue,
-                            };
-
-                            if relay_result.is_err() {
-                                break;
-                            }
-                        }
+/// Watches before the first scan so an unplug during startup cannot be lost.
+async fn watch_inventory(
+    updates: Sender<InventoryEvent<DiscoveredDevice>>,
+    rescan: Arc<Notify>,
+    mut stop: tokio::sync::oneshot::Receiver<()>,
+) {
+    let mut watcher = nusb::watch_devices()
+        .map_err(|error| {
+            tracing::warn!(%error, "USB hotplug unavailable; polling for adapters");
+        })
+        .ok();
+    loop {
+        let devices = discover_devices();
+        let interval = if watcher.is_some() && devices.is_some() {
+            RECONCILE_INTERVAL
+        } else {
+            OPEN_RETRY_INTERVAL
+        };
+        if let Some(devices) = devices
+            && updates.send(InventoryEvent::Snapshot(devices)).is_err()
+        {
+            return;
+        }
+        tokio::select! {
+            _ = &mut stop => return,
+            _ = rescan.notified() => (),
+            _ = tokio::time::sleep(interval) => (),
+            change = next_adapter_change(watcher.as_mut()) => match change {
+                Some(id) => {
+                    if updates.send(InventoryEvent::Retire(id)).is_err() {
+                        return;
                     }
                 }
-            });
-            tracing::debug!("USB hotplug listener exiting");
-        })
-        .expect("failed to spawn USB hotplug listener");
-
-    (
-        Some(event_rx),
-        Some(UsbHotplugListener {
-            stop_tx: Some(stop_tx),
-            join_handle: Some(join_handle),
-        }),
-    )
-}
-
-/// Notifies all active USB hotplug subscribers and drops disconnected receivers.
-fn notify_hotplug_subscribers(hotplug_subscribers: &UsbHotplugSubscribers) {
-    let Ok(mut hotplug_subscribers) = hotplug_subscribers.lock() else {
-        return;
-    };
-    hotplug_subscribers.retain(|subscriber| subscriber.send(()).is_ok());
-}
-
-/// Applies pending hotplug events to the open devices, closing any that were unplugged and
-/// forgetting that an unplugged device failed the USB Pro probe.
-///
-/// Returns whether a supported device appeared or an open one went away, in which case pending
-/// open retries should run right away.
-fn handle_hotplug_events<DeviceId: Eq + Hash, Connection>(
-    devices: &mut HashMap<String, OpenedDevice<DeviceId, Connection>>,
-    usb_pro_probe_failed: &mut HashSet<DeviceId>,
-    hotplug_event_rx: &Option<std::sync::mpsc::Receiver<UsbHotplugEvent<DeviceId>>>,
-) -> bool {
-    let Some(hotplug_event_rx) = hotplug_event_rx.as_ref() else {
-        return false;
-    };
-
-    let mut changed = false;
-    while let Ok(event) = hotplug_event_rx.try_recv() {
-        match event {
-            UsbHotplugEvent::TargetConnected => {
-                changed = true;
-            }
-            UsbHotplugEvent::DeviceDisconnected(device_id) => {
-                usb_pro_probe_failed.remove(&device_id);
-                let removed_selectors = devices
-                    .iter()
-                    .filter(|(_, current_device)| current_device.id == device_id)
-                    .map(|(selector, _)| selector.clone())
-                    .collect::<Vec<_>>();
-                for selector in removed_selectors {
-                    tracing::warn!(
-                        selector,
-                        "USB DMX device disconnected; waiting for reconnect"
-                    );
-                    devices.remove(&selector);
-                    changed = true;
+                None => {
+                    tracing::warn!("USB hotplug stream ended; polling for adapters");
+                    watcher = None;
                 }
             }
         }
     }
+}
 
-    changed
+/// A connection can replace an adapter whose removal was missed. Invalidate either event's ID.
+async fn next_adapter_change(
+    watcher: Option<&mut nusb::hotplug::HotplugWatch>,
+) -> Option<nusb::DeviceId> {
+    use nusb::hotplug::HotplugEvent;
+
+    let Some(watcher) = watcher else {
+        return std::future::pending().await;
+    };
+    while let Some(event) = watcher.next().await {
+        match event {
+            HotplugEvent::Connected(device) => {
+                if UsbDmxFamily::from_usb_id(device.vendor_id(), device.product_id()).is_some() {
+                    return Some(device.id());
+                }
+            }
+            HotplugEvent::Disconnected(id) => return Some(id),
+        }
+    }
+    None
 }
 
 /// Process-lifetime USB DMX output service host.
 pub struct UsbDmxOutputService {
     slot: WorkerSlot<UsbDmxWorker>,
     client: UsbDmxOutputClient,
-    hotplug_subscribers: UsbHotplugSubscribers,
+    inventory: watch::Sender<AvailableUsbDmxDevices>,
     period: FixedRatePeriod,
 }
 
@@ -525,20 +509,18 @@ impl UsbDmxOutputService {
         Self {
             slot: WorkerSlot::new(),
             client: UsbDmxOutputClient::default(),
-            hotplug_subscribers: Arc::new(Mutex::new(Vec::new())),
+            inventory: watch::channel(AvailableUsbDmxDevices::default()).0,
             period: FixedRatePeriod::new(IoRuntimeSettings::default().dmx_output_interval()),
         }
     }
 
     /// Ensure a process-lifetime USB DMX worker is running.
     pub fn ensure_started(&self) -> bool {
-        let hotplug_subscribers = self.hotplug_subscribers.clone();
+        let inventory = self.inventory.clone();
         let client = self.client.clone();
         let period = self.period.clone();
         self.slot.ensure(
-            move || {
-                UsbDmxWorker::spawn(hotplug_subscribers.clone(), client.clone(), period.clone())
-            },
+            move || UsbDmxWorker::spawn(inventory.clone(), client.clone(), period.clone()),
             |worker| worker.shutdown(),
             |worker| worker.is_alive(),
         )
@@ -554,19 +536,19 @@ impl UsbDmxOutputService {
         self.client.clone()
     }
 
-    /// Subscribe to supported USB DMX attach/detach notifications from the hotplug watcher.
-    pub fn subscribe_hotplug_events(&self) -> StdReceiver<()> {
-        let (event_tx, event_rx) = std::sync::mpsc::channel();
-        if let Ok(mut hotplug_subscribers) = self.hotplug_subscribers.lock() {
-            hotplug_subscribers.push(event_tx);
-        }
-        event_rx
+    /// Gives each engine world the latest complete snapshot, including on a late subscription.
+    pub(crate) fn subscribe_inventory(&self) -> UsbInventoryUpdates {
+        let mut updates = self.inventory.subscribe();
+        updates.mark_changed();
+        UsbInventoryUpdates(updates)
     }
 
     /// Shutdown process-lifetime worker.
     pub fn shutdown(&self) {
         self.slot.shutdown(|worker| worker.shutdown());
         self.client.publish(Vec::new());
+        self.inventory
+            .send_replace(AvailableUsbDmxDevices::default());
     }
 }
 
@@ -596,6 +578,7 @@ mod tests {
     use super::*;
     use crate::{
         AvailableUsbDmxDevices, UsbDmxTargetStates,
+        device_list::refresh_available_usb_dmx_devices,
         output::output,
         targets::resolve_usb_dmx_target_states,
         targets::test_support::{target, udmx_device},
@@ -605,241 +588,346 @@ mod tests {
     #[derive(Clone, Default)]
     struct FakeAdapter {
         port: &'static str,
+        os_id: Option<&'static str>,
         opens: Rc<Cell<usize>>,
+        unavailable: Rc<Cell<bool>>,
+        disconnected: Rc<Cell<bool>>,
+        retire_on_open: Option<Sender<InventoryEvent<FakeAdapter>>>,
         writes: Rc<RefCell<Vec<u8>>>,
     }
 
     impl UsbAdapter for FakeAdapter {
         type Id = &'static str;
-        type Connection = Rc<RefCell<Vec<u8>>>;
+        type Connection = Self;
 
         /// Uses the port as the fake OS device ID for hotplug events.
         fn id(&self) -> Self::Id {
-            self.port
+            self.os_id.unwrap_or(self.port)
         }
 
         /// Both adapters have the same vendor, product and serial.
-        fn physical_selector(&self) -> Option<String> {
-            Some(udmx_device(self.port).id)
+        fn device_info(&self) -> UsbDmxDeviceInfo {
+            udmx_device(self.port)
         }
 
-        /// Gives the worker a handle to this adapter's write log.
-        fn open(&self, _: &mut HashSet<Self::Id>) -> Result<Self::Connection, OpenError> {
+        /// A missing port simulates a serial-only identity.
+        fn has_physical_selector(&self) -> bool {
+            !self.port.is_empty()
+        }
+
+        /// Simulates the driver binding late or a disconnect during a slow probe.
+        fn open(&self, probe_failed: &mut bool) -> Result<Self::Connection, OpenError> {
             self.opens.set(self.opens.get() + 1);
-            Ok(self.writes.clone())
+            if self.unavailable.get() {
+                return Err(OpenError::Unavailable);
+            }
+            if let Some(tx) = &self.retire_on_open {
+                tx.send(InventoryEvent::Retire(self.id())).unwrap();
+            }
+            *probe_failed = true;
+            Ok(self.clone())
         }
 
-        /// Records the first channel of each frame sent to the adapter.
+        /// Records only frames that actually reach the simulated adapter.
         fn write(
             connection: &mut Self::Connection,
             _: Option<&Universe>,
             next: &Universe,
         ) -> WriteOutcome {
-            connection.borrow_mut().push(next[0]);
+            if connection.disconnected.get() {
+                return WriteOutcome::Disconnected;
+            }
+            connection.writes.borrow_mut().push(next[0]);
             WriteOutcome::Written
         }
     }
 
-    /// Only A has a frame. Unplugging it before the first tick must never send its data to B,
-    /// even though B is then the only adapter with that serial.
-    #[test]
-    fn unplug_after_publish_never_writes_to_the_remaining_clone() {
-        let adapters = ["1", "2"].map(|port| FakeAdapter {
-            port,
-            ..Default::default()
-        });
-        let inventory = adapters.each_ref().map(|adapter| udmx_device(adapter.port));
+    /// Builds a service with deterministic discovery events and no background threads.
+    fn fake_worker(
+        devices: &[FakeAdapter],
+    ) -> (
+        UsbDmxDevices<FakeAdapter>,
+        Sender<InventoryEvent<FakeAdapter>>,
+    ) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut worker = UsbDmxDevices::new(
+            rx,
+            watch::channel(AvailableUsbDmxDevices::default()).0,
+            Arc::new(Notify::new()),
+        );
+        worker.reconcile(devices.to_vec());
+        (worker, tx)
+    }
+
+    /// Publishes the first target through the real inventory, resolution and output systems.
+    fn publishing_app(worker: &UsbDmxDevices<FakeAdapter>) -> (App, UsbDmxOutputClient) {
         let targets = vec![target("left", "1"), target("right", "2")];
-        let frame = |target: &UsbDmxOutputTarget, value| OutputDmxFrame {
-            transport: target.output_transport(),
-            universe: 1,
-            channels: [value; MAX_CHANNELS_PER_UNIVERSE],
-        };
-        let left = frame(&targets[0], 42);
-        let right = frame(&targets[1], 73);
         let client = UsbDmxOutputClient::default();
         let mut app = App::new();
+        let mut updates = worker.inventory.subscribe();
+        updates.mark_changed();
         app.insert_resource(client.clone())
-            .insert_resource(UsbDmxOutputTargets { targets })
-            .insert_resource(AvailableUsbDmxDevices(inventory.to_vec()))
+            .insert_resource(UsbInventoryUpdates(updates))
+            .init_resource::<AvailableUsbDmxDevices>()
             .init_resource::<UsbDmxTargetStates>()
             .init_resource::<IoRuntimeSettings>()
             .init_resource::<OutputDmxFrames>()
-            .add_systems(Update, (resolve_usb_dmx_target_states, output).chain());
+            .add_systems(
+                Update,
+                (
+                    refresh_available_usb_dmx_devices,
+                    resolve_usb_dmx_target_states,
+                    output,
+                )
+                    .chain(),
+            );
         app.world_mut()
             .resource_mut::<OutputDmxFrames>()
-            .set(vec![left]);
+            .set(vec![OutputDmxFrame {
+                transport: targets[0].output_transport(),
+                universe: 1,
+                channels: [42; MAX_CHANNELS_PER_UNIVERSE],
+            }]);
+        app.insert_resource(UsbDmxOutputTargets { targets });
         app.update();
         assert_eq!(client.published().len(), 1);
-        assert_eq!(client.published()[0].device, inventory[0].id);
+        (app, client)
+    }
 
-        let (tx, rx) = std::sync::mpsc::channel();
-        let mut worker = UsbDmxDevices::<FakeAdapter>::new(Some(rx));
-        let [a, b] = &adapters;
-
-        tx.send(UsbHotplugEvent::DeviceDisconnected(a.id()))
-            .unwrap();
-        worker.write(&client.published(), || Some(vec![b.clone()]));
+    /// Unplug A after publication, reconnect it, then unplug it again with a handle open.
+    /// B can only receive frames published for its own target.
+    #[test]
+    fn unplug_after_publish_never_writes_to_the_remaining_clone() {
+        let [a, b] = ["1", "2"].map(|port| FakeAdapter {
+            port,
+            ..Default::default()
+        });
+        let (mut worker, tx) = fake_worker(&[a.clone(), b.clone()]);
+        let (mut app, client) = publishing_app(&worker);
+        let unplug = || {
+            tx.send(InventoryEvent::Retire(a.id())).unwrap();
+            tx.send(InventoryEvent::Snapshot(vec![b.clone()])).unwrap();
+        };
+        unplug();
+        worker.write(&client.published());
         assert_eq!(b.opens.get(), 0);
         assert!(b.writes.borrow().is_empty());
 
-        app.insert_resource(AvailableUsbDmxDevices(vec![inventory[1].clone()]));
         app.update();
         assert!(client.published().is_empty());
-        worker.write(&client.published(), || Some(vec![b.clone()]));
+        worker.write(&client.published());
         assert_eq!(b.opens.get(), 0);
-        assert!(b.writes.borrow().is_empty());
 
-        tx.send(UsbHotplugEvent::TargetConnected).unwrap();
-        app.insert_resource(AvailableUsbDmxDevices(inventory.to_vec()));
+        tx.send(InventoryEvent::Snapshot(vec![a.clone(), b.clone()]))
+            .unwrap();
+        worker.write(&client.published());
         app.update();
-        worker.write(&client.published(), || Some(adapters.to_vec()));
+        worker.write(&client.published());
         assert_eq!(a.opens.get(), 1);
         assert_eq!(*a.writes.borrow(), [42]);
+
+        unplug();
+        worker.write(&client.published());
         assert_eq!(b.opens.get(), 0);
         assert!(b.writes.borrow().is_empty());
 
-        tx.send(UsbHotplugEvent::DeviceDisconnected(a.id()))
-            .unwrap();
-        worker.write(&client.published(), || Some(vec![b.clone()]));
-        assert_eq!(b.opens.get(), 0);
-        assert!(b.writes.borrow().is_empty());
-
-        app.insert_resource(AvailableUsbDmxDevices(vec![inventory[1].clone()]));
         app.world_mut()
             .resource_mut::<OutputDmxFrames>()
-            .set(vec![right]);
+            .set(vec![OutputDmxFrame {
+                transport: target("right", "2").output_transport(),
+                universe: 1,
+                channels: [73; MAX_CHANNELS_PER_UNIVERSE],
+            }]);
         app.update();
-        worker.write(&client.published(), || Some(vec![b.clone()]));
+        worker.write(&client.published());
         assert_eq!(b.opens.get(), 1);
         assert_eq!(*b.writes.borrow(), [73]);
     }
 
-    /// Neither automatic nor serial-only selectors can open an adapter on a worker tick.
+    /// A replacement on the same port must wait for fresh output even if the OS reuses its ID.
     #[test]
-    fn worker_rejects_unresolved_selectors() {
-        let adapter = FakeAdapter {
-            port: "2",
+    fn replacement_on_same_port_rejects_pre_disconnect_frame() {
+        let original = FakeAdapter {
+            port: "1",
             ..Default::default()
         };
-        for device in [
-            "",
-            DEFAULT_USB_DMX_DEVICE_SELECTOR,
-            "id-16c0:05dc,serial-0001",
-        ] {
-            let mut worker = UsbDmxDevices::<FakeAdapter>::new(None);
-            let frame = UsbDmxFrame {
-                device: device.to_string(),
+        let replacement = FakeAdapter {
+            port: "1",
+            ..Default::default()
+        };
+        let (mut worker, tx) = fake_worker(std::slice::from_ref(&original));
+        let (mut app, client) = publishing_app(&worker);
+        let stale = client.published();
+        tx.send(InventoryEvent::Retire(original.id())).unwrap();
+        tx.send(InventoryEvent::Snapshot(vec![replacement.clone()]))
+            .unwrap();
+        worker.write(&stale);
+        assert_eq!(replacement.opens.get(), 0);
+        assert!(replacement.writes.borrow().is_empty());
+
+        app.update();
+        assert_ne!(client.published()[0].attachment, stale[0].attachment);
+        worker.write(&client.published());
+        assert_eq!(replacement.opens.get(), 1);
+        assert_eq!(*replacement.writes.borrow(), [42]);
+    }
+
+    /// Reconciliation catches a missed unplug, leaving unrelated handles and probe results intact.
+    #[test]
+    fn reconciliation_preserves_only_continuous_attachments() {
+        let [a, b] = ["1", "2"].map(|port| FakeAdapter {
+            port,
+            ..Default::default()
+        });
+        let (mut worker, tx) = fake_worker(&[a.clone(), b.clone()]);
+        let frames = worker
+            .attached
+            .keys()
+            .map(|&attachment| UsbDmxFrame {
+                attachment,
                 data: [42; MAX_CHANNELS_PER_UNIVERSE],
-            };
-            worker.write(&[frame], || Some(vec![adapter.clone()]));
-            assert_eq!(adapter.opens.get(), 0);
-            assert!(adapter.writes.borrow().is_empty());
-        }
+            })
+            .collect::<Vec<_>>();
+        worker.write(&frames);
+        let replacement = FakeAdapter {
+            port: "1",
+            os_id: Some("3"),
+            ..Default::default()
+        };
+        tx.send(InventoryEvent::Snapshot(vec![
+            b.clone(),
+            replacement.clone(),
+        ]))
+        .unwrap();
+        worker.write(&frames);
+        assert_eq!(replacement.opens.get(), 0);
+        assert_eq!(b.opens.get(), 1);
+        assert_eq!(*b.writes.borrow(), [42]);
+        let id = |adapter: &FakeAdapter| {
+            worker.inventory.borrow().attachments[&adapter.device_info().id]
+        };
+        assert!(worker.attached[&id(&b)].probe_failed);
+        assert!(!worker.attached[&id(&replacement)].probe_failed);
     }
 
-    /// Verifies hotplug notifications reach live subscribers and closed receivers are dropped.
+    /// Neither an ambiguous port nor a serial-only selector can authorize any output.
     #[test]
-    fn notify_hotplug_subscribers_sends_events_and_drops_closed_receivers() {
-        let subscribers: UsbHotplugSubscribers = Arc::new(Mutex::new(Vec::new()));
-        let (active_tx, active_rx) = std::sync::mpsc::channel();
-        let (closed_tx, closed_rx) = std::sync::mpsc::channel();
-        drop(closed_rx);
-        subscribers.lock().unwrap().push(active_tx);
-        subscribers.lock().unwrap().push(closed_tx);
-
-        notify_hotplug_subscribers(&subscribers);
-
-        active_rx
-            .try_recv()
-            .expect("active subscriber should receive hotplug notification");
-        assert_eq!(subscribers.lock().unwrap().len(), 1);
-    }
-
-    /// Verifies a supported device appearing is reported so pending opens retry right away.
-    #[test]
-    fn handle_hotplug_events_reports_target_connection() {
-        let (event_tx, event_rx) = std::sync::mpsc::channel();
-        event_tx
-            .send(UsbHotplugEvent::<&'static str>::TargetConnected)
+    fn inventory_rejects_ambiguous_and_unresolved_selectors() {
+        let a = FakeAdapter {
+            port: "1",
+            ..Default::default()
+        };
+        let b = FakeAdapter {
+            port: "1",
+            os_id: Some("2"),
+            ..Default::default()
+        };
+        let (mut worker, tx) = fake_worker(std::slice::from_ref(&a));
+        let (_, client) = publishing_app(&worker);
+        worker.write(&client.published());
+        tx.send(InventoryEvent::Snapshot(vec![a, b, FakeAdapter::default()]))
             .unwrap();
-        drop(event_tx);
-
-        let mut devices: HashMap<String, OpenedDevice<&'static str, &'static str>> = HashMap::new();
-        let changed = handle_hotplug_events(&mut devices, &mut HashSet::new(), &Some(event_rx));
-
-        assert!(changed);
-        assert!(devices.is_empty());
+        worker.write(&client.published());
+        assert!(worker.attached.is_empty());
+        assert_eq!(worker.inventory.borrow().devices.len(), 3);
+        assert!(worker.inventory.borrow().attachments.is_empty());
     }
 
-    /// Verifies unplugging a device that failed the USB Pro probe makes it probed again when
-    /// next opened, while other devices that failed it are still opened without probing.
+    /// An open retry uses the cached descriptor. A write disconnect retires the ID immediately.
     #[test]
-    fn handle_hotplug_events_forgets_unplugged_probe_failure() {
-        let (event_tx, event_rx) = std::sync::mpsc::channel();
-        event_tx
-            .send(UsbHotplugEvent::DeviceDisconnected("ftdi-1"))
-            .unwrap();
-        drop(event_tx);
-
-        let mut devices: HashMap<String, OpenedDevice<&'static str, &'static str>> = HashMap::new();
-        let mut usb_pro_probe_failed = HashSet::from(["ftdi-1", "ftdi-2"]);
-        handle_hotplug_events(&mut devices, &mut usb_pro_probe_failed, &Some(event_rx));
-
-        assert_eq!(usb_pro_probe_failed, HashSet::from(["ftdi-2"]));
+    fn retries_driver_binding_but_never_reopens_disconnected_attachment() {
+        let a = FakeAdapter {
+            port: "1",
+            ..Default::default()
+        };
+        a.unavailable.set(true);
+        let (mut worker, tx) = fake_worker(std::slice::from_ref(&a));
+        let (mut app, client) = publishing_app(&worker);
+        let stale = client.published();
+        worker.write(&stale);
+        a.unavailable.set(false);
+        worker.write(&stale);
+        assert_eq!(a.opens.get(), 1);
+        worker
+            .attached
+            .get_mut(&stale[0].attachment)
+            .unwrap()
+            .retry_at = Some(Instant::now());
+        worker.write(&stale);
+        assert_eq!(*a.writes.borrow(), [42]);
+        a.disconnected.set(true);
+        let mut changed = stale.as_ref().clone();
+        changed[0].data[0] = 73;
+        worker.write(&changed);
+        assert!(worker.attached.is_empty());
+        a.disconnected.set(false);
+        tx.send(InventoryEvent::Snapshot(vec![a.clone()])).unwrap();
+        worker.write(&changed);
+        assert_eq!(a.opens.get(), 2);
+        app.update();
+        worker.write(&client.published());
+        assert_eq!(*a.writes.borrow(), [42, 42]);
     }
 
-    /// Verifies an unplugged device is closed.
+    /// A worker restart cannot resurrect frames retained by the process-wide client.
     #[test]
-    fn handle_hotplug_events_clears_current_device_on_disconnect() {
-        let (event_tx, event_rx) = std::sync::mpsc::channel();
-        event_tx
-            .send(UsbHotplugEvent::DeviceDisconnected("usb-1"))
-            .unwrap();
-        drop(event_tx);
-
-        let mut devices = HashMap::from([(
-            "device-a".to_string(),
-            OpenedDevice {
-                id: "usb-1",
-                connection: "iface-a",
-            },
-        )]);
-        let changed = handle_hotplug_events(&mut devices, &mut HashSet::new(), &Some(event_rx));
-
-        assert!(changed);
-        assert!(devices.is_empty());
+    fn restarted_worker_requires_new_publication() {
+        let adapter = FakeAdapter {
+            port: "1",
+            ..Default::default()
+        };
+        let devices = std::slice::from_ref(&adapter);
+        let (old, _tx) = fake_worker(devices);
+        let (_, client) = publishing_app(&old);
+        drop(old);
+        let (mut restarted, _tx) = fake_worker(devices);
+        restarted.write(&client.published());
+        assert_eq!(adapter.opens.get(), 0);
+        assert!(adapter.writes.borrow().is_empty());
     }
 
-    /// Verifies unplugging one device leaves the others open.
+    /// If two descriptors share an OS ID, a disconnect cannot distinguish them.
     #[test]
-    fn handle_hotplug_events_keeps_other_devices_on_disconnect() {
-        let (event_tx, event_rx) = std::sync::mpsc::channel();
-        event_tx
-            .send(UsbHotplugEvent::DeviceDisconnected("usb-1"))
-            .unwrap();
-        drop(event_tx);
+    fn conflicting_os_ids_cannot_open_two_handles() {
+        let adapters = ["1", "2"].map(|port| FakeAdapter {
+            port,
+            os_id: Some("duplicate"),
+            ..Default::default()
+        });
+        let (worker, _tx) = fake_worker(&adapters);
+        assert!(worker.inventory.borrow().attachments.is_empty());
+    }
 
-        let mut devices = HashMap::from([
-            (
-                "device-a".to_string(),
-                OpenedDevice {
-                    id: "usb-1",
-                    connection: "iface-a",
-                },
-            ),
-            (
-                "device-b".to_string(),
-                OpenedDevice {
-                    id: "usb-2",
-                    connection: "iface-b",
-                },
-            ),
-        ]);
-        let changed = handle_hotplug_events(&mut devices, &mut HashSet::new(), &Some(event_rx));
+    /// Losing discovery entirely must leave no handles operating on an unmaintained inventory.
+    #[test]
+    fn losing_discovery_retires_all_attachments() {
+        let a = FakeAdapter {
+            port: "1",
+            ..Default::default()
+        };
+        let (mut worker, tx) = fake_worker(std::slice::from_ref(&a));
+        let (_, client) = publishing_app(&worker);
+        worker.write(&client.published());
+        drop(tx);
+        worker.write(&client.published());
+        assert!(worker.attached.is_empty());
+        assert!(worker.inventory.borrow().devices.is_empty());
+    }
 
-        assert!(changed);
-        assert!(!devices.contains_key("device-a"));
-        assert!(devices.contains_key("device-b"));
+    /// A disconnect delivered during a slow open cancels the pending write.
+    #[test]
+    fn disconnect_during_open_prevents_first_write() {
+        let (mut worker, tx) = fake_worker(&[]);
+        let a = FakeAdapter {
+            port: "1",
+            retire_on_open: Some(tx),
+            ..Default::default()
+        };
+        worker.reconcile(vec![a.clone()]);
+        let (_, client) = publishing_app(&worker);
+        worker.write(&client.published());
+        assert_eq!(a.opens.get(), 1);
+        assert!(a.writes.borrow().is_empty());
+        assert!(worker.attached.is_empty());
     }
 }

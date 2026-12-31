@@ -43,7 +43,7 @@ pub(crate) struct AnnouncedUsbDmxProblems {
 /// at that moment.
 pub(crate) fn announce_usb_dmx_target_changes(
     states: Res<UsbDmxTargetStates>,
-    devices: Res<AvailableUsbDmxDevices>,
+    inventory: Res<AvailableUsbDmxDevices>,
     targets: Res<UsbDmxOutputTargets>,
     io_settings: Res<IoRuntimeSettings>,
     transport_policy: Option<Res<TransportRuntimePolicy>>,
@@ -61,8 +61,13 @@ pub(crate) fn announce_usb_dmx_target_changes(
         *announced = AnnouncedUsbDmxProblems::default();
         return;
     }
-    let current = UsbDmxProblems::new(&states, &devices.0);
-    ui_notifications.write_batch(usb_dmx_toasts(&announced, &current, &targets, &devices.0));
+    let current = UsbDmxProblems::new(&states, &inventory.devices);
+    ui_notifications.write_batch(usb_dmx_toasts(
+        &announced,
+        &current,
+        &targets,
+        &inventory.devices,
+    ));
     *announced = current.into_announced();
 }
 
@@ -337,7 +342,9 @@ mod tests {
 
     /// Attaches `devices`, runs one update and returns the toasts it produced.
     fn attach(app: &mut App, devices: Vec<UsbDmxDeviceInfo>) -> Vec<(String, Vec<ToastAction>)> {
-        app.world_mut().resource_mut::<AvailableUsbDmxDevices>().0 = devices;
+        app.world_mut()
+            .resource_mut::<AvailableUsbDmxDevices>()
+            .devices = devices;
         app.update();
         app.world_mut()
             .resource_mut::<Messages<UiNotification>>()

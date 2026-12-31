@@ -13,6 +13,7 @@ use nightfall_fixtures::prelude::*;
 use nightfall_io::prelude::*;
 
 use crate::{
+    AvailableUsbDmxDevices,
     service::{UsbDmxFrame, UsbDmxOutputClient},
     targets::UsbDmxTargetStates,
 };
@@ -33,7 +34,7 @@ pub(crate) fn output(
     transport_policy: Option<Res<TransportRuntimePolicy>>,
     standby: Option<Res<DmxOutputStandby>>,
     frames: Res<OutputDmxFrames>,
-    target_states: Res<UsbDmxTargetStates>,
+    (target_states, inventory): (Res<UsbDmxTargetStates>, Res<AvailableUsbDmxDevices>),
 ) {
     // USB DMX has no source priority, so a standby backup must not send alongside the primary.
     let usb_output_enabled = transport_policy
@@ -67,7 +68,7 @@ pub(crate) fn output(
                 };
                 let device = target_states.output_selector(device)?;
                 Some(UsbDmxFrame {
-                    device: device.to_string(),
+                    attachment: *inventory.attachments.get(device)?,
                     data: frame.channels,
                 })
             })
@@ -83,6 +84,7 @@ mod tests {
     use nightfall_dmx::prelude::MAX_CHANNELS_PER_UNIVERSE;
 
     use super::*;
+    use crate::device_list::AttachmentId;
     use crate::targets::test_support::{target, udmx_device};
 
     /// Builds a composed frame whose first channel holds `first`.
@@ -96,12 +98,24 @@ mod tests {
         }
     }
 
+    /// Gives each fake device a distinct attachment for this snapshot.
+    fn inventory(devices: &[UsbDmxDeviceInfo]) -> AvailableUsbDmxDevices {
+        AvailableUsbDmxDevices {
+            devices: devices.to_vec(),
+            attachments: devices
+                .iter()
+                .map(|device| (device.id.clone(), AttachmentId::new()))
+                .collect(),
+        }
+    }
+
     /// Runs one output pass with the supplied transport policy and adapter assignments.
     fn submit_frames(
         settings: IoRuntimeSettings,
         frames: Vec<OutputDmxFrame>,
         standby: DmxOutputStandby,
         target_states: UsbDmxTargetStates,
+        inventory: AvailableUsbDmxDevices,
     ) -> Vec<UsbDmxFrame> {
         let mut app = App::new();
         let client = UsbDmxOutputClient::default();
@@ -109,6 +123,7 @@ mod tests {
         app.insert_resource(settings);
         app.insert_resource(standby);
         app.insert_resource(target_states);
+        app.insert_resource(inventory);
         app.init_resource::<OutputDmxFrames>();
         app.world_mut()
             .resource_mut::<OutputDmxFrames>()
@@ -126,6 +141,7 @@ mod tests {
     fn output_routes_each_usb_transport_to_its_selected_device() {
         let devices = [udmx_device("1.2"), udmx_device("1.3")];
         let targets = [target("left", "1.2"), target("right", "1.3")];
+        let inventory = inventory(&devices);
         let sent = submit_frames(
             IoRuntimeSettings::default(),
             vec![
@@ -140,15 +156,16 @@ mod tests {
             ],
             DmxOutputStandby(false),
             UsbDmxTargetStates::resolve(&targets, &devices),
+            inventory.clone(),
         );
 
         assert_eq!(sent.len(), 2);
         let sent_by_device = sent
             .iter()
-            .map(|frame| (frame.device.as_str(), frame.data[0]))
+            .map(|frame| (frame.attachment, frame.data[0]))
             .collect::<HashMap<_, _>>();
-        assert_eq!(sent_by_device[devices[0].id.as_str()], 11);
-        assert_eq!(sent_by_device[devices[1].id.as_str()], 22);
+        assert_eq!(sent_by_device[&inventory.attachments[&devices[0].id]], 11);
+        assert_eq!(sent_by_device[&inventory.attachments[&devices[1].id]], 22);
     }
 
     /// Verifies disabled USB output publishes nothing for the USB DMX worker.
@@ -163,6 +180,7 @@ mod tests {
             vec![frame(target.output_transport(), 42)],
             DmxOutputStandby(false),
             UsbDmxTargetStates::resolve(&[target], &[udmx_device("1")]),
+            inventory(&[udmx_device("1")]),
         );
 
         assert!(sent.is_empty());
@@ -178,6 +196,7 @@ mod tests {
             vec![frame(target.output_transport(), 42)],
             DmxOutputStandby(true),
             UsbDmxTargetStates::resolve(&[target], &[udmx_device("1")]),
+            inventory(&[udmx_device("1")]),
         );
 
         assert!(sent.is_empty());
@@ -201,7 +220,8 @@ mod tests {
                 device_label: None,
             },
         ];
-        let states = UsbDmxTargetStates::resolve(&targets, &[udmx_device("3"), moved.clone()]);
+        let inventory = inventory(&[udmx_device("3"), moved.clone()]);
+        let states = UsbDmxTargetStates::resolve(&targets, &inventory.devices);
         let frames = targets
             .iter()
             .enumerate()
@@ -213,12 +233,13 @@ mod tests {
             frames,
             DmxOutputStandby(false),
             states,
+            inventory.clone(),
         );
 
         assert_eq!(
             sent,
             vec![UsbDmxFrame {
-                device: moved.id,
+                attachment: inventory.attachments[&moved.id],
                 data: frame(targets[2].output_transport(), 2).channels,
             }]
         );

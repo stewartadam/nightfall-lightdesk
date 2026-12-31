@@ -212,13 +212,16 @@ impl UsbDmxTargetStates {
 /// change.
 pub(crate) fn resolve_usb_dmx_target_states(
     targets: Res<UsbDmxOutputTargets>,
-    devices: Res<AvailableUsbDmxDevices>,
+    inventory: Res<AvailableUsbDmxDevices>,
     mut states: ResMut<UsbDmxTargetStates>,
 ) {
-    if !targets.is_changed() && !devices.is_changed() {
+    if !targets.is_changed() && !inventory.is_changed() {
         return;
     }
-    states.set_if_neq(UsbDmxTargetStates::resolve(&targets.targets, &devices.0));
+    states.set_if_neq(UsbDmxTargetStates::resolve(
+        &targets.targets,
+        &inventory.devices,
+    ));
 }
 
 impl ResourceFeed for UsbDmxTargetStates {
