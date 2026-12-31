@@ -10,7 +10,7 @@
 
 use bevy_ecs::prelude::*;
 use nightfall_fixtures::prelude::*;
-use nightfall_io::{DmxOutputStandby, IoRuntimeSettings, OutputTransport, TransportRuntimePolicy};
+use nightfall_io::prelude::*;
 
 use crate::{
     service::{UsbDmxFrame, UsbDmxOutputClient},
@@ -33,7 +33,7 @@ pub(crate) fn output(
     transport_policy: Option<Res<TransportRuntimePolicy>>,
     standby: Option<Res<DmxOutputStandby>>,
     frames: Res<OutputDmxFrames>,
-    target_states: Option<Res<UsbDmxTargetStates>>,
+    target_states: Res<UsbDmxTargetStates>,
 ) {
     // USB DMX has no source priority, so a standby backup must not send alongside the primary.
     let usb_output_enabled = transport_policy
@@ -65,10 +65,7 @@ pub(crate) fn output(
                 let OutputTransport::Usb { device } = &frame.transport else {
                     return None;
                 };
-                let device = match target_states.as_deref() {
-                    Some(states) => states.output_selector(device)?,
-                    None => device.as_str(),
-                };
+                let device = target_states.output_selector(device)?;
                 Some(UsbDmxFrame {
                     device: device.to_string(),
                     data: frame.channels,
@@ -84,9 +81,9 @@ mod tests {
 
     use bevy_app::App;
     use nightfall_dmx::prelude::MAX_CHANNELS_PER_UNIVERSE;
-    use nightfall_io::{SacnDelivery, UsbDmxDeviceInfo, UsbDmxOutputTarget};
 
     use super::*;
+    use crate::targets::test_support::{target, udmx_device};
 
     /// Builds a composed frame whose first channel holds `first`.
     fn frame(transport: OutputTransport, first: u8) -> OutputDmxFrame {
@@ -99,53 +96,19 @@ mod tests {
         }
     }
 
-    /// Runs the output system once with the given settings and frames, returning what it
-    /// published for the output worker.
-    fn submit_frames(settings: IoRuntimeSettings, frames: Vec<OutputDmxFrame>) -> Vec<UsbDmxFrame> {
-        submit_frames_with(settings, frames, DmxOutputStandby(false), None)
-    }
-
-    /// Runs the output system once on a node in the given standby state, returning what it
-    /// published for the output worker.
-    fn submit_frames_with_standby(
+    /// Runs one output pass with the supplied transport policy and adapter assignments.
+    fn submit_frames(
         settings: IoRuntimeSettings,
         frames: Vec<OutputDmxFrame>,
         standby: DmxOutputStandby,
-    ) -> Vec<UsbDmxFrame> {
-        submit_frames_with(settings, frames, standby, None)
-    }
-
-    /// Runs the output system once with the given settings, frames and USB target statuses,
-    /// returning what it published for the output worker.
-    fn submit_resolved_frames(
-        settings: IoRuntimeSettings,
-        frames: Vec<OutputDmxFrame>,
         target_states: UsbDmxTargetStates,
-    ) -> Vec<UsbDmxFrame> {
-        submit_frames_with(
-            settings,
-            frames,
-            DmxOutputStandby(false),
-            Some(target_states),
-        )
-    }
-
-    /// Runs the output system once on a node in the given standby state, with USB target
-    /// statuses when given, returning what it published for the output worker.
-    fn submit_frames_with(
-        settings: IoRuntimeSettings,
-        frames: Vec<OutputDmxFrame>,
-        standby: DmxOutputStandby,
-        target_states: Option<UsbDmxTargetStates>,
     ) -> Vec<UsbDmxFrame> {
         let mut app = App::new();
         let client = UsbDmxOutputClient::default();
         app.insert_resource(client.clone());
         app.insert_resource(settings);
         app.insert_resource(standby);
-        if let Some(target_states) = target_states {
-            app.insert_resource(target_states);
-        }
+        app.insert_resource(target_states);
         app.init_resource::<OutputDmxFrames>();
         app.world_mut()
             .resource_mut::<OutputDmxFrames>()
@@ -161,21 +124,13 @@ mod tests {
     /// composed for other transports are ignored.
     #[test]
     fn output_routes_each_usb_transport_to_its_selected_device() {
+        let devices = [udmx_device("1.2"), udmx_device("1.3")];
+        let targets = [target("left", "1.2"), target("right", "1.3")];
         let sent = submit_frames(
             IoRuntimeSettings::default(),
             vec![
-                frame(
-                    OutputTransport::Usb {
-                        device: "16c0:05dc:port:20:1.2".to_string(),
-                    },
-                    11,
-                ),
-                frame(
-                    OutputTransport::Usb {
-                        device: "16c0:05dc:port:20:1.3".to_string(),
-                    },
-                    22,
-                ),
+                frame(targets[0].output_transport(), 11),
+                frame(targets[1].output_transport(), 22),
                 frame(
                     OutputTransport::Sacn {
                         mode: SacnDelivery::Multicast,
@@ -183,6 +138,8 @@ mod tests {
                     33,
                 ),
             ],
+            DmxOutputStandby(false),
+            UsbDmxTargetStates::resolve(&targets, &devices),
         );
 
         assert_eq!(sent.len(), 2);
@@ -190,24 +147,22 @@ mod tests {
             .iter()
             .map(|frame| (frame.device.as_str(), frame.data[0]))
             .collect::<HashMap<_, _>>();
-        assert_eq!(sent_by_device["16c0:05dc:port:20:1.2"], 11);
-        assert_eq!(sent_by_device["16c0:05dc:port:20:1.3"], 22);
+        assert_eq!(sent_by_device[devices[0].id.as_str()], 11);
+        assert_eq!(sent_by_device[devices[1].id.as_str()], 22);
     }
 
     /// Verifies disabled USB output publishes nothing for the USB DMX worker.
     #[test]
     fn output_does_not_send_when_usb_output_is_disabled() {
+        let target = target("left", "1");
         let sent = submit_frames(
             IoRuntimeSettings {
                 usb_output_enabled: false,
                 ..Default::default()
             },
-            vec![frame(
-                OutputTransport::Usb {
-                    device: "default".to_string(),
-                },
-                42,
-            )],
+            vec![frame(target.output_transport(), 42)],
+            DmxOutputStandby(false),
+            UsbDmxTargetStates::resolve(&[target], &[udmx_device("1")]),
         );
 
         assert!(sent.is_empty());
@@ -217,15 +172,12 @@ mod tests {
     /// primary win.
     #[test]
     fn output_does_not_send_on_a_standby_backup() {
-        let sent = submit_frames_with_standby(
+        let target = target("left", "1");
+        let sent = submit_frames(
             IoRuntimeSettings::default(),
-            vec![frame(
-                OutputTransport::Usb {
-                    device: "default".to_string(),
-                },
-                42,
-            )],
+            vec![frame(target.output_transport(), 42)],
             DmxOutputStandby(true),
+            UsbDmxTargetStates::resolve(&[target], &[udmx_device("1")]),
         );
 
         assert!(sent.is_empty());
@@ -235,43 +187,33 @@ mod tests {
     /// adapter must still be chosen publish nothing.
     #[test]
     fn output_sends_to_resolved_adapters_only() {
-        let saved = |id: &str, port: &str| UsbDmxOutputTarget {
-            id: id.to_string(),
-            device: format!("id-16c0:05dc,serial-0001,port-20:{port}"),
-            device_label: None,
-        };
         let moved = UsbDmxDeviceInfo {
             id: "id-16c0:05dc,serial-0002,port-20:4".to_string(),
-            label: "uDMX".to_string(),
-            vendor_id: 0x16c0,
-            product_id: 0x05dc,
-            manufacturer: None,
-            product: None,
             serial_number: Some("0002".to_string()),
-            location: None,
-        };
-        let lone_twin = UsbDmxDeviceInfo {
-            id: "id-16c0:05dc,serial-0001,port-20:3".to_string(),
-            serial_number: Some("0001".to_string()),
-            ..moved.clone()
+            ..udmx_device("4")
         };
         let targets = vec![
-            saved("left", "1"),
-            saved("right", "2"),
+            target("left", "1"),
+            target("right", "2"),
             UsbDmxOutputTarget {
                 id: "spare".to_string(),
                 device: "id-16c0:05dc,serial-0002,port-20:1".to_string(),
                 device_label: None,
             },
         ];
-        let states = UsbDmxTargetStates::resolve(&targets, &[lone_twin, moved.clone()]);
+        let states = UsbDmxTargetStates::resolve(&targets, &[udmx_device("3"), moved.clone()]);
         let frames = targets
             .iter()
             .enumerate()
             .map(|(index, target)| frame(target.output_transport(), index as u8))
             .collect();
 
-        let sent = submit_resolved_frames(IoRuntimeSettings::default(), frames, states);
+        let sent = submit_frames(
+            IoRuntimeSettings::default(),
+            frames,
+            DmxOutputStandby(false),
+            states,
+        );
 
         assert_eq!(
             sent,

@@ -17,10 +17,7 @@ use std::collections::{HashMap, HashSet};
 
 use bevy_ecs::prelude::*;
 use nightfall_engine::prelude::*;
-use nightfall_io::prelude::{
-    DEFAULT_USB_DMX_DEVICE_SELECTOR, UDMX_PRODUCT_ID, UDMX_VENDOR_ID, UsbDmxDeviceIdentity,
-    UsbDmxDeviceInfo, UsbDmxOutputTarget, UsbDmxOutputTargets, usb_dmx_serial_selector,
-};
+use nightfall_io::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{AvailableUsbDmxDevices, device_list::UsbDmxWsMessage};
@@ -283,14 +280,8 @@ fn match_selectors(selectors: &[&str], devices: &[DeviceKeys]) -> Vec<SelectorMa
     let mut matches = vec![SelectorMatch::Missing; selectors.len()];
     for (selector_index, selector) in selectors.iter().enumerate() {
         let selector = selector.trim();
-        let exact = (0..devices.len()).find(|&index| {
-            !claimed[index]
-                && (devices[index].selector == selector
-                    || devices[index]
-                        .serial_selector
-                        .as_deref()
-                        .is_some_and(|serial| serial == selector && serial_count(serial) == 1))
-        });
+        let exact = (0..devices.len())
+            .find(|&index| !claimed[index] && devices[index].selector == selector);
         if let Some(index) = exact {
             claimed[index] = true;
             matches[selector_index] = SelectorMatch::Exact(index);
@@ -323,15 +314,11 @@ fn match_selectors(selectors: &[&str], devices: &[DeviceKeys]) -> Vec<SelectorMa
             .filter(|other| **other == Some(*serial))
             .count();
         matches[selector_index] = match (serial_count(serial), competing) {
+            (1, 1) if selectors[selector_index].trim() == *serial => SelectorMatch::Exact(device),
             (1, 1) => SelectorMatch::Moved(device),
             (1, _) => SelectorMatch::NeedsChoice(device),
             _ => SelectorMatch::OtherPort(device),
         };
-    }
-    for matched in &matches {
-        if let SelectorMatch::Moved(index) = matched {
-            claimed[*index] = true;
-        }
     }
     matches
 }
@@ -349,40 +336,12 @@ fn named_serial<'a>(selector: &str, devices: &'a [DeviceKeys]) -> Option<&'a str
         })
 }
 
-/// Resolves saved USB DMX selectors to attached devices, returning for each selector the index
-/// of its device in `devices`, following the rules of [`UsbDmxTargetStates::resolve`]. Each
-/// device resolves at most one selector, and the default selector is left to the caller.
-pub fn resolve_usb_dmx_selectors(
-    selectors: &[&str],
-    devices: &[UsbDmxDeviceIdentity<'_>],
-) -> Vec<Option<usize>> {
-    let keys = devices
-        .iter()
-        .map(|device| DeviceKeys {
-            selector: device.selector(),
-            serial_selector: usb_dmx_serial_selector(
-                device.vendor_id,
-                device.product_id,
-                device.serial_number,
-            ),
-        })
-        .collect::<Vec<_>>();
-    match_selectors(selectors, &keys)
-        .into_iter()
-        .map(|matched| match matched {
-            SelectorMatch::Exact(index) | SelectorMatch::Moved(index) => Some(index),
-            _ => None,
-        })
-        .collect()
-}
-
 #[cfg(test)]
-mod tests {
-
+pub(crate) mod test_support {
     use super::*;
 
     /// Builds an attached uDMX identity with serial `0001` on the given port.
-    fn udmx_identity(location_key: &str) -> UsbDmxDeviceIdentity<'_> {
+    pub(crate) fn udmx_identity(location_key: &str) -> UsbDmxDeviceIdentity<'_> {
         UsbDmxDeviceIdentity {
             vendor_id: UDMX_VENDOR_ID,
             product_id: UDMX_PRODUCT_ID,
@@ -393,7 +352,7 @@ mod tests {
     }
 
     /// Builds attached uDMX device info with serial `0001` on port `20:<port>`.
-    fn udmx_device(port: &str) -> UsbDmxDeviceInfo {
+    pub(crate) fn udmx_device(port: &str) -> UsbDmxDeviceInfo {
         let location_key = format!("port:20:{port}");
         UsbDmxDeviceInfo {
             id: udmx_identity(&location_key).selector(),
@@ -408,13 +367,18 @@ mod tests {
     }
 
     /// Builds a target saved for the uDMX with serial `0001` on port `20:<port>`.
-    fn target(id: &str, port: &str) -> UsbDmxOutputTarget {
+    pub(crate) fn target(id: &str, port: &str) -> UsbDmxOutputTarget {
         UsbDmxOutputTarget {
             id: id.to_string(),
             device: format!("id-16c0:05dc,serial-0001,port-20:{port}"),
             device_label: None,
         }
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{test_support::*, *};
 
     /// Returns each target's status in saved order.
     fn statuses(
@@ -437,62 +401,34 @@ mod tests {
         );
     }
 
-    /// Verifies a saved device keeps resolving when a clone with the same serial is attached.
+    /// A saved port keeps its adapter even when a clone appears first in the inventory.
     #[test]
-    fn resolve_usb_dmx_selectors_keeps_saved_device_when_clone_attaches() {
-        let devices = [udmx_identity("port:20:1.3"), udmx_identity("port:20:1.2")];
+    fn saved_port_wins_when_clone_attaches() {
+        let targets = [target("left", "1")];
+        let devices = [udmx_device("2"), udmx_device("1")];
+        let states = UsbDmxTargetStates::resolve(&targets, &devices);
 
         assert_eq!(
-            resolve_usb_dmx_selectors(&["id-16c0:05dc,serial-0001,port-20:1.2"], &devices),
-            vec![Some(1)]
+            states.output_selector(&targets[0].device),
+            Some(devices[1].id.as_str())
         );
     }
 
-    /// Verifies unplugging one clone leaves the other on its own target instead of letting the
-    /// unplugged clone's target take it over.
+    /// A serial-only target needs a unique adapter and publishes its full selector.
     #[test]
-    fn resolve_usb_dmx_selectors_does_not_steal_remaining_clone() {
-        let devices = [udmx_identity("port:20:1.3")];
+    fn serial_only_target_requires_a_unique_adapter() {
+        let mut saved = target("left", "1");
+        saved.device = "id-16c0:05dc,serial-0001".to_string();
+        let targets = [saved];
+        let devices = [udmx_device("1"), udmx_device("2")];
 
+        let unique = UsbDmxTargetStates::resolve(&targets, &devices[..1]);
         assert_eq!(
-            resolve_usb_dmx_selectors(
-                &[
-                    "id-16c0:05dc,serial-0001,port-20:1.2",
-                    "id-16c0:05dc,serial-0001,port-20:1.3",
-                ],
-                &devices,
-            ),
-            vec![None, Some(0)]
+            unique.output_selector(&targets[0].device),
+            Some(devices[0].id.as_str())
         );
-    }
-
-    /// Verifies a device moved to another port still resolves by its unique serial.
-    #[test]
-    fn resolve_usb_dmx_selectors_follows_unique_serial_to_new_port() {
-        let devices = [udmx_identity("port:20:4")];
-
-        assert_eq!(
-            resolve_usb_dmx_selectors(&["id-16c0:05dc,serial-0001,port-20:1.2"], &devices),
-            vec![Some(0)]
-        );
-    }
-
-    /// Verifies serial-only selectors resolve while the serial is unique and not when ambiguous.
-    #[test]
-    fn resolve_usb_dmx_selectors_matches_serial_only_selector_when_unique() {
-        let selectors = ["id-16c0:05dc,serial-0001"];
-
-        assert_eq!(
-            resolve_usb_dmx_selectors(&selectors, &[udmx_identity("port:20:1.2")]),
-            vec![Some(0)]
-        );
-        assert_eq!(
-            resolve_usb_dmx_selectors(
-                &selectors,
-                &[udmx_identity("port:20:1.2"), udmx_identity("port:20:1.3")],
-            ),
-            vec![None]
-        );
+        let ambiguous = UsbDmxTargetStates::resolve(&targets, &devices);
+        assert_eq!(ambiguous.output_selector(&targets[0].device), None);
     }
 
     /// Verifies a lone adapter on neither saved port is not handed to whichever twin target was
@@ -515,6 +451,20 @@ mod tests {
         let states = UsbDmxTargetStates::resolve(&targets, &devices);
         assert_eq!(states.output_selector(&targets[0].device), None);
         assert_eq!(states.output_selector(&targets[1].device), None);
+    }
+
+    /// A serial-only target listed first must leave the remaining clone on its saved output.
+    #[test]
+    fn physical_target_wins_over_serial_only_target_after_disconnect() {
+        let mut targets = [target("left", "1"), target("right", "2")];
+        targets[0].device = "id-16c0:05dc,serial-0001".to_string();
+        let devices = [udmx_device("2")];
+        let states = UsbDmxTargetStates::resolve(&targets, &devices);
+        assert_eq!(states.output_selector(&targets[0].device), None);
+        assert_eq!(
+            states.output_selector(&targets[1].device),
+            Some(devices[0].id.as_str())
+        );
     }
 
     /// Verifies a lone adapter on one twin's saved port drives that twin's target without a
