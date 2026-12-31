@@ -280,7 +280,7 @@ For example, if the preview is smooth but one projector flickers, compare its pr
 
 ## Hardware qualification
 
-Evaluate [laser-dac 0.14.3](https://docs.rs/crate/laser-dac/0.14.3) (MIT) before writing adapters. Its [Frame API](https://docs.rs/crate/laser-dac/0.14.3/source/README.md) adds automatic looping and transition blanking. Exclude that behavior from the validated output path. LaserCube Network, IDN and Ether Dream expose FIFO streaming. Helios USB uses frame swaps and has no Streaming API in this version.
+The [Frame API experiment](laser-feasibility.md#frame-api-experiment) with [laser-dac 0.14.3](https://docs.rs/crate/laser-dac/0.14.3) (MIT) preserved authored samples with automatic transition insertion disabled. Cached retries bypassed the output filter after expiry. Require an independent guard on each backend write and verified cancellation before adopting this path. LaserCube Network, IDN and Ether Dream expose FIFO streaming. Helios USB uses frame swaps and has no Streaming API in this version.
 
 Audit the [stream producer](https://docs.rs/crate/laser-dac/0.14.3/source/src/stream/chunk_producer.rs) for startup blanking, idle output, color delay and chunk boundaries. Disable automatic repeat and reconnect-to-emission. Compare decoded packets with expected quantized samples through startup, steady playback, starvation, cancellation and shutdown. Require validated blanking and motion on every path. If streaming cannot preserve the contract, evaluate lower-level protocol code. For Helios investigate direct frame submission and device-side repetition and stop behavior before permitting output.
 

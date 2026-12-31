@@ -4011,6 +4011,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "laser-dac"
+version = "0.14.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ef8c8da491c1e3c29c4b7a9865b5c93767c9e6def2e55538d17ccf03d1ea38fe"
+dependencies = [
+ "bitflags 2.13.2",
+ "byteorder",
+ "log",
+ "thiserror 1.0.69",
+ "thread-priority",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5359,6 +5372,7 @@ dependencies = [
 name = "nightfall-laser-processing"
 version = "0.1.0-beta.2"
 dependencies = [
+ "laser-dac",
  "nightfall-workspace-hack",
 ]
 
@@ -9347,6 +9361,20 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "thread-priority"
+version = "3.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d2e834949be5111506bb252643498af1514f600d9e1dceedaa42afae155b67f"
+dependencies = [
+ "bitflags 2.13.2",
+ "cfg-if",
+ "libc",
+ "log",
+ "rustversion",
+ "windows",
 ]
 
 [[package]]

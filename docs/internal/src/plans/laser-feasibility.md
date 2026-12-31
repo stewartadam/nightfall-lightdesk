@@ -139,7 +139,23 @@ For two units, include booleans `distinctRouting`, `mirrorMatched`, `phaseMatche
 
 ## Adapter evidence
 
-Source review of the [laser-dac 0.14.3 manifest](https://docs.rs/crate/laser-dac/0.14.3/source/Cargo.toml.orig) found an MIT license and default features that include USB, audio and ASIO. For a network-only experiment disable default features and select only the protocol under test (`lasercube-network`, `idn` or `ether-dream`). This avoids pulling in ASIO SDK requirements on Windows. No DAC library is linked into these prototypes.
+Source review of the [laser-dac 0.14.3 manifest](https://docs.rs/crate/laser-dac/0.14.3/source/Cargo.toml.orig) found an MIT license and default features that include USB, audio and ASIO. For a network-only experiment disable default features and select only the protocol under test (`lasercube-network`, `idn` or `ether-dream`). This avoids pulling in ASIO SDK requirements on Windows. Nightfall pins the crate as a native test dependency with all hardware features disabled.
+
+### Frame API experiment
+
+Run `cargo test -p nightfall-laser-processing --test frame_api`. The real 0.14.3 scheduler drives an in-memory FIFO with the Ether Dream scheduling profile. The fixture reports an empty queue and controls each write response. Its 50 ms synthetic publication deadline exercises the boundary deterministically. It measures neither scheduler latency nor physical buffering.
+
+| Scenario | Observed at the simulated backend |
+| --- | --- |
+| Optimized wave at 30 kpps | With startup blanking and colour delay set to zero for comparison and an empty transition, every point matched across repeats and a colour change at a cycle boundary. |
+| Publisher stalls | The final filter preserved XY and blanked subsequent output after expiry. An in-flight write was already beyond the filter. |
+| FIFO returns WouldBlock across expiry | The [network FIFO scheduler](https://docs.rs/crate/laser-dac/0.14.3/source/src/presentation/output_model/network_fifo.rs) offered the identical lit chunk again. The test deliberately reproduces this failure. |
+| Disarm while blocked | The mock received shutter close before any retry. The session requested backend stop at teardown. Previously accepted data was outside the mock's control. |
+| Simulated disconnect | With reconnect disabled, a write error ended the session as disconnected. |
+
+Reject a filter-only design. The [Ether Dream backend](https://docs.rs/crate/laser-dac/0.14.3/source/src/protocols/ether_dream/backend.rs) implements shutter changes as a no-op. Its stop command is separate. Before live use require freshness and session checks at every write attempt including retries, a deadline covering queued playback and stop time, and independent cancellation with measured hardware behavior. A streaming callback alone cannot establish these properties either. Evaluate a guarded backend or the protocol layer next. This experiment does not cover Helios frame swaps.
+
+### Streaming API review
 
 The [stream configuration](https://docs.rs/crate/laser-dac/0.14.3/source/src/config.rs) defaults to blank idle, 1 ms startup blanking, zero color delay and no reconnect. Its backend target buffers can reach 120 ms for LaserCube network, 80 ms for Ether Dream and 50 ms for IDN. These are software targets, not measured cancellation bounds. Graceful shutdown allows a one-second drain. Blackout requires a separate cancellation path.
 
