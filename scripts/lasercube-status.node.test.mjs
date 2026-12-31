@@ -9,7 +9,11 @@
 import assert from "node:assert/strict";
 import { createSocket } from "node:dgram";
 import { once } from "node:events";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
+import { commission } from "./lasercube-commission.mjs";
 import { decodeStatus, queryStatus } from "./lasercube-status.mjs";
 
 /** Build a synthetic v0 reply with distinct rate and capacity fields. */
@@ -44,11 +48,52 @@ test("status sends only one full-info request", async (t) => {
     firmware: "1.13",
     connection: "Ethernet client",
     outputEnabled: false,
+    interlockFlag: true,
+    temperatureWarning: false,
+    overTemperature: false,
+    packetErrors: 0,
+    temperatureC: 0,
     pointsPerSecond: 30000,
     maxPointsPerSecond: 40000,
     bufferPoints: { free: 1536, capacity: 2000 },
   });
   assert.deepEqual(commands, [[0x77]]);
+});
+
+/** Exercise actual UDP enrollment and prove a later run cannot replace the private evidence. */
+test("commissioning saves private samples and sends only full-info queries", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "cube-test-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const file = join(directory, "inventory.json");
+  const address = "127.0.0.1";
+  const device = createSocket("udp4");
+  device.bind(45457, address);
+  await once(device, "listening");
+  t.after(() => device.close());
+  const commands = [];
+  const packet = reply();
+  packet.write("Ultra Mk2\0", 38);
+  packet.writeUInt16LE(2000, 19);
+  device.on("message", (data, source) => {
+    commands.push([...data]);
+    device.send(packet, source.port, source.address);
+  });
+  const report = await commission(["record", file, address]);
+  assert.ok(report.checksPassed);
+  assert.doesNotMatch(
+    JSON.stringify(report),
+    /127\.0\.0\.1|010203040506|Ultra/,
+  );
+  const original = await readFile(file, "utf8");
+  const [unit] = JSON.parse(original).devices;
+  assert.equal(unit.identity.serial, "010203040506");
+  assert.deepEqual(unit.samples, report.results[0].samples);
+  if (process.platform !== "win32")
+    assert.equal((await stat(file)).mode & 0o777, 0o600);
+  assert.ok((await commission(["check", file, address])).checksPassed);
+  await assert.rejects(commission(["record", file, address]), /Cannot create/);
+  assert.equal(await readFile(file, "utf8"), original);
+  assert.deepEqual(commands, Array(9).fill([0x77]));
 });
 
 /** Refuse invalid telemetry instead of implying a disarmed device. */
@@ -67,6 +112,31 @@ test("rejects malformed or unsuccessful replies", () => {
   const enabled = reply();
   enabled[5] = 1;
   assert.equal(decodeStatus(enabled).outputEnabled, true);
+});
+
+/** Verify legacy and current firmware flags independently of the emission bit. */
+test("status decodes firmware-specific fault information", () => {
+  const packet = reply();
+  packet.set([0, 12, 0x38], 3);
+  packet.writeInt8(-3, 24);
+  const old = decodeStatus(packet);
+  assert.equal(old.temperatureC, -3);
+  assert.equal(old.packetErrors, null);
+  assert.ok(
+    old.interlockFlag &&
+      old.temperatureWarning &&
+      old.overTemperature &&
+      !old.outputEnabled,
+  );
+  packet.set([0, 13, 0xae], 3);
+  const modern = decodeStatus(packet);
+  assert.equal(modern.packetErrors, 10);
+  assert.ok(
+    modern.interlockFlag &&
+      modern.temperatureWarning &&
+      modern.overTemperature &&
+      !modern.outputEnabled,
+  );
 });
 
 /** Require an explicit destination and avoid discovery broadcasts. */

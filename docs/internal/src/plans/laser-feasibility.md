@@ -60,6 +60,50 @@ On the same network as an emission-inhibited device, run `node scripts/lasercube
 
 The cloud workspace received connection refusals and no device reply. The loopback test uses synthetic data and checks the outgoing command. Both MK2s still need local identification, firmware and buffer readings and a sanitized real response. Before commissioning, separately measure stop latency with queued points, failover behavior and device watchdog protection under qualified supervision.
 
+## MK2 commissioning record
+
+The cloud workspace received `ECONNREFUSED` for the first unit's UDP full-info request on port 45457 and HTTP 503 for a separate HEAD request. Neither response establishes device state or LAN reachability from the operator's computer. The operator reported the second unit offline. No inventory was created, no points were transmitted and no optical or timing measurements were obtained. Both configurations remain unqualified.
+
+In the offline rehearsal each synthetic route produced 363 points, including 34 blanked points, in three in-memory datagrams (3,642 bytes per route). Maximum dwell was one sample. These results describe the virtual scanner only.
+
+### Read-only Ethernet inventory
+
+Run these commands on a computer attached to the same Ethernet network as the physically inhibited device. Store the inventory outside the repository. Use a private directory on a local disk. The record contains IP addresses and serial numbers. The tool creates a new file exclusively and refuses to overwrite it. Standard output contains a shareable summary without those identifiers. The endpoint must answer the LaserCube UDP status protocol. HTTP reachability alone cannot establish that.
+
+Set `CUBE_IP` to the device's Ethernet IPv4 address and use Node.js 24.2 or later.
+
+```sh
+node scripts/lasercube-commission.mjs record "$HOME/cube-single.json" "$CUBE_IP"
+node scripts/lasercube-commission.mjs check "$HOME/cube-single.json" "$CUBE_IP"
+```
+
+For an address-change test, use the new address in the check command. A match requires the same serial in the same role. A changed model, firmware, rate or FIFO capacity requires investigation. For the pair, create a separate private file using both addresses in left, right order and supply both in that same order on every check. Never assign by discovery order.
+
+Each run requests full-info v0 up to three times per endpoint with a 250 ms pause between rounds. No discovery broadcast, point stream, enable, stop or rate command is sent. The inventory requires stable, distinct identities, an MK2 model label, Ethernet mode, sufficient reported maximum rate for 30 kpps, a nonzero valid current rate, an empty reported FIFO, disabled output and no reported thermal or packet fault. An unrecognized model string requires independent verification. Firmware earlier than 0.13 uses the older interlock and temperature flag positions. The reported interlock bit is recorded without inferring the physical state. These checks cannot establish exclusive control, beam termination or permission to operate.
+
+### Offline rehearsal
+
+```sh
+node --test scripts/lasercube-*.node.test.mjs
+cargo run -p nightfall-laser-processing --example lasercube_rehearsal
+```
+
+The rehearsal sends nothing to a device. It uses the same wave as the scan processor on two synthetic routes, with a horizontal reflection followed by a quarter turn on the right. It checks the 12-bit XYRGB round trip in memory, forces dark RGB for blanked travel, checks the full cycle after rounding and refuses a partial FIFO fit. Packet size and counter behavior follow [laser-dac 0.14.3](https://docs.rs/crate/laser-dac/0.14.3/source/src/protocols/lasercube_network/transport/worker.rs). Both counters advance per packet in that reference. Confirm counter behavior against the actual firmware before implementing a sender. A full-scale fan can exceed the current virtual step limit after rounding. Keep this rejection visible instead of relaxing the scanner checks.
+
+The fixture disconnects with a write awaiting acknowledgement and a second cycle queued. The independent peer retains its session until the group check. Group failure then revokes both, and a late receipt after reconnect cannot revive the previous session. These are simulated conditions.
+
+### Independent observations
+
+Use the [controlled review procedure](lasers.md#controlled-test-review-before-phase-5) before any optical testing. A qualified operator must supply the measurements. Keep the source observations and review record private alongside the inventory.
+
+```sh
+node scripts/lasercube-measurements.mjs "$HOME/cube-pair.json" "$HOME/cube-observations.json"
+```
+
+The input JSON contains a nonempty `conditions` string describing the setup, instrumentation, calibration revision, independent protections and timebase. Each entry in `devices` supplies the matching `role`, `serial`, `firmware`, booleans `previewMatched` and `reconnectStayedDark`, and a `stops` array. Each observed stop needs `kind` (blackout, linkLoss or watchdog), `queuedPoints`, `triggerMs` and independently observed `darkMs` on the same monotonic clock. Include a buffered observation of every kind per device. Preserve unknown or failed results. A missing darkness timestamp prevents calculation.
+
+For two units, include booleans `distinctRouting`, `mirrorMatched`, `phaseMatched`, `isolation`, `groupBlackout` and `explicitRecovery`. Provide at least two ordered `markers` with paired `leftMs` and `rightMs` from a common optical clock. Positive skew means the right unit lagged. Drift in ppm is the first-to-last change in skew divided by elapsed left time, multiplied by one million. A complete report still requires qualified acceptance for its intended use. The analyzer does not certify thresholds.
+
 ## Adapter evidence
 
 Source review of the [laser-dac 0.14.3 manifest](https://docs.rs/crate/laser-dac/0.14.3/source/Cargo.toml.orig) found an MIT license and default features that include USB, audio and ASIO. For a network-only experiment disable default features and select only the protocol under test (`lasercube-network`, `idn` or `ether-dream`). This avoids pulling in ASIO SDK requirements on Windows. No DAC library is linked into these prototypes.

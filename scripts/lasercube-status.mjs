@@ -35,21 +35,28 @@ export function decodeStatus(packet) {
   const free = packet.readUInt16LE(19);
   const capacity = packet.readUInt16LE(21);
   if (free > capacity) throw new Error("Free buffer exceeds capacity");
+  const flags = packet[5];
+  const modern = packet[3] > 0 || packet[4] >= 13;
   return {
     model: packet.toString("utf8", 38, 64).split("\0")[0],
     modelNumber: packet[37],
     serial: packet.toString("hex", 26, 32).toUpperCase(),
     firmware: `${packet[3]}.${packet[4]}`,
     connection: CONNECTIONS[packet[25]] ?? `Unknown (${packet[25]})`,
-    outputEnabled: Boolean(packet[5] & 1),
+    outputEnabled: Boolean(flags & 1),
+    interlockFlag: Boolean(flags & (modern ? 2 : 8)),
+    temperatureWarning: Boolean(flags & (modern ? 4 : 16)),
+    overTemperature: Boolean(flags & (modern ? 8 : 32)),
+    packetErrors: modern ? flags >>> 4 : null,
+    temperatureC: packet.readInt8(24),
     pointsPerSecond: packet.readUInt32LE(10),
     maxPointsPerSecond: packet.readUInt32LE(14),
     bufferPoints: { free, capacity },
   };
 }
 
-/** Ask one IPv4 endpoint for status once. A connected socket filters unrelated senders. */
-export async function queryStatus(address) {
+/** Require a single explicit endpoint even when validating a pair before opening either socket. */
+export function validateAddress(address) {
   if (
     !isIPv4(address) ||
     address.startsWith("0.") ||
@@ -59,6 +66,11 @@ export async function queryStatus(address) {
       "Usage: node scripts/lasercube-status.mjs <unicast IPv4 address>",
     );
   }
+}
+
+/** Ask one IPv4 endpoint for status once. A connected socket filters unrelated senders. */
+export async function queryStatus(address) {
+  validateAddress(address);
   const socket = createSocket("udp4");
   let timer;
   try {

@@ -10,6 +10,8 @@
 //! calibration, color timing and safety validation. Never send them to a device.
 
 pub mod freshness;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod lasercube;
 pub mod optimizer;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod transport;
