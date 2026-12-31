@@ -91,10 +91,9 @@ env -u PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD pnpm run playwright:install:mesa
 
 # Beads issues live in a Dolt database on a maintainer-only remote, named by
 # the cloud environment's BEADS_SYNC_REMOTE variable so it stays out of this
-# repository. The data sits under a claude/ branch ref rather than Dolt's
-# default refs/dolt/data because cloud sessions may only push branches. bd
-# bootstrap in 1.4.2 cannot select a git ref, so Dolt clones the database into the
-# layout bd's embedded mode expects; its pull/push then reuse the clone's ref.
+# repository. The Claude Code proxy only accepts pushes to Git branches.
+# bd bootstrap in 1.4.2 would read the older refs/dolt/data history, so
+# clone the storage branch explicitly for embedded Beads (see ADR 10).
 # A failed clone only costs issue tracking, so it must not fail the session.
 # bd comes from the pin maintainers' machines install too: a newer bd can
 # migrate the shared database's schema past what older clients read.

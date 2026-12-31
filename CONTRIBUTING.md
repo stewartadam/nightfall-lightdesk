@@ -285,8 +285,9 @@ from `BEADS_SYNC_REMOTE`. Its [GitHub proxy](https://code.claude.com/docs/en/clo
 only accepts pushes to branches, so the database uses `refs/heads/claude/beads-data`.
 
 With Beads 1.4.2, `bd bootstrap` checks the Git remote's default `refs/dolt/data`.
-Setting only `sync.remote` can create an empty database when the shared issues
-live on the branch. The cloud hook uses `dolt clone --ref` for the first clone.
+Setting only `sync.remote` can load an older issue history or create an empty
+database. [ADR 10](docs/adr/0010-beads-storage-on-a-git-branch.md) explains
+why the cloud hook uses `dolt clone --ref` for the first clone.
 Embedded Beads then uses that ref for pulls and pushes. To point an existing
 local database at the branch, install the Dolt CLI (`brew install dolt` on
 macOS) and run these commands.
