@@ -58,11 +58,26 @@ To qualify integrated performance, repeat the same rig in native and embedded bu
 
 On the same network as an emission-inhibited device, run `node scripts/lasercube-status.mjs <device-ipv4>` with a single address. The diagnostic sends one byte (`0x77`) to UDP port 45457. It accepts a successful version 0 full-info response of exactly 64 bytes. It never sends point data, rate changes or output commands. The result includes the serial number, so redact it before sharing. An output flag cannot confirm the physical interlock or emission state.
 
-The cloud workspace received connection refusals and no device reply. The loopback test uses synthetic data and checks the outgoing command. Both MK2s still need local identification, firmware and buffer readings and a sanitized real response. Before commissioning, separately measure stop latency with queued points, failover behavior and device watchdog protection under qualified supervision.
+The loopback test uses synthetic data and checks the outgoing command. The LAN results below come from the operator's redacted report. Separately measure stop latency with queued points, failover behavior and device watchdog protection under qualified supervision.
 
 ## MK2 commissioning record
 
-The cloud workspace received `ECONNREFUSED` for the first unit's UDP full-info request on port 45457 and HTTP 503 for a separate HEAD request. Neither response establishes device state or LAN reachability from the operator's computer. The operator reported the second unit offline. No inventory was created, no points were transmitted and no optical or timing measurements were obtained. Both configurations remain unqualified.
+The cloud workspace received `ECONNREFUSED` on UDP 45457 and HTTP 503. On the operator's LAN the left MK2 answered the first discovery ping in LaserOS mode and passed all three subsequent full-info reads on 2026-12-31 at 11:13:47 UTC. The second unit was offline.
+
+| Left unit | Operator observations across three reads |
+| --- | --- |
+| Model number, firmware, connection | 10, 2.2, Ethernet client |
+| Current and maximum point rate | 35,000 points/s each |
+| Free and total buffer | 8,000 of 8,000 points free |
+| Temperature and errors | 22 °C, no thermal flags, zero reported packet errors |
+| Output and interlock flags | Both false. Physical state unverified. |
+| Status round trips | 5.28, 5.23 and 7.98 ms |
+
+Initial enrollment established a private baseline. Identity after an address change remains untested. Neither unit is qualified for live operation. No optical measurements were taken. At the reported rate, a full buffer represents about 229 ms of samples. This calculation and the status round trips cannot establish blackout latency. At 30 Hz the mathematical budget is 1,166 points per cycle. Keep the virtual rehearsal at 30,000 points/s and 1,000 points until the actual scanner limits are validated.
+
+### Ethernet mode comparison
+
+The [MK2 manual](https://wiki.laseros.com/docs/guides/ultra-mk2-pro-manual/#ether-dream-control-mode) says Ether Dream mode applies on-device image setup, colour balance and Safety Zone to incoming points. Verify the resulting geometry and masks against Nightfall's preview before qualification. Record each mode separately. The [Ether Dream protocol](https://ether-dream.com/protocol.html) defines initial status on TCP connection and discovery metadata over UDP. Check which fields the MK2 implements before assuming parity with a dedicated DAC or reusing a LaserOS identity. Keep the native LaserOS inventory as evidence for that mode only.
 
 In the offline rehearsal each synthetic route produced 363 points, including 34 blanked points, in three in-memory datagrams (3,642 bytes per route). Maximum dwell was one sample. These results describe the virtual scanner only.
 
