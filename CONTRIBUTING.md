@@ -23,6 +23,7 @@ Detailed contribution guides live in [`docs/contributing/`](docs/contributing/).
   - [Running Nightfall](#running-nightfall)
   - [Error reports](#error-reports)
   - [Quality checks and browser tests](#quality-checks-and-browser-tests)
+    - [Chromium graphics and Vite modes](#chromium-graphics-and-vite-modes)
     - [Visualizer optics and performance tests](#visualizer-optics-and-performance-tests)
   - [Building the documentation](#building-the-documentation)
   - [Validating showfile restore idempotency](#validating-showfile-restore-idempotency)
@@ -278,11 +279,17 @@ pnpm run setup:tools bd
 bd hooks install --chain
 ```
 
-Maintainers share the issue database through a separate Dolt remote, never
-this repository's, stored under the branch ref `refs/heads/claude/beads-data`
-so cloud sessions can push it. Cloud sessions read the remote from the
-`BEADS_SYNC_REMOTE` environment variable. bd cannot set a git ref, so point a
-local database at it with the dolt CLI (`brew install dolt`):
+Maintainers share the issue database through a separate Dolt remote.
+Never push issue data to this repository. Claude Code cloud reads the remote
+from `BEADS_SYNC_REMOTE`. Its [GitHub proxy](https://code.claude.com/docs/en/cloud-environments#github-proxy)
+only accepts pushes to branches, so the database uses `refs/heads/claude/beads-data`.
+
+With Beads 1.4.2, `bd bootstrap` checks the Git remote's default `refs/dolt/data`.
+Setting only `sync.remote` can create an empty database when the shared issues
+live on the branch. The cloud hook uses `dolt clone --ref` for the first clone.
+Embedded Beads then uses that ref for pulls and pushes. To point an existing
+local database at the branch, install the Dolt CLI (`brew install dolt` on
+macOS) and run these commands.
 
 ```sh
 cd .beads/embeddeddolt/<database>
@@ -364,21 +371,8 @@ session or inheriting backend world and undo state from another test. Owned
 services and disposable data are removed after each test and swept again when
 Playwright exits.
 
-`NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS` adds whitespace-separated switches to every
-Chromium launch. On a machine without a GPU, Chromium renders WebGL with
-SwiftShader, and the visualizer drops to about 1 FPS. Installing Mesa's EGL
-libraries (`libegl1 libegl-mesa0 libgles2` on Debian and Ubuntu) and setting it to
-`--use-angle=gl-egl --ignore-gpu-blocklist` renders with Mesa's llvmpipe instead,
-about ten times faster. Claude Code and Codex cloud sessions set this up automatically,
-and also run the visualizer's WebGPU renderer on Mesa's lavapipe, which is about
-three times faster than llvmpipe in the demo show. Chromium won't use lavapipe by
-itself, so `scripts/lavapipe-swiftshader.c` takes the place of the
-SwiftShader library in the downloaded Chromium. If that setup fails, the session
-falls back to WebGL. After a Playwright upgrade, rerun the cloud setup hook.
-It calls `pnpm run playwright:install:mesa` to install the browsers and store the
-launch switches beside that Chromium build. Codex uses the workspace's Debian
-package lists to unpack Mesa without root access. Set
-`NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS` to override the installed switches.
+For GPU tests on Linux or to override browser launch flags, see
+[Chromium graphics and Vite modes](#chromium-graphics-and-vite-modes).
 
 All workers share one web server per run. Native runs build the web UI once
 with `vite build --mode e2e` (while Cargo checks the backend) and serve that
@@ -672,6 +666,42 @@ pnpm run test:webui-playwright --headed webui/e2e/clip-go-button.spec.ts
 Use `--grep` to select a scenario and `--workers=1` to reduce concurrent load. Inspect screenshots and traces under `test-results/playwright/`; verify the visible result, not just command acknowledgements. Stop timeline playback at the end of a test that starts it. The wrapper disables timeline audio during its test runs.
 
 Tests tagged `@gpu` (`GPU_TAG` from `webui/e2e/gpu-gate.ts`) assert on pixels the app's 3D visualizer rasterized. They run on a GPU or on Mesa's llvmpipe/lavapipe, which GPU-less cloud containers use for WebGL and WebGPU. They are skipped, with the WebGL renderer and WebGPU adapter in the report, when the visualizer would render through SwiftShader (Chromium's built-in fallback, as on a stock ubuntu CI runner) or Windows WARP, when it has neither a WebGPU adapter nor WebGL2, or when the probe fails. A missing WebGPU adapter alone does not skip them, since the visualizer then renders through WebGL2. Set `NIGHTFALL_PLAYWRIGHT_RUN_GPU_SPECS=1` to run them anyway, or pass `--grep-invert @gpu` to leave them out of a run entirely. Tag new app tests that read back visualizer pixels the same way; tests that inspect scene state through the visualizer API stay untagged. A gated test skips before `beforeEach` hooks run, but `afterEach` hooks still run and set up the fixtures they request, so return early from them when `testInfo.status` is `"skipped"`. The optics harness specs below gate on their backend themselves.
+
+#### Chromium graphics and Vite modes
+
+Playwright launches the browser. Vite serves the app. You can change either
+independently. For example, to test WebGL on Linux without a GPU, install
+Mesa's EGL and GLES libraries (`libegl1 libegl-mesa0 libgles2` on Debian or
+Ubuntu) and run a WebGL test with llvmpipe.
+
+```sh
+NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS="--use-angle=gl-egl --ignore-gpu-blocklist" \
+  pnpm run test:webui-playwright --target embedded-demo --vite-mode dev \
+  webui/e2e/visualizer-antialias.spec.ts --grep 'distant emitter antialiasing on WebGL'
+```
+
+In [playwright.config.ts](playwright.config.ts), `extraChromiumArgs` takes
+the first available value in this order.
+
+1. `NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS` replaces the installed switches for
+   the run. Set it to an empty string to disable all extra switches.
+2. Otherwise, Playwright reads `.nightfall-chromium-args` beside its Chromium
+   executable. If the file is absent, it uses no extra switches.
+
+Playwright splits the value on whitespace and always keeps `--mute-audio`.
+Firefox ignores these switches. Unset the variable to restore the installed
+defaults. The cloud hooks run `pnpm run playwright:install:mesa` to configure
+WebGL and WebGPU for the current Chromium build. After a Playwright upgrade,
+rerun the hook with the same browser cache that tests use.
+
+To select the frontend, pass `--vite-mode` or set `NIGHTFALL_PLAYWRIGHT_VITE_MODE`.
+The command-line option takes precedence.
+
+| Mode | What the wrapper serves |
+| --- | --- |
+| `dev` | Vite dev server with hot reload. Default for `--target embedded-demo`. |
+| `e2e` | A fresh test build served by Vite preview. Default for `--target native`. |
+| `preview` | An existing distribution. Run `pnpm run demo:build` first for the packaged demo. |
 
 #### Visualizer optics and performance tests
 

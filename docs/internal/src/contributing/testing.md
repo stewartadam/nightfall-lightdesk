@@ -139,7 +139,32 @@ An embedded-demo run skips the Rust build, so it starts faster. A spec opts into
 
 Specs that read back pixels the 3D visualizer drew carry the `@gpu` tag, `GPU_TAG` from `webui/e2e/gpu-gate.ts`. They run on a real GPU or on Mesa's llvmpipe or lavapipe. A shared fixture probes the browser once per worker, and skips them, with the renderer it found in the report, when the visualizer would render through a software fallback such as SwiftShader, which is what Chromium uses on a stock Ubuntu CI runner. Tag a new spec the same way when it asserts on rendered pixels, and leave specs that only inspect scene state untagged. Set `NIGHTFALL_PLAYWRIGHT_RUN_GPU_SPECS=1` to run tagged specs anyway.
 
-On a machine without a GPU, `NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS` passes extra switches to every Chromium launch. Setting it to `--use-angle=gl-egl --ignore-gpu-blocklist`, with Mesa's EGL and GLES libraries installed, renders WebGL with llvmpipe, about ten times faster than SwiftShader, so `@gpu` specs run. Claude Code cloud sessions and Codex Cloud use `scripts/cloud-chromium.sh` to set up WebGL and Mesa's lavapipe for WebGPU, which the visualizer prefers. Expect about 3 FPS in the demo show, which is enough for screenshots and shader errors but not for judging motion or performance. [Running Nightfall](https://github.com/stewartadam/nightfall-lightdesk/blob/develop/CONTRIBUTING.md#running-nightfall) in CONTRIBUTING.md has the details.
+### Chromium graphics on Linux
+
+On a machine without a GPU, the cloud setup hooks run `pnpm run playwright:install:mesa`.
+This configures Mesa's llvmpipe for WebGL and lavapipe for WebGPU. Use these
+drivers to check pixels and shader errors. Frame rates on a CPU don't predict
+performance on a GPU.
+
+Chromium normally selects its bundled SwiftShader library for software rendering.
+The installer keeps the original library as `libvk_swiftshader_original.so` and
+puts a shim in its place. The shim routes WebGPU through lavapipe and keeps the
+device name visible to the GPU probe. This is why the launch switches include
+`--use-webgpu-adapter=swiftshader` even when the probe reports Mesa. If the shim
+build fails, the installer writes only the WebGL switches.
+
+The installer stores the switches in `.nightfall-chromium-args` beside Chromium.
+All checkouts using that browser build share the file. If a test unexpectedly
+skips, check the renderer in the report, check that setup and the test use the
+same browser cache, and unset `NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS` to use the
+installed switches. Even an empty override takes precedence. After a browser
+upgrade, rerun the cloud setup hook to configure the new build.
+
+[Chromium graphics and Vite modes](https://github.com/stewartadam/nightfall-lightdesk/blob/develop/CONTRIBUTING.md#chromium-graphics-and-vite-modes)
+shows how to override browser switches for one run. Those switches apply
+across all three Vite modes. If a high-resolution optics test times out on a
+CPU, rerun that case with `--workers=1 --timeout=150000` to check its pixel
+assertions separately from the default time limit.
 
 ### What CI runs
 
@@ -269,6 +294,7 @@ The following table lists common changes and the checks to run locally before yo
 | Rust architecture checks | `scripts/check-crate-boundaries.mjs`, `config/architecture/crate-layers.json`, `scripts/check-command-architecture.mjs` |
 | Playwright wrapper and target selection | `scripts/run-playwright.mjs`, `scripts/playwright-run-mode.mjs` |
 | Playwright configuration | `playwright.config.ts`, `playwright/docs.config.ts` |
+| Chromium launch switches and Mesa drivers | `extraChromiumArgs` in `playwright.config.ts`, `scripts/cloud-chromium.sh`, `scripts/lavapipe-swiftshader.c` |
 | `@gpu` tag and the renderer probe | `webui/e2e/gpu-gate.ts` |
 | CI smoke specs | `test:webui-smoke` in `package.json`, `.github/actions/playwright-smoke/action.yml` |
 | Git hooks | `.pre-commit-config.yaml` |
