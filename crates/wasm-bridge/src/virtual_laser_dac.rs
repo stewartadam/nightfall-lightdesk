@@ -91,6 +91,18 @@ impl VirtualLaserDac {
         points.len() as i32
     }
 
+    /// Discard every pending cycle without waiting for transport capacity.
+    pub fn blackout(&mut self) {
+        self.dac.blackout();
+    }
+
+    /// Report the first latched reason, including motion indices when available.
+    pub fn fault_reason(&mut self) -> String {
+        self.dac
+            .poll(self.last_now)
+            .map_or_else(String::new, |fault| format!("{fault:?}"))
+    }
+
     /// Advance queued playback independently, latching stale or inconsistent time.
     pub fn poll(&mut self, now_ms: f64) -> bool {
         let Some(now) = timestamp(now_ms).filter(|now| *now >= self.last_now) else {

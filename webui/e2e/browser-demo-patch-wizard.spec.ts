@@ -46,6 +46,76 @@ test("four virtual projectors follow a quantized reference show", async ({
   await verifyReferenceShow(page);
 });
 
+/** Recalibration cancels motion, and only a fresh simulation session can apply the new zone. */
+test("engineering applies masks and latches virtual blackout", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await openEmbeddedDemo(page);
+  await patchProjectors(page);
+  const fixture = await readCreatedFixture(page, "Pinspot 1");
+  await submitCommand(page, `fix ${fixture!.id} @ 100 zoom @ 100`);
+  await page
+    .getByRole("group", { name: "Layout switcher" })
+    .getByRole("button", { name: "Laser Designer" })
+    .click();
+  const designer = page.getByRole("region", { name: "Laser Designer" });
+  await designer.getByRole("radio", { name: "Engineering" }).click();
+  const view = designer.getByTestId("engineering");
+  await view
+    .getByRole("combobox", { name: "Virtual projector" })
+    .selectOption({ index: 1 });
+  await view.getByRole("textbox", { name: "Zone name" }).fill("Balcony");
+  await view
+    .getByRole("textbox", { name: "Virtual binding" })
+    .fill("House left");
+  const width = view.getByRole("spinbutton", { name: "Half width" });
+  await width.fill("1.2");
+  const save = view.getByRole("button", { name: "Save calibration" });
+  await expect(save).toBeDisabled();
+  await width.fill("0.85");
+  await view.getByRole("spinbutton", { name: "Half height" }).fill("0.7");
+  await view.getByRole("button", { name: "Add mask" }).click();
+  await view.getByRole("button", { name: "Add 3D exclusion" }).click();
+  await expect(view.getByText(/1,000 pts · [1-9]/)).toBeVisible();
+  await save.click();
+  await expect(view.getByRole("status")).toHaveText("Calibration changed");
+  await expect(view.getByText("Revision 1 · Balcony")).toBeVisible();
+  const reset = view.getByRole("button", { name: "Reset simulation" });
+  await reset.click();
+  await expect(view.getByText("Playing", { exact: true })).toBeVisible({
+    timeout: 20000,
+  });
+  await page.screenshot({ path: testInfo.outputPath("engineering.png") });
+  await view
+    .getByRole("combobox", { name: "Alignment preview" })
+    .selectOption({ label: "Live scan" });
+  await view.getByRole("button", { name: "Freeze scan" }).click();
+  await view.getByRole("button", { name: "Blackout all" }).click();
+  await expect(view.getByRole("status")).toHaveText("Operator blackout");
+  await expect
+    .poll(() =>
+      page.evaluate(() => Boolean((window as any).appStores.laserPreview())),
+    )
+    .toBe(false);
+  await page.screenshot({ path: testInfo.outputPath("blackout.png") });
+  await reset.click();
+  await expect(view.getByText("Playing", { exact: true })).toBeVisible({
+    timeout: 20000,
+  });
+  await view
+    .getByRole("combobox", { name: "Virtual projector" })
+    .selectOption({ index: 2 });
+  await view
+    .getByRole("textbox", { name: "Virtual binding" })
+    .fill("House left");
+  await save.click();
+  await expect(view.getByRole("alert")).toContainText("already assigned");
+  expect(errors).toEqual([]);
+});
+
 /** Follow an edited scan from generation through timing and assignment in the shared pool. */
 test("vector paths expose timing, transitions and layer cost", async ({
   page,
@@ -250,6 +320,40 @@ test(
     await panel
       .getByRole("button", { name: "Disable laser persistence" })
       .click();
+    await openLayers();
+    await designer.getByRole("radio", { name: "Engineering" }).click();
+    const engineering = designer.getByTestId("engineering");
+    await engineering
+      .getByRole("spinbutton", { name: "Half width" })
+      .fill("0.9");
+    await engineering.getByRole("button", { name: "Add mask" }).click();
+    await engineering.getByRole("spinbutton", { name: "minX" }).fill("-0.04");
+    await engineering.getByRole("spinbutton", { name: "maxX" }).fill("0.04");
+    await engineering.getByRole("button", { name: "Save calibration" }).click();
+    await expect(engineering.getByRole("status")).toHaveText(
+      "Calibration changed",
+    );
+    await close.click();
+    await expect
+      .poll(async () => cyanPixels(await panel.screenshot()), {
+        timeout: 30000,
+      })
+      .toBeLessThan(dark + 500);
+    await openLayers();
+    await designer.getByRole("radio", { name: "Engineering" }).click();
+    await engineering.getByRole("button", { name: "Reset simulation" }).click();
+    await close.click();
+    await expect
+      .poll(
+        async () =>
+          cyanPixels(
+            await panel.screenshot({
+              path: testInfo.outputPath("calibrated.png"),
+            }),
+          ),
+        { timeout: 30000 },
+      )
+      .toBeGreaterThan(dark + 500);
     await submitCommand(page, "clear");
     expect(errors).toEqual([]);
   },

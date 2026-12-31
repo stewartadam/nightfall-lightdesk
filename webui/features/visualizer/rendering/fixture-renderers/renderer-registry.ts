@@ -438,6 +438,7 @@ export function disposeFixtureWithRenderer(
     default:
       if (instance.laserData) {
         instance.laserData.depth.dispose();
+        instance.laserData.calibrated?.mesh.dispose();
         for (const mesh of instance.laserData.patterns.values()) mesh.dispose();
         for (const { mesh } of instance.laserData.layers.values())
           mesh.dispose();

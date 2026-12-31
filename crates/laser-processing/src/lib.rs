@@ -11,6 +11,8 @@
 
 pub mod freshness;
 pub mod optimizer;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod transport;
 pub mod virtual_dac;
 pub mod zoning;
 

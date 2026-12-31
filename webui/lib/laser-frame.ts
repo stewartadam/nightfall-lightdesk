@@ -6,12 +6,15 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+import type { Calibration } from "./laser-calibration";
 import { inspectLaserLayers } from "./laser-layer-scan";
 import type { LaserLibrary } from "./laser-library";
 import { laserPatternAt } from "./laser-reference-scan";
 import { inspectLaserScan } from "./laser-scan-inspector";
 
 export interface LaserFrame {
+  /** Local virtual bindings are attached only after receipt from the desk. */
+  configurations?: Record<string, Calibration>;
   /** Local estimate of the producer epoch, stamped before worker queuing. */
   epochMs?: number;
   generation: number;
@@ -71,6 +74,25 @@ export function projectCycle(
   return samples;
 }
 
+/** Reconstruct one complete motion cycle with the original segment colors for preview. */
+export function projectedScan(
+  frame: LaserFrame,
+  uid: string,
+  library: LaserLibrary,
+) {
+  const control = frame.projectors[uid];
+  const scan =
+    control.LayerMode >= 0.5
+      ? inspectLaserLayers(
+          library,
+          library.projectors.find((p) => p.fixture_uid === uid)?.layers ?? [],
+          (control.ShowTimeMs ?? frame.published_ms) / 1000,
+        )
+      : inspectLaserScan(laserPatternAt(control.Pattern ?? 0), 30000, 30);
+  if (!scan || scan.required > scan.budget) return null;
+  return { ...scan, samples: projectCycle(scan.samples, control) };
+}
+
 /** Independently reconstruct one complete monochrome motion cycle from compact state. */
 export function virtualCycle(
   frame: LaserFrame,
@@ -83,14 +105,5 @@ export function virtualCycle(
     !(control.Red > 0 || control.Blue > 0 || control.Green > 0)
   )
     return new Float32Array();
-  const scan =
-    control.LayerMode >= 0.5
-      ? inspectLaserLayers(
-          library,
-          library.projectors.find((p) => p.fixture_uid === uid)?.layers ?? [],
-          (control.ShowTimeMs ?? frame.published_ms) / 1000,
-        )
-      : inspectLaserScan(laserPatternAt(control.Pattern ?? 0), 30000, 30);
-  if (!scan || scan.required > scan.budget) return null;
-  return projectCycle(scan.samples, control);
+  return projectedScan(frame, uid, library)?.samples ?? null;
 }

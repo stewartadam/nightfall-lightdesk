@@ -52,6 +52,7 @@ export function inspectLaserLayers(
     id: string;
     scan: LaserScanInspection;
     speed: number;
+    gain: number;
     radius: number;
     angle: number;
   }[] = [];
@@ -75,7 +76,14 @@ export function inspectLaserLayers(
       pattern.scale / 100,
       pattern.rotation + layer.phase + layer.speed * 6 * seconds,
     );
-    scans.push({ id: layer.id, scan, speed: layer.speed, radius, angle });
+    scans.push({
+      id: layer.id,
+      scan,
+      speed: layer.speed,
+      radius,
+      angle,
+      gain: layer.intensity / 100,
+    });
   }
 
   let blanked = 0;
@@ -84,14 +92,14 @@ export function inspectLaserLayers(
   const colors: number[] = [];
   const costs: LayerCost[] = [];
   for (const [i, current] of scans.entries()) {
-    const { scan } = current;
+    const { scan, gain } = current;
     for (let j = 0; j < scan.samples.length; j += 3) {
       points.push(scan.samples[j], scan.samples[j + 1], scan.samples[j + 2]);
       const level = scan.samples[j + 2] ? 0 : 255;
       colors.push(
-        scan.colors?.[j] ?? level,
-        scan.colors?.[j + 1] ?? level,
-        scan.colors?.[j + 2] ?? level,
+        Math.round((scan.colors?.[j] ?? level) * gain),
+        Math.round((scan.colors?.[j + 1] ?? level) * gain),
+        Math.round((scan.colors?.[j + 2] ?? level) * gain),
       );
     }
     blanked += scan.blanked;

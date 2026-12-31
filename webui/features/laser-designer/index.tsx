@@ -16,7 +16,12 @@ import {
 import { SegmentedControl } from "../../components/ui/segmented-control";
 import { Button } from "../../components/ui/visual-language/button";
 import { applyBuiltinPattern } from "../../lib/laser-library";
-import { stopVirtualLasers, virtualLaserCounts } from "../../lib/laser-output";
+import {
+  blackoutLasers,
+  laserBlackout,
+  resetSimulation,
+  virtualLaserCounts,
+} from "../../lib/laser-output";
 import { laserReferenceScan } from "../../lib/laser-reference-scan";
 import {
   defaultTiming,
@@ -26,6 +31,7 @@ import { useStore } from "../../lib/use-nanostore";
 import { loadWasmBridge } from "../../lib/wasm-module";
 import { fixtures, pushToast } from "../../state/appStores";
 import { workspaceOverlay } from "../../state/layout-switcher";
+import { Engineering } from "./engineering";
 import { LibraryEditor } from "./library-editor";
 import { LivePool } from "./live-pool";
 import { patterns, trace } from "./paths";
@@ -130,16 +136,18 @@ export function LaserDesigner() {
   const [exclusion, setExclusion] = createSignal(false);
   const [uid, setUid] = createSignal("");
   const counts = useStore(virtualLaserCounts);
+  const blackout = useStore(laserBlackout);
   /** Report the simulation separately from any creative draft in the inspector. */
   const status = createMemo(() => {
+    if (blackout()) return "Blackout";
     const values = Object.values(counts());
     if (!values.length) return "Virtual preview";
     if (values.some((count) => count < 0)) return "Simulation inhibited";
     return `Virtual DAC · ${values.filter((count) => count > 0).length}/${values.length} active`;
   });
-  const [view, setView] = createSignal<"scan" | "edit" | "live" | "vector">(
-    "scan",
-  );
+  const [view, setView] = createSignal<
+    "scan" | "edit" | "live" | "vector" | "engineering"
+  >("scan");
   const [timing, setTiming] = createSignal(defaultTiming);
   const [ideal, setIdeal] = createSignal(false);
   const [pending, setPending] = createSignal(false);
@@ -239,12 +247,21 @@ export function LaserDesigner() {
       class="flex h-full flex-col overflow-auto text-sm"
       aria-label="Laser Designer"
     >
-      <header class="flex items-center gap-4 border-b border-neutral-700 px-4 py-2">
+      <header class="flex flex-wrap items-center gap-3 border-b border-neutral-700 px-4 py-2">
         <h2 class="font-semibold">Laser Designer</h2>
         <span class="mr-auto text-xs text-neutral-400">{status()}</span>
         <Show when={status() === "Simulation inhibited"}>
-          <Button variant="subtle" onClick={stopVirtualLasers}>
+          <Button variant="subtle" onClick={resetSimulation}>
             Restart simulation
+          </Button>
+        </Show>
+        <Show when={view() !== "engineering"}>
+          <Button
+            variant="subtle"
+            disabled={blackout()}
+            onClick={blackoutLasers}
+          >
+            Blackout all
           </Button>
         </Show>
         <SegmentedControl
@@ -256,6 +273,7 @@ export function LaserDesigner() {
             { value: "vector", label: "Vector editor" },
             { value: "edit", label: "Patterns & layers" },
             { value: "live", label: "Live pool" },
+            { value: "engineering", label: "Engineering" },
           ]}
         />
         <Button
@@ -275,6 +293,13 @@ export function LaserDesigner() {
           </p>
         }
       >
+        <Show when={view() === "engineering"}>
+          <Engineering
+            projectors={projectors()}
+            uid={uid()}
+            onSelect={setUid}
+          />
+        </Show>
         <VectorEditor active={view() === "vector"} />
         <LibraryEditor
           active={view() === "edit"}

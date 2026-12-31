@@ -58,7 +58,12 @@ import {
   type WebGPURenderer,
 } from "three/webgpu";
 import { jsonValuesEqual } from "../../../../lib/json-equal";
-import { deflection, spread } from "../../../../lib/laser-frame";
+import {
+  deflection,
+  type LaserFrame,
+  projectedScan,
+  spread,
+} from "../../../../lib/laser-frame";
 import { inspectLaserLayers } from "../../../../lib/laser-layer-scan";
 import type {
   LaserLayer,
@@ -73,6 +78,7 @@ import {
   inspectLaserScan,
   inspectPattern,
 } from "../../../../lib/laser-scan-inspector";
+import { mapZone } from "../../../../lib/laser-zones";
 import { loadedWasmBridge } from "../../../../lib/wasm-module";
 import { excludeFromSelection } from "../../model/selection-exclusion";
 import type { FixtureInstance } from "../../model/types";
@@ -273,6 +279,7 @@ export interface LaserData {
   aperture: MeshBasicMaterial;
   displayGain: number;
   patterns: Map<LaserReferencePattern, Sweep>;
+  calibrated?: { frame: LaserFrame; mesh: Sweep };
   layers: Map<string, LayerSweep>;
   library?: LaserLibrary;
 }
@@ -506,6 +513,47 @@ function syncLayers(data: LaserData, library: LaserLibrary | undefined): void {
   data.library = library;
 }
 
+/** Reconstruct the calibrated scanner rays independently. Never blend across a masked cut. */
+function calibratedSweep(
+  data: LaserData,
+  frame: LaserFrame,
+  library: LaserLibrary,
+) {
+  const config = frame.configurations?.[data.uid];
+  if (!config) return;
+  if (data.calibrated?.frame === frame) return data.calibrated.mesh;
+  const scan = projectedScan(frame, data.uid, library);
+  if (!scan?.samples.length) return;
+  let mapped: ReturnType<typeof mapZone>;
+  try {
+    mapped = mapZone(scan.samples, config.zone);
+  } catch {
+    return;
+  }
+  if (!mapped.samples.some((v, i) => i % 3 === 2 && v === 0)) return;
+  const rgb = new Uint8Array(mapped.samples.length);
+  for (const [i, index] of mapped.sourceIndices.entries()) {
+    if (mapped.samples[i * 3 + 2]) continue;
+    for (let c = 0; c < 3; c++)
+      rgb[i * 3 + c] = scan.colors?.[index * 3 + c] ?? 255;
+  }
+  const geometry = laserSweepGeometry(mapped.samples, rgb);
+  let mesh = data.calibrated?.mesh;
+  if (mesh) {
+    mesh.geometry.dispose();
+    mesh.geometry = geometry;
+    mesh.boundingSphere = null;
+    mesh.boundingBox = null;
+  } else {
+    mesh = excludeFromSelection(
+      new Sweep(geometry, data.depth, mapped.samples.length / 3),
+    );
+    data.sweep.add(mesh);
+  }
+  data.calibrated = { mesh, frame };
+  return mesh;
+}
+
 /** Update the selected path and spread without reallocating geometry on every frame. */
 export function updateVirtualLaser(
   data: LaserData,
@@ -513,6 +561,7 @@ export function updateVirtualLaser(
   library?: LaserLibrary,
   seconds = 0,
   persistence = false,
+  frame?: LaserFrame,
 ): void {
   const control = colors.get(data.elementLabel) ?? colors.get("0");
   const revisionChanged = data.library !== library;
@@ -531,9 +580,24 @@ export function updateVirtualLaser(
       mesh.clearHistory();
   }
   data.aperture.color.setRGB(0, 0, 0);
+  if (data.calibrated) data.calibrated.mesh.visible = false;
   if (!control || !(control.intensity > 0)) return;
 
   const slope = spread(control.zoom);
+  if (frame?.configurations?.[data.uid]) {
+    if (!library) return;
+    const mesh = calibratedSweep(data, frame, library);
+    if (!mesh) return;
+    data.sweep.rotation.set(0, 0, 0, "YXZ");
+    mesh.material.color
+      .setRGB(control.red, control.green, control.blue)
+      .multiplyScalar(control.intensity * concentrationGain(slope));
+    mesh.expose(seconds, data.sweep, false);
+    data.aperture.color
+      .setRGB(control.red, control.green, control.blue)
+      .multiplyScalar(control.intensity * EMITTER_RADIANCE * data.displayGain);
+    return;
+  }
   // Rotate in the pattern plane before steering the entire sweep at its aperture.
   // Local -X points right when viewed from behind this +Z projector.
   data.sweep.rotation.set(

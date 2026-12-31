@@ -14,8 +14,10 @@ import {
   buildVirtualLaser,
   updateVirtualLaser,
 } from "../features/visualizer/rendering/fixture-renderers/virtual-laser-renderer";
+import { calibrationFor, validateHistory } from "./laser-calibration";
 import { freshLaserFrame, type LaserFrame, virtualCycle } from "./laser-frame";
 import type { LaserLibrary } from "./laser-library";
+import { defaultZone, mapZone } from "./laser-zones";
 import { loadWasmBridge } from "./wasm-module";
 
 const uid = "1".repeat(32);
@@ -86,8 +88,10 @@ function publication(controls: Record<string, number>, ms = 100): LaserFrame {
 /** Independently project the renderer's actual triangle endpoints into the default
  * zone and compare them to every unblanked edge in virtual playback order. */
 function comparePreview(frame: LaserFrame): Float32Array {
-  const cycle = virtualCycle(frame, uid, library);
-  assert.ok(cycle?.length);
+  const source = virtualCycle(frame, uid, library);
+  assert.ok(source?.length);
+  const zone = frame.configurations?.[uid]?.zone;
+  const cycle = zone ? mapZone(source, zone).samples : source;
   const controls = frame.projectors[uid];
   const fixture = buildVirtualLaser(uid, "Aperture", 1);
   const data = fixture.laserData;
@@ -109,6 +113,8 @@ function comparePreview(frame: LaserFrame): Float32Array {
       ]),
       library,
       (controls.ShowTimeMs ?? frame.published_ms) / 1000,
+      false,
+      frame,
     );
     const edges: number[] = [];
     for (let i = 3; i < cycle.length; i += 3) {
@@ -118,6 +124,7 @@ function comparePreview(frame: LaserFrame): Float32Array {
     const ray = new Vector3();
     let index = 0;
     for (const mesh of [
+      ...(data.calibrated ? [data.calibrated.mesh] : []),
       ...data.patterns.values(),
       ...Array.from(data.layers.values(), (entry) => entry.mesh),
     ]) {
@@ -128,7 +135,7 @@ function comparePreview(frame: LaserFrame): Float32Array {
         if (i % 3 === 0) continue;
         // X points left in the model. A 30° maximum half-angle gives a
         // diagonal unit-depth ray length of sqrt(1 + 2 tan²(30°)).
-        const radius = positions.getZ(i) * Math.sqrt(5 / 3);
+        const radius = positions.getZ(i) * (zone ? 1 : Math.sqrt(5 / 3));
         ray
           .fromBufferAttribute(positions, i)
           .applyMatrix4(mesh.matrix)
@@ -144,6 +151,45 @@ function comparePreview(frame: LaserFrame): Float32Array {
     disposeFixtureWithRenderer({ ...fixture, rendererType: "virtual-laser" });
   }
 }
+
+/** The scanner and renderer must agree on every edge, including cuts introduced by masks. */
+test("calibrated masks and 3D exclusions share scan geometry with the virtual DAC", async () => {
+  const { VirtualLaserDac } = await loadWasmBridge();
+  const frame = publication({ ScanX: 0.5, ScanY: 0.5, ScanRotation: 0 });
+  const zone = {
+    ...defaultZone(),
+    width: 0.9,
+    height: 0.75,
+    flipX: true,
+    masks: [{ minX: -0.1, maxX: 0.1, minY: -1, maxY: 1 }],
+    exclusions: [{ minX: 0.5, maxX: 0.6, minY: -1, maxY: 1, minZ: 2, maxZ: 3 }],
+  };
+  frame.configurations = { [uid]: { ...calibrationFor(uid), zone } };
+  const samples = comparePreview(frame);
+  const dac = new VirtualLaserDac(100);
+  try {
+    assert.equal(dac.submit(100, 101, samples), samples.length / 3);
+    dac.blackout();
+    assert.equal(dac.fault_reason(), "Blackout");
+    assert.equal(dac.submit(120, 121, samples), -1);
+  } finally {
+    dac.free();
+  }
+});
+
+/** Restored history cannot silently reassign a claimed endpoint or skip a revision. */
+test("binding history validates each revision in sequence", () => {
+  const a = {
+    ...calibrationFor(uid),
+    binding: "Main",
+    revision: 1,
+    at: new Date().toISOString(),
+  };
+  const b = { ...a, uid: pattern, revision: 2, binding: "main" };
+  assert.throws(() => validateHistory([a, b]), /already assigned/);
+  assert.throws(() => validateHistory([b]), /revision/);
+  assert.equal(validateHistory([a, { ...b, uid }]).length, 2);
+});
 
 /** All built-in shapes preserve their blanked gaps and fit the virtual zone. */
 test("virtual DAC accepts every projected preview shape unchanged", async () => {

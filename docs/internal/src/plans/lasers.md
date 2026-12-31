@@ -16,7 +16,7 @@ The Vector editor stores up to 512 vertices per pattern. It imports simple SVG o
 
 Crossfade and compatible morph previews check all 31 frames against the virtual budget before playback. They use the draft timing and source coordinates, independent of fixture transforms. They cannot be recorded as cue transitions. Visualizer quality controls scale depth sampling and optional short scan persistence. RGB preview is separate from the virtual DAC's motion and blanking checks.
 
-The engineering prototype clips paths against rectangular exclusions before resampling. A worker runs one WASM virtual DAC per patched projector. The engine publishes merged logical controls after output processing, with a generation for the patch and shared library. The preview and simulation reconstruct geometry independently. A 500 ms monotonic publication deadline blanks the preview and latches a simulated DAC fault. Restarting the simulation starts a new session. This exercises monochrome motion and blanking. Named zones, calibration, hardware communication, host authorization and device feedback remain outside this prototype.
+Engineering binds a named zone to each virtual projector. The simulation worker runs one WASM virtual DAC per projector. The engine publishes merged logical controls after output processing, with a generation for the patch and shared library. The preview and simulation reconstruct geometry independently. A 500 ms source deadline blanks stale preview data and latches the simulated DAC fault. A fresh creative preview can resume independently of a faulted DAC. Operator blackout suppresses both until an explicit simulation reset and a fresh publication.
 
 The four-projector regression exercises animated layers, undo, layout switching, cue recall and a tight fan. The native variant also saves and reopens the showfile. The embedded demo has no named showfile storage. Its test reopens the workspace and recalls the cue in memory. Tight scans use capped inverse angular spread for preview brightness. This is a visual approximation without a calibrated power model.
 
@@ -70,6 +70,20 @@ See [feasibility results](laser-feasibility.md) for the virtual scans, timing ch
 3. Exercise blackout while every queue is full. Replace the show, change calibration, restart a worker and reconnect a device during playback. Verify that old frames cannot return after recovery.
 
 **Exit when** the virtual fault matrix, client authorization and backup takeover tests pass, the monitor explains every inhibition and the required independent protections and controlled test procedure have been reviewed. This gate permits controlled hardware testing only.
+
+#### Virtual implementation and review boundary
+
+Open **Laser Designer → Engineering** and choose a patched virtual projector. Edit a named destination and its virtual binding. The boundary, grid and axes stay in the local inspector. Live scan uses the current publication, and freeze holds only the inspector. Saving a revision latches blackout across all simulated projectors. Reset simulation discards old work and waits for new source data. Device monitor reports simulated counts, source age at acknowledgement, masked points and faults. It has no physical feedback.
+
+Each projector UID has one active zone. The browser keeps a versioned local archive of up to 256 complete revisions across projectors, separate from the show and undo history. Loading an old revision produces an editable draft. A save appends a revision. Duplicate virtual claims, invalid geometry and corrupt archives are rejected. A storage change from another tab inhibits the session pending reload. This archive is for local rehearsal. It cannot authorize hardware.
+
+Mapping uses normalized half-extents, local inversions, horizontal shear, counterclockwise rotation and translation. The entire transformed square must fit the scanner field. Rectangular masks use scanner coordinates. Exclusion boxes use projector-local metres along +Z with rays (x, y, 1), independent of the scene mesh. Calibrated preview uses those same rays. Conservative clipping blanks the endpoints of any intersecting sampled interval, removes isolated stationary fragments and inserts blanked boundary samples. The completed cycle must still meet the 1,000-point budget and motion checks. This can remove slightly more of a path than an exact geometric cut. Calibrated geometry uses no temporal trails across masks.
+
+The native `laser-processing::transport` simulation tests local confirmation, disarmed takeover, prior-host fencing, device claims, backpressure and delayed acknowledgements. Trusted presence, healthy feedback and proof of fencing are injected test inputs. There is no production identity provider, physical arming action, network sender or hardware adapter. The browser controls only its own virtual session. A browser reset grants no authority on the host.
+
+#### Controlled test review before Phase 5
+
+Keep physical outputs disconnected during software validation. Review the virtual failure matrix, including blackout under saturation, stale input, lease loss, scanner faults and late feedback. Require a qualified laser safety operator to verify the site-specific risk assessment, restricted beam area, physical terminations, independent interlock, emergency stop, scanner failure protection and equipment-specific watchdog. Document the responsible operator, hardware identities, firmware, calibration revisions, and independent means to confirm darkness and measure stop latency. Treat missing feedback, uncertain ownership or unverified cancellation as a stop condition. Require documented review before any controlled optical test. The software tests alone leave the hardware gate closed.
 
 ### Phase 5 — LaserCube MK2 commissioning
 

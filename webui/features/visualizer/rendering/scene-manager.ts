@@ -168,6 +168,7 @@ export class SceneManager {
         this.playbackLibrary,
         (values?.ShowTimeMs ?? frame?.published_ms ?? 0) / 1000,
         this.laserPersistence,
+        fresh ? frame : undefined,
       );
       if (
         instance.group.visible &&
