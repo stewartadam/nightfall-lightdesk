@@ -129,13 +129,15 @@ Nightfall saves each USB output with its adapter's serial number and the USB por
 
 ### Adapters that share a serial number
 
-Some low-cost adapters all report the same serial number. Nightfall tells these adapters apart by the USB port they are plugged into, and the USB section shows a warning naming their ports. To keep each output on the right adapter:
+Some adapters of the same model report the same serial number. The USB section lists their ports. Label the cables so you can tell which adapter drives each set of lights.
 
-- Assign each adapter to its output while it is plugged into the port you plan to use.
-- Keep each adapter in that port. Label the cables if they are easy to swap.
+If one of two assigned adapters disconnects, the other keeps its output. When the missing adapter returns, Nightfall resumes its output even on a different port, provided it is the only possible match.
 
-When an output's adapter is not on its saved port and another adapter with the same serial number is plugged in somewhere else, the output stays off and its status reads **Not on its port**. If that adapter belongs to the output, select **Update port**.
+If both disconnect or you open a show with two matching outputs, Nightfall cannot tell which adapter belongs to which output. Both outputs wait for a choice, even on their saved ports.
 
-If a show has two outputs saved for adapters with the same serial number and only one of them is plugged in, on a port neither output was saved with, Nightfall cannot tell which output it belongs to. Both outputs stay off, their status reads **Choose adapter**, and a notification asks which output the adapter drives. Select the output in the notification, or select **Use adapter** on the output's row in I/O Transports.
+- With one adapter attached, select the output in the notification or select **Use adapter** on its row in **I/O Transports**.
+- With several adapters attached, select **Use port** followed by the adapter's port number on the row for the output it should drive.
+
+Nightfall assigns the last adapter automatically once only one matching output and one free adapter remain.
 
 Keep physical output off while rehearsing changes that should only affect the visualizer. Test one fixture and destination first, then expand the routing. Use [Console DMX](console-dmx.md) to separate programming problems from transport problems.

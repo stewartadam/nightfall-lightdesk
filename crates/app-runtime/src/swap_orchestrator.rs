@@ -171,6 +171,8 @@ impl SwapOrchestrator {
     /// Create a new orchestrator with an initial active app.
     pub fn new(mut active_app: App) -> Self {
         ensure_runtime_resources(&mut active_app);
+        #[cfg(feature = "usb")]
+        nightfall_output_usb::activate_usb_output(active_app.world());
         Self { active_app }
     }
 
@@ -202,6 +204,8 @@ impl SwapOrchestrator {
     pub fn swap(&mut self, mut staged_app: App) -> App {
         ensure_runtime_resources(&mut staged_app);
         set_runtime_paused(&mut staged_app, false);
+        #[cfg(feature = "usb")]
+        nightfall_output_usb::activate_usb_output(staged_app.world());
         std::mem::replace(&mut self.active_app, staged_app)
     }
 
@@ -366,6 +370,31 @@ mod tests {
             Limiter::Manual(duration) => Some(1.0 / duration.as_secs_f64()),
             Limiter::Off => None,
         }
+    }
+
+    /// A failed stage leaves the current publisher in control through the next commit.
+    #[cfg(feature = "usb")]
+    #[test]
+    fn usb_publication_changes_only_at_commit() {
+        let active = nightfall_output_usb::UsbDmxOutputClient::default();
+        let staged = active.for_world();
+        let mut app = App::new();
+        app.insert_resource(active.clone());
+        let mut orchestrator = SwapOrchestrator::new(app);
+        assert!(active.is_active());
+        assert!(
+            orchestrator
+                .stage_and_swap_with(|| Err("failed staging".into()))
+                .is_err()
+        );
+        assert!(active.is_active());
+        assert!(!staged.is_active());
+
+        let mut incoming = App::new();
+        incoming.insert_resource(staged.clone());
+        let _previous = orchestrator.swap(incoming);
+        assert!(!active.is_active());
+        assert!(staged.is_active());
     }
 
     #[test]

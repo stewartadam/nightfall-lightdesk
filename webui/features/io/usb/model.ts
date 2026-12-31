@@ -183,7 +183,7 @@ export function usbTargetDeviceLabel(
     : savedLabel?.trim() || undefined;
 }
 
-/** How a USB output row presents its adapter status, and the one-click fix it offers. */
+/** How a USB output row presents its adapter status, and available assignments. */
 export interface UsbTargetStatusView {
   /** Short status text. */
   label: string;
@@ -191,7 +191,7 @@ export interface UsbTargetStatusView {
   detail?: string;
   kind: "valid" | "warning" | "invalid";
   /** Binds the output to an attached adapter, saving the port it is on now. */
-  fix?: { label: string; device: string };
+  choices?: { label: string; device: string }[];
 }
 
 /** Returns the port shown for an attached adapter, such as "port 02:1". */
@@ -233,21 +233,23 @@ export function usbTargetStatusView(
         label: "Moved",
         detail: `Now on ${attachedDevicePort(status.data.device, deviceById)}`,
         kind: "warning",
-        fix: { label: "Update port", device: status.data.device },
+        choices: [{ label: "Update port", device: status.data.device }],
       };
     case "NeedsChoice":
       return {
         label: "Choose adapter",
         detail: `The adapter on ${attachedDevicePort(status.data.device, deviceById)} could be this output or another one`,
         kind: "warning",
-        fix: { label: "Use adapter", device: status.data.device },
+        choices: [{ label: "Use adapter", device: status.data.device }],
       };
-    case "OtherPort":
+    case "ChoosePort":
       return {
-        label: "Not on its port",
-        detail: `A matching adapter is on ${attachedDevicePort(status.data.device, deviceById)}`,
-        kind: "invalid",
-        fix: { label: "Update port", device: status.data.device },
+        label: "Choose adapter",
+        kind: "warning",
+        choices: status.data.devices.map((id) => ({
+          label: `Use ${attachedDevicePort(id, deviceById)}`,
+          device: id,
+        })),
       };
     default:
       return { label: "Missing", kind: "invalid" };

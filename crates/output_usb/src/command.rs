@@ -10,12 +10,12 @@
 
 use bevy_ecs::prelude::*;
 use nightfall_engine::prelude::*;
-use nightfall_io::prelude::{IoRuntimeSettings, UsbDmxDeviceInfo};
+use nightfall_io::prelude::IoRuntimeSettings;
 use serde::{Deserialize, Serialize};
 
 use crate::{
     AvailableUsbDmxDevices,
-    targets::{UsbDmxDeviceAssignment, UsbDmxTargetStates},
+    targets::{UsbDmxDeviceAssignment, UsbDmxTargetStates, UsbDmxTargetStatus},
 };
 
 /// Commands that bind USB DMX outputs to the adapters attached right now.
@@ -34,14 +34,14 @@ impl IngressCommand for UsbDmxCommand {}
 pub(crate) fn handle_usb_dmx_commands(
     mut commands: MessageReader<CommandEnvelope<UsbDmxCommand>>,
     inventory: Res<AvailableUsbDmxDevices>,
-    states: Res<UsbDmxTargetStates>,
+    mut states: ResMut<UsbDmxTargetStates>,
     mut settings: ResMut<IoRuntimeSettings>,
     mut responder: CommandResponder,
 ) {
     for envelope in commands.read() {
         let response = match &envelope.command {
             UsbDmxCommand::AssignDevice(assignment) => {
-                match assign_device(assignment, &inventory.devices, &states, &settings) {
+                match assign_device(assignment, &inventory, &mut states, &settings) {
                     Ok(updated) => {
                         settings.usb_dmx_outputs = updated;
                         responder.succeed(envelope.command_id)
@@ -60,55 +60,88 @@ pub(crate) fn handle_usb_dmx_commands(
     }
 }
 
-/// Returns the USB outputs with `assignment.target` saved for the attached adapter
-/// `assignment.device`, recording the adapter's current serial, port and name. Refuses unknown
-/// outputs, adapters that are not attached, and adapters another output is saved for or outputs
-/// to right now.
+/// Applies only a choice still offered to this output. Old notifications must not
+/// reassign an adapter once an operator or a new inventory has resolved the choice.
 fn assign_device(
     assignment: &UsbDmxDeviceAssignment,
-    devices: &[UsbDmxDeviceInfo],
-    states: &UsbDmxTargetStates,
+    inventory: &AvailableUsbDmxDevices,
+    states: &mut UsbDmxTargetStates,
     settings: &IoRuntimeSettings,
 ) -> Result<nightfall_io::prelude::UsbDmxOutputTargets, CommandError> {
-    let Some(device) = devices.iter().find(|device| device.id == assignment.device) else {
+    let Some((device, &attachment)) = inventory
+        .devices
+        .iter()
+        .find(|device| device.id == assignment.device)
+        .zip(inventory.attachments.get(&assignment.device))
+    else {
         return Err(CommandError::new(
             "usb_dmx.device_not_attached",
             "That USB DMX adapter is no longer attached",
         ));
     };
     let mut targets = settings.usb_dmx_outputs.sanitized();
-    let in_use = targets
+    let Some(index) = targets
         .targets
         .iter()
-        .any(|target| target.id != assignment.target && target.device.trim() == device.id)
-        || states.states.iter().any(|state| {
-            state.target != assignment.target && state.status.output_device() == Some(&device.id)
-        });
-    if in_use {
-        return Err(CommandError::new(
-            "usb_dmx.device_in_use",
-            "Another USB output already uses that adapter",
-        ));
-    }
-    let Some(target) = targets
-        .targets
-        .iter_mut()
-        .find(|target| target.id == assignment.target)
+        .position(|target| target.id == assignment.target)
     else {
         return Err(CommandError::new(
             "usb_dmx.unknown_target",
             format!("There is no USB output named {}", assignment.target),
         ));
     };
+    if states.states.iter().any(|state| {
+        state.target != assignment.target && state.status.output_device() == Some(&device.id)
+    }) {
+        return Err(CommandError::new(
+            "usb_dmx.device_in_use",
+            "Another USB output already uses that adapter",
+        ));
+    }
+    let offered = match states.status(&assignment.target) {
+        Some(UsbDmxTargetStatus::ChoosePort { devices }) => devices.contains(&device.id),
+        Some(
+            UsbDmxTargetStatus::NeedsChoice { device: choice }
+            | UsbDmxTargetStatus::Moved { device: choice },
+        ) => choice == &device.id,
+        _ => false,
+    };
+    if !offered {
+        return Err(CommandError::new(
+            "usb_dmx.assignment_changed",
+            "The USB DMX assignments have changed. Check the current adapters in I/O Transports.",
+        ));
+    }
+    // A free port can still be another twin's saved hint. Swap hints to keep both
+    // selectors unique without disturbing a live assignment on a different port.
+    if let Some(other) = targets
+        .targets
+        .iter()
+        .position(|target| target.id != assignment.target && target.device == device.id)
+    {
+        targets.targets[other].device = targets.targets[index].device.clone();
+        targets.targets[other].device_label = targets.targets[index].device_label.clone();
+        let other = &targets.targets[other];
+        if let Some(&id) = states
+            .status(&other.id)
+            .and_then(UsbDmxTargetStatus::output_device)
+            .and_then(|selector| inventory.attachments.get(selector))
+        {
+            states.confirm(&other.id, &other.device, id);
+        }
+    }
+    let target = &mut targets.targets[index];
     target.device = device.id.clone();
     target.device_label = Some(device.friendly_name());
+    states.confirm(&target.id, &target.device, attachment);
+    *states = states.reconcile(&targets.targets, inventory);
     Ok(targets)
 }
 
 #[cfg(test)]
 mod tests {
     use nightfall_io::prelude::{
-        UDMX_PRODUCT_ID, UDMX_VENDOR_ID, UsbDmxOutputTarget, UsbDmxOutputTargets,
+        UDMX_PRODUCT_ID, UDMX_VENDOR_ID, UsbDmxDeviceInfo, UsbDmxOutputTarget, UsbDmxOutputTargets,
     };
 
     use super::*;
@@ -162,8 +195,8 @@ mod tests {
         let devices = std::slice::from_ref(&device);
         let targets = assign_device(
             &assignment("left", &device),
-            devices,
-            &states(devices),
+            &AvailableUsbDmxDevices::fake(devices),
+            &mut states(devices),
             &settings(),
         )
         .expect("assignment applies");
@@ -182,8 +215,17 @@ mod tests {
     #[test]
     fn assign_refuses_missing_taken_and_unknown() {
         let attached = [twin("2"), twin("3")];
-        let refused = |assignment: UsbDmxDeviceAssignment| {
-            assign_device(&assignment, &attached, &states(&attached), &settings())
+        let inventory = AvailableUsbDmxDevices::fake(&attached);
+        let mut current = states(&attached);
+        assign_device(
+            &assignment("right", &attached[0]),
+            &inventory,
+            &mut current,
+            &settings(),
+        )
+        .unwrap();
+        let mut refused = |assignment: UsbDmxDeviceAssignment| {
+            assign_device(&assignment, &inventory, &mut current, &settings())
                 .expect_err("assignment is refused")
                 .code
         };
@@ -199,6 +241,56 @@ mod tests {
         assert_eq!(
             refused(assignment("spare", &attached[1])),
             "usb_dmx.unknown_target"
+        );
+    }
+
+    /// A manual choice can cross saved ports and still preserve both output IDs.
+    #[test]
+    fn choosing_the_other_saved_port_assigns_the_last_twin_too() {
+        let twins = [twin("1"), twin("2")];
+        let inventory = AvailableUsbDmxDevices::fake(&twins);
+        let mut current = states(&twins);
+        let saved = assign_device(
+            &assignment("left", &twins[1]),
+            &inventory,
+            &mut current,
+            &settings(),
+        )
+        .unwrap();
+        assert_eq!(saved.sanitized().get("right").unwrap().device, twins[0].id);
+        for (target, device) in [("left", &twins[1]), ("right", &twins[0])] {
+            assert_eq!(
+                current.status(target).unwrap().output_device(),
+                Some(device.id.as_str())
+            );
+        }
+    }
+
+    /// A late click must not undo the operator's more recent assignment.
+    #[test]
+    fn stale_choice_cannot_replace_a_live_assignment() {
+        let devices = [twin("1"), twin("2"), twin("3")];
+        let inventory = AvailableUsbDmxDevices::fake(&devices);
+        let mut current = states(&devices);
+        let mut settings = settings();
+        settings.usb_dmx_outputs = assign_device(
+            &assignment("left", &devices[0]),
+            &inventory,
+            &mut current,
+            &settings,
+        )
+        .unwrap();
+        let error = assign_device(
+            &assignment("left", &devices[1]),
+            &inventory,
+            &mut current,
+            &settings,
+        )
+        .expect_err("left already has a live assignment");
+        assert_eq!(error.code, "usb_dmx.assignment_changed");
+        assert_eq!(
+            current.status("left").unwrap().output_device(),
+            Some(devices[0].id.as_str())
         );
     }
 
@@ -218,10 +310,15 @@ mod tests {
             device_label: None,
         });
         let devices = std::slice::from_ref(&moved);
-        let states = UsbDmxTargetStates::resolve(&settings.usb_dmx_outputs.targets, devices);
+        let mut states = UsbDmxTargetStates::resolve(&settings.usb_dmx_outputs.targets, devices);
 
-        let error = assign_device(&assignment("left", &moved), devices, &states, &settings)
-            .expect_err("a followed adapter is refused");
+        let error = assign_device(
+            &assignment("left", &moved),
+            &AvailableUsbDmxDevices::fake(devices),
+            &mut states,
+            &settings,
+        )
+        .expect_err("a followed adapter is refused");
         assert_eq!(error.code, "usb_dmx.device_in_use");
     }
 }

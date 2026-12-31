@@ -11,6 +11,7 @@
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::ops::ControlFlow;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
@@ -31,38 +32,151 @@ use crate::device_list::{AttachmentId, AvailableUsbDmxDevices, UsbInventoryUpdat
 use crate::discovery::{DiscoveredDevice, discover_devices};
 use crate::driver::{OpenError, Universe, UsbDmxConnection, UsbDmxFamily, WriteOutcome};
 
-/// One universe the worker writes to its USB device on every tick.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UsbDmxFrame {
-    /// Attachment chosen from the same inventory that the engine resolved targets against.
-    pub attachment: AttachmentId,
-    /// Channel values.
-    pub data: Universe,
+/// A revocable reference to a physical attachment, issued for one world's output.
+/// Its allocation identifies this binding even when another world uses the same handle.
+#[derive(Debug)]
+pub(crate) struct OutputBinding {
+    pub(crate) attachment: AttachmentId,
+    live: AtomicBool,
 }
 
-/// USB DMX output client used inside ECS worlds.
-///
-/// Engine frames publish the latest composed universes here; the output worker writes
-/// whatever was published last on the shared tick grid at the configured output rate.
+impl OutputBinding {
+    /// Creates a distinct binding for a newly published output.
+    pub(crate) fn new(attachment: AttachmentId) -> Arc<Self> {
+        Arc::new(Self {
+            attachment,
+            live: AtomicBool::new(true),
+        })
+    }
+
+    /// Check again after any blocking operation and before starting a transfer.
+    pub(crate) fn is_live(&self) -> bool {
+        self.live.load(Ordering::Acquire)
+    }
+
+    /// Stops copied frames and continuous refresh without waiting on device I/O.
+    pub(crate) fn revoke(&self) {
+        self.live.store(false, Ordering::Release);
+    }
+}
+
+/// One universe and the only live binding allowed to transmit it.
+#[derive(Debug, Clone)]
+pub(crate) struct UsbDmxFrame {
+    pub(crate) binding: Arc<OutputBinding>,
+    pub(crate) data: Universe,
+}
+
+#[cfg(test)]
+impl UsbDmxFrame {
+    /// Gives protocol tests a live binding without connecting to the process service.
+    pub(crate) fn test(data: Universe) -> Self {
+        Self {
+            binding: OutputBinding::new(AttachmentId::new()),
+            data,
+        }
+    }
+}
+
+/// Only the active world may replace this batch, including with an empty batch.
+#[derive(Default)]
+struct Publication {
+    owner: Option<Arc<()>>,
+    // None between cutover and first render. Keep idle handles available during that gap.
+    frames: Option<Arc<Vec<UsbDmxFrame>>>,
+}
+
+impl Publication {
+    /// Revokes outstanding work before changing owners.
+    fn clear(&mut self) {
+        if let Some(frames) = self.frames.take() {
+            for frame in frames.iter() {
+                frame.binding.revoke();
+            }
+        }
+    }
+}
+
+/// Per-world publisher sharing a process-wide mailbox with the USB worker.
 #[derive(Clone, Default, Resource)]
 pub struct UsbDmxOutputClient {
-    frames: Arc<Mutex<Arc<Vec<UsbDmxFrame>>>>,
+    world: Arc<()>,
+    publication: Arc<Mutex<Publication>>,
 }
 
 impl UsbDmxOutputClient {
-    /// Replaces the frames the worker writes from its next tick onwards.
-    pub fn publish(&self, frames: Vec<UsbDmxFrame>) {
-        if let Ok(mut published) = self.frames.lock() {
-            *published = Arc::new(frames);
+    /// Creates a staged publisher without affecting the active world's frames.
+    pub fn for_world(&self) -> Self {
+        Self {
+            world: Arc::new(()),
+            publication: self.publication.clone(),
         }
     }
 
-    /// Returns the frames the worker writes on its next tick.
-    pub(crate) fn published(&self) -> Arc<Vec<UsbDmxFrame>> {
-        self.frames
+    /// Transfers ownership at successful cutover, even if the next update skips rendering.
+    pub(crate) fn activate(&self) {
+        let mut publication = self.publication.lock().unwrap();
+        publication.clear();
+        publication.owner = Some(self.world.clone());
+    }
+
+    /// Only the active world may configure shared worker timing.
+    pub fn is_active(&self) -> bool {
+        self.publication
             .lock()
-            .map(|frames| Arc::clone(&frames))
-            .unwrap_or_default()
+            .unwrap()
+            .owner
+            .as_ref()
+            .is_some_and(|owner| Arc::ptr_eq(&self.world, owner))
+    }
+
+    /// Reuses continuous bindings and revokes any that disappeared from the new batch.
+    pub(crate) fn publish(&self, frames: Vec<(AttachmentId, Universe)>) {
+        let mut publication = self.publication.lock().unwrap();
+        if !publication
+            .owner
+            .as_ref()
+            .is_some_and(|owner| Arc::ptr_eq(&self.world, owner))
+        {
+            return;
+        }
+        if frames.is_empty()
+            && publication
+                .frames
+                .as_ref()
+                .is_some_and(|batch| batch.is_empty())
+        {
+            return;
+        }
+        let previous = publication.frames.as_deref().map_or(&[][..], Vec::as_slice);
+        for old in previous {
+            if !frames.iter().any(|(id, _)| *id == old.binding.attachment) {
+                old.binding.revoke();
+            }
+        }
+        publication.frames = Some(Arc::new(
+            frames
+                .into_iter()
+                .map(|(id, data)| {
+                    let binding = previous
+                        .iter()
+                        .find(|old| old.binding.attachment == id)
+                        .map_or_else(|| OutputBinding::new(id), |old| old.binding.clone());
+                    UsbDmxFrame { binding, data }
+                })
+                .collect(),
+        ));
+    }
+
+    /// Borrows no locks while the worker performs blocking I/O.
+    fn latest(&self) -> Option<Arc<Vec<UsbDmxFrame>>> {
+        self.publication.lock().unwrap().frames.clone()
+    }
+
+    /// Returns the current frames for hardware-free assertions.
+    #[cfg(test)]
+    pub(crate) fn published(&self) -> Arc<Vec<UsbDmxFrame>> {
+        self.latest().unwrap_or_default()
     }
 }
 
@@ -120,7 +234,11 @@ impl UsbDmxWorker {
             if is_process_shutdown_requested() {
                 return ControlFlow::Break(());
             }
-            devices.write(&client.published());
+            if let Some(frames) = client.latest() {
+                devices.write(&frames);
+            } else {
+                devices.refresh();
+            }
             ControlFlow::Continue(())
         });
         match spawned {
@@ -182,7 +300,7 @@ trait UsbAdapter {
     fn write(
         connection: &mut Self::Connection,
         written: Option<&Universe>,
-        next: &Universe,
+        next: &UsbDmxFrame,
     ) -> WriteOutcome;
 }
 
@@ -221,7 +339,7 @@ impl UsbAdapter for DiscoveredDevice {
     fn write(
         connection: &mut Self::Connection,
         written: Option<&Universe>,
-        next: &Universe,
+        next: &UsbDmxFrame,
     ) -> WriteOutcome {
         connection.write(written, next)
     }
@@ -232,9 +350,20 @@ struct Attachment<D: UsbAdapter> {
     device: D,
     selector: String,
     connection: Option<D::Connection>,
+    binding: Option<Arc<OutputBinding>>,
     written: Option<Universe>,
     retry_at: Option<Instant>,
     probe_failed: bool,
+}
+
+impl<D: UsbAdapter> Drop for Attachment<D> {
+    /// A continuous writer may already have copied a frame when discovery retires its
+    /// handle. Stop that frame without waiting for the next engine publication.
+    fn drop(&mut self) {
+        if let Some(binding) = &self.binding {
+            binding.revoke();
+        }
+    }
 }
 
 impl<D: UsbAdapter> Attachment<D> {
@@ -320,6 +449,7 @@ impl<D: UsbAdapter> UsbDmxDevices<D> {
                         device,
                         selector: info.id.clone(),
                         connection: None,
+                        binding: None,
                         written: None,
                         retry_at: None,
                         probe_failed: false,
@@ -363,18 +493,22 @@ impl<D: UsbAdapter> UsbDmxDevices<D> {
     fn write(&mut self, frames: &[UsbDmxFrame]) {
         self.refresh();
         for (id, device) in &mut self.attached {
-            if !frames.iter().any(|frame| frame.attachment == *id) {
+            if !frames.iter().any(|frame| frame.binding.attachment == *id) {
+                device.binding = None;
                 device.connection = None;
                 device.written = None;
             }
         }
         for frame in frames {
-            let id = frame.attachment;
+            let id = frame.binding.attachment;
             // A slow write on another adapter may have spanned a disconnect.
             self.refresh();
             let Some(mut device) = self.attached.get_mut(&id) else {
                 continue;
             };
+            if !frame.binding.is_live() {
+                continue;
+            }
             if device.connection.is_none() {
                 device.open();
                 // A slow serial probe can span a disconnect too.
@@ -384,13 +518,24 @@ impl<D: UsbAdapter> UsbDmxDevices<D> {
                 };
                 device = current;
             }
+            if !frame.binding.is_live() {
+                continue;
+            }
+            if device
+                .binding
+                .as_ref()
+                .is_none_or(|prior| !Arc::ptr_eq(prior, &frame.binding))
+            {
+                device.written = None;
+                device.binding = Some(frame.binding.clone());
+            }
             let Some(connection) = device.connection.as_mut() else {
                 continue;
             };
             if device.written.as_ref() == Some(&frame.data) {
                 continue;
             }
-            match D::write(connection, device.written.as_ref(), &frame.data) {
+            match D::write(connection, device.written.as_ref(), frame) {
                 WriteOutcome::Written => device.written = Some(frame.data),
                 WriteOutcome::Failed => device.written = None,
                 WriteOutcome::Disconnected => {
@@ -533,7 +678,7 @@ impl UsbDmxOutputService {
 
     /// Cloneable USB DMX output client for insertion into ECS worlds.
     pub fn client(&self) -> UsbDmxOutputClient {
-        self.client.clone()
+        self.client.for_world()
     }
 
     /// Gives each engine world the latest complete snapshot, including on a late subscription.
@@ -546,7 +691,7 @@ impl UsbDmxOutputService {
     /// Shutdown process-lifetime worker.
     pub fn shutdown(&self) {
         self.slot.shutdown(|worker| worker.shutdown());
-        self.client.publish(Vec::new());
+        self.client.publication.lock().unwrap().clear();
         self.inventory
             .send_replace(AvailableUsbDmxDevices::default());
     }
@@ -593,6 +738,7 @@ mod tests {
         unavailable: Rc<Cell<bool>>,
         disconnected: Rc<Cell<bool>>,
         retire_on_open: Option<Sender<InventoryEvent<FakeAdapter>>>,
+        activate_on_open: Option<UsbDmxOutputClient>,
         writes: Rc<RefCell<Vec<u8>>>,
     }
 
@@ -624,6 +770,9 @@ mod tests {
             if let Some(tx) = &self.retire_on_open {
                 tx.send(InventoryEvent::Retire(self.id())).unwrap();
             }
+            if let Some(next) = &self.activate_on_open {
+                next.activate();
+            }
             *probe_failed = true;
             Ok(self.clone())
         }
@@ -632,12 +781,12 @@ mod tests {
         fn write(
             connection: &mut Self::Connection,
             _: Option<&Universe>,
-            next: &Universe,
+            next: &UsbDmxFrame,
         ) -> WriteOutcome {
             if connection.disconnected.get() {
                 return WriteOutcome::Disconnected;
             }
-            connection.writes.borrow_mut().push(next[0]);
+            connection.writes.borrow_mut().push(next.data[0]);
             WriteOutcome::Written
         }
     }
@@ -661,15 +810,26 @@ mod tests {
 
     /// Publishes the first target through the real inventory, resolution and output systems.
     fn publishing_app(worker: &UsbDmxDevices<FakeAdapter>) -> (App, UsbDmxOutputClient) {
-        let targets = vec![target("left", "1"), target("right", "2")];
+        let mut targets = vec![target("left", "1")];
+        let mut states = UsbDmxTargetStates::default();
+        if worker.attached.len() == 2 {
+            targets.push(target("right", "2"));
+            // Start with an operator-confirmed assignment for the first twin.
+            states.confirm(
+                "left",
+                &targets[0].device,
+                worker.inventory.borrow().attachments[&targets[0].device],
+            );
+        }
         let client = UsbDmxOutputClient::default();
+        client.activate();
         let mut app = App::new();
         let mut updates = worker.inventory.subscribe();
         updates.mark_changed();
         app.insert_resource(client.clone())
             .insert_resource(UsbInventoryUpdates(updates))
             .init_resource::<AvailableUsbDmxDevices>()
-            .init_resource::<UsbDmxTargetStates>()
+            .insert_resource(states)
             .init_resource::<IoRuntimeSettings>()
             .init_resource::<OutputDmxFrames>()
             .add_systems(
@@ -692,6 +852,126 @@ mod tests {
         app.update();
         assert_eq!(client.published().len(), 1);
         (app, client)
+    }
+
+    /// Returning to the saved ports cannot restore identity once both attachments were lost.
+    #[test]
+    fn losing_both_twins_requires_a_choice_even_on_saved_ports() {
+        let adapters = ["1", "2"].map(|port| FakeAdapter {
+            port,
+            ..Default::default()
+        });
+        let (mut worker, tx) = fake_worker(&adapters);
+        let (mut app, client) = publishing_app(&worker);
+        for adapter in &adapters {
+            tx.send(InventoryEvent::Retire(adapter.id())).unwrap();
+        }
+        tx.send(InventoryEvent::Snapshot(adapters.to_vec()))
+            .unwrap();
+        worker.write(&client.published());
+        app.update();
+        assert!(client.published().is_empty());
+        worker.write(&client.published());
+        assert!(adapters.iter().all(|adapter| adapter.opens.get() == 0));
+    }
+
+    /// The surviving attachment stays assigned while the other twin moves to a new port.
+    #[test]
+    fn returning_twin_takes_the_only_free_assignment() {
+        let [a, b, moved] = ["1", "2", "3"].map(|port| FakeAdapter {
+            port,
+            ..Default::default()
+        });
+        let (mut worker, tx) = fake_worker(&[a.clone(), b.clone()]);
+        let (mut app, client) = publishing_app(&worker);
+        tx.send(InventoryEvent::Retire(a.id())).unwrap();
+        tx.send(InventoryEvent::Snapshot(vec![b.clone()])).unwrap();
+        worker.write(&client.published());
+        app.world_mut().resource_mut::<OutputDmxFrames>().set(
+            [("left", "1", 42), ("right", "2", 73)]
+                .map(|(name, port, value)| OutputDmxFrame {
+                    transport: target(name, port).output_transport(),
+                    universe: 1,
+                    channels: [value; MAX_CHANNELS_PER_UNIVERSE],
+                })
+                .to_vec(),
+        );
+        app.update();
+        worker.write(&client.published());
+        assert_eq!(*b.writes.borrow(), [73]);
+        tx.send(InventoryEvent::Snapshot(vec![moved.clone(), b.clone()]))
+            .unwrap();
+        worker.write(&client.published());
+        app.update();
+        worker.write(&client.published());
+        assert_eq!(*moved.writes.borrow(), [42]);
+        assert_eq!(*b.writes.borrow(), [73]);
+        assert_eq!(b.opens.get(), 1);
+    }
+
+    /// Cutover must revoke frames already copied by a worker before its first open.
+    #[test]
+    fn cutover_invalidates_copied_frames_on_healthy_attachments() {
+        let a = FakeAdapter {
+            port: "1",
+            ..Default::default()
+        };
+        let (mut worker, _tx) = fake_worker(std::slice::from_ref(&a));
+        let (_app, client) = publishing_app(&worker);
+        let pending = client.published();
+        let incoming = client.for_world();
+        incoming.activate();
+        client.publish(vec![(
+            pending[0].binding.attachment,
+            [99; MAX_CHANNELS_PER_UNIVERSE],
+        )]);
+        assert!(incoming.published().is_empty());
+        worker.write(&pending);
+        assert_eq!(a.opens.get(), 0);
+    }
+
+    /// A slow probe cannot start a writer with a retired show's universe.
+    #[test]
+    fn swapping_during_open_prevents_first_write() {
+        let active = UsbDmxOutputClient::default();
+        active.activate();
+        let adapter = FakeAdapter {
+            port: "1",
+            activate_on_open: Some(active.for_world()),
+            ..Default::default()
+        };
+        let (mut worker, _tx) = fake_worker(std::slice::from_ref(&adapter));
+        let id = worker.inventory.borrow().attachments[&adapter.device_info().id];
+        active.publish(vec![(id, [42; MAX_CHANNELS_PER_UNIVERSE])]);
+        worker.write(&active.published());
+        assert_eq!(adapter.opens.get(), 1);
+        assert!(adapter.writes.borrow().is_empty());
+    }
+
+    /// Staging cannot replace a batch. After commit the same handle needs a fresh write
+    /// even when the universe is identical, so continuous refresh has a live binding.
+    #[test]
+    fn cutover_reuses_handle_but_republishes_unchanged_data() {
+        let adapter = FakeAdapter {
+            port: "1",
+            ..Default::default()
+        };
+        let (mut worker, _tx) = fake_worker(std::slice::from_ref(&adapter));
+        let (_app, active) = publishing_app(&worker);
+        let batch = active.published();
+        let id = batch[0].binding.attachment;
+        let incoming = active.for_world();
+        incoming.publish(vec![(id, [99; MAX_CHANNELS_PER_UNIVERSE])]);
+        worker.write(&active.published());
+        assert_eq!(*adapter.writes.borrow(), [42]);
+        incoming.activate();
+        assert!(!batch[0].binding.is_live());
+        assert!(incoming.latest().is_none());
+        incoming.publish(vec![(id, batch[0].data)]);
+        active.publish(Vec::new());
+        worker.write(&incoming.published());
+        assert_eq!(*adapter.writes.borrow(), [42, 42]);
+        assert_eq!(adapter.opens.get(), 1);
     }
 
     /// Unplug A after publication, reconnect it, then unplug it again with a handle open.
@@ -766,7 +1046,10 @@ mod tests {
         assert!(replacement.writes.borrow().is_empty());
 
         app.update();
-        assert_ne!(client.published()[0].attachment, stale[0].attachment);
+        assert_ne!(
+            client.published()[0].binding.attachment,
+            stale[0].binding.attachment
+        );
         worker.write(&client.published());
         assert_eq!(replacement.opens.get(), 1);
         assert_eq!(*replacement.writes.borrow(), [42]);
@@ -784,7 +1067,7 @@ mod tests {
             .attached
             .keys()
             .map(|&attachment| UsbDmxFrame {
-                attachment,
+                binding: OutputBinding::new(attachment),
                 data: [42; MAX_CHANNELS_PER_UNIVERSE],
             })
             .collect::<Vec<_>>();
@@ -806,6 +1089,9 @@ mod tests {
         let id = |adapter: &FakeAdapter| {
             worker.inventory.borrow().attachments[&adapter.device_info().id]
         };
+        for frame in &frames {
+            assert_eq!(frame.binding.is_live(), frame.binding.attachment == id(&b));
+        }
         assert!(worker.attached[&id(&b)].probe_failed);
         assert!(!worker.attached[&id(&replacement)].probe_failed);
     }
@@ -850,7 +1136,7 @@ mod tests {
         assert_eq!(a.opens.get(), 1);
         worker
             .attached
-            .get_mut(&stale[0].attachment)
+            .get_mut(&stale[0].binding.attachment)
             .unwrap()
             .retry_at = Some(Instant::now());
         worker.write(&stale);

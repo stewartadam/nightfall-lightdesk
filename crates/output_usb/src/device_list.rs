@@ -75,3 +75,16 @@ impl ResourceFeed for AvailableUsbDmxDevices {
         );
     }
 }
+#[cfg(test)]
+impl AvailableUsbDmxDevices {
+    /// Presents the given adapters as newly attached without enumerating host hardware.
+    pub(crate) fn fake(devices: &[UsbDmxDeviceInfo]) -> Self {
+        Self {
+            devices: devices.to_vec(),
+            attachments: devices
+                .iter()
+                .map(|device| (device.id.clone(), AttachmentId::new()))
+                .collect(),
+        }
+    }
+}

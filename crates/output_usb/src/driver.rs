@@ -20,6 +20,7 @@ use nightfall_io::prelude::{
 
 use crate::discovery::DiscoveredDevice;
 use crate::open_dmx::OpenDmxPort;
+use crate::service::UsbDmxFrame;
 use crate::udmx::UdmxInterface;
 use crate::usb_pro::UsbProPort;
 
@@ -119,7 +120,7 @@ impl UsbDmxConnection {
     }
 
     /// Writes `next` to the device, which is known to hold `written` when that is set.
-    pub(crate) fn write(&mut self, written: Option<&Universe>, next: &Universe) -> WriteOutcome {
+    pub(crate) fn write(&mut self, written: Option<&Universe>, next: &UsbDmxFrame) -> WriteOutcome {
         match self {
             Self::Udmx(interface) => interface.write(written, next),
             Self::EnttecUsbPro(port) => port.write(next),

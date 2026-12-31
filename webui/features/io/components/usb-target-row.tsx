@@ -82,20 +82,20 @@ export function UsbTargetRow(props: UsbTargetRowProps) {
                 <span class="text-xs text-gray-500">{detail()}</span>
               )}
             </Show>
-            <Show when={props.status.fix}>
-              {(fix) => (
+            <For each={props.status.choices}>
+              {(choice) => (
                 <Button
                   size="compact"
                   type="button"
-                  aria-label={`${props.target.id} ${fix().label.toLowerCase()}`}
+                  aria-label={`${props.target.id} ${choice.label.toLowerCase()}`}
                   onClick={() =>
-                    props.onAssignDevice(props.target, fix().device)
+                    props.onAssignDevice(props.target, choice.device)
                   }
                 >
-                  {fix().label}
+                  {choice.label}
                 </Button>
               )}
-            </Show>
+            </For>
           </div>
         </Show>
       </td>

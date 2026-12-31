@@ -1145,6 +1145,42 @@ test("I/O transports panel asks which output a lone shared-serial adapter drives
 });
 
 /**
+ * Verifies a choice is possible on either saved port, including the row's own saved port.
+ */
+test("I/O transports panel offers both ports for unassigned USB twins", async ({
+  page,
+}) => {
+  const devices = [sharedSerialAdapter("1"), sharedSerialAdapter("2")];
+  const panel = await openSharedSerialOutputs(
+    page,
+    devices,
+    ["left", "right"].map((target) => ({
+      target,
+      status: {
+        type: "ChoosePort",
+        data: { devices: devices.map((device) => device.id) },
+      },
+    })),
+  );
+  for (const target of ["left", "right"]) {
+    const row = usbDmxTargetRow(panel, target);
+    await expect(row.getByText("Choose adapter")).toBeVisible();
+    for (const port of ["1", "2"]) {
+      await expect(
+        row.getByRole("button", { name: `${target} use port 20:${port}` }),
+      ).toBeVisible();
+    }
+  }
+  await captureUsbSection(page, panel, "usb-bindings.png");
+  await usbDmxTargetRow(panel, "left")
+    .getByRole("button", { name: "left use port 20:1" })
+    .click();
+  await expect(
+    page.getByText("That USB DMX adapter is no longer attached").first(),
+  ).toBeVisible();
+});
+
+/**
  * Verifies adapters sharing a serial number raise a warning naming their ports, and an output
  * whose adapter is on another port offers to update it.
  */
@@ -1159,7 +1195,7 @@ test("I/O transports panel warns about adapters sharing a serial number", async 
     [
       {
         target: "left",
-        status: { type: "OtherPort", data: { device: elsewhere.id } },
+        status: { type: "Moved", data: { device: elsewhere.id } },
       },
       {
         target: "right",
@@ -1174,12 +1210,8 @@ test("I/O transports panel warns about adapters sharing a serial number", async 
     "Adapters on port 20:2 and port 20:3 report the same serial number (0001).",
   );
   const left = usbDmxTargetRow(panel, "left");
-  await expect(
-    left.getByText("Not on its port", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    left.getByText("A matching adapter is on port 20:3"),
-  ).toBeVisible();
+  await expect(left.getByText("Moved", { exact: true })).toBeVisible();
+  await expect(left.getByText("Now on port 20:3")).toBeVisible();
   await expect(
     left.getByRole("button", { name: "left update port" }),
   ).toBeVisible();
@@ -1189,7 +1221,7 @@ test("I/O transports panel warns about adapters sharing a serial number", async 
 
   await showEngineToast(
     page,
-    'USB output "left" has no adapter on port 20:1. A matching adapter is on port 20:3, but adapters that share a serial number are told apart by port, so output stays off until you confirm it.',
+    'The USB DMX adapter for output "left" is now on port 20:3 instead of port 20:1. Output follows it there.',
     [
       {
         type: "UpdateUsbDmxPort",
