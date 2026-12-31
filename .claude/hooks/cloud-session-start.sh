@@ -5,7 +5,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-# Prepares a Claude Code cloud container. scripts/setup-checkout.sh does the
+# Prepares a Claude Code cloud container. pnpm run setup does the
 # setup every machine needs. This script adds what only the cloud image needs.
 #
 # Project threads and sessions with several repositories don't run a
@@ -66,7 +66,7 @@ fi
 
 # Cloud setup is only cached when it finishes within about five minutes, and the
 # WASM packages alone take longer. The Playwright wrapper builds them itself.
-bash scripts/setup-checkout.sh --skip-wasm
+pnpm run setup --skip-wasm
 
 # The image points sessions at its own browser directory and turns downloads
 # off. Setup scripts run before those variables are set, so name the directory

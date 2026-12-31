@@ -73,7 +73,7 @@ Install Git, [Git LFS](https://git-lfs.com/), [rustup](https://rustup.rs/), **No
 
 Rustup reads `rust-toolchain.toml`, which pins the nightly compiler and installs rustfmt, Clippy, and the `wasm32-unknown-unknown` target. Do not substitute a stable compiler or set `RUSTUP_TOOLCHAIN` when validating a change. Update the pin deliberately with native and WASM validation.
 
-`pnpm run setup:checkout`, described in [Nightfall setup](#nightfall-setup), installs the pinned Cargo tools: the type generator used by `pnpm run typeshare`, the Rust test runner used by the push hook, the workspace-hack manager and unused-dependency checker used by the commit hooks, the license collector used by distribution builds, wasm-pack for the WebAssembly packages, and mdBook for the documentation. To install or update only these tools, run:
+`pnpm setup`, described in [Nightfall setup](#nightfall-setup), installs the pinned Cargo tools: the type generator used by `pnpm run typeshare`, the Rust test runner used by the push hook, the workspace-hack manager and unused-dependency checker used by the commit hooks, the license collector used by distribution builds, wasm-pack for the WebAssembly packages, and mdBook for the documentation. To install or update only these tools, run:
 
 ```sh
 pnpm run setup:tools
@@ -142,14 +142,16 @@ The desktop shell also requires the Microsoft Edge WebView2 runtime. Use **Git B
 
 #### Nightfall setup
 
-From the repository root of a fresh clone:
+After you install the dependencies for your platform, run these commands from
+the repository root on macOS, Linux or Windows. Use the pinned pnpm version so
+`pnpm setup` runs the project's script. You can also use `pnpm run setup`.
 
 ```sh
-pnpm run setup:checkout
+pnpm setup
 cargo build --tests --locked
 ```
 
-`setup:checkout` pulls Git LFS files, then installs the pinned Rust toolchain, the pnpm dependencies, the [Git hooks](#git-hooks) and the pinned Cargo tools. It also creates `.env` and generates the TypeScript types and both WASM packages. Run it again whenever a checkout looks incomplete: it keeps an existing `.env` and skips or quickly repeats finished steps. Pass `--skip-wasm` to leave out the WASM packages, which take most of the time. `scripts/setup-checkout.sh` lists the steps, and a new step that every machine needs belongs there.
+`pnpm setup` configures Git LFS and pulls the assets, then installs the pinned Rust toolchain, the pnpm dependencies, the [Git hooks](#git-hooks) and the pinned Cargo tools. It also creates `.env` and generates the TypeScript types and both WASM packages. Run it again whenever a checkout looks incomplete: it keeps an existing `.env` and skips or quickly repeats finished steps. Pass `--skip-wasm` to leave out the WASM packages, which take most of the time. `scripts/setup-checkout.mjs` lists the steps, and a new step that every machine needs belongs there.
 
 `wasm` builds both WASM packages with the pinned wasm-pack from `pnpm run setup:tools`. Day-to-day, the dev server only needs the
 bridge (`pnpm run wasm:bridge --dev`), which is what the post-merge hook,
@@ -202,21 +204,33 @@ stops the worktree's services and removes it. Dirty worktrees are kept, and
 branches with unmerged commits survive the worktree. Keep personal Claude Code
 settings in `.claude/settings.local.json`.
 
-Cloud agents run `setup:checkout --skip-wasm` through a script that adds what
+Cloud agents run `pnpm setup --skip-wasm` through a script that adds what
 their containers need:
 
 | Service | Script | Adds |
 | --- | --- | --- |
 | Claude Code | `.claude/hooks/cloud-session-start.sh` | Native libraries, `cargo-binstall`, smaller Rust builds, Playwright browsers and the beads database. |
-| Codex Cloud | `scripts/codex-cloud-setup.sh` | Playwright browsers. |
+| Codex Cloud | `.codex/hooks/cloud-setup.sh` | Playwright browsers. |
 
-Call the script from the setup script in the cloud environment's settings, so
-it runs before the agent starts. In Claude Code, that script starts in the
+In Codex Cloud, install the Linux dependencies and general tools in the
+environment's install script. Then run the following command from the repository
+root. Codex needs this explicit step to run the hook before the agent starts.
+
+```sh
+bash .codex/hooks/cloud-setup.sh
+```
+
+If the environment provides `/workspace/nightfall-cloud-env.sh`, the hook
+loads it to find the toolchain, caches and native libraries. Source that file
+in later shells too. Other environments can provide those paths directly.
+Configure Beads separately if you need it in Codex.
+
+In Claude Code, the environment's setup script starts in the
 directory that holds the checkouts and can't read the environment's variables:
 
 ```sh
 cd nightfall-lightdesk
-export BEADS_SYNC_REMOTE=<remote> # Maintainers only
+# Maintainers can set BEADS_SYNC_REMOTE here.
 CLAUDE_CODE_REMOTE=true bash .claude/hooks/cloud-session-start.sh
 ```
 
@@ -242,7 +256,7 @@ commits, and `git push`; the LFS pre-push hook uploads its contents.
 #### Git hooks
 
 This project uses [prek](https://prek.j178.dev) to enforce quality gates during development.
-`pnpm run setup:checkout` installs the hooks and keeps the Git LFS hooks working
+`pnpm setup` installs the hooks and keeps the Git LFS hooks working
 alongside them. Run it again to repair the hooks of an existing checkout.
 
 If you wish to also use beads, ensure hooks are chained. `config/optional-tools.json`
@@ -572,7 +586,7 @@ through. Commands for the whole repository use a plain verb; the rest are named
 | `test:packet-timing` | Run the sample show with timeline 1 playing and Art-Net and sACN routed from the console for ten seconds, and check each protocol's packets stay on the output tick grid. The test is ignored in normal runs, CI and the push hook because other load on the machine makes it fail, so run it on an otherwise idle machine after changing output scheduling or the engine frame loop. |
 | `test:webui-playwright` | Run Playwright specs through the wrapper. Pass `--headed`, `--ui`, `--target embedded-demo` or spec paths. |
 | `test:webui-smoke`, `test:webui-hmr` | Run the CI smoke specs, or the dev-server hot-reload specs. |
-| `setup:checkout` | Set up a fresh clone or repair an existing checkout. `--skip-wasm` leaves out the WASM packages. |
+| `setup` | Set up a fresh clone or repair an existing checkout. `--skip-wasm` leaves out the WASM packages. |
 | `setup:tools` | Install the pinned Cargo tools, or only the tools you name. |
 | `playwright:install` | Install the Playwright browsers into the shared cache. |
 | `design-lab:build` | Build the design lab as a standalone page in `webui/design-lab/dist/`, from a WASM bridge that is already built. CI publishes it beside the Developer Guide. |

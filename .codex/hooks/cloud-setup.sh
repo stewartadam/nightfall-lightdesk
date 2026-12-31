@@ -10,11 +10,16 @@
 # CONTRIBUTING.md.
 set -euo pipefail
 
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+
+# Some Cloud images keep the toolchain and native libraries outside HOME.
+if [[ -f /workspace/nightfall-cloud-env.sh ]]; then
+  source /workspace/nightfall-cloud-env.sh
+fi
 
 # Building the WASM packages would take most of the setup time, and many tasks
 # don't need them. The Playwright wrapper builds them itself.
-bash scripts/setup-checkout.sh --skip-wasm
+pnpm run setup --skip-wasm
 
 # Also puts Mesa's lavapipe beside Chromium, see scripts/cloud-chromium.sh.
 pnpm run playwright:install
