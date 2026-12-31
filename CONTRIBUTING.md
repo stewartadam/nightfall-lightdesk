@@ -73,7 +73,7 @@ Install Git, [Git LFS](https://git-lfs.com/), [rustup](https://rustup.rs/), **No
 
 Rustup reads `rust-toolchain.toml`, which pins the nightly compiler and installs rustfmt, Clippy, and the `wasm32-unknown-unknown` target. Do not substitute a stable compiler or set `RUSTUP_TOOLCHAIN` when validating a change. Update the pin deliberately with native and WASM validation.
 
-`pnpm setup`, described in [Nightfall setup](#nightfall-setup), installs the pinned Cargo tools: the type generator used by `pnpm run typeshare`, the Rust test runner used by the push hook, the workspace-hack manager and unused-dependency checker used by the commit hooks, the license collector used by distribution builds, wasm-pack for the WebAssembly packages, and mdBook for the documentation. To install or update only these tools, run:
+`pnpm run setup`, described in [Nightfall setup](#nightfall-setup), installs the pinned Cargo tools: the type generator used by `pnpm run typeshare`, the Rust test runner used by the push hook, the workspace-hack manager and unused-dependency checker used by the commit hooks, the license collector used by distribution builds, wasm-pack for the WebAssembly packages, and mdBook for the documentation. To install or update only these tools, run:
 
 ```sh
 pnpm run setup:tools
@@ -143,15 +143,15 @@ The desktop shell also requires the Microsoft Edge WebView2 runtime. Use **Git B
 #### Nightfall setup
 
 After you install the dependencies for your platform, run these commands from
-the repository root on macOS, Linux or Windows. Use the pinned pnpm version so
-`pnpm setup` runs the project's script. You can also use `pnpm run setup`.
+the repository root on macOS, Linux or Windows. Keep the `run`: in older pnpm
+versions, `pnpm setup` is a built-in command that edits your shell profile.
 
 ```sh
-pnpm setup
+pnpm run setup
 cargo build --tests --locked
 ```
 
-`pnpm setup` configures Git LFS and pulls the assets, then installs the pinned Rust toolchain, the pnpm dependencies, the [Git hooks](#git-hooks) and the pinned Cargo tools. It also creates `.env` and generates the TypeScript types and both WASM packages. Run it again whenever a checkout looks incomplete: it keeps an existing `.env` and skips or quickly repeats finished steps. Pass `--skip-wasm` to leave out the WASM packages, which take most of the time. `scripts/setup-checkout.mjs` lists the steps, and a new step that every machine needs belongs there.
+`pnpm run setup` configures Git LFS and pulls the assets, then installs the pinned Rust toolchain, the pnpm dependencies, the [Git hooks](#git-hooks) and the pinned Cargo tools. It also creates `.env` and generates the TypeScript types and both WASM packages. Run it again whenever a checkout looks incomplete: it keeps an existing `.env` and skips or quickly repeats finished steps. Pass `--skip-wasm` to leave out the WASM packages, which take most of the time. `scripts/setup-checkout.mjs` lists the steps, and a new step that every machine needs belongs there.
 
 `wasm` builds both WASM packages with the pinned wasm-pack from `pnpm run setup:tools`. Day-to-day, the dev server only needs the
 bridge (`pnpm run wasm:bridge --dev`), which is what the post-merge hook,
@@ -204,7 +204,7 @@ stops the worktree's services and removes it. Dirty worktrees are kept, and
 branches with unmerged commits survive the worktree. Keep personal Claude Code
 settings in `.claude/settings.local.json`.
 
-Cloud agents run `pnpm setup --skip-wasm` through a script that adds what
+Cloud agents run `pnpm run setup --skip-wasm` through a script that adds what
 their containers need:
 
 | Service | Script | Adds |
@@ -256,7 +256,7 @@ commits, and `git push`; the LFS pre-push hook uploads its contents.
 #### Git hooks
 
 This project uses [prek](https://prek.j178.dev) to enforce quality gates during development.
-`pnpm setup` installs the hooks and keeps the Git LFS hooks working
+`pnpm run setup` installs the hooks and keeps the Git LFS hooks working
 alongside them. Run it again to repair the hooks of an existing checkout.
 
 If you wish to also use beads, ensure hooks are chained. `config/optional-tools.json`
