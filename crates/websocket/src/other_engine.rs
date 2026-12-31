@@ -525,7 +525,8 @@ mod tests {
         let holders = port_holders(port);
         assert_eq!(holders.len(), 1);
         assert_eq!(holders[0].pid, holder.id());
-        assert!(holders[0].name.starts_with("python"));
+        // A framework build of Python on macOS runs as `Python`.
+        assert!(holders[0].name.to_lowercase().starts_with("python"));
         assert_eq!(force_quit_port_holders(port), Ok(()));
         assert!(!holder.wait().unwrap().success());
     }
