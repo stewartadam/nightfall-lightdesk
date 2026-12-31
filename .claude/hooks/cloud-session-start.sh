@@ -78,8 +78,8 @@ if ! head -c 4 "$pnpm_bin" | grep -q 'ELF'; then
   (cd "$(dirname "$pnpm_bin")/../node_modules/pnpm" && node install.js)
 fi
 
-# Cloud setup is only cached when it finishes within about five minutes, and the
-# WASM packages alone take longer. The Playwright wrapper builds them itself.
+# Keep build artifacts out of the snapshot. Refresh dependencies against the
+# current lockfile and let the Playwright wrapper build WASM when needed.
 pnpm run setup --skip-wasm
 
 # The image points sessions at its own browser directory and turns downloads
@@ -87,13 +87,13 @@ pnpm run setup --skip-wasm
 # here and add the revisions our pinned Playwright expects. The wrapper also
 # sets up Mesa's lavapipe for Chromium.
 export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-/opt/pw-browsers}"
-env -u PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD pnpm run playwright:install
+env -u PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD pnpm run playwright:install:mesa
 
 # Beads issues live in a Dolt database on a maintainer-only remote, named by
 # the cloud environment's BEADS_SYNC_REMOTE variable so it stays out of this
 # repository. The data sits under a claude/ branch ref rather than Dolt's
 # default refs/dolt/data because cloud sessions may only push branches. bd
-# cannot pick a git ref itself, so the dolt CLI clones the database into the
+# bootstrap in 1.4.2 cannot select a git ref, so Dolt clones the database into the
 # layout bd's embedded mode expects; its pull/push then reuse the clone's ref.
 # A failed clone only costs issue tracking, so it must not fail the session.
 # bd comes from the pin maintainers' machines install too: a newer bd can

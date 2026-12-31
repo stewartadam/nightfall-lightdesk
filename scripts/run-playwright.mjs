@@ -11,7 +11,6 @@ import {
   chmodSync,
   constants,
   copyFileSync,
-  existsSync,
   mkdtempSync,
   rmSync,
 } from "node:fs";
@@ -114,27 +113,8 @@ if (sandboxError) {
 }
 const { isTestRun, needsBackend, targetsEmbeddedDemo } =
   resolvePlaywrightRunMode(playwrightArgs, target);
-// Cloud agents install browsers and run tests in separate shells. Resolve the
-// flags against the same browser cache on each run, including after upgrades.
-const agentCloud =
-  process.platform === "linux" &&
-  (process.env.CLAUDE_CODE_REMOTE === "true" ||
-    Boolean(process.env.CODEX_ENVIRONMENT_ID) ||
-    existsSync("/workspace/nightfall-cloud-env.sh"));
 const browsersPath = process.env.PLAYWRIGHT_BROWSERS_PATH ?? sharedBrowsersPath;
 
-/** Install Mesa during setup or read the installed Chromium's flags offline. */
-function cloudChromiumArgs(mode) {
-  return execFileSync("bash", ["scripts/cloud-chromium.sh", mode], {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "inherit"],
-    env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: browsersPath },
-  }).trim();
-}
-
-if (agentCloud && isTestRun && browser !== "firefox") {
-  process.env.NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS ??= cloudChromiumArgs("args");
-}
 // The shared server, Playwright and every spec read the resolved mode.
 process.env.NIGHTFALL_PLAYWRIGHT_VITE_MODE = resolvePlaywrightViteMode({
   requested: viteMode,
@@ -266,16 +246,4 @@ try {
   }
 }
 
-if (
-  agentCloud &&
-  outcome.code === 0 &&
-  playwrightArgs[0] === "install" &&
-  playwrightArgs.includes("chromium") &&
-  !playwrightArgs.includes("--help") &&
-  !playwrightArgs.includes("-h") &&
-  !playwrightArgs.includes("--dry-run") &&
-  !playwrightArgs.includes("--list")
-) {
-  cloudChromiumArgs("install");
-}
 exitWithOutcome(outcome);

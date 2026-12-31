@@ -1,4 +1,5 @@
 # Cargo
+/.kache.toml
 .cargo/*
 !.cargo/config.toml
 debug/

@@ -166,9 +166,9 @@ Production web and Tauri builds generate dependency notices with the pinned
 See [distribution notices](docs/internal/src/contributing/distribution-notices.md)
 for packaging and dependency-update requirements.
 
-`scripts/setup-env.mjs` creates the ignored `.env`; it keeps the backend port the checkout's `.env` already has (3030 for a new clone, or `--port=<n>` to choose one) and configures the shared Playwright browser location. It overwrites that file, so run it once for a new checkout rather than over an environment you have customized.
+`pnpm run setup:env` writes the ignored `.env` and configures the shared Playwright browser location. It keeps the existing backend port or uses 3030 for a new clone. To choose a port, run `pnpm run setup:env --port=3544`. This command rewrites the file. The full setup command leaves an existing `.env` untouched.
 
-If you use [kache](https://github.com/kunobi-ninja/kache) as your `rustc` wrapper on macOS, set `cache_executables = false` under `[cache]` in `~/.config/kache/config.toml`. Each time kache stores a binary or test harness it runs `dsymutil`, which takes ~20s for each app-runtime executable, while relinking them on a cache hit takes a few seconds.
+On macOS, setup creates a local `.kache.toml` that inherits your [kache](https://github.com/kunobi-ninja/kache) settings and disables executable caching for this checkout. This avoids running `dsymutil` for each test executable. If you already have a project configuration, setup keeps it. To apply the same setting, set `cache_executables = false` under `[cache]` in that file.
 
 The backend port is `NIGHTFALL_PORT` in `.env`; Vite uses the following port. For example, `NIGHTFALL_PORT=3544` gives a web UI at `http://localhost:3545`. Keep the existing Cargo target directory, including when another worktree is building. A build lock means another build is using those artifacts.
 
@@ -214,9 +214,10 @@ their containers need:
 
 In Codex Cloud, provide the [general tools](#general-dependencies), Bash,
 the [Linux dependencies](#linux) and the Playwright system libraries.
-Make the toolchain and writable caches available both during installation
-and in later shells. Set `PREK_HOME` to a persistent, writable directory if
-the default cache is read-only. Configure Git signing and Beads separately.
+Provide `rustup` on `PATH` during installation and in later shells. If the
+home directory is read-only, point `XDG_CACHE_HOME` and `XDG_DATA_HOME` at
+writable, persistent directories. Prek and pnpm use these locations by default.
+Configure Git signing and Beads separately.
 
 Run this command from the repository root on fresh and restored checkouts,
 including after dependency updates.
@@ -228,7 +229,9 @@ including after dependency updates.
 The hook runs `pnpm run setup --skip-wasm` and installs the browsers. Call
 the shared command directly for a checkout that doesn't need browsers.
 Run setup even if the hooks exist. Cached hooks can still point to a version
-of prek that pnpm removed.
+of prek that pnpm removed. Cache dependencies and tools in the snapshot.
+Leave Cargo and WASM builds to the running checkout so the snapshot doesn't
+carry stale build artifacts.
 
 In Claude Code, the environment's setup script starts in the
 directory that holds the checkouts and can't read the environment's variables:
@@ -371,11 +374,11 @@ and also run the visualizer's WebGPU renderer on Mesa's lavapipe, which is about
 three times faster than llvmpipe in the demo show. Chromium won't use lavapipe by
 itself, so `scripts/lavapipe-swiftshader.c` takes the place of the
 SwiftShader library in the downloaded Chromium. If that setup fails, the session
-falls back to WebGL. After a Playwright upgrade, run `pnpm run playwright:install`
-in Codex Cloud or `.claude/hooks/cloud-session-start.sh`
-in Claude Code cloud. Codex uses the workspace's Debian package lists to unpack
-Mesa beside Chromium without root access. The test wrapper reads the flags for
-that browser build unless you set `NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS`.
+falls back to WebGL. After a Playwright upgrade, rerun the cloud setup hook.
+It calls `pnpm run playwright:install:mesa` to install the browsers and store the
+launch switches beside that Chromium build. Codex uses the workspace's Debian
+package lists to unpack Mesa without root access. Set
+`NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS` to override the installed switches.
 
 All workers share one web server per run. Native runs build the web UI once
 with `vite build --mode e2e` (while Cargo checks the backend) and serve that
@@ -594,8 +597,10 @@ through. Commands for the whole repository use a plain verb; the rest are named
 | `test:webui-playwright` | Run Playwright specs through the wrapper. Pass `--headed`, `--ui`, `--target embedded-demo` or spec paths. |
 | `test:webui-smoke`, `test:webui-hmr` | Run the CI smoke specs, or the dev-server hot-reload specs. |
 | `setup` | Set up a fresh clone or repair an existing checkout. `--skip-wasm` leaves out the WASM packages. |
+| `setup:env` | Write the checkout's `.env`. Pass `--port=<n>` to choose the backend port. |
 | `setup:tools` | Install the pinned Cargo tools, or only the tools you name. |
 | `playwright:install` | Install the Playwright browsers into the shared cache. |
+| `playwright:install:mesa` | Install the browsers and configure Chromium for Mesa on Linux. |
 | `design-lab:build` | Build the design lab as a standalone page in `webui/design-lab/dist/`, from a WASM bridge that is already built. CI publishes it beside the Developer Guide. |
 | `demo:build` | Build the WASM packages, then `demo:bundle`. |
 | `demo:bundle` | Package the browser demo from WASM that is already built; CI uses this. |

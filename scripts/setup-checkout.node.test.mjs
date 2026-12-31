@@ -18,7 +18,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { installHooks, pullAssets } from "./setup-checkout.mjs";
+import { installHooks, pullAssets, setupKache } from "./setup-checkout.mjs";
 
 /** Isolate hook installation from the repository running the test. */
 function checkout(t) {
@@ -94,4 +94,20 @@ test("repeat setup refreshes all five stale hooks and keeps both Git LFS chains"
   for (const [name, shim] of originals) assert.equal(read(name), shim, name);
   assert.equal(read("pre-push.legacy"), push);
   assert.equal(read("post-merge.legacy"), merge);
+});
+
+/** Keep the macOS workaround local and never replace a contributor's config. */
+test("kache defaults apply only to new macOS project configs", (t) => {
+  const { cwd } = checkout(t);
+  const config = join(cwd, ".kache.toml");
+  setupKache(cwd, "linux");
+  assert.throws(() => readFileSync(config), { code: "ENOENT" });
+  setupKache(cwd, "darwin");
+  assert.equal(
+    readFileSync(config, "utf8"),
+    "inherit = true\n\n[cache]\ncache_executables = false\n",
+  );
+  writeFileSync(config, "[cache]\nlocal_only = true\n");
+  setupKache(cwd, "darwin");
+  assert.equal(readFileSync(config, "utf8"), "[cache]\nlocal_only = true\n");
 });

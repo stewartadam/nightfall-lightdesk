@@ -5,14 +5,11 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-# Print only Chromium switches on stdout. A failed install still leaves
-# ANGLE using Mesa's llvmpipe for WebGL.
+# Store the launch switches beside the Chromium build they apply to. Each
+# Playwright upgrade gets its own settings, even across separate shells.
 set -eu
 webgl="--use-angle=gl-egl --ignore-gpu-blocklist"
-browser=$(node -p 'require("@playwright/test").chromium.executablePath()') || {
-  echo "$webgl"
-  exit 0
-}
+browser=$(node -p 'require("@playwright/test").chromium.executablePath()')
 dir=$(dirname "$browser")
 library="$dir/libvk_swiftshader.so"
 original="$dir/libvk_swiftshader_original.so"
@@ -57,22 +54,16 @@ install_lavapipe() (
   mv "$library.new" "$library"
 )
 
-if [[ $1 == install ]]; then
-  # An if condition on the function itself would disable errexit inside it.
-  set +e
-  install_lavapipe >&2
-  status=$?
-  set -e
-  if (( status != 0 )); then
-    echo "Lavapipe setup failed, falling back to WebGL" >&2
-    echo "$webgl"
-    exit 0
-  fi
-fi
-
-# Developer features expose the adapter name to the @gpu gate.
-if [[ -f "$original" && -f "$library" && ! "$original" -ef "$library" ]]; then
-  echo "$webgl --enable-unsafe-webgpu --use-webgpu-adapter=swiftshader --enable-webgpu-developer-features"
+# An if condition on the function itself would disable errexit inside it.
+set +e
+install_lavapipe >&2
+status=$?
+set -e
+if (( status == 0 )); then
+  # Developer features expose the adapter name to the @gpu gate.
+  args="$webgl --enable-unsafe-webgpu --use-webgpu-adapter=swiftshader --enable-webgpu-developer-features"
 else
-  echo "$webgl"
+  echo "Lavapipe setup failed, falling back to WebGL" >&2
+  args="$webgl"
 fi
+printf '%s\n' "$args" >"$dir/.nightfall-chromium-args"

@@ -35,7 +35,6 @@ These pages hold the rules for each area. Read the ones that match your change b
 
 The cloud environment's setup script prepares the checkout before you start. `CONTRIBUTING.md` subsection *Nightfall setup* describes it.
 
-- In older Codex environments where `rustup` is missing from `PATH`, source `/workspace/nightfall-cloud-env.sh` if present before running project commands.
 - Before you build or commit, check for `node_modules`, `.env`, `webui/types/index.ts` and the hook at `git rev-parse --git-path hooks/pre-commit`. If any are missing, run `.claude/hooks/cloud-session-start.sh` in Claude Code or `.codex/hooks/cloud-setup.sh` in Codex and tell the user that setup was incomplete.
 - Run the same script again after restoring a cached checkout or changing dependency or toolchain versions. Existing hooks can point to a removed prek binary.
 - Setup leaves out the WASM packages. Run `pnpm run wasm --dev` before you typecheck or commit TypeScript changes. The Playwright wrapper builds them itself.

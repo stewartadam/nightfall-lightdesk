@@ -12,15 +12,12 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
-# Older images expose the toolchain only through a shell file. Keep the
-# environment's exported paths when it already provides the toolchain.
-if ! command -v rustup >/dev/null && [[ -f /workspace/nightfall-cloud-env.sh ]]; then
-  source /workspace/nightfall-cloud-env.sh
+if ! command -v rustup >/dev/null; then
+  echo "Codex Cloud must provide rustup on PATH. Checkout setup stopped." >&2
+  exit 1
 fi
 
-# Building the WASM packages would take most of the setup time, and many tasks
-# don't need them. The Playwright wrapper builds them itself.
+# Keep build artifacts out of the snapshot. The Playwright wrapper builds
+# the WASM packages from the checkout under test.
 pnpm run setup --skip-wasm
-
-# Also puts Mesa's lavapipe beside Chromium, see scripts/cloud-chromium.sh.
-pnpm run playwright:install
+pnpm run playwright:install:mesa

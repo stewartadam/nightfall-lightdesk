@@ -6,9 +6,13 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+/**
+ * Prepare a fresh checkout or refresh a cached one with the pinned tools,
+ * Git hooks and generated types. Cloud snapshots skip the WASM build.
+ */
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Run the same pnpm executable that started setup, including on Windows. */
@@ -26,11 +30,6 @@ export function installHooks({ cwd = process.cwd(), env } = {}) {
   const options = { cwd, env, stdio: "inherit" };
   // Resolve after pnpm install so a cached checkout uses the new launcher.
   const prek = fileURLToPath(import.meta.resolve("@j178/prek/bin/prek.js"));
-  const hooks = execFileSync("git", ["rev-parse", "--git-path", "hooks"], {
-    cwd,
-    env,
-    encoding: "utf8",
-  }).trim();
   const types = [
     "pre-commit",
     "commit-msg",
@@ -39,20 +38,28 @@ export function installHooks({ cwd = process.cwd(), env } = {}) {
     "post-rewrite",
   ];
   const flags = types.flatMap((type) => ["-t", type]);
-  const hasLfs = ["pre-push", "pre-push.legacy"].some((name) => {
-    const path = resolve(cwd, hooks, name);
-    return (
-      existsSync(path) &&
-      readFileSync(path, "utf8").includes("git lfs pre-push")
-    );
-  });
-  if (!hasLfs) {
-    execFileSync(process.execPath, [prek, "uninstall", ...flags], options);
+  // Uninstall restores the original hooks. Install Git LFS first so prek
+  // chains it when it writes fresh shims with the current binary path.
+  execFileSync(process.execPath, [prek, "uninstall", ...flags], options);
+  try {
     execFileSync("git", ["lfs", "install", "--local"], options);
+  } finally {
+    execFileSync(process.execPath, [prek, "install", ...flags], options);
   }
-  // Existing shims can point at an old version. A normal install refreshes
-  // their binary paths and leaves the .legacy hooks in place.
-  execFileSync(process.execPath, [prek, "install", ...flags], options);
+}
+
+/** Avoid repeated dsymutil runs on macOS while keeping user and project settings. */
+export function setupKache(cwd = process.cwd(), platform = process.platform) {
+  if (platform !== "darwin") return;
+  try {
+    writeFileSync(
+      join(cwd, ".kache.toml"),
+      "inherit = true\n\n[cache]\ncache_executables = false\n",
+      { flag: "wx" },
+    );
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+  }
 }
 
 /** Fetch tracked assets even on machines without global Git LFS filters. */
@@ -70,12 +77,9 @@ function setupCheckout(skipWasm) {
   execFileSync("rustup", ["toolchain", "install"], { stdio: "inherit" });
   pnpm("install", "--frozen-lockfile");
   installHooks();
+  setupKache();
   pnpm("run", "setup:tools");
-  if (!existsSync(".env")) {
-    execFileSync(process.execPath, ["scripts/setup-env.mjs"], {
-      stdio: "inherit",
-    });
-  }
+  if (!existsSync(".env")) pnpm("run", "setup:env");
   pnpm("run", "typeshare");
   if (!skipWasm) pnpm("run", "wasm", "--dev");
 }
