@@ -23,17 +23,18 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 # SessionStart stdout is injected into the model context; keep install logs out.
 exec >&2
 
-# Cloud sessions have a fixed disk allowance that one test build nearly halves.
-# Incremental caches (~5 GB per build, growing with every edit) are not worth it
-# in a short-lived container, and zlib-compressed debug sections roughly halve
-# each test binary while keeping backtrace line numbers (std cannot read zstd).
-# Scoped to the host target so wasm32 builds keep their default linker flags.
+# Agents spend more time rebuilding tests than running them, so build
+# our own crates unoptimized, as CI does. Dependencies stay optimized.
+# Cloud sessions also have a fixed disk allowance. zlib-compressed debug sections
+# more than halve the test binaries while keeping backtrace line numbers (std
+# cannot read zstd). That flag is scoped to the host target so wasm32 builds keep
+# their default linker flags.
 # Cargo's user config applies to every later shell, unlike exported variables.
 cargo_config="${CARGO_HOME:-$HOME/.cargo}/config.toml"
 if [ ! -f "$cargo_config" ]; then
   cat >"$cargo_config" <<'EOF'
-[build]
-incremental = false
+[profile.dev]
+opt-level = 0
 
 [target.x86_64-unknown-linux-gnu]
 rustflags = ["-C", "link-arg=-Wl,--compress-debug-sections=zlib"]

@@ -211,7 +211,7 @@ their containers need:
 
 | Service | Script | Adds |
 | --- | --- | --- |
-| Claude Code | `.claude/hooks/cloud-session-start.sh` | Native libraries, `cargo-binstall`, smaller Rust builds, Playwright browsers and the beads database. |
+| Claude Code | `.claude/hooks/cloud-session-start.sh` | Native libraries, `cargo-binstall`, faster and smaller Rust builds, Playwright browsers and the beads database. |
 | Codex Cloud | `.codex/hooks/cloud-setup.sh` | Playwright browsers. |
 
 In Codex Cloud, provide the [general tools](#general-dependencies), Bash,
