@@ -60,17 +60,17 @@ pub fn activate_usb_output(world: &World) {
 
 /// Start and retime the process worker only from the active world's settings. A staged
 /// update may already have consumed the settings change before activation.
-fn sync_usb_dmx_output_rate(
+fn configure_usb_dmx_worker(
     client: Res<service::UsbDmxOutputClient>,
     settings: Res<IoRuntimeSettings>,
-    mut applied: Local<Option<std::time::Duration>>,
+    mut applied_interval: Local<Option<std::time::Duration>>,
 ) {
     let interval = settings.dmx_output_interval();
-    if *applied != Some(interval) && client.is_active() {
+    if *applied_interval != Some(interval) && client.is_active() {
         let service = service::process_usb_dmx_output_service();
-        service.sync_with_settings(&settings);
+        service.set_output_interval(interval);
         let _ = service.ensure_started();
-        *applied = Some(interval);
+        *applied_interval = Some(interval);
     }
 }
 
@@ -107,7 +107,7 @@ impl Plugin for OutputUsbDmxPlugin {
                 .chain()
                 .after(refresh_available_usb_dmx_devices),
         );
-        app.add_systems(Update, sync_usb_dmx_output_rate.after(CommandApplication));
+        app.add_systems(Update, configure_usb_dmx_worker.after(CommandApplication));
         app.add_systems(PostUpdate, output::suspend_disabled_output);
         app.add_resource_feed::<AvailableUsbDmxDevices>();
         app.add_resource_feed::<UsbDmxTargetStates>();

@@ -40,6 +40,15 @@ pub struct AvailableUsbDmxDevices {
     pub(crate) attachments: HashMap<String, AttachmentId>,
 }
 
+impl AvailableUsbDmxDevices {
+    /// Returns the device and its live attachment only for an unambiguous selector.
+    pub(crate) fn attached(&self, selector: &str) -> Option<(&UsbDmxDeviceInfo, AttachmentId)> {
+        let &attachment = self.attachments.get(selector)?;
+        let device = self.devices.iter().find(|device| device.id == selector)?;
+        Some((device, attachment))
+    }
+}
+
 /// Latest service snapshot for one engine world. Intermediate updates can be skipped because
 /// every reattachment gets a new ID, even when the public device list looks identical.
 #[derive(Resource)]
@@ -75,6 +84,7 @@ impl ResourceFeed for AvailableUsbDmxDevices {
         );
     }
 }
+
 #[cfg(test)]
 impl AvailableUsbDmxDevices {
     /// Presents the given adapters as newly attached without enumerating host hardware.

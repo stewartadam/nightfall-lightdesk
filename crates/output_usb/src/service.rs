@@ -671,9 +671,9 @@ impl UsbDmxOutputService {
         )
     }
 
-    /// Writes on the DMX output rate from `settings`, retiming a running worker in place.
-    pub fn sync_with_settings(&self, settings: &IoRuntimeSettings) {
-        self.period.set(settings.dmx_output_interval());
+    /// Sets the interval for the next worker or retimes the running one in place.
+    pub(crate) fn set_output_interval(&self, interval: Duration) {
+        self.period.set(interval);
     }
 
     /// Cloneable USB DMX output client for insertion into ECS worlds.
@@ -1115,8 +1115,12 @@ mod tests {
             .unwrap();
         worker.write(&client.published());
         assert!(worker.attached.is_empty());
-        assert_eq!(worker.inventory.borrow().devices.len(), 3);
-        assert!(worker.inventory.borrow().attachments.is_empty());
+        let available = worker.inventory.borrow();
+        assert_eq!(available.devices.len(), 3);
+        assert!(available.attachments.is_empty());
+        for device in &available.devices {
+            assert!(available.attached(&device.id).is_none());
+        }
     }
 
     /// An open retry uses the cached descriptor. A write disconnect retires the ID immediately.

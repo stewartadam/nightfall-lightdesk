@@ -42,7 +42,7 @@ pub(crate) struct AnnouncedUsbDmxProblems {
 /// at that moment.
 pub(crate) fn announce_usb_dmx_target_changes(
     states: Res<UsbDmxTargetStates>,
-    inventory: Res<AvailableUsbDmxDevices>,
+    available: Res<AvailableUsbDmxDevices>,
     targets: Res<UsbDmxOutputTargets>,
     io_settings: Res<IoRuntimeSettings>,
     transport_policy: Option<Res<TransportRuntimePolicy>>,
@@ -60,7 +60,7 @@ pub(crate) fn announce_usb_dmx_target_changes(
         *announced = AnnouncedUsbDmxProblems::default();
         return;
     }
-    let current = UsbDmxProblems::new(&states, &inventory.devices);
+    let current = UsbDmxProblems::new(&states, &available.devices);
     ui_notifications.write_batch(usb_dmx_toasts(&announced, &current, &targets));
     *announced = current.into_announced();
 }

@@ -33,7 +33,7 @@ impl IngressCommand for UsbDmxCommand {}
 /// Applies USB DMX commands to the showfile's USB outputs and finishes each command.
 pub(crate) fn handle_usb_dmx_commands(
     mut commands: MessageReader<CommandEnvelope<UsbDmxCommand>>,
-    inventory: Res<AvailableUsbDmxDevices>,
+    devices: Res<AvailableUsbDmxDevices>,
     mut states: ResMut<UsbDmxTargetStates>,
     mut settings: ResMut<IoRuntimeSettings>,
     mut responder: CommandResponder,
@@ -41,7 +41,7 @@ pub(crate) fn handle_usb_dmx_commands(
     for envelope in commands.read() {
         let response = match &envelope.command {
             UsbDmxCommand::AssignDevice(assignment) => {
-                match assign_device(assignment, &inventory, &mut states, &settings) {
+                match assign_device(assignment, &devices, &mut states, &settings) {
                     Ok(updated) => {
                         settings.usb_dmx_outputs = updated;
                         responder.succeed(envelope.command_id)
@@ -61,19 +61,14 @@ pub(crate) fn handle_usb_dmx_commands(
 }
 
 /// Applies only a choice still offered to this output. Old notifications must not
-/// reassign an adapter once an operator or a new inventory has resolved the choice.
+/// reassign an adapter once an operator or a device change has resolved the choice.
 fn assign_device(
     assignment: &UsbDmxDeviceAssignment,
-    inventory: &AvailableUsbDmxDevices,
+    devices: &AvailableUsbDmxDevices,
     states: &mut UsbDmxTargetStates,
     settings: &IoRuntimeSettings,
 ) -> Result<nightfall_io::prelude::UsbDmxOutputTargets, CommandError> {
-    let Some((device, &attachment)) = inventory
-        .devices
-        .iter()
-        .find(|device| device.id == assignment.device)
-        .zip(inventory.attachments.get(&assignment.device))
-    else {
+    let Some((device, attachment)) = devices.attached(&assignment.device) else {
         return Err(CommandError::new(
             "usb_dmx.device_not_attached",
             "That USB DMX adapter is no longer attached",
@@ -125,7 +120,7 @@ fn assign_device(
         if let Some(&id) = states
             .status(&other.id)
             .and_then(UsbDmxTargetStatus::output_device)
-            .and_then(|selector| inventory.attachments.get(selector))
+            .and_then(|selector| devices.attachments.get(selector))
         {
             states.confirm(&other.id, &other.device, id);
         }
@@ -134,7 +129,7 @@ fn assign_device(
     target.device = device.id.clone();
     target.device_label = Some(device.friendly_name());
     states.confirm(&target.id, &target.device, attachment);
-    *states = states.reconcile(&targets.targets, inventory);
+    *states = states.reconcile(&targets.targets, devices);
     Ok(targets)
 }
 
@@ -176,8 +171,8 @@ mod tests {
     }
 
     /// Resolves the outputs in [`settings`] against `devices`.
-    fn states(devices: &[UsbDmxDeviceInfo]) -> UsbDmxTargetStates {
-        UsbDmxTargetStates::resolve(&settings().usb_dmx_outputs.targets, devices)
+    fn states(devices: &AvailableUsbDmxDevices) -> UsbDmxTargetStates {
+        UsbDmxTargetStates::default().reconcile(&settings().usb_dmx_outputs.targets, devices)
     }
 
     /// Builds an assignment of `device` to `target`.
@@ -192,11 +187,11 @@ mod tests {
     #[test]
     fn assign_saves_the_adapters_current_port() {
         let device = twin("3");
-        let devices = std::slice::from_ref(&device);
+        let devices = AvailableUsbDmxDevices::fake(std::slice::from_ref(&device));
         let targets = assign_device(
             &assignment("left", &device),
-            &AvailableUsbDmxDevices::fake(devices),
-            &mut states(devices),
+            &devices,
+            &mut states(&devices),
             &settings(),
         )
         .expect("assignment applies");
@@ -215,17 +210,17 @@ mod tests {
     #[test]
     fn assign_refuses_missing_taken_and_unknown() {
         let attached = [twin("2"), twin("3")];
-        let inventory = AvailableUsbDmxDevices::fake(&attached);
-        let mut current = states(&attached);
+        let devices = AvailableUsbDmxDevices::fake(&attached);
+        let mut current = states(&devices);
         assign_device(
             &assignment("right", &attached[0]),
-            &inventory,
+            &devices,
             &mut current,
             &settings(),
         )
         .unwrap();
         let mut refused = |assignment: UsbDmxDeviceAssignment| {
-            assign_device(&assignment, &inventory, &mut current, &settings())
+            assign_device(&assignment, &devices, &mut current, &settings())
                 .expect_err("assignment is refused")
                 .code
         };
@@ -248,11 +243,11 @@ mod tests {
     #[test]
     fn choosing_the_other_saved_port_assigns_the_last_twin_too() {
         let twins = [twin("1"), twin("2")];
-        let inventory = AvailableUsbDmxDevices::fake(&twins);
-        let mut current = states(&twins);
+        let devices = AvailableUsbDmxDevices::fake(&twins);
+        let mut current = states(&devices);
         let saved = assign_device(
             &assignment("left", &twins[1]),
-            &inventory,
+            &devices,
             &mut current,
             &settings(),
         )
@@ -269,20 +264,20 @@ mod tests {
     /// A late click must not undo the operator's more recent assignment.
     #[test]
     fn stale_choice_cannot_replace_a_live_assignment() {
-        let devices = [twin("1"), twin("2"), twin("3")];
-        let inventory = AvailableUsbDmxDevices::fake(&devices);
+        let twins = [twin("1"), twin("2"), twin("3")];
+        let devices = AvailableUsbDmxDevices::fake(&twins);
         let mut current = states(&devices);
         let mut settings = settings();
         settings.usb_dmx_outputs = assign_device(
-            &assignment("left", &devices[0]),
-            &inventory,
+            &assignment("left", &twins[0]),
+            &devices,
             &mut current,
             &settings,
         )
         .unwrap();
         let error = assign_device(
-            &assignment("left", &devices[1]),
-            &inventory,
+            &assignment("left", &twins[1]),
+            &devices,
             &mut current,
             &settings,
         )
@@ -290,7 +285,7 @@ mod tests {
         assert_eq!(error.code, "usb_dmx.assignment_changed");
         assert_eq!(
             current.status("left").unwrap().output_device(),
-            Some(devices[0].id.as_str())
+            Some(twins[0].id.as_str())
         );
     }
 
@@ -309,12 +304,13 @@ mod tests {
             device: "id-16c0:05dc,serial-0002,port-20:1".to_string(),
             device_label: None,
         });
-        let devices = std::slice::from_ref(&moved);
-        let mut states = UsbDmxTargetStates::resolve(&settings.usb_dmx_outputs.targets, devices);
+        let devices = AvailableUsbDmxDevices::fake(std::slice::from_ref(&moved));
+        let mut states =
+            UsbDmxTargetStates::default().reconcile(&settings.usb_dmx_outputs.targets, &devices);
 
         let error = assign_device(
             &assignment("left", &moved),
-            &AvailableUsbDmxDevices::fake(devices),
+            &devices,
             &mut states,
             &settings,
         )

@@ -140,14 +140,14 @@ mod tests {
     /// composed for other transports are ignored.
     #[test]
     fn output_routes_each_usb_transport_to_its_selected_device() {
-        let devices = [udmx_device("1.2"), udmx_device("1.3")];
+        let adapters = [udmx_device("1.2"), udmx_device("1.3")];
         let targets = [target("left", "1.2"), target("right", "1.3")];
-        let inventory = AvailableUsbDmxDevices::fake(&devices);
+        let devices = AvailableUsbDmxDevices::fake(&adapters);
         let mut states = UsbDmxTargetStates::default();
         states.confirm(
             "left",
             &targets[0].device,
-            inventory.attachments[&devices[0].id],
+            devices.attachments[&adapters[0].id],
         );
         let sent = submit_frames(
             IoRuntimeSettings::default(),
@@ -162,7 +162,7 @@ mod tests {
                 ),
             ],
             DmxOutputStandby(false),
-            states.reconcile(&targets, &inventory),
+            states.reconcile(&targets, &devices),
         );
 
         assert_eq!(sent.len(), 2);
@@ -170,8 +170,8 @@ mod tests {
             .iter()
             .map(|frame| (frame.binding.attachment, frame.data[0]))
             .collect::<HashMap<_, _>>();
-        assert_eq!(sent_by_device[&inventory.attachments[&devices[0].id]], 11);
-        assert_eq!(sent_by_device[&inventory.attachments[&devices[1].id]], 22);
+        assert_eq!(sent_by_device[&devices.attachments[&adapters[0].id]], 11);
+        assert_eq!(sent_by_device[&devices.attachments[&adapters[1].id]], 22);
     }
 
     /// Verifies disabled USB output publishes nothing for the USB DMX worker.
@@ -242,8 +242,8 @@ mod tests {
                 device_label: None,
             },
         ];
-        let inventory = AvailableUsbDmxDevices::fake(&[udmx_device("3"), moved.clone()]);
-        let states = UsbDmxTargetStates::default().reconcile(&targets, &inventory);
+        let devices = AvailableUsbDmxDevices::fake(&[udmx_device("3"), moved.clone()]);
+        let states = UsbDmxTargetStates::default().reconcile(&targets, &devices);
         let frames = targets
             .iter()
             .enumerate()
@@ -258,7 +258,7 @@ mod tests {
         );
 
         assert_eq!(sent.len(), 1);
-        assert_eq!(sent[0].binding.attachment, inventory.attachments[&moved.id]);
+        assert_eq!(sent[0].binding.attachment, devices.attachments[&moved.id]);
         assert_eq!(
             sent[0].data,
             frame(targets[2].output_transport(), 2).channels

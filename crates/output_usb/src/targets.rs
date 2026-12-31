@@ -99,7 +99,7 @@ pub struct UsbDmxTargetStates {
 }
 
 impl UsbDmxTargetStates {
-    /// Resolves a cold inventory in tests without a physical USB service.
+    /// Resolves newly attached devices without a physical USB service.
     #[cfg(test)]
     pub(crate) fn resolve(targets: &[UsbDmxOutputTarget], devices: &[UsbDmxDeviceInfo]) -> Self {
         Self::default().reconcile(targets, &AvailableUsbDmxDevices::fake(devices))
@@ -115,10 +115,10 @@ impl UsbDmxTargetStates {
     pub(crate) fn reconcile(
         &self,
         targets: &[UsbDmxOutputTarget],
-        inventory: &AvailableUsbDmxDevices,
+        available: &AvailableUsbDmxDevices,
     ) -> Self {
-        let devices = &inventory.devices;
-        let mut free = inventory.attachments.clone();
+        let devices = &available.devices;
+        let mut free = available.attachments.clone();
         let mut resolved = Self::default();
         let mut statuses = HashMap::new();
         let mut groups = HashMap::<String, Vec<&UsbDmxOutputTarget>>::new();
@@ -199,7 +199,7 @@ impl UsbDmxTargetStates {
                 UsbDmxTargetStatus::Auto { device }
             });
             if let Some(device) = status.output_device() {
-                resolved.confirm(&target.id, saved, inventory.attachments[device]);
+                resolved.confirm(&target.id, saved, available.attachments[device]);
             }
             resolved.states.push(UsbDmxTargetState {
                 target: target.id.clone(),
@@ -227,13 +227,13 @@ impl UsbDmxTargetStates {
 /// change.
 pub(crate) fn resolve_usb_dmx_target_states(
     targets: Res<UsbDmxOutputTargets>,
-    inventory: Res<AvailableUsbDmxDevices>,
+    devices: Res<AvailableUsbDmxDevices>,
     mut states: ResMut<UsbDmxTargetStates>,
 ) {
-    if !targets.is_changed() && !inventory.is_changed() {
+    if !targets.is_changed() && !devices.is_changed() {
         return;
     }
-    let next = states.reconcile(&targets.targets, &inventory);
+    let next = states.reconcile(&targets.targets, &devices);
     states.set_if_neq(next);
 }
 
@@ -347,7 +347,7 @@ mod tests {
         );
     }
 
-    /// A saved port keeps its adapter even when a clone appears first in the inventory.
+    /// A saved port keeps its adapter even when a clone appears first in the device list.
     #[test]
     fn saved_port_wins_when_clone_attaches() {
         let targets = [target("left", "1")];
@@ -425,14 +425,14 @@ mod tests {
             target("middle", "2"),
             target("right", "3"),
         ];
-        let inventory =
+        let devices =
             AvailableUsbDmxDevices::fake(&[udmx_device("3"), udmx_device("2"), udmx_device("1")]);
-        let mut states = UsbDmxTargetStates::default().reconcile(&targets, &inventory);
+        let mut states = UsbDmxTargetStates::default().reconcile(&targets, &devices);
         assert!(states.outputs.is_empty());
         for (index, id) in [0, 1].into_iter().enumerate() {
             let saved = &targets[id].device;
-            states.confirm(&targets[id].id, saved, inventory.attachments[saved]);
-            states = states.reconcile(&targets, &inventory);
+            states.confirm(&targets[id].id, saved, devices.attachments[saved]);
+            states = states.reconcile(&targets, &devices);
             assert_eq!(states.outputs.len(), if index == 0 { 1 } else { 3 });
         }
     }
