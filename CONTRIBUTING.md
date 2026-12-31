@@ -73,7 +73,7 @@ Install Git, [Git LFS](https://git-lfs.com/), [rustup](https://rustup.rs/), **No
 
 Rustup reads `rust-toolchain.toml`, which pins the nightly compiler and installs rustfmt, Clippy, and the `wasm32-unknown-unknown` target. Do not substitute a stable compiler or set `RUSTUP_TOOLCHAIN` when validating a change. Update the pin deliberately with native and WASM validation.
 
-Install the pinned Cargo tools: the type generator used by `pnpm run typeshare`, the Rust test runner used by the push hook, the workspace-hack manager and unused-dependency checker used by the commit hooks, the license collector used by distribution builds, wasm-pack for the WebAssembly packages, and mdBook for the documentation:
+`pnpm run setup:checkout`, described in [Nightfall setup](#nightfall-setup), installs the pinned Cargo tools: the type generator used by `pnpm run typeshare`, the Rust test runner used by the push hook, the workspace-hack manager and unused-dependency checker used by the commit hooks, the license collector used by distribution builds, wasm-pack for the WebAssembly packages, and mdBook for the documentation. To install or update only these tools, run:
 
 ```sh
 pnpm run setup:tools
@@ -145,15 +145,11 @@ The desktop shell also requires the Microsoft Edge WebView2 runtime. Use **Git B
 From the repository root of a fresh clone:
 
 ```sh
-git lfs install --local
-git lfs pull
-rustup show
-pnpm install --frozen-lockfile
-node scripts/setup-env.mjs
-pnpm run typeshare
-pnpm run wasm --dev
+pnpm run setup:checkout
 cargo build --tests --locked
 ```
+
+`setup:checkout` pulls Git LFS files, then installs the pinned Rust toolchain, the pnpm dependencies, the [Git hooks](#git-hooks) and the pinned Cargo tools. It also creates `.env` and generates the TypeScript types and both WASM packages. Run it again whenever a checkout looks incomplete: it keeps an existing `.env` and skips or quickly repeats finished steps. Pass `--skip-wasm` to leave out the WASM packages, which take most of the time. `scripts/setup-checkout.sh` lists the steps, and a new step that every machine needs belongs there.
 
 `wasm` builds both WASM packages with the pinned wasm-pack from `pnpm run setup:tools`. Day-to-day, the dev server only needs the
 bridge (`pnpm run wasm:bridge --dev`), which is what the post-merge hook,
@@ -168,7 +164,7 @@ Production web and Tauri builds generate dependency notices with the pinned
 See [distribution notices](docs/internal/src/contributing/distribution-notices.md)
 for packaging and dependency-update requirements.
 
-Run `pnpm run setup:tools` first if you have not already installed the generator. `setup-env.mjs` creates the ignored `.env`; it keeps the backend port the checkout's `.env` already has (3030 for a new clone, or `--port=<n>` to choose one) and configures the shared Playwright browser location. It overwrites that file, so run it once for a new checkout rather than over an environment you have customized.
+`scripts/setup-env.mjs` creates the ignored `.env`; it keeps the backend port the checkout's `.env` already has (3030 for a new clone, or `--port=<n>` to choose one) and configures the shared Playwright browser location. It overwrites that file, so run it once for a new checkout rather than over an environment you have customized.
 
 If you use [kache](https://github.com/kunobi-ninja/kache) as your `rustc` wrapper on macOS, set `cache_executables = false` under `[cache]` in `~/.config/kache/config.toml`. Each time kache stores a binary or test harness it runs `dsymutil`, which takes ~20s for each app-runtime executable, while relinking them on a cache hit takes a few seconds.
 
@@ -206,13 +202,29 @@ stops the worktree's services and removes it. Dirty worktrees are kept, and
 branches with unmerged commits survive the worktree. Keep personal Claude Code
 settings in `.claude/settings.local.json`.
 
-Claude Code cloud sessions run `.claude/hooks/cloud-session-start.sh` at
-startup; it does nothing on local machines. It pulls Git LFS files and
-installs the pinned Rust toolchain before parallel `cargo` calls can race
-rustup's auto-install, the Playwright browser revisions our `@playwright/test`
-expects, `libasound2-dev`, pnpm dependencies, pnpm's native binary (needed by
-nested `pnpm run`), prek hooks, cargo-nextest, typeshare, and the generated
-`.env`.
+Cloud agents run `setup:checkout --skip-wasm` through a script that adds what
+their containers need:
+
+| Service | Script | Adds |
+| --- | --- | --- |
+| Claude Code | `.claude/hooks/cloud-session-start.sh` | Native libraries, `cargo-binstall`, smaller Rust builds, Playwright browsers and the beads database. |
+| Codex Cloud | `scripts/codex-cloud-setup.sh` | Playwright browsers. |
+
+Call the script from the setup script in the cloud environment's settings, so
+it runs before the agent starts. In Claude Code, that script starts in the
+directory that holds the checkouts and can't read the environment's variables:
+
+```sh
+cd nightfall-lightdesk
+export BEADS_SYNC_REMOTE=<remote> # Maintainers only
+CLAUDE_CODE_REMOTE=true bash .claude/hooks/cloud-session-start.sh
+```
+
+`.claude/settings.json` also registers the Claude Code script as a
+`SessionStart` hook. That hook covers a cloud session with this repository
+alone. Claude Code ignores repository hooks in project threads and in sessions
+with several repositories, so those depend on the environment's setup script.
+The hook does nothing on local machines.
 
 Sample MP3s are tracked with Git LFS and packaged as external resources. Run
 `git lfs pull` before packaging or creating a sample show in development. Rust
@@ -230,20 +242,8 @@ commits, and `git push`; the LFS pre-push hook uploads its contents.
 #### Git hooks
 
 This project uses [prek](https://prek.j178.dev) to enforce quality gates during development.
-Install Git LFS before installing prek hooks so prek chains the existing LFS hooks.
-For an existing checkout that already has prek hooks, run the following once to
-reinstall both tools in that order (without making commits or pushes between steps):
-
-```sh
-pnpm exec prek uninstall -t pre-commit -t commit-msg -t pre-push -t post-merge -t post-rewrite
-git lfs install --local
-```
-
-Then install the combined hooks:
-
-```sh
-pnpm exec prek install -t pre-commit -t commit-msg -t pre-push -t post-merge -t post-rewrite
-```
+`pnpm run setup:checkout` installs the hooks and keeps the Git LFS hooks working
+alongside them. Run it again to repair the hooks of an existing checkout.
 
 If you wish to also use beads, ensure hooks are chained. `config/optional-tools.json`
 pins the `bd` version that cloud sessions install too. Install it from npm, and
@@ -267,12 +267,14 @@ dolt remote add --ref refs/heads/claude/beads-data origin <remote>
 cd - && bd dolt pull
 ```
 
-Claude Code sessions run `bd sync` on start through
+Local Claude Code sessions run `bd sync` on start through
 `.claude/hooks/beads-sync.sh`, which pulls other machines' changes and pushes
 anything left over, and push unpushed issue writes at the end of each turn
 through `.claude/hooks/beads-push.sh`, which needs the dolt CLI and `jq`.
 
-Outside Claude Code, run `bd dolt pull` and `bd dolt push` to sync by hand.
+Project threads and cloud sessions with several repositories don't run these
+hooks, and other tools don't have them. There, run `bd dolt pull` before you read
+issues and `bd dolt push` after you change them.
 Dolt records a commit for every issue write, so run `bd flatten` occasionally
 to drop history and keep the synced data small. Flattening rewrites history every other copy shares, so
 push it with `dolt push --force origin main` from the database directory and
@@ -349,7 +351,7 @@ three times faster than llvmpipe in the demo show. Chromium won't use lavapipe b
 itself, so `scripts/lavapipe-swiftshader.c` takes the place of the
 SwiftShader library in the downloaded Chromium. If that setup fails, the session
 falls back to WebGL. After a Playwright upgrade, run `pnpm run playwright:install`
-in Codex Cloud or `CLAUDE_PROJECT_DIR=$PWD .claude/hooks/cloud-session-start.sh`
+in Codex Cloud or `.claude/hooks/cloud-session-start.sh`
 in Claude Code cloud. Codex uses the workspace's Debian package lists to unpack
 Mesa beside Chromium without root access. The test wrapper reads the flags for
 that browser build unless you set `NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS`.
@@ -570,6 +572,8 @@ through. Commands for the whole repository use a plain verb; the rest are named
 | `test:packet-timing` | Run the sample show with timeline 1 playing and Art-Net and sACN routed from the console for ten seconds, and check each protocol's packets stay on the output tick grid. The test is ignored in normal runs, CI and the push hook because other load on the machine makes it fail, so run it on an otherwise idle machine after changing output scheduling or the engine frame loop. |
 | `test:webui-playwright` | Run Playwright specs through the wrapper. Pass `--headed`, `--ui`, `--target embedded-demo` or spec paths. |
 | `test:webui-smoke`, `test:webui-hmr` | Run the CI smoke specs, or the dev-server hot-reload specs. |
+| `setup:checkout` | Set up a fresh clone or repair an existing checkout. `--skip-wasm` leaves out the WASM packages. |
+| `setup:tools` | Install the pinned Cargo tools, or only the tools you name. |
 | `playwright:install` | Install the Playwright browsers into the shared cache. |
 | `design-lab:build` | Build the design lab as a standalone page in `webui/design-lab/dist/`, from a WASM bridge that is already built. CI publishes it beside the Developer Guide. |
 | `demo:build` | Build the WASM packages, then `demo:bundle`. |

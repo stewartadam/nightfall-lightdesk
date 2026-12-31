@@ -33,12 +33,16 @@ These pages hold the rules for each area. Read the ones that match your change b
 
 ## Cloud agent setup
 
-When running remotely, check `CONTRIBUTING.md` subsection *Nightfall setup* for setup instructions.
+The cloud environment's setup script prepares the checkout before you start. `CONTRIBUTING.md` subsection *Nightfall setup* describes it.
 
-Issue numbers provided are tracked by beads. When the environment sets `BEADS_SYNC_REMOTE`, the session start hook installs `bd` and clones the issue database from that remote. Never push beads data to this repository's remote or name the beads remote in committed files.
+- Before you build, commit or use `bd`, check that `node_modules` and `.git/hooks/pre-commit` exist. If either is missing, run `.claude/hooks/cloud-session-start.sh` in Claude Code or `scripts/codex-cloud-setup.sh` in Codex, and tell the user that the environment's setup didn't run. Don't repeat its steps by hand.
+- Run the same script again after you move to a commit with other dependency or toolchain versions. A repeat run takes a few seconds.
+- Setup leaves out the WASM packages. Run `pnpm run wasm --dev` before you typecheck or commit TypeScript changes. The Playwright wrapper builds them itself.
 
-- Sessions pull issues on start and push issue writes at the end of each turn. Run `bd dolt pull` before picking up work in a long session.
-- If `bd` reports no database, run `bd bootstrap --yes`.
+Issue numbers provided are tracked by beads. When the environment names a beads remote, setup installs `bd` and clones the issue database from it. Never push beads data to this repository's remote or name the beads remote in committed files.
+
+- Run `bd dolt pull` before you read issues, because the database can be days old. Run `bd dolt push` after you change issues. Don't rely on hooks for either: project threads and sessions with several repositories don't run them.
+- If `bd` reports no database, run the setup script above with `BEADS_SYNC_REMOTE` set.
 
 ## Local setup
 

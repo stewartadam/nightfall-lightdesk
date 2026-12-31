@@ -114,11 +114,12 @@ if (sandboxError) {
 }
 const { isTestRun, needsBackend, targetsEmbeddedDemo } =
   resolvePlaywrightRunMode(playwrightArgs, target);
-// Codex runs browser installation and tests in separate shells. Resolve the
+// Cloud agents install browsers and run tests in separate shells. Resolve the
 // flags against the same browser cache on each run, including after upgrades.
-const codexCloud =
+const agentCloud =
   process.platform === "linux" &&
-  (Boolean(process.env.CODEX_ENVIRONMENT_ID) ||
+  (process.env.CLAUDE_CODE_REMOTE === "true" ||
+    Boolean(process.env.CODEX_ENVIRONMENT_ID) ||
     existsSync("/workspace/nightfall-cloud-env.sh"));
 const browsersPath = process.env.PLAYWRIGHT_BROWSERS_PATH ?? sharedBrowsersPath;
 
@@ -131,7 +132,7 @@ function cloudChromiumArgs(mode) {
   }).trim();
 }
 
-if (codexCloud && isTestRun && browser !== "firefox") {
+if (agentCloud && isTestRun && browser !== "firefox") {
   process.env.NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS ??= cloudChromiumArgs("args");
 }
 // The shared server, Playwright and every spec read the resolved mode.
@@ -266,7 +267,7 @@ try {
 }
 
 if (
-  codexCloud &&
+  agentCloud &&
   outcome.code === 0 &&
   playwrightArgs[0] === "install" &&
   playwrightArgs.includes("chromium") &&

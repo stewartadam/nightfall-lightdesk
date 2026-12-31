@@ -5,20 +5,20 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-# Provisions Claude Code cloud containers with the toolchain this repository
-# pins. The cloud image ships a stable-only rustup and a Playwright browser
-# build that predates our @playwright/test version, so without this the first
-# parallel cargo calls race rustup's auto-install (leaving the nightly without
-# cargo) and native Playwright specs launch the wrong Chromium.
+# Prepares a Claude Code cloud container. scripts/setup-checkout.sh does the
+# setup every machine needs. This script adds what only the cloud image needs.
 #
-# Local sessions exit immediately; CONTRIBUTING.md covers local setup.
+# Project threads and sessions with several repositories don't run a
+# repository's hooks, so the cloud environment's setup script calls this file
+# too. The SessionStart hook covers the remaining cloud sessions and exits
+# immediately on local machines. Running it again only redoes missing steps.
 set -euo pipefail
 
 if [ "${CLAUDE_CODE_REMOTE:-}" != "true" ]; then
   exit 0
 fi
 
-cd "$CLAUDE_PROJECT_DIR"
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 # SessionStart stdout is injected into the model context; keep install logs out.
 exec >&2
@@ -28,19 +28,17 @@ exec >&2
 # in a short-lived container, and zlib-compressed debug sections roughly halve
 # each test binary while keeping backtrace line numbers (std cannot read zstd).
 # Scoped to the host target so wasm32 builds keep their default linker flags.
-if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
-  cat >>"$CLAUDE_ENV_FILE" <<'EOF'
-export CARGO_INCREMENTAL=0
-export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C link-arg=-Wl,--compress-debug-sections=zlib"
+# Cargo's user config applies to every later shell, unlike exported variables.
+cargo_config="${CARGO_HOME:-$HOME/.cargo}/config.toml"
+if [ ! -f "$cargo_config" ]; then
+  cat >"$cargo_config" <<'EOF'
+[build]
+incremental = false
+
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "link-arg=-Wl,--compress-debug-sections=zlib"]
 EOF
 fi
-
-# The clone carries LFS pointers only; lint and the demo show need the files.
-git lfs pull
-
-# Install the rust-toolchain.toml toolchain (with cargo, components and
-# targets) once, before anything can trigger concurrent auto-installs.
-rustup toolchain install
 
 # Native backend builds link alsa-sys; ANGLE loads Mesa's EGL and GLES
 # libraries for the llvmpipe launch flags in scripts/cloud-chromium.sh.
@@ -50,11 +48,13 @@ if ! dpkg -s "${apt_packages[@]}" >/dev/null 2>&1; then
   DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${apt_packages[@]}"
 fi
 
-pnpm install --frozen-lockfile
-
-# Run the same quality gates on commit and push as local checkouts. prek keeps
-# the clone's Git LFS hooks as chained legacy hooks.
-pnpm exec prek install -t pre-commit -t commit-msg -t pre-push -t post-merge -t post-rewrite
+# setup:tools downloads release binaries with cargo-binstall instead of
+# compiling each tool, which keeps setup short enough for the environment cache.
+binstall_version=1.31.0
+if [ "$(cargo binstall -V 2>/dev/null)" != "$binstall_version" ]; then
+  curl -fsSL "https://github.com/cargo-bins/cargo-binstall/releases/download/v$binstall_version/cargo-binstall-x86_64-unknown-linux-musl.tgz" |
+    tar xzf - -C "${CARGO_HOME:-$HOME/.cargo}/bin" cargo-binstall
+fi
 
 # pnpm switches to the packageManager version without running that wrapper's
 # install script, leaving a shebang-less placeholder at its `pnpm` bin. Shells
@@ -64,28 +64,16 @@ if ! head -c 4 "$pnpm_bin" | grep -q 'ELF'; then
   (cd "$(dirname "$pnpm_bin")/../node_modules/pnpm" && node install.js)
 fi
 
-# The image sets PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 and points
-# PLAYWRIGHT_BROWSERS_PATH at its preinstalled browsers; fetch the revisions
-# our pinned Playwright expects into that same directory.
+# Cloud setup is only cached when it finishes within about five minutes, and the
+# WASM packages alone take longer. The Playwright wrapper builds them itself.
+bash scripts/setup-checkout.sh --skip-wasm
+
+# The image points sessions at its own browser directory and turns downloads
+# off. Setup scripts run before those variables are set, so name the directory
+# here and add the revisions our pinned Playwright expects. The wrapper also
+# sets up Mesa's lavapipe for Chromium.
+export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-/opt/pw-browsers}"
 env -u PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD pnpm run playwright:install
-
-# Persist the shared installer’s flags for later Playwright runs.
-chromium_args=$(bash scripts/cloud-chromium.sh install)
-if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
-  echo "export NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS=\"$chromium_args\"" >>"$CLAUDE_ENV_FILE"
-fi
-
-# The pre-push hook runs Rust tests through nextest; match CI's pinned version.
-nextest_version=$(jq -r '."cargo-nextest"' config/cargo-tools.json)
-if ! cargo nextest --version 2>/dev/null | grep -qF "cargo-nextest $nextest_version "; then
-  curl -fsSL "https://get.nexte.st/$nextest_version/linux" | tar zxf - -C "$HOME/.cargo/bin"
-fi
-
-pnpm run setup:tools typeshare-cli wasm-pack
-
-if [ ! -f .env ]; then
-  node scripts/setup-env.mjs
-fi
 
 # Beads issues live in a Dolt database on a maintainer-only remote, named by
 # the cloud environment's BEADS_SYNC_REMOTE variable so it stays out of this
@@ -103,10 +91,10 @@ if [ -n "${BEADS_SYNC_REMOTE:-}" ]; then
     curl -fsSL "https://github.com/dolthub/dolt/releases/download/v$dolt_version/dolt-linux-amd64.tar.gz" |
       tar xzf - -C /usr/local --strip-components=1 dolt-linux-amd64/bin/dolt
   fi
-  # A resumed container already holds a clone, so pull what changed since
-  # instead. beads-push.sh pushes writes at each turn end.
+  # A container that already holds a clone pulls what changed since instead.
   if [ ! -d .beads/embeddeddolt/beads ]; then
-    mkdir -p -m 700 .beads/embeddeddolt
+    mkdir -p .beads/embeddeddolt
+    chmod 700 .beads
     printf '{"database":"dolt","backend":"dolt","dolt_mode":"embedded","dolt_database":"beads"}\n' >.beads/metadata.json
     printf 'sync.remote: "%s"\n' "$BEADS_SYNC_REMOTE" >.beads/config.yaml
     dolt clone --ref refs/heads/claude/beads-data "$BEADS_SYNC_REMOTE" .beads/embeddeddolt/beads ||

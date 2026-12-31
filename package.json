@@ -31,6 +31,7 @@
     "lint": "biome check webui/ packages/ --formatter-enabled=false",
     "package:notices": "node scripts/distribution-notices.mjs",
     "package:sample-audio": "node scripts/package-sample-audio.mjs",
+    "setup:checkout": "bash scripts/setup-checkout.sh",
     "setup:tools": "node scripts/setup-tools.mjs",
     "playwright:install": "node scripts/run-playwright.mjs install chromium firefox",
     "tauri": "tauri",
