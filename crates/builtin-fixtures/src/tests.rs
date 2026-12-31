@@ -807,6 +807,41 @@ fn emitting_elements_are_drawn_by_placed_beams() {
     }
 }
 
+/// Verifies every mode of the strobe matrix spreads its white segments evenly over the whole
+/// width of the panel, with no segment that the mode has no channel for.
+#[test]
+fn strobe_matrix_white_strip_spans_the_panel_in_every_mode() {
+    let profile = find_builtin_fixture_profile("Generic", "Strobe Matrix").expect("strobe matrix");
+    for (mode, segments) in [("308ch", 16), ("312ch", 20), ("316ch", 20)] {
+        let geometry = profile.geometry(mode).expect("mode should have geometry");
+        let strip: Vec<_> = geometry
+            .nodes
+            .iter()
+            .zip(node_positions(&geometry))
+            .filter(|(node, _)| node.name.starts_with("Strobe Dimmer"))
+            .collect();
+        assert_eq!(strip.len(), segments, "{mode}");
+        assert!(
+            strip
+                .iter()
+                .all(|(node, _)| node.controlled_element.is_some()),
+            "{mode} should control every segment it draws"
+        );
+
+        let spacing = strip[1].1[0] - strip[0].1[0];
+        for pair in strip.windows(2) {
+            let step = pair[1].1[0] - pair[0].1[0];
+            assert!((step - spacing).abs() < 1e-4, "{mode} strip has a gap");
+        }
+        // The strip is 0.495 m wide, with 6 mm between segments.
+        let covered = strip[segments - 1].1[0] - strip[0].1[0] + spacing - 0.006;
+        assert!(
+            (covered - 0.495).abs() < 1e-3,
+            "{mode} strip is {covered} m wide"
+        );
+    }
+}
+
 /// Verifies the built-in geometry provider draws fixtures of the current revision, or with
 /// no recorded revision, and refuses fixtures patched from another revision.
 #[test]
