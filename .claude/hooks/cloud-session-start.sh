@@ -89,10 +89,8 @@ pnpm run setup --skip-wasm
 export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-/opt/pw-browsers}"
 env -u PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD pnpm run playwright:install:mesa
 
-# Beads issues live in a Dolt database on a maintainer-only remote, named by
-# the cloud environment's BEADS_SYNC_REMOTE variable so it stays out of this
-# repository. The Claude Code proxy only accepts pushes to Git branches.
-# bd bootstrap in 1.4.2 would read the older refs/dolt/data history, so
+# The Claude Code proxy only accepts pushes to Git branches.
+# bd bootstrap in 1.4.2 only checks refs/dolt/data, so
 # clone the storage branch explicitly for embedded Beads (see ADR 10).
 # A failed clone only costs issue tracking, so it must not fail the session.
 # bd comes from the pin maintainers' machines install too: a newer bd can
@@ -111,7 +109,7 @@ if [ -n "${BEADS_SYNC_REMOTE:-}" ]; then
     chmod 700 .beads
     printf '{"database":"dolt","backend":"dolt","dolt_mode":"embedded","dolt_database":"beads"}\n' >.beads/metadata.json
     printf 'sync.remote: "%s"\n' "$BEADS_SYNC_REMOTE" >.beads/config.yaml
-    dolt clone --ref refs/heads/claude/beads-data "$BEADS_SYNC_REMOTE" .beads/embeddeddolt/beads ||
+    dolt clone --ref refs/heads/beads-data "$BEADS_SYNC_REMOTE" .beads/embeddeddolt/beads ||
       echo "beads clone failed; bd issues are unavailable this session" >&2
   else
     bd sync || echo "bd sync failed; beads issues may be stale" >&2

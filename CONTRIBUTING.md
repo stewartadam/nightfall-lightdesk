@@ -19,6 +19,7 @@ Detailed contribution guides live in [`docs/contributing/`](docs/contributing/).
     - [Windows](#windows)
     - [Nightfall setup](#nightfall-setup)
     - [Git hooks](#git-hooks)
+      - [Beads (optional)](#beads-optional)
     - [Optional tools](#optional-tools)
   - [Running Nightfall](#running-nightfall)
   - [Error reports](#error-reports)
@@ -239,7 +240,7 @@ directory that holds the checkouts and can't read the environment's variables:
 
 ```sh
 cd nightfall-lightdesk
-# Maintainers can set BEADS_SYNC_REMOTE here.
+# Optionally export BEADS_SYNC_REMOTE here for private issue sync.
 CLAUDE_CODE_REMOTE=true bash .claude/hooks/cloud-session-start.sh
 ```
 
@@ -270,33 +271,38 @@ and `post-rewrite` on each run. It preserves the Git LFS hooks that prek
 chains to `pre-push` and `post-merge`. Avoid `prek install --force` because
 it removes the chained hooks.
 
-If you wish to also use beads, ensure hooks are chained. `config/optional-tools.json`
-pins the `bd` version that cloud sessions install too. Install it from npm, and
-run this again after the pin changes:
+##### Beads (optional)
+
+Install the same version of `bd` as the cloud hook and chain its hooks to
+the existing ones. Repeat this when the pin in `config/optional-tools.json` changes.
 
 ```sh
 pnpm run setup:tools bd
 bd hooks install --chain
 ```
 
-Maintainers share the issue database through a separate Dolt remote.
-Never push issue data to this repository. Claude Code cloud reads the remote
-from `BEADS_SYNC_REMOTE`. Its [GitHub proxy](https://code.claude.com/docs/en/cloud-environments#github-proxy)
-only accepts pushes to branches, so the database uses `refs/heads/claude/beads-data`.
+You can keep Beads local or sync it through your own private repository.
+Never push issues to this repository or commit the private URL. For Claude
+Code cloud, set `BEADS_SYNC_REMOTE` to the private Dolt remote URL once
+you've published the database on `refs/heads/beads-data`.
+[ADR 10](docs/adr/0010-beads-storage-on-a-git-branch.md) explains why the
+hook clones that Git branch.
 
-With Beads 1.4.2, `bd bootstrap` checks the Git remote's default `refs/dolt/data`.
-Setting only `sync.remote` can load an older issue history or create an empty
-database. [ADR 10](docs/adr/0010-beads-storage-on-a-git-branch.md) explains
-why the cloud hook uses `dolt clone --ref` for the first clone.
-Embedded Beads then uses that ref for pulls and pushes. To point an existing
-local database at the branch, install the Dolt CLI (`brew install dolt` on
-macOS) and run these commands.
+If your remote moved from `claude/beads-data` to `beads-data`, reconnect
+each existing clone before syncing. Stop other sessions first. Use the
+Dolt CLI (`brew install dolt` on macOS) and set `BEADS_SYNC_REMOTE` to the
+same private URL as before. Substitute your database name for `beads` if
+it differs. These commands preserve local commits.
 
 ```sh
-cd .beads/embeddeddolt/<database>
-dolt remote remove origin
-dolt remote add --ref refs/heads/claude/beads-data origin <remote>
-cd - && bd dolt pull
+(
+  : "${BEADS_SYNC_REMOTE:?Set the private Dolt remote URL first}"
+  cd .beads/embeddeddolt/beads &&
+    dolt remote remove origin &&
+    dolt remote add --ref refs/heads/beads-data origin "$BEADS_SYNC_REMOTE" &&
+    dolt fetch origin &&
+    dolt branch -u origin/main main
+) && bd dolt pull
 ```
 
 Local Claude Code sessions run `bd sync` on start through
