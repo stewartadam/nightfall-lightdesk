@@ -187,7 +187,7 @@ pub(crate) fn persist_new_showfile_draft_from_world(
     let mut snapshot = snapshot_from_world(world)?;
     snapshot.metadata = current_showfile_metadata();
     let snapshot_hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata)?;
-    save_initial_draft_showfile_snapshot(
+    let draft = save_initial_draft_showfile_snapshot(
         &mut snapshot,
         showfile_name,
         snapshot_hash,
@@ -197,7 +197,9 @@ pub(crate) fn persist_new_showfile_draft_from_world(
     let mut clean_snapshot_hash = world
         .get_resource_mut::<ShowfileCleanSnapshotHash>()
         .ok_or_else(|| "showfile clean hash resource is missing".to_string())?;
-    update_clean_snapshot_hash(&mut clean_snapshot_hash, &snapshot)
+    update_clean_snapshot_hash(&mut clean_snapshot_hash, &snapshot)?;
+    world.insert_resource(draft);
+    Ok(())
 }
 
 /// Refreshes the clean snapshot hash after a fresh-world showfile bootstrap.

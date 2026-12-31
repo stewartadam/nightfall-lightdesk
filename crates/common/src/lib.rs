@@ -39,7 +39,6 @@ pub mod value_source;
 pub mod variables;
 
 pub mod prelude {
-    pub use crate::SimpleUuid;
     pub use crate::blueprint::{
         Blueprint, BlueprintAddress, BlueprintApplication, BlueprintResolution, BlueprintSelector,
     };
@@ -87,15 +86,69 @@ pub mod prelude {
     };
     pub use crate::value_source::ValueSource;
     pub use crate::variables::VariableValue;
+    pub use crate::{ShowMount, SimpleUuid};
 }
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-static ACTIVE_SHOW_DATA_DIR: OnceLock<RwLock<Option<PathBuf>>> = OnceLock::new();
 static CONFIGURED_DATA_DIR: OnceLock<RwLock<Option<PathBuf>>> = OnceLock::new();
-static SHOW_STORAGE_IS_FAILOVER: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+
+/// The working directory and storage root always change together at a world swap.
+#[derive(Clone, Default)]
+pub struct ShowMount {
+    directory: Option<PathBuf>,
+    failover: bool,
+}
+
+static ACTIVE_MOUNT: RwLock<ShowMount> = RwLock::new(ShowMount {
+    directory: None,
+    failover: false,
+});
+
+thread_local! {
+    /// Only the synchronous engine thread building a world sees its tentative mount.
+    /// HTTP handlers and workers keep reading the committed mount.
+    static STAGING: std::cell::RefCell<Option<ShowMount>> = const { std::cell::RefCell::new(None) };
+}
+
+impl ShowMount {
+    /// Runs synchronous bootstrap or warm-up with private storage, including nested calls.
+    /// Dropping the guard restores the enclosing scope even when a system unwinds.
+    pub fn scope<T>(&mut self, run: impl FnOnce() -> T) -> T {
+        struct Restore<'a>(&'a mut ShowMount, Option<ShowMount>);
+        impl Drop for Restore<'_> {
+            /// Keep the candidate's changes and restore the previous thread-local mount.
+            fn drop(&mut self) {
+                *self.0 = STAGING.replace(self.1.take()).expect("staged mount");
+            }
+        }
+        let previous = STAGING.replace(Some(std::mem::take(self)));
+        let _restore = Restore(self, previous);
+        run()
+    }
+
+    /// Publishes both paths to all readers in a single write.
+    pub fn publish(self) {
+        *ACTIVE_MOUNT.write().expect("show mount lock") = self;
+    }
+
+    /// Reads the candidate for the duration of staging, or the open show otherwise.
+    fn read<T>(read: impl FnOnce(&Self) -> T) -> T {
+        STAGING.with_borrow(|candidate| match candidate {
+            Some(mount) => read(mount),
+            None => read(&ACTIVE_MOUNT.read().expect("show mount lock")),
+        })
+    }
+
+    /// Keeps writes made during staging private until the caller publishes the mount.
+    fn update(update: impl FnOnce(&mut Self)) {
+        STAGING.with_borrow_mut(|candidate| match candidate {
+            Some(mount) => update(mount),
+            None => update(&mut ACTIVE_MOUNT.write().expect("show mount lock")),
+        });
+    }
+}
 
 /// Returns the Nightfall data directory.
 ///
@@ -119,27 +172,20 @@ pub fn set_nightfall_data_dir(path: Option<PathBuf>) {
 /// asset uploads and object snapshots cannot mutate the canonical saved
 /// showfile folder until the user explicitly saves.
 pub fn active_show_data_dir() -> Option<PathBuf> {
-    let override_dir = active_show_data_dir_override();
+    let override_dir = ShowMount::read(|mount| mount.directory.clone());
     override_dir
         .or_else(|| showfile_library_dir().map(|shows| shows.join(crate::constants::SHOW_DATA_DIR)))
 }
 
 /// Sets the mounted show data directory for showfile-scoped runtime assets.
 pub fn set_active_show_data_dir(path: impl Into<PathBuf>) {
-    let lock = active_show_data_dir_lock();
-    let mut guard = lock
-        .write()
-        .expect("active show data directory lock should not be poisoned");
-    *guard = Some(path.into());
+    let path = path.into();
+    ShowMount::update(|mount| mount.directory = Some(path));
 }
 
 /// Clears the mounted show data directory override and returns to the default show folder.
 pub fn clear_active_show_data_dir() {
-    let lock = active_show_data_dir_lock();
-    let mut guard = lock
-        .write()
-        .expect("active show data directory lock should not be poisoned");
-    *guard = None;
+    ShowMount::update(|mount| mount.directory = None);
 }
 
 /// Returns the folder that holds this computer's own showfiles, with their drafts, backups and
@@ -167,25 +213,12 @@ pub fn show_storage_root() -> Option<PathBuf> {
 /// Returns whether the open show is stored in the failover folder rather than with this
 /// computer's own showfiles.
 pub fn show_storage_is_failover() -> bool {
-    SHOW_STORAGE_IS_FAILOVER.load(std::sync::atomic::Ordering::Relaxed)
+    ShowMount::read(|mount| mount.failover)
 }
 
 /// Selects where the open show is stored: the failover folder, or this computer's showfiles.
 pub fn set_show_storage_failover(failover: bool) {
-    SHOW_STORAGE_IS_FAILOVER.store(failover, std::sync::atomic::Ordering::Relaxed);
-}
-
-/// Returns the process-wide active show data directory lock.
-fn active_show_data_dir_lock() -> &'static RwLock<Option<PathBuf>> {
-    ACTIVE_SHOW_DATA_DIR.get_or_init(|| RwLock::new(None))
-}
-
-/// Returns the currently mounted show data directory override when one is set.
-fn active_show_data_dir_override() -> Option<PathBuf> {
-    active_show_data_dir_lock()
-        .read()
-        .expect("active show data directory lock should not be poisoned")
-        .clone()
+    ShowMount::update(|mount| mount.failover = failover);
 }
 
 /// Returns the process-wide configured data-directory lock.

@@ -24,6 +24,9 @@ use crate::{assets::*, manifest::*};
 /// Name of a show's working draft folder.
 pub const DRAFT_DIR: &str = "draft";
 
+/// A staged checkout sits beside the draft so it can read the same immutable assets.
+pub const STAGED_DRAFT_PREFIX: &str = ".draft.tmp-";
+
 /// Private list of the files a draft holds as copies from the shared libraries. It is apart from
 /// the manifest, because a copy has no stored file until a save succeeds, and because a draft that
 /// is saved under a new name starts with a new manifest.
@@ -79,7 +82,13 @@ pub fn resolve(root: &Path, name: &str) -> io::Result<(PathBuf, PathBuf)> {
     {
         let show = root
             .parent()
-            .filter(|_| root.ends_with(DRAFT_DIR))
+            .filter(|_| {
+                root.ends_with(DRAFT_DIR)
+                    || root
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .is_some_and(|name| name.starts_with(STAGED_DRAFT_PREFIX))
+            })
             .ok_or_else(|| io::Error::other("Invalid draft location"))?;
         let assets = show.join(ASSETS);
         let object = assets.join(&asset.file);

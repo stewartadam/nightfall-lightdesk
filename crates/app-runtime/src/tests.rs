@@ -2849,3 +2849,4 @@ mod rerun_safety;
 mod schedule_split;
 mod timeline_undo;
 mod undo_groups;
+mod world_swap_assets;

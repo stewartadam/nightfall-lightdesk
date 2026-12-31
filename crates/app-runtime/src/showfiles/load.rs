@@ -110,7 +110,7 @@ pub fn load_showfile_into_world(
 ) -> Result<(), String> {
     let showfile_name = showfile_name.map(str::to_string);
     let loaded_showfile_name = showfile_name.clone();
-    let snapshot = prepare_showfile_session(&source, showfile_name.as_deref())?;
+    let (snapshot, pending) = draft::stage_showfile_session(&source, showfile_name.as_deref())?;
     #[cfg(feature = "fixture-library")]
     if let Some(mut library) =
         world.get_resource_mut::<nightfall_fixture_library::manager::FixtureLibraryManager>()
@@ -119,18 +119,20 @@ pub fn load_showfile_into_world(
             .set_showfile_directory(nightfall::active_show_data_dir())
             .map_err(|error| error.to_string())?;
     }
+    let pending =
+        pending.unwrap_or_else(|| staging::PendingDraft::Resume(Box::new(snapshot.clone())));
     let load_result = world
-        .run_system_once(
-            move |mut showfile_load_state: ShowfileLoadState, mut commands: Commands| {
-                load_showfile_snapshot_from_state(
-                    snapshot.clone(),
-                    &mut showfile_load_state,
-                    &mut commands,
-                )
+        .run_system_once_with(
+            |In(snapshot): In<ShowfileSnapshot>,
+             mut showfile_load_state: ShowfileLoadState,
+             mut commands: Commands| {
+                load_showfile_snapshot_from_state(snapshot, &mut showfile_load_state, &mut commands)
             },
+            snapshot,
         )
         .map_err(|error| format!("failed to run showfile load system: {}", error))?;
     load_result?;
+    world.insert_resource(pending);
 
     if let Some(mut current_showfile) = world.get_resource_mut::<CurrentShowfile>() {
         current_showfile.set_name(loaded_showfile_name.as_deref())?;

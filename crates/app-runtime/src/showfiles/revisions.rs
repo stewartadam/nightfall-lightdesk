@@ -255,7 +255,6 @@ pub(super) fn checkout(
     owns_draft: bool,
     draft: &Path,
 ) -> io::Result<()> {
-    fs::create_dir(draft)?;
     let mut shared = Assets::new();
     let mut copies = LibraryCopies::new();
     for (name, stored) in &manifest.assets {

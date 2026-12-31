@@ -15,7 +15,7 @@ use bevy_state::{
 use nightfall_engine::prelude::AppState;
 use uuid::Uuid;
 
-use crate::{WorldBootstrap, WorldFactory};
+use crate::{WorldBootstrap, WorldFactory, showfiles::CandidateShowStorage};
 
 /// Runtime command/event processing state around world swap boundaries.
 #[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -191,7 +191,7 @@ impl SwapOrchestrator {
         bootstrap: WorldBootstrap,
         warm_up_ticks: usize,
     ) -> Result<App, String> {
-        let mut staged_app = factory.build(bootstrap)?;
+        let mut staged_app = factory.build_candidate(bootstrap)?;
         // Keep staged worlds output-quiet until commit, including optional warm-up ticks.
         set_runtime_paused(&mut staged_app, true);
         factory.warm_up(&mut staged_app, warm_up_ticks);
@@ -199,10 +199,21 @@ impl SwapOrchestrator {
     }
 
     /// Atomically swap the active app with a staged app.
-    pub fn swap(&mut self, mut staged_app: App) -> App {
+    pub fn swap(&mut self, staged_app: App) -> Result<App, String> {
+        self.commit_after_staging(staged_app, |_| {})
+    }
+
+    /// Install the draft as the last fallible step before acknowledging and enabling output.
+    fn commit_after_staging(
+        &mut self,
+        mut staged_app: App,
+        before_commit: impl FnOnce(&mut App),
+    ) -> Result<App, String> {
         ensure_runtime_resources(&mut staged_app);
+        CandidateShowStorage::promote(&mut staged_app)?;
+        before_commit(&mut self.active_app);
         set_runtime_paused(&mut staged_app, false);
-        std::mem::replace(&mut self.active_app, staged_app)
+        Ok(std::mem::replace(&mut self.active_app, staged_app))
     }
 
     /// Stage a world, invoke a callback while the current app is still active, then swap.
@@ -222,58 +233,37 @@ impl SwapOrchestrator {
     where
         F: FnOnce(&mut App),
     {
-        let previous_app_state = app_state(&mut self.active_app);
-        self.active_app.insert_state(AppState::ShowLoading);
-        set_runtime_paused(&mut self.active_app, true);
-
-        let mut staged_app = match self.stage_world(factory, bootstrap, warm_up_ticks) {
-            Ok(staged_app) => staged_app,
-            Err(error) => {
-                set_runtime_paused(&mut self.active_app, false);
-                self.active_app.insert_state(previous_app_state);
-                return Err(error);
-            }
-        };
-
-        ensure_runtime_resources(&mut staged_app);
-        before_commit(&mut self.active_app);
-        Ok(self.swap(staged_app))
+        self.try_swap(
+            |orchestrator| orchestrator.stage_world(factory, bootstrap, warm_up_ticks),
+            before_commit,
+        )
     }
 
+    /// Exercises the swap with a test app that has no device plugins.
     #[cfg(test)]
-    fn stage_and_swap_with<F>(&mut self, stage: F) -> Result<App, String>
-    where
-        F: FnMut() -> Result<App, String>,
-    {
-        self.stage_and_swap_with_before_commit_with(stage, |_| {})
-    }
-
-    #[cfg(test)]
-    fn stage_and_swap_with_before_commit_with<F, G>(
+    fn stage_and_swap_with(
         &mut self,
-        mut stage: F,
-        before_commit: G,
-    ) -> Result<App, String>
-    where
-        F: FnMut() -> Result<App, String>,
-        G: FnOnce(&mut App),
-    {
+        stage: impl FnOnce() -> Result<App, String>,
+    ) -> Result<App, String> {
+        self.try_swap(|_| stage(), |_| {})
+    }
+
+    /// Restore the outgoing world on either a staging error or a failed draft installation.
+    fn try_swap(
+        &mut self,
+        stage: impl FnOnce(&Self) -> Result<App, String>,
+        before_commit: impl FnOnce(&mut App),
+    ) -> Result<App, String> {
         let previous_app_state = app_state(&mut self.active_app);
         self.active_app.insert_state(AppState::ShowLoading);
         set_runtime_paused(&mut self.active_app, true);
 
-        let mut staged_app = match stage() {
-            Ok(staged_app) => staged_app,
-            Err(error) => {
-                set_runtime_paused(&mut self.active_app, false);
-                self.active_app.insert_state(previous_app_state);
-                return Err(error);
-            }
-        };
-
-        ensure_runtime_resources(&mut staged_app);
-        before_commit(&mut self.active_app);
-        Ok(self.swap(staged_app))
+        let result = stage(self).and_then(|app| self.commit_after_staging(app, before_commit));
+        if result.is_err() {
+            set_runtime_paused(&mut self.active_app, false);
+            self.active_app.insert_state(previous_app_state);
+        }
+        result
     }
 }
 
@@ -436,8 +426,8 @@ mod tests {
         let callback_marker = std::cell::Cell::new(None);
         let callback_state = std::cell::Cell::new(None);
         let _previous_app = orchestrator
-            .stage_and_swap_with_before_commit_with(
-                || {
+            .try_swap(
+                |_| {
                     let mut staged = App::new();
                     staged.insert_resource(Marker("staged"));
                     Ok(staged)
