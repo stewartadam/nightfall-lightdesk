@@ -37,6 +37,10 @@ const FRAME_TIME: Duration = Duration::from_millis(25);
 /// still running when the comparison happens is at the same point on both.
 const SETTLE_UPDATES: usize = 12;
 
+/// Messages that list the host's audio devices. Each desk finds them on background threads in
+/// wall-clock time, so they can arrive during different commands on the two desks.
+const HOST_DEVICE_MESSAGES: [&str; 2] = ["AudioInputDevices", "AvailableAudioDevices"];
+
 /// Whether a desk forces an extra run of `ApplyCommands` into every update.
 #[derive(Resource)]
 struct ExtraRun {
@@ -137,7 +141,9 @@ impl ObservedDesk {
         }
         let mut published = BTreeMap::new();
         while let Ok(frame) = self.published.try_recv() {
-            if let Some(kind) = state_message_kind(&frame.bytes) {
+            if let Some(kind) = state_message_kind(&frame.bytes)
+                && !HOST_DEVICE_MESSAGES.contains(&kind.as_str())
+            {
                 *published.entry(kind).or_default() += 1;
             }
         }
@@ -196,7 +202,8 @@ impl ObservedDesk {
 struct Observation {
     /// The command's result, if it finished.
     outcome: Option<CommandOutcome>,
-    /// State messages published to clients while the command settled, counted by kind.
+    /// State messages published to clients while the command settled, counted by kind, without
+    /// [`HOST_DEVICE_MESSAGES`].
     published: BTreeMap<String, usize>,
 }
 
