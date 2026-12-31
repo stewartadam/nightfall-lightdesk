@@ -12,6 +12,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use bevy_ecs::prelude::*;
+use nightfall_engine::prelude::DataRevision;
 use uuid::Uuid;
 
 use crate::preview::{RigImportOptions, RigImportPreview};
@@ -48,6 +49,16 @@ pub struct StagedImport {
     pub options: RigImportOptions,
     /// What the preview showed, carrying the plan ID.
     pub preview: RigImportPreview,
+    /// Provider history at preview time, including changes invisible in the preview.
+    pub(crate) revisions: ShowRevisions,
+}
+
+/// Positions in the change journals of the providers an import writes to.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ShowRevisions {
+    pub(crate) fixtures: DataRevision,
+    pub(crate) groups: DataRevision,
+    pub(crate) scenery: DataRevision,
 }
 
 impl RigImportSessions {
@@ -82,11 +93,12 @@ impl RigImportSessions {
 
     /// Keeps `preview` as the session's plan under a new plan ID, replacing any earlier plan,
     /// and returns the preview carrying that ID. Returns `None` when the session is gone.
-    pub fn stage(
+    pub(crate) fn stage(
         &self,
         session: Uuid,
         options: RigImportOptions,
         mut preview: RigImportPreview,
+        revisions: ShowRevisions,
     ) -> Option<RigImportPreview> {
         let mut sessions = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if !sessions.rigs.contains_key(&session) {
@@ -99,9 +111,16 @@ impl RigImportSessions {
                 session,
                 options,
                 preview: preview.clone(),
+                revisions,
             },
         );
         Some(preview)
+    }
+
+    /// Invalidates the previous plan when a new preview could not be built.
+    pub(crate) fn unstage(&self, session: Uuid) {
+        let mut sessions = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        sessions.staged.remove(&session);
     }
 
     /// Returns the plan staged under `plan` with its rig, or `None` when the plan is unknown

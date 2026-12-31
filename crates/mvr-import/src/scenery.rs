@@ -19,7 +19,8 @@ use nightfall_fixtures::prelude::FixturePlacement;
 use nightfall_object_library::manager::encode_showfile_object_path;
 use uuid::Uuid;
 
-use crate::plan::same_placement;
+use crate::ids;
+use crate::plan::{IdExhausted, same_placement};
 use crate::preview::{RigImportOptions, RigSceneryKind, SceneryImportStatus, SceneryPreview};
 use crate::rig::{RigFile, RigScenery};
 
@@ -78,9 +79,13 @@ pub struct SceneryPlan {
 /// New objects are numbered after the highest scene object ID in use. An object already in
 /// the show is renamed only when the file names it, and moved or given the new model only
 /// when it differs; with updates turned off it is left alone.
-pub fn plan_scenery(rig: &RigFile, show: &ShowScenery, options: &RigImportOptions) -> SceneryPlan {
+pub fn plan_scenery(
+    rig: &RigFile,
+    show: &ShowScenery,
+    options: &RigImportOptions,
+) -> Result<SceneryPlan, IdExhausted> {
     let mut plan = SceneryPlan::default();
-    let mut next_id = show.ids.iter().max().copied().unwrap_or(0);
+    let mut ids = ids::after_highest(&show.ids);
     let mut counts: HashMap<&str, u32> = HashMap::new();
     for (index, scenery) in rig.scenery.iter().enumerate() {
         let label = scenery_label(scenery, &mut counts);
@@ -140,11 +145,11 @@ pub fn plan_scenery(rig: &RigFile, show: &ShowScenery, options: &RigImportOption
                 };
             }
             None => {
-                next_id = next_id.saturating_add(1);
-                preview.scene_object_id = Some(next_id);
+                let id = ids.next().ok_or(IdExhausted::Scenery)?;
+                preview.scene_object_id = Some(id);
                 plan.objects.push(PlannedScenery {
                     index,
-                    id: next_id,
+                    id,
                     label: Some(label),
                     existing: false,
                     bundle,
@@ -154,7 +159,7 @@ pub fn plan_scenery(rig: &RigFile, show: &ShowScenery, options: &RigImportOption
         }
         plan.previews.push(preview);
     }
-    plan
+    Ok(plan)
 }
 
 impl ShowScenery {
