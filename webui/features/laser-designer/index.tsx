@@ -18,7 +18,10 @@ import { Button } from "../../components/ui/visual-language/button";
 import { applyBuiltinPattern } from "../../lib/laser-library";
 import { stopVirtualLasers, virtualLaserCounts } from "../../lib/laser-output";
 import { laserReferenceScan } from "../../lib/laser-reference-scan";
-import { inspectLaserScan } from "../../lib/laser-scan-inspector";
+import {
+  defaultTiming,
+  inspectLaserScan,
+} from "../../lib/laser-scan-inspector";
 import { useStore } from "../../lib/use-nanostore";
 import { loadWasmBridge } from "../../lib/wasm-module";
 import { fixtures, pushToast } from "../../state/appStores";
@@ -26,6 +29,7 @@ import { workspaceOverlay } from "../../state/layout-switcher";
 import { LibraryEditor } from "./library-editor";
 import { LivePool } from "./live-pool";
 import { patterns, trace } from "./paths";
+import { VectorEditor } from "./vector-editor";
 import "./laser-designer.css";
 
 /** Plot projector coordinates with Y up, using a moving highlight in the pattern pool. */
@@ -133,7 +137,11 @@ export function LaserDesigner() {
     if (values.some((count) => count < 0)) return "Simulation inhibited";
     return `Virtual DAC · ${values.filter((count) => count > 0).length}/${values.length} active`;
   });
-  const [view, setView] = createSignal<"scan" | "edit" | "live">("scan");
+  const [view, setView] = createSignal<"scan" | "edit" | "live" | "vector">(
+    "scan",
+  );
+  const [timing, setTiming] = createSignal(defaultTiming);
+  const [ideal, setIdeal] = createSignal(false);
   const [pending, setPending] = createSignal(false);
   const [ready, setReady] = createSignal(false);
   const [error, setError] = createSignal(false);
@@ -162,13 +170,15 @@ export function LaserDesigner() {
           Number(pps()),
           Number(target()),
           exclusion(),
+          timing(),
         )
       : null,
   );
   /** Preserve the distinction between a fully blocked shape and a rejected point budget. */
   const issue = createMemo(() => {
     const draft = scan();
-    if (!draft) return "Enter positive whole numbers for both rates.";
+    if (!draft)
+      return "Use whole numbers, positive rates and 0–32 blanking points.";
     if (draft.required > draft.budget) return "Over budget";
     if (!draft.samples.length || draft.blanked === draft.required)
       return "Fully masked";
@@ -243,6 +253,7 @@ export function LaserDesigner() {
           onChange={setView}
           options={[
             { value: "scan", label: "Scan inspector" },
+            { value: "vector", label: "Vector editor" },
             { value: "edit", label: "Patterns & layers" },
             { value: "live", label: "Live pool" },
           ]}
@@ -264,6 +275,7 @@ export function LaserDesigner() {
           </p>
         }
       >
+        <VectorEditor active={view() === "vector"} />
         <LibraryEditor
           active={view() === "edit"}
           projectors={projectors()}
@@ -308,7 +320,12 @@ export function LaserDesigner() {
               <Show when={scan()}>
                 {(draft) => (
                   <ScanPlot
-                    samples={draft().samples}
+                    samples={
+                      ideal() && !exclusion() && !issue()
+                        ? (laserReferenceScan(selected().key) ??
+                          draft().samples)
+                        : draft().samples
+                    }
                     travel={travel()}
                     points={points()}
                     exclusion={exclusion()}
@@ -343,6 +360,14 @@ export function LaserDesigner() {
                 />
                 Preview exclusion
               </label>
+              <label class="flex items-center gap-2">
+                <Checkbox
+                  checked={ideal() && !exclusion() && !issue()}
+                  disabled={exclusion() || !!issue()}
+                  onChange={(e) => setIdeal(e.currentTarget.checked)}
+                />
+                Source vertices
+              </label>
             </div>
           </div>
           <div class="flex flex-col gap-3 overflow-auto p-4">
@@ -365,6 +390,44 @@ export function LaserDesigner() {
                 onInput={(e) => setTarget(e.currentTarget.value)}
               />
             </label>
+            <details>
+              <summary class="cursor-pointer">Timing preview</summary>
+              <For each={["blankBefore", "blankAfter"] as const}>
+                {(key) => (
+                  <label class="grid gap-1">
+                    {key === "blankBefore" ? "Blank before" : "Blank after"}{" "}
+                    (pts)
+                    <Input
+                      type="number"
+                      min="0"
+                      max="32"
+                      value={timing()[key]}
+                      onInput={(e) =>
+                        setTiming({
+                          ...timing(),
+                          [key]: e.currentTarget.valueAsNumber,
+                        })
+                      }
+                    />
+                  </label>
+                )}
+              </For>
+              <label class="flex items-center gap-2">
+                <Checkbox
+                  checked={timing().cornerDwell}
+                  onChange={(e) =>
+                    setTiming({
+                      ...timing(),
+                      cornerDwell: e.currentTarget.checked,
+                    })
+                  }
+                />
+                Corner dwell
+              </label>
+              <Button onClick={() => setTiming(defaultTiming)}>
+                Reset timing
+              </Button>
+            </details>
             <Show when={scan()}>
               {(inspection) => (
                 <dl class="nf-laser-metrics">
@@ -379,6 +442,8 @@ export function LaserDesigner() {
                   </dd>
                   <dt>Blanked points</dt>
                   <dd>{inspection().blanked}</dd>
+                  <dt>Timing points</dt>
+                  <dd>{inspection().compensation}</dd>
                   <dt>Max dwell</dt>
                   <dd>{inspection().maxDwell} pts</dd>
                   <dt>Cycle time</dt>
@@ -402,7 +467,7 @@ export function LaserDesigner() {
             <p class="text-xs text-neutral-400">
               {exclusion()
                 ? "The exclusion is a preview only. It changes no output settings. Turn it off to apply the pattern."
-                : "Switches to a single shape. Layers stay saved and intensity stays unchanged. Rates are for inspection only."}
+                : "Applies the shape only. Layers stay saved and intensity stays unchanged. Rates and timing are for inspection only."}
             </p>
           </div>
         </div>

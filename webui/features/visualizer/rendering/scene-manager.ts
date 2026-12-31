@@ -93,6 +93,12 @@ export class SceneManager {
   private readonly laserColors = new Map<string, LaserColor & LaserControls>();
   private laserFrame?: LaserFrame;
   private playbackLibrary?: LaserLibrary;
+  private laserPersistence = false;
+
+  /** Allow inspection of one processed scan without any accumulated light. */
+  setLaserPersistence(enabled: boolean): void {
+    this.laserPersistence = enabled;
+  }
 
   /** Keep the authored library distinct from an atomic playback snapshot. */
   setLaserFrame(frame: LaserFrame | undefined, library?: LaserLibrary): void {
@@ -161,6 +167,7 @@ export class SceneManager {
         this.laserColors,
         this.playbackLibrary,
         (values?.ShowTimeMs ?? frame?.published_ms ?? 0) / 1000,
+        this.laserPersistence,
       );
       if (
         instance.group.visible &&
@@ -601,6 +608,8 @@ export class SceneManager {
       uid,
       instance,
     ] of this.fixtureManager.getAllFixtureInstances()) {
+      // Only the dedicated playback stream owns laser state and its motion history.
+      if (instance.laserData) continue;
       const elementOutputs = parametersImmediate.get(uid);
       if (!elementOutputs) continue;
 

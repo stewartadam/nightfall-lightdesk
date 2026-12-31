@@ -25,7 +25,7 @@ import { resolvedSpatialSelection } from "./resolved-selection";
 export type { LaserLayer, LaserProjector };
 /** Shape names are checked by the engine at the command and showfile boundaries. */
 export type LaserPattern = Omit<StoredPattern, "shape"> & {
-  shape: LaserReferencePattern;
+  shape: LaserReferencePattern | "vector";
 };
 export interface LaserLibrary {
   patterns: LaserPattern[];

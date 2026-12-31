@@ -8,8 +8,50 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { inspectLaserScan } from "./laser-scan-inspector";
+import {
+  defaultTiming,
+  inspectLaserScan,
+  inspectVector,
+} from "./laser-scan-inspector";
 import { loadWasmBridge } from "./wasm-module";
+
+/** The bridge must neither wrap timing values nor join adjacent colored strokes. */
+test("blank travel between two differently colored strokes stays dark", async () => {
+  await loadWasmBridge();
+  const paths = [
+    [
+      { x: -1, y: 0, rgb: 0xff0000 },
+      { x: -0.25, y: 0, rgb: 0xff0000 },
+    ],
+    [
+      { x: 0.25, y: 0, rgb: 0x0000ff },
+      { x: 1, y: 0, rgb: 0x0000ff },
+    ],
+  ];
+  const scan = inspectVector(paths, 30000, 30, {
+    ...defaultTiming,
+    blankBefore: 2,
+    blankAfter: 3,
+  });
+  assert.ok(scan?.colors);
+  assert.equal(scan.strokes, 2);
+  assert.equal(scan.compensation, 10);
+  for (let i = 0; i < scan.samples.length; i += 3) {
+    const x: number = scan.samples[i];
+    const dark: boolean = scan.samples[i + 2] === 1;
+    if (Math.abs(x) < 0.25) assert.ok(dark);
+    assert.deepEqual(
+      [...scan.colors.slice(i, i + 3)],
+      dark ? [0, 0, 0] : x < 0 ? [255, 0, 0] : [0, 0, 255],
+    );
+  }
+  for (const blankAfter of [-1, 1.5, 33, NaN]) {
+    assert.equal(
+      inspectVector(paths, 30000, 30, { ...defaultTiming, blankAfter }),
+      null,
+    );
+  }
+});
 
 /** Exercise the production WASM boundary including ownership and blanking. */
 test("the inspector preserves the entire return move or rejects the cycle", async () => {

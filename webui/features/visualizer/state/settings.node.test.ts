@@ -81,12 +81,14 @@ test("visualizer setting atoms persist updates into the legacy storage key", asy
 
   settings.visualizerQualityPreset.set("high");
   settings.visualizerDarkness.set(25);
+  settings.visualizerLaserPersistence.set(true);
   settings.visualizerSnapPointsEnabled.set(true);
 
   const stored = JSON.parse(getTestStorage()[STORAGE_KEY]);
 
   assert.equal(stored.qualityPreset, "high");
   assert.equal(stored.darkness, 25);
+  assert.equal(stored.laserPersistence, true);
   assert.equal(stored.snapPointsEnabled, true);
   assert.equal(stored.highlightSelection, true);
 });

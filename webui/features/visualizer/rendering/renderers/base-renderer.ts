@@ -280,6 +280,12 @@ export abstract class BaseVisualizerRenderer implements IVisualizerRenderer {
   }
   /** Changes ambient rig visibility without changing fixture output. */
   abstract setDarkness(darkness: number): void;
+  protected laserPersistence = false;
+  /** Retain the preference when the scene is being reconstructed. */
+  setLaserPersistence(enabled: boolean): void {
+    this.laserPersistence = enabled;
+    this.sceneManager?.setLaserPersistence(enabled);
+  }
   abstract setOrbitTargetIndicatorEnabled(enabled: boolean): void;
 
   setSnapPointsEnabled(enabled: boolean): void {

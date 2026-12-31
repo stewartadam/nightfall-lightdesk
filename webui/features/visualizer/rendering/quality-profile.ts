@@ -48,6 +48,8 @@ export interface QualityProfile {
   readonly adaptiveAtmosphereResolution: boolean;
   /** Scale on luminous faces driven at EMITTER_RADIANCE, keeping unbloomed faces from clipping. */
   readonly emitterDisplayGain: number;
+  /** Laser depth texels per side and retained earlier scan poses. */
+  readonly laser: { readonly mapSize: number; readonly trailSamples: number };
 }
 
 /** Scale on HDR emitter faces when no bloom pass spreads their excess energy. */
@@ -57,6 +59,7 @@ const UNBLOOMED_EMITTER_DISPLAY_GAIN =
 const QUALITY_PROFILES: Record<VisualizerQualityPreset, QualityProfile> = {
   low: {
     preset: "low",
+    laser: { mapSize: 512, trailSamples: 1 },
     beamStyle: { kind: "schematic-cone", segments: 12 },
     gobos: false,
     prismFacets: false,
@@ -69,6 +72,7 @@ const QUALITY_PROFILES: Record<VisualizerQualityPreset, QualityProfile> = {
   },
   medium: {
     preset: "medium",
+    laser: { mapSize: 1024, trailSamples: 3 },
     // Shaded surfaces reveal faceting, so medium spends more segments than the flat schematic cone.
     beamStyle: { kind: "shaded-cone", segments: 48 },
     gobos: false,
@@ -82,6 +86,7 @@ const QUALITY_PROFILES: Record<VisualizerQualityPreset, QualityProfile> = {
   },
   high: {
     preset: "high",
+    laser: { mapSize: 2048, trailSamples: 5 },
     beamStyle: { kind: "volumetric" },
     gobos: true,
     prismFacets: true,

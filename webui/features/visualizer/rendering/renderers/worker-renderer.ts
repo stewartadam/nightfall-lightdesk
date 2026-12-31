@@ -381,6 +381,11 @@ export class WorkerRendererProxy implements IVisualizerRenderer {
     this.liveApi?.setDarkness(darkness);
   }
 
+  /** Apply the same laser inspection preference as the main-thread renderer. */
+  setLaserPersistence(enabled: boolean): void {
+    this.liveApi?.setLaserPersistence(enabled);
+  }
+
   setOrbitTargetIndicatorEnabled(enabled: boolean): void {
     this.orbitTargetIndicatorEnabled = enabled;
     this.liveApi?.setOrbitTargetIndicatorEnabled(enabled);
@@ -712,6 +717,7 @@ class WorkerRenderer extends BaseVisualizerRenderer {
     // Create scene manager (handles fixtures, beams, selection)
     this.sceneManager = new SceneManager(this.scene, profile);
     this.sceneManager.setSceneObjectsVisible(this.sceneObjectsVisible);
+    this.sceneManager.setLaserPersistence(this.laserPersistence);
     // Create debug overlays (from base class)
     this.initDebugOverlays();
     setOutlineSelectedObjects(
@@ -1135,6 +1141,9 @@ const workerApi = {
     renderer.setSceneObjectsVisible(visible),
   /** Applies the main thread's persisted environment preference. */
   setDarkness: (darkness: number) => renderer.setDarkness(darkness),
+  /** Toggle optical trail rendering independently of show output. */
+  setLaserPersistence: (enabled: boolean) =>
+    renderer.setLaserPersistence(enabled),
   setOrbitTargetIndicatorEnabled: (enabled: boolean) =>
     renderer.setOrbitTargetIndicatorEnabled(enabled),
   setSnapPointsEnabled: (enabled: boolean) =>

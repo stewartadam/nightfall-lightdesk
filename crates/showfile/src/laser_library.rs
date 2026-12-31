@@ -391,6 +391,8 @@ mod tests {
             id: PatternId(Uuid::from_u128(1)),
             name: "Blue tunnel".to_owned(),
             shape: "tunnel".to_owned(),
+            strokes: None,
+            timing: None,
             scale: 80.0,
             rotation: 45.0,
         };

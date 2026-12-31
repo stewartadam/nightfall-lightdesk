@@ -46,6 +46,71 @@ test("four virtual projectors follow a quantized reference show", async ({
   await verifyReferenceShow(page);
 });
 
+/** Follow an edited scan from generation through timing and assignment in the shared pool. */
+test("vector paths expose timing, transitions and layer cost", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(240000);
+  await openEmbeddedDemo(page);
+  await patchProjectors(page);
+  await page
+    .getByRole("group", { name: "Layout switcher" })
+    .getByRole("button", { name: "Laser Designer" })
+    .click();
+  const designer = page.getByRole("region", { name: "Laser Designer" });
+  await designer.getByRole("radio", { name: "Vector editor" }).click();
+  const editor = designer.locator(".nf-laser-workspace:visible");
+  const rate = editor.locator("dt:text-is('Refresh') + dd");
+  const dwell = editor.locator("dt:text-is('Max dwell') + dd");
+  await expect(rate).toBeVisible();
+  const initial = await rate.innerText();
+  const before = await dwell.innerText();
+  await editor.getByRole("checkbox", { name: "Corner dwell" }).click();
+  await expect(rate).not.toHaveText(initial);
+  await expect(dwell).not.toHaveText(before);
+  await editor.getByRole("button", { name: "Save vector" }).click();
+  await expect(
+    editor.getByRole("combobox", { name: "Saved vector" }),
+  ).not.toHaveValue("");
+  await page.screenshot({ path: testInfo.outputPath("vector.png") });
+  await editor.getByRole("button", { name: "New drawing" }).click();
+  await editor
+    .getByRole("combobox", { name: "Generator" })
+    .selectOption({ label: "Arc" });
+  await editor.getByRole("button", { name: "Generate", exact: true }).click();
+  await editor
+    .getByRole("combobox", { name: "Transition target" })
+    .selectOption({ label: "Pentagon" });
+  await editor.getByRole("button", { name: "Preview transition" }).click();
+  await editor.getByRole("button", { name: "Pause transition" }).click();
+  await editor
+    .getByRole("combobox", { name: "Transition target" })
+    .selectOption("");
+  await editor.locator("input[type=file]").setInputFiles({
+    name: "split.svg",
+    mimeType: "image/svg+xml",
+    buffer: Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0 L100 100 M0 100 L100 0" stroke="#44ffdd" fill="none"/></svg>',
+    ),
+  });
+  await expect(
+    editor
+      .getByRole("combobox", { name: "Stroke", exact: true })
+      .locator("option"),
+  ).toHaveCount(2);
+  await expect(editor.locator("input[type=color]")).toHaveValue("#44ffdd");
+  await editor.getByRole("button", { name: "View scan" }).click();
+  await page.screenshot({ path: testInfo.outputPath("processed.png") });
+  await designer.getByRole("radio", { name: "Patterns & layers" }).click();
+  await designer
+    .getByRole("combobox", { name: "Virtual projector" })
+    .selectOption({ index: 1 });
+  await designer.getByRole("button", { name: "Pentagon" }).click();
+  await designer.getByRole("button", { name: "Add layer" }).click();
+  await expect(designer.locator("[data-layer-cost]")).toContainText("dwell");
+  await page.screenshot({ path: testInfo.outputPath("cost.png") });
+});
+
 /** Edit two instances of one saved shape and verify cue recall restores layered playback. */
 test(
   "saved laser layers animate independently and survive cue recall",
@@ -154,6 +219,12 @@ test(
     await submitCommand(page, "redo");
     await expect(phase).toHaveValue("45");
     await close.click();
+    await panel
+      .getByRole("button", { name: "Enable laser persistence" })
+      .click();
+    await expect(
+      panel.getByRole("button", { name: "Disable laser persistence" }),
+    ).toBeVisible();
     const dark = cyanPixels(await panel.screenshot());
     await submitCommand(page, `fix ${fixture.id} @ 100`);
     await submitCommand(page, `store cue ${seq}.1`);
@@ -176,6 +247,9 @@ test(
         { timeout: 30000 },
       )
       .toBeGreaterThan(dark + 1000);
+    await panel
+      .getByRole("button", { name: "Disable laser persistence" })
+      .click();
     await submitCommand(page, "clear");
     expect(errors).toEqual([]);
   },

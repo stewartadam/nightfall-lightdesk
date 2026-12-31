@@ -17,6 +17,7 @@ import { LightbulbIcon } from "@squidlab/phosphor-solid/lightbulb";
 import { PlusIcon } from "@squidlab/phosphor-solid/plus";
 import { RulerIcon } from "@squidlab/phosphor-solid/ruler";
 import { SelectionIcon } from "@squidlab/phosphor-solid/selection";
+import { ShootingStarIcon } from "@squidlab/phosphor-solid/shooting-star";
 import { SunIcon } from "@squidlab/phosphor-solid/sun";
 import { TrashIcon } from "@squidlab/phosphor-solid/trash";
 import { VideoCameraIcon } from "@squidlab/phosphor-solid/video-camera";
@@ -28,7 +29,7 @@ import { v4 as uuidv4 } from "uuid";
  * Tooltips include the panel-local shortcut for each action.
  */
 
-import { type Component, createSignal } from "solid-js";
+import { type Component, createMemo, createSignal, Show } from "solid-js";
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -64,6 +65,7 @@ import { useObjectPatchWizard } from "../../object-library";
 import { usePatchWizard } from "../../patch";
 import { useVisualizerContext } from "../context/visualizer-context";
 import type { VisualizerInteractionMode } from "../rendering/renderers/renderer-api";
+import { visualizerLaserPersistence } from "../state/settings";
 
 /**
  * Primary interaction tools in toolbar display order.
@@ -111,6 +113,13 @@ export const VisualizerToolToolbar: Component = () => {
     visualizerSceneObjectSelection,
   );
   const $fixtures = useSharedStore(fixtures);
+  const persistence = useStore(visualizerLaserPersistence);
+  /** Keep the scanner inspection control out of ordinary lighting layouts. */
+  const hasLasers = createMemo(() =>
+    Object.values($fixtures()).some(
+      (fixture) => fixture.layout === "virtual-laser",
+    ),
+  );
   const $sceneObjects = useSharedStore(sceneObjects);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = createSignal(false);
 
@@ -291,6 +300,26 @@ export const VisualizerToolToolbar: Component = () => {
             >
               <SunIcon class="size-4" aria-hidden />
             </ToggleToolbarButton>
+
+            <Show when={hasLasers()}>
+              <ToggleToolbarButton
+                label={
+                  persistence()
+                    ? "Disable laser persistence"
+                    : "Enable laser persistence"
+                }
+                pressed={persistence()}
+                onClick={() =>
+                  setStoreAction(
+                    visualizerLaserPersistence,
+                    "Toggle laser persistence",
+                    !persistence(),
+                  )
+                }
+              >
+                <ShootingStarIcon class="size-4" aria-hidden />
+              </ToggleToolbarButton>
+            </Show>
 
             <ToggleToolbarButton
               label={`${context.showLabels() ? "Hide Labels" : "Show Labels"} (L)`}

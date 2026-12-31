@@ -8,13 +8,22 @@
 
 import type { LaserLayer, LaserLibrary } from "./laser-library";
 import {
-  inspectLaserScan,
+  inspectPattern,
   type LaserScanInspection,
 } from "./laser-scan-inspector";
 
 /** Virtual scan timing shared by the Designer and Visualizer. */
 const POINT_RATE = 30_000;
 const REFRESH = 30;
+
+/** Charge each return to the source layer, including the last-to-first seam. */
+export interface LayerCost {
+  id: string;
+  points: number;
+  travel: number;
+  blanked: number;
+  dwell: number;
+}
 
 /** Preserve every sample of the optimized shape. Uniform scaling only shortens moves. */
 function transform(samples: Float32Array, scale: number, angle: number) {
@@ -37,9 +46,10 @@ export function inspectLaserLayers(
   library: LaserLibrary,
   layers: LaserLayer[],
   seconds: number,
-): LaserScanInspection | null {
+): (LaserScanInspection & { layers: LayerCost[] }) | null {
   if (!Number.isFinite(seconds) || layers.length > 8) return null;
   const scans: {
+    id: string;
     scan: LaserScanInspection;
     speed: number;
     radius: number;
@@ -51,7 +61,7 @@ export function inspectLaserLayers(
     if (!pattern || ids.has(layer.id)) return null;
     ids.add(layer.id);
     if (!layer.intensity) continue;
-    const scan = inspectLaserScan(pattern.shape, POINT_RATE, REFRESH);
+    const scan = inspectPattern(pattern, POINT_RATE, 1);
     if (!scan?.samples.length) return null;
     // Use unrounded relative phase for timing. Float32 display coordinates
     // can move a constant-length jump across a sample boundary mid-rotation.
@@ -65,15 +75,25 @@ export function inspectLaserLayers(
       pattern.scale / 100,
       pattern.rotation + layer.phase + layer.speed * 6 * seconds,
     );
-    scans.push({ scan, speed: layer.speed, radius, angle });
+    scans.push({ id: layer.id, scan, speed: layer.speed, radius, angle });
   }
 
   let blanked = 0;
   let maxDwell = 0;
   const points: number[] = [];
+  const colors: number[] = [];
+  const costs: LayerCost[] = [];
   for (const [i, current] of scans.entries()) {
     const { scan } = current;
-    points.push(...scan.samples);
+    for (let j = 0; j < scan.samples.length; j += 3) {
+      points.push(scan.samples[j], scan.samples[j + 1], scan.samples[j + 2]);
+      const level = scan.samples[j + 2] ? 0 : 255;
+      colors.push(
+        scan.colors?.[j] ?? level,
+        scan.colors?.[j + 1] ?? level,
+        scan.colors?.[j + 2] ?? level,
+      );
+    }
     blanked += scan.blanked;
     maxDwell = Math.max(maxDwell, scan.maxDwell);
     const next = scans[(i + 1) % scans.length];
@@ -89,9 +109,18 @@ export function inspectLaserLayers(
           )
         : current.radius + next.radius;
     const intervals = Math.ceil(distance * 16);
+    const travel = Math.max(0, intervals - 1);
+    costs.push({
+      id: current.id,
+      points: scan.required + travel,
+      travel,
+      blanked: scan.blanked + travel,
+      dwell: scan.maxDwell,
+    });
     for (let step = 1; step < intervals; step++) {
       const fraction = step / intervals;
       points.push(x + (u - x) * fraction, y + (v - y) * fraction, 1);
+      colors.push(0, 0, 0);
       blanked++;
     }
   }
@@ -99,6 +128,8 @@ export function inspectLaserLayers(
   const budget = Math.floor(POINT_RATE / REFRESH);
   return {
     samples: required <= budget ? new Float32Array(points) : new Float32Array(),
+    colors: required <= budget ? new Uint8Array(colors) : new Uint8Array(),
+    layers: costs,
     required,
     budget,
     blanked,

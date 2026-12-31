@@ -238,6 +238,8 @@ export interface IVisualizerRenderer {
   setSceneObjectsVisible(visible: boolean): void;
   /** Changes ambient rig visibility without changing fixture output. */
   setDarkness(darkness: number): void;
+  /** Blend recent scan poses for laser motion, without affecting the virtual DAC. */
+  setLaserPersistence(enabled: boolean): void;
 
   /**
    * Enable or disable visualization of the current orbit target.

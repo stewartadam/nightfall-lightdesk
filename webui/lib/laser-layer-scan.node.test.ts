@@ -27,6 +27,43 @@ const fan: LaserLayer = {
 };
 const second: LaserLayer = { ...fan, id: "3".repeat(32), speed: 15 };
 
+/** Attribute both directions of blanked travel and preserve color through composition. */
+test("vector layer costs account for the entire timed cycle", async () => {
+  await loadWasmBridge();
+  const vector: LaserLibrary = {
+    ...library,
+    patterns: [
+      {
+        ...library.patterns[0],
+        shape: "vector",
+        strokes: [
+          [
+            { x: -0.5, y: 0, rgb: 0xff0000 },
+            { x: 0, y: 0.5, rgb: 0x00ff00 },
+            { x: 0.5, y: 0, rgb: 0x00ff00 },
+          ],
+        ],
+        timing: { blankBefore: 3, blankAfter: 2, cornerDwell: true },
+      },
+    ],
+  };
+  const scan = inspectLaserLayers(vector, [fan, second], 0);
+  assert.ok(scan);
+  assert.equal(scan.layers.length, 2);
+  assert.ok(scan.layers.every((layer) => layer.travel > 0));
+  assert.equal(
+    scan.layers.reduce((sum, c) => sum + c.points, 0),
+    scan.required,
+  );
+  assert.equal(
+    scan.layers.reduce((sum, c) => sum + c.blanked, 0),
+    scan.blanked,
+  );
+  assert.ok(scan.maxDwell >= 2);
+  assert.equal(scan.colors?.length, scan.samples.length);
+  assert.ok(scan.colors?.some((value, i) => i % 3 === 1 && value === 255));
+});
+
 /** One quarter turn per second moves only the second instance of a shared shape. */
 test("independent layer clocks preserve blanking at both transitions", async () => {
   await loadWasmBridge();

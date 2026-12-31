@@ -19,6 +19,7 @@ type VisualizerSettings = {
   highlightSelection: boolean;
   snapPointsEnabled: boolean;
   qualityPreset: VisualizerQualityPreset;
+  laserPersistence: boolean;
   darkness: number;
   cameraRotationMode: VisualizerCameraRotationMode;
   showOrbitTargetIndicator: boolean;
@@ -28,6 +29,7 @@ const DEFAULT_SETTINGS: VisualizerSettings = {
   highlightSelection: true,
   snapPointsEnabled: false,
   qualityPreset: "medium",
+  laserPersistence: false,
   darkness: 10,
   cameraRotationMode: "camera-locked",
   showOrbitTargetIndicator: false,
@@ -76,6 +78,7 @@ function sanitizeVisualizerSettings(value: unknown): VisualizerSettings {
     qualityPreset: isVisualizerQualityPreset(parsed.qualityPreset)
       ? parsed.qualityPreset
       : DEFAULT_SETTINGS.qualityPreset,
+    laserPersistence: parsed.laserPersistence === true,
     cameraRotationMode: isVisualizerCameraRotationMode(
       parsed.cameraRotationMode,
     )
@@ -110,6 +113,9 @@ const visualizerSettings = persistentAtom<VisualizerSettings>(
 
 const initialSettings = visualizerSettings.get();
 export const visualizerDarkness = atom(initialSettings.darkness);
+export const visualizerLaserPersistence = atom(
+  initialSettings.laserPersistence,
+);
 
 export const visualizerHighlightSelection = atom<boolean>(
   initialSettings.highlightSelection,
@@ -175,6 +181,7 @@ syncVisualizerSetting("highlightSelection", visualizerHighlightSelection);
 syncVisualizerSetting("snapPointsEnabled", visualizerSnapPointsEnabled);
 syncVisualizerSetting("qualityPreset", visualizerQualityPreset);
 syncVisualizerSetting("darkness", visualizerDarkness);
+syncVisualizerSetting("laserPersistence", visualizerLaserPersistence);
 syncVisualizerSetting("cameraRotationMode", visualizerCameraRotationMode);
 syncVisualizerSetting(
   "showOrbitTargetIndicator",
@@ -185,6 +192,8 @@ visualizerSettings.listen((settings) => {
   applyingPersistedSettings = true;
   if (visualizerDarkness.get() !== settings.darkness)
     visualizerDarkness.set(settings.darkness);
+  if (visualizerLaserPersistence.get() !== settings.laserPersistence)
+    visualizerLaserPersistence.set(settings.laserPersistence);
   if (visualizerHighlightSelection.get() !== settings.highlightSelection) {
     visualizerHighlightSelection.set(settings.highlightSelection);
   }

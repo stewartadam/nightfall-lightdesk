@@ -48,6 +48,8 @@ Median of three runs per column on Linux x86-64 with a four-core CPU quota, dev 
 | 1 | 20.03 µs | 18.24 µs | 8,784 bytes |
 | 4 | 76.33 µs | 134.38 µs | 35,136 bytes |
 
+The Phase 3 comparison used three runs of the same dev-profile example per revision on one cloud host. Median p95 went from 21.98 to 30.80 µs for one projector and from 135.75 to 142.77 µs for four. Peak sample storage remained 8,784 and 35,136 bytes respectively. This benchmark exercises the procedural rehearsal. It excludes RGB buffers for imported artwork, GPU persistence and physical transport.
+
 Occasional scheduling delays can pull the mean above the 95th percentile. Investigate a repeatable doubling of median p95 on the same host and workload, or any sample-count change without a corresponding path change. Avoid using wall-clock cutoffs in unit tests. Sending four full sample arrays at the peak size every cycle would cost about 1.05 MB/s per viewer before encoding. Keep samples local and publish compact state.
 
 To qualify integrated performance, repeat the same rig in native and embedded builds. Record engine tick and publication gaps during patch and save, actual bytes per client, resident memory, Visualizer CPU time and GPU timestamps with one and four projectors. These metrics remain open. Isolated processing timings cannot establish device deadlines or rendering performance.

@@ -8,6 +8,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Color } from "three/webgpu";
 import type { LaserLibrary } from "../../../../lib/laser-library";
 import { loadWasmBridge } from "../../../../lib/wasm-module";
 import { FixtureLayout } from "../../../../types";
@@ -18,6 +19,7 @@ import {
   disposeFixtureWithRenderer,
   updateFixtureColors,
 } from "./renderer-registry";
+import { updateVirtualLaser } from "./virtual-laser-renderer";
 
 /** Build the same virtual projector as a geometry-free patched fixture. */
 function projector() {
@@ -160,6 +162,72 @@ function crossedFans(): LaserLibrary {
     ],
   };
 }
+
+/** Retain recent poses with a fixed energy budget and discard them on cuts. */
+test("laser persistence fades previous poses and clears on blackout or seek", async () => {
+  await loadWasmBridge();
+  const { instance, data } = projector();
+  const library = crossedFans();
+  const control = { red: 1, green: 1, blue: 1, intensity: 1, LayerMode: 1 };
+  const colors = new Map([["0", control]]);
+  for (const seconds of [1, 1.025, 1.05, 1.05])
+    updateVirtualLaser(data, colors, library, seconds, true);
+  const mesh = data.layers.get("a")!.mesh;
+  assert.equal(mesh.count, 3);
+  const gain = new Color();
+  let total = 0;
+  for (let i = 0; i < mesh.count; i++) {
+    mesh.getColorAt(i, gain);
+    total += gain.r;
+  }
+  assert.ok(Math.abs(total - 1) < 1e-6);
+  updateVirtualLaser(data, colors, library, 1, true);
+  assert.equal(mesh.count, 1);
+  updateVirtualLaser(data, colors, library, 1.02, true);
+  assert.equal(mesh.count, 2);
+  control.intensity = 0;
+  updateVirtualLaser(data, colors, library, 1.04, true);
+  assert.equal(mesh.count, 1);
+  assert.equal(mesh.visible, false);
+  control.intensity = 1;
+  updateVirtualLaser(data, colors, library, 1.06, true);
+  assert.equal(mesh.count, 1);
+  updateVirtualLaser(data, colors, library, 1.08, true);
+  updateVirtualLaser(data, colors, library, 1.3, true);
+  assert.equal(mesh.count, 1);
+  updateVirtualLaser(data, colors, library, 1.32, true);
+  updateVirtualLaser(data, colors, library, 1.34, false);
+  assert.equal(mesh.count, 1);
+  disposeFixtureWithRenderer(instance);
+});
+
+/** Recompile the geometry and color buffers when a saved vector changes in place. */
+test("same-ID vector edits replace the displayed colored stroke", async () => {
+  await loadWasmBridge();
+  const { instance, data } = projector();
+  const library = crossedFans();
+  const colors = new Map([
+    ["0", { red: 1, green: 1, blue: 1, intensity: 1, LayerMode: 1 }],
+  ]);
+  library.patterns[0].shape = "vector";
+  library.patterns[0].strokes = [
+    [
+      { x: -0.5, y: 0, rgb: 0xff0000 },
+      { x: 0.5, y: 0, rgb: 0xff0000 },
+    ],
+  ];
+  updateVirtualLaser(data, colors, library);
+  const mesh = data.layers.get("a")!.mesh;
+  assert.ok(mesh.material.vertexColors);
+  assert.equal(mesh.geometry.getAttribute("color").getX(0), 1);
+  const edit = structuredClone(library);
+  for (const vertex of edit.patterns[0].strokes![0]) vertex.rgb = 0x00ff00;
+  updateVirtualLaser(data, colors, edit);
+  const replacement = data.layers.get("a")!.mesh;
+  assert.notEqual(mesh, replacement);
+  assert.equal(replacement.geometry.getAttribute("color").getY(0), 1);
+  disposeFixtureWithRenderer(instance);
+});
 
 /** Verify transforms and gain independently, including between engine updates. */
 test("layer animation advances with the render clock and reuses one sweep per layer", async () => {

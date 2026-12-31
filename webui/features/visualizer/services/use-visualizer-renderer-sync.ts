@@ -41,6 +41,7 @@ interface UseVisualizerRendererSyncOptions {
   showSceneObjects: () => boolean;
   showOrbitTargetIndicator: () => boolean;
   darkness: () => number;
+  laserPersistence: () => boolean;
   showLabels: () => boolean;
   toolMode: () => VisualizerInteractionMode;
   rotationMode: () => VisualizerCameraRotationMode;
@@ -293,6 +294,9 @@ export function useVisualizerRendererSync(
     r.setOrbitTargetIndicatorEnabled(enabled),
   );
   syncToRenderer(options.darkness, (r, darkness) => r.setDarkness(darkness));
+  syncToRenderer(options.laserPersistence, (r, enabled) =>
+    r.setLaserPersistence(enabled),
+  );
   syncToRenderer(options.showLabels, (r, enabled) =>
     r.setSnapPointsEnabled(enabled),
   );

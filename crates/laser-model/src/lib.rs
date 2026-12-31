@@ -51,7 +51,33 @@ pub struct LayerId(
     pub Uuid,
 );
 
-/// A named shared procedural path. Saving an edit preserves the pattern ID.
+/// Cartesian vector point with packed 0xRRGGBB color.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[typeshare::typeshare]
+#[serde(deny_unknown_fields)]
+pub struct LaserVertex {
+    /// Horizontal position in the unit field.
+    pub x: f32,
+    /// Vertical position in the unit field.
+    pub y: f32,
+    /// Color of the segment leaving this point.
+    pub rgb: u32,
+}
+
+/// Explicit point allowances for the virtual scanner, independent of physical calibration.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[typeshare::typeshare]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct LaserTiming {
+    /// Additional dark points before starting a stroke.
+    pub blank_before: u8,
+    /// Additional dark points after each stroke.
+    pub blank_after: u8,
+    /// Permit one extra sample at sharp turns.
+    pub corner_dwell: bool,
+}
+
+/// A named shared path. Saving an edit preserves the pattern ID.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[typeshare::typeshare]
 #[serde(deny_unknown_fields)]
@@ -63,6 +89,12 @@ pub struct LaserPattern {
     pub name: String,
     /// Procedural generator key.
     pub shape: String,
+    /// Ordered lit strokes. Travel between strokes is always blanked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strokes: Option<Vec<Vec<LaserVertex>>>,
+    /// Optional virtual timing profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timing: Option<LaserTiming>,
     /// Percent of the projector spread.
     pub scale: f32,
     /// Base orientation in degrees.
@@ -75,10 +107,37 @@ impl LaserPattern {
         if self.name.trim().is_empty() || self.name.chars().count() > 80 {
             return Err("Laser pattern names must contain 1 to 80 characters");
         }
-        if !matches!(
-            self.shape.as_str(),
-            "fan" | "line" | "wave" | "circle" | "tunnel" | "disconnected"
-        ) {
+        if self
+            .timing
+            .is_some_and(|t| t.blank_before > 32 || t.blank_after > 32)
+        {
+            return Err("Laser blanking must be between 0 and 32 samples");
+        }
+        if self.shape == "vector" {
+            let strokes = self.strokes.as_ref().ok_or("Missing vector strokes")?;
+            if strokes.is_empty() || strokes.iter().map(Vec::len).sum::<usize>() > 512 {
+                return Err("Vector patterns need 1 to 512 vertices");
+            }
+            for stroke in strokes {
+                if stroke.len() < 2
+                    || stroke
+                        .iter()
+                        .all(|v| (v.x, v.y) == (stroke[0].x, stroke[0].y))
+                {
+                    return Err("Each stroke requires two distinct positions");
+                }
+                if stroke.iter().any(|v| {
+                    !(-1.0..=1.0).contains(&v.x) || !(-1.0..=1.0).contains(&v.y) || v.rgb > 0xffffff
+                }) {
+                    return Err("Invalid vector coordinates or RGB color");
+                }
+            }
+        } else if self.strokes.is_some()
+            || !matches!(
+                self.shape.as_str(),
+                "fan" | "line" | "wave" | "circle" | "tunnel" | "disconnected"
+            )
+        {
             return Err("Unknown laser pattern shape");
         }
         if !(1.0..=100.0).contains(&self.scale) || !(0.0..=359.0).contains(&self.rotation) {
@@ -247,6 +306,49 @@ mod tests {
         [first, second]
     }
 
+    /// Persist the drawing, scanner timing and stroke colors as a single shared asset.
+    #[test]
+    fn vector_roundtrip_preserves_boundaries_and_rejects_invalid_inputs() {
+        let mut path = rig().patterns.remove(0);
+        path.shape = "vector".into();
+        let a = LaserVertex {
+            x: -0.2,
+            y: 0.,
+            rgb: 0xff0000,
+        };
+        let b = LaserVertex {
+            x: 0.2,
+            y: 0.,
+            rgb: 0x00ff00,
+        };
+        path.strokes = Some(vec![vec![a, b], vec![b, a]]);
+        path.timing = Some(LaserTiming {
+            blank_before: 2,
+            blank_after: 3,
+            corner_dwell: true,
+        });
+        assert!(path.validate().is_ok());
+        let wire = serde_json::to_value(&path).unwrap();
+        assert_eq!(wire["timing"]["cornerDwell"], true);
+        assert_eq!(serde_json::from_value::<LaserPattern>(wire).unwrap(), path);
+        for invalid in [
+            vec![a],
+            vec![a, a],
+            vec![a, LaserVertex { x: 1.1, ..b }],
+            vec![
+                a,
+                LaserVertex {
+                    rgb: 0x1000000,
+                    ..b
+                },
+            ],
+            vec![a, b].repeat(257),
+        ] {
+            path.strokes = Some(vec![invalid]);
+            assert!(path.validate().is_err());
+        }
+    }
+
     /// Reuse the same local layer IDs on two fixtures to catch cross-projector leakage.
     fn rig() -> LaserLibrary {
         LaserLibrary {
@@ -255,6 +357,8 @@ mod tests {
                     id: PatternId(Uuid::from_u128(id)),
                     name: shape.into(),
                     shape: shape.into(),
+                    strokes: None,
+                    timing: None,
                     scale: 100.0,
                     rotation: 0.0,
                 })

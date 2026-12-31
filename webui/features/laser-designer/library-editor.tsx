@@ -26,10 +26,8 @@ import {
   savePattern,
   setProjector,
 } from "../../lib/laser-library";
-import {
-  type LaserReferencePattern,
-  laserReferenceScan,
-} from "../../lib/laser-reference-scan";
+import type { LaserReferencePattern } from "../../lib/laser-reference-scan";
+import { inspectPattern } from "../../lib/laser-scan-inspector";
 import { useShallowStore } from "../../lib/use-shallow-store";
 import { pushToast } from "../../state/appStores";
 import { patterns, trace } from "./paths";
@@ -70,11 +68,9 @@ export function PatternPath(props: {
   layer?: LaserLayer;
   thumbnail?: boolean;
 }) {
-  /** Recompute vector artwork only when its generator changes. */
-  const shape = createMemo(() => props.pattern.shape);
   /** Reuse the inspector's blanking-aware path builder for each visible stroke. */
   const path = createMemo(() => {
-    const samples = laserReferenceScan(shape());
+    const samples = inspectPattern(props.pattern)?.samples;
     return samples ? trace(samples).lit : "";
   });
   /** Compose fixed pattern and instance angles in the projector's Y-up coordinates. */
@@ -383,6 +379,7 @@ export function LibraryEditor(props: {
             Shape
             <NativeSelect
               value={pattern().shape}
+              disabled={pattern().shape === "vector"}
               onChange={(e) => {
                 setDraft({
                   ...draft(),
@@ -391,6 +388,9 @@ export function LibraryEditor(props: {
                 setStackView(false);
               }}
             >
+              <Show when={pattern().shape === "vector"}>
+                <option value="vector">Vector drawing</option>
+              </Show>
               <For each={patterns}>
                 {(item) => <option value={item.key}>{item.label}</option>}
               </For>
@@ -563,6 +563,27 @@ export function LibraryEditor(props: {
                     <TrashIcon />
                   </Button>
                 </div>
+                <Show
+                  when={cost()?.layers.find((item) => item.id === layer().id)}
+                  fallback={
+                    <span class="text-xs text-neutral-400">
+                      {layer().intensity === 0
+                        ? "Muted · 0 points"
+                        : "Check drawing"}
+                    </span>
+                  }
+                >
+                  {(entry) => (
+                    <div
+                      class="text-xs tabular-nums text-neutral-400"
+                      data-layer-cost={layer().id}
+                    >
+                      <span class="text-teal-300">{entry().points} pts</span> ·{" "}
+                      {entry().blanked} dark incl. {entry().travel} joining ·
+                      dwell {entry().dwell}
+                    </div>
+                  )}
+                </Show>
                 <div class="grid grid-cols-3 gap-2">
                   <NumberField
                     label="Phase (°)"
@@ -601,7 +622,8 @@ export function LibraryEditor(props: {
                 {(scan) => (
                   <>
                     {!fits() && "Over budget · "}Maximum · {scan().required} /{" "}
-                    {scan().budget} points · {scan().refreshHz.toFixed(1)} Hz
+                    {scan().budget} points · {scan().refreshHz.toFixed(1)} Hz ·
+                    max dwell {scan().maxDwell} pts
                   </>
                 )}
               </Show>

@@ -133,7 +133,7 @@ export function buildFixtureWithRenderer(
 
   switch (rendererType) {
     case "virtual-laser":
-      return buildLaserInstance(fixtureUid, elements, displayGain);
+      return buildLaserInstance(fixtureUid, elements, profile);
     case "led-bar": {
       const instance = buildSimpleLedBar(
         fixtureUid,
@@ -209,10 +209,15 @@ export function buildFixtureWithRenderer(
 function buildLaserInstance(
   fixtureUid: string,
   elements: FixtureElement[],
-  displayGain: number,
+  profile: QualityProfile,
 ): ExtendedFixtureInstance {
   return {
-    ...buildVirtualLaser(fixtureUid, elements[0]?.label ?? "0", displayGain),
+    ...buildVirtualLaser(
+      fixtureUid,
+      elements[0]?.label ?? "0",
+      profile.emitterDisplayGain,
+      profile.laser,
+    ),
     rendererType: "virtual-laser",
     elementLabels: elements.map((element) => element.label),
   };
@@ -233,7 +238,7 @@ export function buildFixtureWithoutGeometry(
 ): ExtendedFixtureInstance | null {
   const displayGain = profile.emitterDisplayGain;
   if (layout === "virtual-laser") {
-    return buildLaserInstance(fixtureUid, elements, displayGain);
+    return buildLaserInstance(fixtureUid, elements, profile);
   }
   if (layout === "rgb-strobe-bar") {
     const instance = buildRgbStrobeBarFixture(
@@ -431,7 +436,12 @@ export function disposeFixtureWithRenderer(
       break;
 
     default:
-      instance.laserData?.depth.dispose();
+      if (instance.laserData) {
+        instance.laserData.depth.dispose();
+        for (const mesh of instance.laserData.patterns.values()) mesh.dispose();
+        for (const { mesh } of instance.laserData.layers.values())
+          mesh.dispose();
+      }
       disposeFixtureInstance(instance);
       break;
   }
