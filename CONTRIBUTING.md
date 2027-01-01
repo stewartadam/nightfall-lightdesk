@@ -214,20 +214,28 @@ their containers need:
 | Claude Code | `.claude/hooks/cloud-session-start.sh` | Native libraries, `cargo-binstall`, faster and smaller Rust builds, Playwright browsers and the beads database. |
 | Codex Cloud | `.codex/hooks/cloud-setup.sh` | Faster and smaller Rust builds and Playwright browsers. |
 
-In Codex Cloud, provide the [general tools](#general-dependencies), Bash,
-the [Linux dependencies](#linux) and the Playwright system libraries.
-Provide `rustup` on `PATH` during installation and in later shells. If the
-home directory is read-only, point `XDG_CACHE_HOME` and `XDG_DATA_HOME` at
-writable, persistent directories. Prek and pnpm use these locations by default.
-Use the same `CARGO_HOME` in later shells, because setup adds the Rust build
-settings to its `config.toml`.
-Configure Git signing and Beads separately.
-
-Run this command from the repository root on fresh and restored checkouts,
-including after dependency updates.
+For a Debian 13 x86-64 Codex Cloud machine, set **Install script** to the
+following commands. Adjust the checkout path if needed. The image must
+provide Git LFS, Node.js with Corepack, a C compiler, pkg-config, the ALSA
+runtime and the Playwright system libraries.
 
 ```sh
-.codex/hooks/cloud-setup.sh
+cd /workspace/nightfall-lightdesk
+bash .codex/hooks/cloud-install.sh
+```
+
+The installer prepares the headless development tools without sudo, writes
+the shell settings under `/workspace` and runs checkout setup. For desktop
+builds, also provide the [Linux desktop dependencies](#linux).
+
+In **Start skill**, instruct the agent to run the first two commands in
+each Bash shell. Run the third once on every fresh or restored checkout
+and again after dependency updates.
+
+```sh
+source /workspace/nightfall-cloud-env.sh
+cd /workspace/nightfall-lightdesk
+bash .codex/hooks/cloud-setup.sh
 ```
 
 The hook runs `pnpm run setup --skip-wasm` and installs the browsers. Call
@@ -236,6 +244,28 @@ Run setup even if the hooks exist. Cached hooks can still point to a version
 of prek that pnpm removed. Cache dependencies and tools in the snapshot.
 Leave Cargo and WASM builds to the running checkout so the snapshot doesn't
 carry stale build artifacts.
+
+**Optional HTTP signing in Codex Cloud**
+
+Leave the signing variables unset to keep your existing Git configuration.
+To sign commits with an agent account, register its Ed25519 public key as a
+GitHub signing key. Configure these settings before running setup.
+
+| Setting | Value |
+| --- | --- |
+| `HTTP_SSH_SIGNER_URL` | HTTPS endpoint ending in `/v1/sign` |
+| `HTTP_SSH_SIGNER_TOKEN` | Network secret scoped to the exact signing host |
+| `HTTP_SSH_SIGNER_PUBLIC_KEY` | OpenSSH public key from a trusted source, starting with `ssh-ed25519` |
+| `HTTP_SSH_SIGNER_NAME` | Git author and committer name |
+| `HTTP_SSH_SIGNER_EMAIL` | Verified account email or GitHub noreply address |
+
+The [reference client](https://github.com/stewartadam/http-sshsig-signer)
+works with any compatible service. It posts the raw 64-byte SHA-512 digest
+with bearer authentication and expects an armored Ed25519 SSHSIG for the
+`git` namespace. It verifies each response against the pinned key.
+Keep the private key on the service. Setup configures only this checkout
+and preserves an existing allowed-signers file. If you manage that file,
+add the agent's email and public key there to verify commits locally.
 
 In Claude Code, the environment's setup script starts in the
 directory that holds the checkouts and can't read the environment's variables:
