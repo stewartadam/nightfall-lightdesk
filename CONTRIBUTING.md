@@ -316,8 +316,11 @@ anything left over, and push unpushed issue writes at the end of each turn
 through `.claude/hooks/beads-push.sh`, which needs the dolt CLI and `jq`.
 
 Project threads and cloud sessions with several repositories don't run these
-hooks, and other tools don't have them. There, run `bd dolt pull` before you read
-issues and `bd dolt push` after you change them.
+hooks, and other tools don't have them. There, run `scripts/sync-beads.sh` before
+you read issues and `bd dolt push` after you change them. In a new cloud
+container, the script also clones the database. Setup usually can't, because it
+runs before the container can reach private repositories.
+
 Dolt records a commit for every issue write, so run `bd flatten` occasionally
 to drop history and keep the synced data small. Flattening rewrites history every other copy shares, so
 push it with `dolt push --force origin main` from the database directory and

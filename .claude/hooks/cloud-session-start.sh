@@ -21,7 +21,10 @@ fi
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 # SessionStart stdout is injected into the model context; keep install logs out.
-exec >&2
+# The environment's setup script discards its output, so save a copy to read
+# when something is missing.
+mkdir -p "$HOME/.cache"
+exec > >(tee "$HOME/.cache/nightfall-cloud-setup.log" >&2) 2>&1
 
 bash scripts/cloud-cargo-config.sh
 
@@ -74,10 +77,6 @@ pnpm run setup --skip-wasm
 export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-/opt/pw-browsers}"
 env -u PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD pnpm run playwright:install:mesa
 
-# The Claude Code proxy only accepts pushes to Git branches.
-# bd bootstrap in 1.4.2 only checks refs/dolt/data, so
-# clone the storage branch explicitly for embedded Beads (see ADR 10).
-# A failed clone only costs issue tracking, so it must not fail the session.
 # bd comes from the pin maintainers' machines install too: a newer bd can
 # migrate the shared database's schema past what older clients read.
 if [ -n "${BD_SYNC_REMOTE:-}" ]; then
@@ -88,14 +87,8 @@ if [ -n "${BD_SYNC_REMOTE:-}" ]; then
     install_release "https://github.com/dolthub/dolt/releases/download/v$dolt_version/dolt-linux-amd64.tar.gz" \
       "$dolt_sha256" -C /usr/local --strip-components=1 dolt-linux-amd64/bin/dolt
   fi
-  # A container that already holds a clone pulls what changed since instead.
-  if [ ! -d .beads/embeddeddolt/beads ]; then
-    mkdir -p .beads/embeddeddolt
-    chmod 700 .beads
-    printf '{"database":"dolt","backend":"dolt","dolt_mode":"embedded","dolt_database":"beads"}\n' >.beads/metadata.json
-    dolt clone --ref refs/heads/beads-data "$BD_SYNC_REMOTE" .beads/embeddeddolt/beads ||
-      echo "beads clone failed; bd issues are unavailable this session" >&2
-  else
-    bd sync || echo "bd sync failed; beads issues may be stale" >&2
-  fi
+  # The environment's setup script can't reach private repositories yet, so the
+  # first sync fails there. It must not fail the rest of the setup.
+  scripts/sync-beads.sh ||
+    echo "Beads issues aren't synced. Run scripts/sync-beads.sh once the session has started." >&2
 fi
