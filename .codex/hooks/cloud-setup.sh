@@ -12,6 +12,12 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
+# Save a copy of the output to read when something is missing. The home
+# directory is read-only in Codex Cloud. Setup continues if the log can't be
+# written.
+mkdir -p /workspace/.cache || true
+exec > >(tee /workspace/.cache/nightfall-cloud-setup.log >&2) 2>&1
+
 if ! command -v rustup >/dev/null; then
   echo "Codex Cloud must provide rustup on PATH. Checkout setup stopped." >&2
   exit 1
