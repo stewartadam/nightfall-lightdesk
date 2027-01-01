@@ -26,20 +26,20 @@ pub struct PreparedDraft {
 }
 
 impl PreparedDraft {
-    /// Reserve temporary space for a checkout, including imports into a new show.
-    pub fn checkout(show: &Path) -> io::Result<Self> {
-        Self::prepare(show, !show.try_exists()?)
+    /// Allocate a temporary directory for a checkout or import. The caller fills the draft.
+    pub fn for_checkout(show: &Path) -> io::Result<Self> {
+        Self::allocate(show, !show.try_exists()?)
     }
 
     /// Prepare an empty show with a revision history. Commit must claim a new name.
     pub fn new_show(show: &Path) -> io::Result<Self> {
-        let draft = Self::prepare(show, true)?;
-        ShowStorageWriter::open(draft.store_root())?;
+        let draft = Self::allocate(show, true)?;
+        ShowStorageWriter::open(draft.asset_store_root())?;
         Ok(draft)
     }
 
     /// Keep renames on the same filesystem and unfinished drafts out of the show list.
-    fn prepare(show: &Path, create: bool) -> io::Result<Self> {
+    fn allocate(show: &Path, create: bool) -> io::Result<Self> {
         let parent = if create {
             show.parent()
                 .ok_or_else(|| io::Error::other("Missing show root"))?
@@ -63,7 +63,7 @@ impl PreparedDraft {
     }
 
     /// The show folder that will own the working draft.
-    pub fn show(&self) -> &Path {
+    pub fn show_dir(&self) -> &Path {
         &self.show
     }
 
@@ -73,12 +73,12 @@ impl PreparedDraft {
     }
 
     /// Directory where the caller writes the draft snapshot and manifest.
-    pub fn folder(&self) -> PathBuf {
+    pub fn staging_dir(&self) -> PathBuf {
         self.staging.path().join(DRAFT_DIR)
     }
 
     /// Show folder holding the assets referenced by the prepared manifest.
-    pub fn store_root(&self) -> &Path {
+    pub fn asset_store_root(&self) -> &Path {
         if self.create {
             self.staging.path()
         } else {
@@ -86,9 +86,9 @@ impl PreparedDraft {
         }
     }
 
-    /// Publish the draft once. A failed replacement restores the old draft before returning.
+    /// Install the staged files on disk. If the final rename fails, try to restore the old draft.
     pub fn commit(self) -> io::Result<()> {
-        directory(&self.folder())?;
+        directory(&self.staging_dir())?;
         if self.create {
             return self.install_new_show();
         }
@@ -104,7 +104,7 @@ impl PreparedDraft {
         if existing {
             fs::rename(&target, &previous)?;
         }
-        if let Err(error) = fs::rename(self.folder(), &target) {
+        if let Err(error) = fs::rename(self.staging_dir(), &target) {
             if existing && let Err(rollback) = fs::rename(&previous, &target) {
                 // The temporary folder now holds the only copy of the outgoing draft.
                 let _ = self.staging.keep();
@@ -150,7 +150,7 @@ mod tests {
         let draft = root.path().join(DRAFT_DIR);
         fs::create_dir(&draft).unwrap();
         fs::write(draft.join("original"), b"preserved").unwrap();
-        let prepared = PreparedDraft::checkout(root.path()).unwrap();
+        let prepared = PreparedDraft::for_checkout(root.path()).unwrap();
         assert!(prepared.replace_draft().is_err());
         assert_eq!(fs::read(draft.join("original")).unwrap(), b"preserved");
     }
@@ -162,8 +162,8 @@ mod tests {
         let draft = root.path().join(DRAFT_DIR);
         fs::create_dir(&draft).unwrap();
         fs::write(draft.join("original"), b"preserved").unwrap();
-        let prepared = PreparedDraft::checkout(root.path()).unwrap();
-        fs::write(prepared.folder(), b"invalid").unwrap();
+        let prepared = PreparedDraft::for_checkout(root.path()).unwrap();
+        fs::write(prepared.staging_dir(), b"invalid").unwrap();
         assert!(prepared.commit().is_err());
         assert_eq!(fs::read(draft.join("original")).unwrap(), b"preserved");
     }
@@ -172,9 +172,9 @@ mod tests {
     #[test]
     fn abandoned_checkout_removes_only_temporary_files() {
         let root = tempfile::tempdir().unwrap();
-        let prepared = PreparedDraft::checkout(root.path()).unwrap();
-        assert_eq!(prepared.store_root(), root.path());
-        let folder = prepared.folder();
+        let prepared = PreparedDraft::for_checkout(root.path()).unwrap();
+        assert_eq!(prepared.asset_store_root(), root.path());
+        let folder = prepared.staging_dir();
         fs::create_dir(&folder).unwrap();
         fs::write(folder.join("snapshot"), b"candidate").unwrap();
         drop(prepared);
@@ -189,7 +189,7 @@ mod tests {
         let show = root.path().join("Tour");
         let prepared = PreparedDraft::new_show(&show).unwrap();
         assert!(!show.exists());
-        fs::create_dir(prepared.folder()).unwrap();
+        fs::create_dir(prepared.staging_dir()).unwrap();
         fs::create_dir(&show).unwrap();
         fs::write(show.join("original"), b"preserved").unwrap();
         assert_eq!(

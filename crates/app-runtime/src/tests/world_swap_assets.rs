@@ -86,13 +86,12 @@ fn world_swap_asset_mount_survives_failed_fixture_scan_and_autosave() {
     assets.add(audio, &b"draft-only audio"[..]).unwrap();
     std::fs::write(b.join("fixtures"), b"not a directory").unwrap();
     let error = swaps
-        .stage_and_swap_with_before_commit(
+        .swap_and_acknowledge(
             &factory,
             WorldBootstrap::Showfile {
                 name: Some("B".into()),
                 source: b.clone(),
             },
-            0,
             |_| panic!("a failed stage cannot commit"),
         )
         .expect_err("fixture package scan must fail");
@@ -158,9 +157,8 @@ fn world_swap_asset_mount_survives_failed_fixture_scan_and_autosave() {
     );
     // An abandoned copy never reserves a name, including in the failover namespace.
     std::fs::remove_file(b.join("fixtures")).unwrap();
-    let copy = swaps
-        .stage_world(
-            &factory,
+    let copy = factory
+        .stage_for_test(
             WorldBootstrap::Showfile {
                 name: Some("Copy".into()),
                 source: b,
@@ -187,14 +185,14 @@ fn world_swap_asset_mount_changes_only_at_commit() {
         name: Some("B".into()),
         source: b.clone(),
     };
-    let candidate = swaps.stage_world(&factory, bootstrap.clone(), 2).unwrap();
+    let candidate = factory.stage_for_test(bootstrap.clone(), 2).unwrap();
     assert_eq!(lifecycle_state(&candidate.app), AppState::ShowLoading);
     assert_eq!(nightfall::active_show_data_dir().as_ref(), Some(&a));
     assert!(!nightfall::show_storage_is_failover());
     drop(candidate);
     assert_eq!(std::fs::read(&undo_only).unwrap(), b"previous take");
     let _previous = swaps
-        .stage_and_swap_with_before_commit(&factory, bootstrap, 0, |outgoing| {
+        .swap_and_acknowledge(&factory, bootstrap, |outgoing| {
             assert_eq!(nightfall::active_show_data_dir().as_ref(), Some(&b));
             assert!(nightfall::show_storage_is_failover());
             assert_network_output_off(outgoing.world());
@@ -234,17 +232,17 @@ fn world_swap_asset_replacement_waits_for_commit() {
         name: Some("A".into()),
         source,
     };
-    let upload = nightfall::ShowSession::current();
-    let candidate = swaps.stage_world(&factory, bootstrap.clone(), 0).unwrap();
+    let upload = nightfall::DraftUpload::begin();
+    let candidate = factory.stage_for_test(bootstrap.clone(), 0).unwrap();
     assert_eq!(std::fs::read(a.join("local")).unwrap(), b"original");
     drop(candidate);
     assert_eq!(std::fs::read(a.join("local")).unwrap(), b"original");
     let _previous = swaps
-        .stage_and_swap_with_before_commit(&factory, bootstrap, 0, |_| {})
+        .swap_and_acknowledge(&factory, bootstrap, |_| {})
         .unwrap();
     assert!(
         upload
-            .with_directory::<()>(|_| panic!("old upload reached the new draft"))
+            .with_draft_dir::<()>(|_| panic!("old upload reached the new draft"))
             .is_err()
     );
     let assets = nightfall_show_assets::prelude::ShowAssets::at(&a);
@@ -276,23 +274,22 @@ fn world_swap_asset_mount_follows_new_and_close() {
         showfile_name: Some("New".into()),
     };
     let folder = root.path().join("shows/New.nightfall-show");
-    drop(swaps.stage_world(&factory, new_show.clone(), 0).unwrap());
+    drop(factory.stage_for_test(new_show.clone(), 0).unwrap());
     assert!(!folder.exists());
     assert_eq!(nightfall::active_show_data_dir(), Some(a));
     let _previous = swaps
-        .stage_and_swap_with_before_commit(&factory, new_show, 0, |_| {})
+        .swap_and_acknowledge(&factory, new_show, |_| {})
         .unwrap();
     assert_eq!(
         nightfall::active_show_data_dir(),
         Some(folder.join("draft"))
     );
     let _previous = swaps
-        .stage_and_swap_with_before_commit(
+        .swap_and_acknowledge(
             &factory,
             WorldBootstrap::Empty {
                 showfile_name: None,
             },
-            0,
             |_| {},
         )
         .unwrap();
@@ -301,8 +298,8 @@ fn world_swap_asset_mount_follows_new_and_close() {
         nightfall::showfile_library_dir().map(|dir| dir.join(nightfall::constants::SHOW_DATA_DIR))
     );
     assert!(
-        nightfall::ShowSession::current()
-            .with_directory::<()>(|_| panic!("upload reached a closed show"))
+        nightfall::DraftUpload::begin()
+            .with_draft_dir::<()>(|_| panic!("upload reached a closed show"))
             .is_err()
     );
     nightfall::clear_active_show_data_dir();
@@ -316,9 +313,8 @@ fn world_swap_asset_promotion_rechecks_the_new_name() {
     let _guard = crate::process_config_lock().lock().unwrap();
     let root = tempfile::tempdir().unwrap();
     let (factory, mut swaps, a, _) = world_swap_asset_fixture(root.path());
-    let candidate = swaps
-        .stage_world(
-            &factory,
+    let candidate = factory
+        .stage_for_test(
             WorldBootstrap::Empty {
                 showfile_name: Some("Race".into()),
             },

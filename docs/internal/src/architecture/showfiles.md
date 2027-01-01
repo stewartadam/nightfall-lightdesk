@@ -280,22 +280,16 @@ A validation never changes or repairs anything. A load that doesn't go through t
 
 ## World swaps: loading without disconnecting
 
-A native host loads a show, or creates a new one, by building a fresh world and swapping it in. It never clears the running world and refills it. Building fresh means a load can't leave stale state behind from the previous show, and the running show keeps going until the new one is complete.
-
-Three pieces work together:
-
-- The **world factory** builds a complete engine world from a bootstrap source: an empty show, the sample show, or a showfile. Every world it builds shares the same process-scoped services.
-- The **swap orchestrator** owns the active world, stages a new one, and replaces the active world with it.
-- The **session loop** runs the active world's frames on the engine thread and handles swap requests between frames.
+A native host builds a fresh world when you open, create or close a show. The **session loop** processes these requests between frames. The **world factory** builds the replacement. The **swap orchestrator** owns the active world and replaces it only once the new world can take over.
 
 ### What happens during a swap
 
-The following diagram shows a load of a named show from one client:
+Here’s what happens when a client opens a saved show.
 
 ```mermaid
 sequenceDiagram
   accTitle: Loading a show through a world swap
-  accDescr: The web UI sends a load command. The outgoing world queues a swap request. After the frame, the session loop saves the outgoing world's draft, pauses the outgoing world, and stages a new world from the showfile. If staging succeeds, the loop completes the command, swaps the worlds, and the new world sends WorldReplaced. The UI then resyncs. If staging fails, the loop resumes the outgoing world and fails the command.
+  accDescr: Between frames, the engine saves the outgoing draft, reads the requested snapshot and builds a new world. It switches worlds before confirming success through the old world. If the load fails, the old world stays active.
   participant UI as Web UI
   participant Old as Outgoing world
   participant Session as Session loop
@@ -303,33 +297,33 @@ sequenceDiagram
   UI->>Old: LoadNamedShowfile
   Old->>Session: Queue a swap request
   Session->>Old: Save the draft if the show changed
-  Session->>Old: Pause commands and output
-  Session->>New: Build world and apply the showfile
-  alt Staging succeeds
+  Session->>Session: Read the snapshot and check asset versions
+  Session->>New: Stage the draft, load the show and apply I/O settings
+  alt Loading and draft installation succeed
+    Session->>New: Apply backup policy and transfer DMX output
+    Session->>New: Make this world active
     Session->>Old: Complete the load command
     Old-->>UI: CommandResult succeeded
-    Session->>New: Swap in and resume
     New-->>UI: WorldReplaced
     UI->>New: ResyncState
     New-->>UI: Full state, then ResyncComplete
-  else Staging fails
-    Session->>Old: Resume and restore its app state
+  else Loading or draft installation fails
+    Session->>Old: Report the error
     Old-->>UI: CommandResult failed
   end
 ```
 
-The swap runs in these steps:
+The engine handles the swap in order.
 
 1. The showfile command handler doesn't load anything itself. It queues a swap request with the command's ID, the show name, and the folder to read, and the frame finishes normally.
 1. After the frame, the session loop takes the queued requests. Before it handles any of them, it saves the outgoing show's draft once if the show has changed. A failed save doesn't stop the switch, so a broken draft folder never traps the operator in the current show.
 1. The session loop handles the requests one at a time, in the order they arrived.
-1. The orchestrator sets the outgoing world's app state to show loading and pauses its command processing and output. For the system sets this affects, see [the frame loop](../engine/frame-loop.md).
-1. The world factory builds the new world. For a showfile, it parses and migrates the snapshot, prepares the show's draft folder, points the fixture library at the show folder's packaged profiles, applies the snapshot, and records the clean hash. The new world stays paused.
-1. If staging succeeded, the loop completes the load command in the outgoing world and sends its result to clients straight away, because the outgoing world won't run another frame to send it.
-1. The orchestrator swaps the worlds, resumes the new one, and drops the outgoing world.
-1. The new world sends `WorldReplaced` to every client and queues a notice that the current showfile changed.
+1. For a load, the engine selects and decodes the requested snapshot and checks asset versions before building any plugins. If you open the show folder, the engine uses the newest save, or the draft if the show has never been saved. An unreadable newest save stops the load.
+1. The factory builds the incoming world in `ShowLoading`. It prepares a private working draft or reuses the draft you asked to resume. It scans the packaged fixtures, applies the snapshot, records the baseline for unsaved changes and applies the show's I/O settings.
+1. The incoming world mounts its draft, applies the backup role and takes ownership of DMX output before entering `Ready`. Closing a show clears the mount and leaves the new world in `Initializing`.
+1. The orchestrator replaces the active world. The retired world still holds the command tracker, so the loop uses it to send the result directly. The new world sends `WorldReplaced` and queues a notice that the current showfile changed.
 
-Staging runs on the engine thread between two frames, so the outgoing world runs no frames while the new world builds. The DMX output workers run on their own threads. The Art-Net and sACN workers keep resending the last frames they received, so the lights hold their look until the new world renders.
+The outgoing world keeps its state throughout staging. Neither world runs a [frame](../engine/frame-loop.md) while the engine builds the replacement. DMX workers can keep sending the last look on their own threads. When ownership changes, the workers discard the old show's frames, even if the new world never renders.
 
 Because the session loop saves the outgoing draft before the swap, edits made since the last periodic autosave survive a switch to another show. If that save fails, the session loop sends every client a sticky error toast once the swap succeeds, because the outgoing world and its draft save status are gone by then.
 
@@ -349,10 +343,9 @@ A client sees the load command succeed, followed by `WorldReplaced`. The web UI 
 
 ### When a load fails
 
-If building the new world fails, the orchestrator resumes the outgoing world, restores its app state, and fails the command with the error code `showfile.world_swap_failed`. The current show keeps running and clients stay connected. Most failures, such as an unreadable file, an unsupported version, or conflicting library versions, happen while the engine parses and validates the snapshot, before anything changes on disk.
+If the engine cannot read the show, build the world or install its draft, it reports `showfile.world_swap_failed`. The outgoing world keeps its mount, output and client connections. For example, a failed fixture scan discards the staged draft before any upload can use it.
 
-> [!WARNING]
-> The draft folder and the active show folder are process-wide, not part of a world. Once the snapshot has parsed and validated, staging replaces the loaded show's draft folder and points the active show folder at it before it applies the snapshot. If a later step fails, for example the fixture library scan of the show folder, the outgoing world keeps running with its active show folder pointing at the other show's draft. Uploads and draft saves after such a failure can mix files between the two shows.
+The engine waits for active upload writes before it switches drafts. If an upload is still receiving data when the switch succeeds, the engine rejects the write, even if you reopened the same show.
 
 Importing parts of another showfile is different: the engine merges the selected domains into a combined snapshot and reloads it into the running world in place, without a swap. The browser demo has no showfile handling at all. It applies its packaged demo show once at startup.
 
@@ -420,17 +413,21 @@ A migration upgrades a showfile by one schema version, working on the raw JSON b
 | Stored files and the writer lock | `crates/showfile-storage/src/store.rs` |
 | Manifests of saves and of plain show folders | `crates/showfile-storage/src/manifest.rs` |
 | Converting shows from earlier versions | `crates/app-runtime/src/showfiles/conversion.rs` |
-| Validating a show before it opens | `crates/app-runtime/src/showfiles/validation.rs`, `webui/features/showfile/dialogs/open-validation.tsx` |
+| Selecting and decoding the snapshot to open | `crates/app-runtime/src/showfiles/load/source.rs` |
+| Preparing and mounting the working draft | `crates/app-runtime/src/showfiles/load.rs`, `draft_mount.rs` in the same folder |
+| Installing or rolling back a draft on disk | `crates/showfile-storage/src/draft.rs` |
+| Checking file integrity before opening a show | `crates/app-runtime/src/showfiles/validation.rs`, `webui/features/showfile/dialogs/open-validation.tsx` |
 | Saving, drafts, and trash | `crates/app-runtime/src/showfiles/save.rs`, `revisions.rs`, `draft.rs`, `trash.rs` in the same folder |
 | Writing in the background and recording the result | `crates/app-runtime/src/showfiles/background.rs` |
 | Board image uploads | `crates/app-runtime/src/showfiles/board_images.rs` |
 | Periodic and last-client draft saves | `crates/app-runtime/src/composition.rs` |
 | Draft save status sent to clients | `crates/app-runtime/src/showfiles/draft_status.rs` |
 | Snapshot hashing for unsaved-change checks | `crates/app-runtime/src/showfiles/snapshot.rs` |
-| Data directory, failover folder, and active show folder | `crates/common/src/lib.rs` |
+| Data directory and failover folder | `crates/common/src/lib.rs` |
+| Active draft and upload protection | `crates/common/src/show_mount.rs` |
 | Move from the data directory of earlier versions | `crates/app-runtime/src/data_dir_move.rs` |
 | World factory and bootstrap sources | `crates/app-runtime/src/world_factory.rs` |
-| Staging, pausing, and swapping worlds | `crates/app-runtime/src/swap_orchestrator.rs` |
+| Replacing the active world and acknowledging the command | `crates/app-runtime/src/swap_orchestrator.rs` |
 | Session loop, the outgoing draft save, and `WorldReplaced` | `crates/app-runtime/src/session.rs` |
 | Attaching a new world to the running server | `crates/websocket/src/lib.rs` |
 | Web UI veil during a show load | `webui/state/showfile-transition.ts`, `webui/components/shell/docking/showfile-transition-veil.tsx` |

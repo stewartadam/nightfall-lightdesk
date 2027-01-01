@@ -87,6 +87,11 @@ pub fn valid_revision_id(id: &str) -> bool {
 }
 
 impl ShowStorage {
+    /// Return the show that owns the selected save and its stored files.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     /// Return whether a folder is laid out as a show that keeps its own saves.
     pub fn is_show(root: &Path) -> bool {
         root.join(REVISIONS).is_dir() && root.join(ASSETS).is_dir()

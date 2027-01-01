@@ -65,10 +65,13 @@ pub(super) fn open(root: &Path) -> Result<ShowStorage, String> {
 pub(super) fn decode(
     storage: &ShowStorage,
     id: &str,
-) -> Result<(ShowfileSnapshot, Manifest), String> {
-    let manifest = storage.manifest(id).map_err(|e| e.to_string())?.clone();
+) -> Result<RevisionContents<ShowfileSnapshot>, String> {
+    let manifest = storage.manifest(id).map_err(|e| e.to_string())?;
     let bytes = storage.snapshot(id).map_err(|e| e.to_string())?;
-    Ok((parse_compressed_snapshot(&bytes, id)?, manifest))
+    Ok(RevisionContents {
+        snapshot: parse_compressed_snapshot(&bytes, id)?,
+        assets: manifest.assets.clone(),
+    })
 }
 
 /// Save an encoded snapshot together with the assets it uses, and return the revision's ID.
@@ -220,16 +223,16 @@ pub(super) fn selected(path: &Path) -> Result<Option<(ShowStorage, String)>, Str
 /// belongs to the same show. Another show's assets are copied, because that show can disappear.
 /// Missing files are reported and left out, so the rest of the show still opens.
 pub(super) fn checkout(
-    storage: &ShowStorage,
-    manifest: &Manifest,
+    source: &nightfall_showfile_storage::AssetStore,
+    assets: &Assets,
     owns_draft: bool,
     draft: &Path,
     show: &Path,
 ) -> io::Result<()> {
     fs::create_dir(draft)?;
     ShowAssets::preparing(draft, show).change(|writer| {
-        for (name, stored) in &manifest.assets {
-            let source = match storage.assets().path(stored) {
+        for (name, stored) in assets {
+            let source = match source.path(stored) {
                 Ok(source) => source,
                 Err(error) => {
                     tracing::warn!("Opened the show without {name}: {error}");

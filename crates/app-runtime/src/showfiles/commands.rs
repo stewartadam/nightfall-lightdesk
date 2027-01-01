@@ -231,14 +231,14 @@ pub fn handle_events(
                     );
                     continue;
                 }
-                let mut snapshot = match prepare_showfile_session(&source, showfile_name.as_deref())
-                {
-                    Ok(snapshot) => snapshot,
-                    Err(error) => {
-                        fail_showfile_command(&mut saver.responder, event.command_id, error);
-                        continue;
-                    }
-                };
+                let mut snapshot =
+                    match read_showfile_and_mount_draft(&source, showfile_name.as_deref()) {
+                        Ok(snapshot) => snapshot,
+                        Err(error) => {
+                            fail_showfile_command(&mut saver.responder, event.command_id, error);
+                            continue;
+                        }
+                    };
                 // The clean hash compares against snapshots of the world, where every settings
                 // section is complete.
                 if let Some(registry) = settings_registry.as_deref() {

@@ -230,7 +230,7 @@ pub(crate) fn read_showfile_snapshot_from_path(path: &Path) -> Result<ShowfileSn
         path
     };
     if let Some((storage, id)) = super::revisions::selected(root)? {
-        return super::revisions::decode(&storage, &id).map(|(snapshot, _)| snapshot);
+        return super::revisions::decode(&storage, &id).map(|contents| contents.snapshot);
     }
     let path = showfile_snapshot_path_from_path(path);
     let filename = path.display().to_string();

@@ -39,7 +39,7 @@ pub use preferences::FailoverShow;
 pub mod prelude {
     pub use crate::{
         BackupCommand, BackupLinkStatus, BackupPlugin, BackupState, CopiedShowClosing,
-        MirroredShowfileReady, ShowfileRevision, prepare_output_policy,
+        MirroredShowfileReady, ShowfileRevision, apply_stored_backup_role,
     };
 }
 
@@ -364,11 +364,11 @@ struct PendingFollow(Option<PendingProbe>);
 
 /// The link must start with the same preferences that established the world's restrictions.
 #[derive(Resource)]
-struct PreparedRole(preferences::BackupPreferences);
+struct PendingLinkPreferences(preferences::BackupPreferences);
 
 /// Resolve local ingress and output restrictions before Ready, without publishing a role
 /// or attaching a link. Startup connects the committed world to the process services.
-pub fn prepare_output_policy(world: &mut World) {
+pub fn apply_stored_backup_role(world: &mut World) {
     let (stored, error) = preferences::current(preferences::preferences_path().as_deref());
     let mut state = world.resource_mut::<BackupState>();
     state.available = true;
@@ -382,16 +382,16 @@ pub fn prepare_output_policy(world: &mut World) {
         .resource_mut::<ClientIngressGate>()
         .set_read_only(read_only);
     world.insert_resource(DmxOutputStandby(standby));
-    world.insert_resource(PreparedRole(stored));
+    world.insert_resource(PendingLinkPreferences(stored));
 }
 
 /// Connect the committed world to the backup link using the role resolved before Ready.
 /// Standalone users of the plugin can start without a world factory.
-fn restore_backup_role(world: &mut World) {
-    if !world.contains_resource::<PreparedRole>() {
-        prepare_output_policy(world);
+fn configure_backup_link(world: &mut World) {
+    if !world.contains_resource::<PendingLinkPreferences>() {
+        apply_stored_backup_role(world);
     }
-    let PreparedRole(stored) = world.remove_resource::<PreparedRole>().unwrap();
+    let PendingLinkPreferences(stored) = world.remove_resource::<PendingLinkPreferences>().unwrap();
     let state = world.resource::<BackupState>();
     if let Some(port) = world.get_resource::<nightfall_websocket::BackendPort>() {
         failover::set_own_port(port.0);
@@ -1318,7 +1318,7 @@ impl Plugin for BackupPlugin {
         allow_command_while_read_only(app, BackupCommand::COMMAND_MODULE, "FollowPrimary");
         allow_command_while_read_only(app, BackupCommand::COMMAND_MODULE, "SetAutoTakeOver");
         allow_command_while_read_only(app, BackupCommand::COMMAND_MODULE, "LeavePair");
-        app.add_systems(Startup, restore_backup_role);
+        app.add_systems(Startup, configure_backup_link);
         app.add_systems(
             ApplyCommands,
             (

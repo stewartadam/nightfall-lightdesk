@@ -46,8 +46,8 @@ fn migrate_the_real_schema_19_demo_and_preserve_original_bytes() {
         "../../../../../webui/public/nightfall-demo.nightfall-show/showfile.json.gz"
     );
     let incomplete = save_raw(&mut storage, demo, 19, Assets::new());
-    let (snapshot, manifest) = decode(&storage, &incomplete).unwrap();
-    assert_eq!(missing_assets(&snapshot, &manifest.assets).len(), 2);
+    let RevisionContents { snapshot, assets } = decode(&storage, &incomplete).unwrap();
+    assert_eq!(missing_assets(&snapshot, &assets).len(), 2);
     let mut assets = Assets::new();
     for (timeline, name) in [
         ("098145c1934b4ed6b20078df6c6da180", "lofi.mp3"),
@@ -61,8 +61,11 @@ fn migrate_the_real_schema_19_demo_and_preserve_original_bytes() {
         assets.insert(logical, asset);
     }
     let id = save_raw(&mut storage, demo, 19, assets.clone());
-    let (mut restored, manifest) = decode(&storage, &id).unwrap();
-    assert!(missing_assets(&restored, &manifest.assets).is_empty());
+    let RevisionContents {
+        snapshot: mut restored,
+        assets: restored_assets,
+    } = decode(&storage, &id).unwrap();
+    assert!(missing_assets(&restored, &restored_assets).is_empty());
     assert_eq!(restored.metadata.showfile_version, CURRENT_SHOWFILE_VERSION);
     restored.metadata = current_showfile_metadata();
     let encoded = EncodedSnapshot::new(&restored).unwrap();

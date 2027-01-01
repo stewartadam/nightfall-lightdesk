@@ -39,7 +39,7 @@ pub use input::{
 };
 pub use network_stats::{NetworkOutputSendFailure, NetworkStats};
 #[cfg(feature = "plugin")]
-pub use plugin::{DmxTransportSync, IO_SETTINGS_SECTION, IoPlugin, IoStateSync, PrepareShow};
+pub use plugin::{ApplyIoSettings, DmxTransportSync, IO_SETTINGS_SECTION, IoPlugin, IoStateSync};
 use serde::{Deserialize, Serialize};
 #[cfg(feature = "plugin")]
 pub use settings_command::IoSettingsCommand;
@@ -76,8 +76,8 @@ pub mod prelude {
     };
     #[cfg(feature = "plugin")]
     pub use crate::{
-        DmxTransportSync, IO_SETTINGS_SECTION, IoPlugin, IoSettingsCommand, IoStateSync,
-        PrepareShow,
+        ApplyIoSettings, DmxTransportSync, IO_SETTINGS_SECTION, IoPlugin, IoSettingsCommand,
+        IoStateSync,
     };
 }
 

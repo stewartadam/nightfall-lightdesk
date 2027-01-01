@@ -25,8 +25,8 @@ use crate::{
     swap_orchestrator::PendingWorldSwapRequest, systems, world_factory::WorldFactory,
 };
 
-/// The same systems see initial policy on Ready and subsequent settings before render.
-fn reconcile_dmx(world: &mut World) {
+/// Apply the active world's settings to DMX workers on entry to Ready and after commands.
+fn sync_dmx_transports(world: &mut World) {
     world.run_schedule(nightfall_io::DmxTransportSync);
 }
 
@@ -258,10 +258,10 @@ pub(super) fn init_bevy_with_transport_policy(
         ClientFeedback.run_if(not(in_state(AppState::ShowLoading))),
     );
     app.init_schedule(nightfall_io::DmxTransportSync);
-    app.add_systems(OnEnter(AppState::Ready), reconcile_dmx);
+    app.add_systems(OnEnter(AppState::Ready), sync_dmx_transports);
     app.add_systems(
         Update,
-        reconcile_dmx
+        sync_dmx_transports
             .after(CommandApplication)
             .run_if(in_state(AppState::Ready)),
     );

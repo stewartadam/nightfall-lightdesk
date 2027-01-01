@@ -896,7 +896,7 @@ fn close_showfile_swap_leaves_a_world_waiting_for_a_show() {
     };
 
     let _previous_app = orchestrator
-        .stage_and_swap_with_before_commit(&factory, request.bootstrap(), 0, |_| {})
+        .swap_and_acknowledge(&factory, request.bootstrap(), |_| {})
         .expect("close swap");
 
     // The engine's startup check moves it on to Initialized, as for a fresh process.
@@ -1769,8 +1769,9 @@ fn world_swap_success_emits_command_result_for_original_request() {
     ));
 }
 
+/// A fully populated world still waits for activation before processing commands or output.
 #[test]
-fn staged_world_keeps_runtime_states_paused_until_commit() {
+fn staged_world_stays_in_show_loading_until_commit() {
     let factory = WorldFactory::new(test_log_config(), false, false, true);
     let active_app = factory
         .build(WorldBootstrap::SampleData {
@@ -1779,9 +1780,8 @@ fn staged_world_keeps_runtime_states_paused_until_commit() {
         .expect("active app build");
     let orchestrator = SwapOrchestrator::new(active_app);
 
-    let staged_app = orchestrator
-        .stage_world(
-            &factory,
+    let staged_app = factory
+        .stage_for_test(
             WorldBootstrap::SampleData {
                 showfile_name: None,
             },
@@ -1789,6 +1789,7 @@ fn staged_world_keeps_runtime_states_paused_until_commit() {
         )
         .expect("staged app build");
     assert_eq!(lifecycle_state(&staged_app.app), AppState::ShowLoading);
+    assert_eq!(lifecycle_state(orchestrator.active_app()), AppState::Ready);
 }
 
 /// Test resource that records system-set execution order within one update.
@@ -1857,8 +1858,7 @@ struct OutputTickCounter {
     dmx_output: usize,
 }
 
-/// Verifies the backend's client output, client feedback and DMX output sets stop while runtime
-/// output is paused and resume when it runs again.
+/// Client messages and DMX wait while the world loads, then resume on entry to Ready.
 #[tokio::test]
 async fn output_sets_respect_show_lifecycle() {
     let mut app = build_empty_backend_app();

@@ -107,6 +107,18 @@ pub(super) fn showfile_draft_dir_path_in_root(
     Ok(draft_dir_in_show(&root.join(showfile_folder_name(name)?)))
 }
 
+/// Return the draft path and whether it belongs to the failover folder.
+pub(super) fn draft_destination_for_load(
+    source: &Path,
+    name: Option<&str>,
+) -> Result<(PathBuf, bool), String> {
+    if let Some(root) = nightfall::failover_data_dir().filter(|root| source.starts_with(root)) {
+        Ok((showfile_draft_dir_path_in_root(&root, name)?, true))
+    } else {
+        Ok((library_showfile_draft_dir_path(name)?, false))
+    }
+}
+
 /// Resolve the stored gzip snapshot, or the plain JSON interchange snapshot in a show folder.
 pub(super) fn showfile_snapshot_path_in_dir(path: &Path) -> PathBuf {
     let compressed = path.join(SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME);

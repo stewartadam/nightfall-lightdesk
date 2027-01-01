@@ -15,17 +15,10 @@ use bevy_state::{
 use nightfall_engine::prelude::AppState;
 use uuid::Uuid;
 
-use crate::{WorldBootstrap, WorldFactory, world_factory::StagedWorld};
-
-/// Revoke the old publishers even if the new world never renders a frame.
-pub(super) fn activate_publishers(_app: &App) {
-    #[cfg(feature = "artnet")]
-    nightfall_output_artnet::activate_output(_app.world());
-    #[cfg(feature = "sacn")]
-    nightfall_output_sacn::activate_output(_app.world());
-    #[cfg(feature = "usb")]
-    nightfall_output_usb::activate_usb_output(_app.world());
-}
+use crate::{
+    WorldBootstrap, WorldFactory,
+    world_factory::{StagedWorld, activate_dmx_publishers},
+};
 
 /// Deferred world swap requests produced by in-world systems.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -161,7 +154,7 @@ impl SwapOrchestrator {
     /// Create a new orchestrator with an initial active app.
     pub fn new(mut active_app: App) -> Self {
         ensure_runtime_resources(&mut active_app);
-        activate_publishers(&active_app);
+        activate_dmx_publishers(&active_app);
         Self { active_app }
     }
 
@@ -175,36 +168,16 @@ impl SwapOrchestrator {
         &mut self.active_app
     }
 
-    /// Warm only local preparation systems. A normal startup would attach the shared HTTP host.
-    pub(crate) fn stage_world(
-        &self,
-        factory: &WorldFactory,
-        bootstrap: WorldBootstrap,
-        warm_up_ticks: usize,
-    ) -> Result<StagedWorld, String> {
-        let mut staged = factory.build_prepared(bootstrap.preflight()?)?;
-        for _ in 0..warm_up_ticks {
-            staged
-                .app
-                .world_mut()
-                .run_schedule(nightfall_io::PrepareShow);
-        }
-        Ok(staged)
-    }
-
-    /// Finish all fallible work before acknowledging the command through the outgoing world.
-    pub fn stage_and_swap_with_before_commit<F>(
+    /// Replace the active app, then acknowledge success through the retired app's
+    /// command resources. If loading or mounting fails the caller handles the error.
+    pub fn swap_and_acknowledge(
         &mut self,
         factory: &WorldFactory,
         bootstrap: WorldBootstrap,
-        warm_up_ticks: usize,
-        before_commit: F,
-    ) -> Result<App, String>
-    where
-        F: FnOnce(&mut App),
-    {
-        let staged = self.stage_world(factory, bootstrap, warm_up_ticks)?;
-        self.commit(staged, before_commit)
+        acknowledge: impl FnOnce(&mut App),
+    ) -> Result<App, String> {
+        let staged = factory.stage(bootstrap.resolve()?)?;
+        self.commit(staged, acknowledge)
     }
 
     /// A rejected checkout leaves the outgoing world untouched, including its lifecycle state.
@@ -213,7 +186,7 @@ impl SwapOrchestrator {
         staged: StagedWorld,
         acknowledge: impl FnOnce(&mut App),
     ) -> Result<App, String> {
-        let incoming = staged.commit(Some(&mut self.active_app))?;
+        let incoming = staged.activate(Some(&mut self.active_app))?;
         Ok(self.replace(incoming, acknowledge))
     }
 
@@ -232,7 +205,7 @@ impl SwapOrchestrator {
         stage: impl FnOnce() -> Result<App, String>,
     ) -> Result<App, String> {
         let app = stage()?;
-        activate_publishers(&app);
+        activate_dmx_publishers(&app);
         Ok(self.replace(app, |_| {}))
     }
 }

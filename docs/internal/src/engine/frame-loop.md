@@ -204,7 +204,7 @@ Undo history closes the command's undo group in `Last`, which runs after the fra
 
 A frame skips its render pass only when the frame limiter woke early for input. The next section describes these input-only frames.
 
-While the engine builds and swaps in a new world for a showfile, it pauses command processing (`InputHandling`, `ActionInvocationHandling`, `EventHandling`, and showfile handling) and client and DMX output (`ClientOutput`, `DmxOutput`, and `ClientFeedback`) in the outgoing and staged worlds. On native hosts the swap happens between two frames, so neither world runs a frame while it is paused. For the whole swap, see [showfiles and loading a show](../architecture/showfiles.md).
+Native hosts [swap worlds](../architecture/showfiles.md) between frames. The outgoing world keeps its state. The incoming world applies its I/O settings in `ShowLoading`, with command processing and client output disabled. Only a `Ready` world can publish DMX. A close revokes the outgoing world's DMX output immediately, even though the new world waits in `Initializing` for a show.
 
 Hosts without a frame limiter render in every frame. `RenderPass` defaults to rendering, so tests, and the embedded browser runtime, whose worker calls `update` on its own timer, render on every update.
 

@@ -6,10 +6,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-//! Showfile lifecycle composition and public integration facade.
-//!
-//! Responsibility-focused child modules own command routing, persistence, replacement loading,
-//! snapshot contracts, revisions, imports, draft management, assets, and operator feedback.
+//! Read, save and replace shows. Loading selects a snapshot and stages its working draft.
+//! The native host mounts that draft only when the incoming world takes over.
 
 #[cfg(test)]
 use std::path::Path;
@@ -44,6 +42,7 @@ mod board_images;
 mod commands;
 mod conversion;
 mod draft;
+mod draft_mount;
 mod draft_status;
 pub mod export;
 mod feedback;
@@ -58,8 +57,6 @@ mod paths;
 mod revisions;
 mod save;
 mod snapshot;
-mod staging;
-pub(crate) use staging::CandidateStorage;
 mod state;
 mod trash;
 mod validation;
@@ -72,11 +69,11 @@ pub use commands::handle_events;
 pub(crate) use conversion::convert_library_unattended;
 #[cfg(test)]
 use draft::normalize_clean_snapshot_hash_metadata;
-pub(crate) use draft::{DraftSaveOutcome, OpenShowDraft, ValidatedShowfile, preflight_showfile};
+pub(crate) use draft::{DraftSaveOutcome, OpenShowDraft, stage_new_show_draft};
 use draft::{
-    prepare_showfile_session, prepare_working_draft_for_save, remove_draft_showfile,
-    replace_working_draft_with_saved_snapshot, save_initial_draft_showfile_snapshot,
+    ensure_draft_mounted_for_save, remove_draft_showfile, replace_working_draft_with_saved_snapshot,
 };
+pub(crate) use draft_mount::PendingDraftMount;
 pub use draft_status::DraftSaveStatus;
 pub use draft_status::draft_save_failure;
 pub(crate) use draft_status::mirror_draft_save_status;
@@ -91,7 +88,8 @@ pub(crate) use load::ShowfileLoadState;
 #[cfg(test)]
 use load::load_showfile_in_place;
 pub(crate) use load::load_showfile_into_world;
-use load::load_showfile_snapshot_from_state;
+pub(crate) use load::{DecodedShowfile, read_and_validate_showfile};
+use load::{load_showfile_snapshot_from_state, read_showfile_and_mount_draft};
 #[cfg(test)]
 use manifest::{read_current_showfile_manifest_from_dir, write_showfile_manifest_to_dir};
 pub(crate) use nightfall_showfile::ShowfileSaveState;
@@ -106,7 +104,6 @@ use nightfall_showfile::{
 use nightfall_showfile::{ShowfileLoadDomain, ordered_showfile_load_domains};
 use paths::*;
 pub(crate) use save::{
-    persist_new_showfile_draft_from_world, refresh_clean_snapshot_hash_after_showfile_bootstrap,
     refresh_clean_snapshot_hash_from_world, serialize_showfile_snapshot_json_from_world,
 };
 use save::{update_clean_snapshot_hash, update_clean_snapshot_hash_from_saved_show};

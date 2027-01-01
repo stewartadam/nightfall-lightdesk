@@ -6,7 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-//! Tests for preflight and process-wide outputs across show swaps.
+//! Tests for snapshot selection and process-wide outputs across show swaps.
 
 #[cfg(all(feature = "artnet", feature = "sacn"))]
 use bevy_app::Update;
@@ -63,7 +63,7 @@ impl Drop for FakeOutputs {
     }
 }
 
-/// Bad sources must not pause the current show, even briefly, or run its commit callback.
+/// Bad sources must not pause the current show, even briefly, or acknowledge a successful swap.
 #[test]
 fn show_swap_rejects_bad_snapshots_before_staging() {
     let (_guard, root) = managed_show_fixture();
@@ -100,7 +100,7 @@ fn show_swap_rejects_bad_snapshots_before_staging() {
         saved,
         damaged,
     ] {
-        let result = swaps.stage_and_swap_with_before_commit(&factory, load(&source), 0, |_| {
+        let result = swaps.swap_and_acknowledge(&factory, load(&source), |_| {
             panic!("invalid show reached commit")
         });
         assert!(result.is_err(), "{}", source.display());
@@ -147,17 +147,15 @@ fn show_swap_close_revokes_output_without_rendering() {
     let close = WorldBootstrap::Empty {
         showfile_name: None,
     };
-    drop(swaps.stage_world(&factory, close.clone(), 1).unwrap());
+    drop(factory.stage_for_test(close.clone(), 1).unwrap());
     assert_eq!(artnet.published()[0].data[0], 42);
     assert_eq!(sacn.published()[0].data[0], 42);
-    let _retired = swaps
-        .stage_and_swap_with_before_commit(&factory, close, 0, |_| {})
-        .unwrap();
+    let _retired = swaps.swap_and_acknowledge(&factory, close, |_| {}).unwrap();
     publish();
     assert!(artnet.published().is_empty());
     assert!(sacn.published().is_empty());
     let _closed = swaps
-        .stage_and_swap_with_before_commit(&factory, load(&saved), 0, |_| {})
+        .swap_and_acknowledge(&factory, load(&saved), |_| {})
         .unwrap();
     publish();
     assert!(artnet.published().is_empty());
@@ -204,16 +202,16 @@ fn show_swap_enters_ready_with_standby_policy() {
     nightfall::set_nightfall_data_dir(None);
 }
 
-/// Staging consumes the snapshot selected at preflight, even if its file changes afterward.
+/// Staging consumes the snapshot selected when reading the show, even if its file changes afterward.
 #[test]
-fn show_swap_reuses_the_validated_revision() {
+fn show_swap_uses_the_snapshot_decoded_before_staging() {
     let (_guard, _root) = managed_show_fixture();
     let mut world = setup_world();
     seed_world(&mut world);
     let snapshot = collect_snapshot(&mut world);
     let saved = save_managed_show("Tour", &snapshot);
     let (_, id) = revisions::selected(&saved).unwrap().unwrap();
-    let prepared = load(&saved).preflight().unwrap();
+    let resolved = load(&saved).resolve().unwrap();
     std::fs::write(
         saved
             .join("revisions")
@@ -223,11 +221,10 @@ fn show_swap_reuses_the_validated_revision() {
     )
     .unwrap();
     let factory = factory(false);
-    let app = factory
-        .build_prepared(prepared)
-        .expect("use the decoded revision");
+    let staged = factory.stage(resolved).expect("use the decoded revision");
     assert_eq!(
-        app.app
+        staged
+            .app
             .world()
             .resource::<DataProvider<Cue>>()
             .iter()
@@ -278,7 +275,7 @@ fn show_swap_late_failure_preserves_disabled_outputs_and_live_bindings() {
         outputs.expect(&[expected]);
         let live_id = active.world().id();
         let failure = swaps
-            .stage_and_swap_with_before_commit(&factory, load(&source), 0, |_| {
+            .swap_and_acknowledge(&factory, load(&source), |_| {
                 panic!("failed checkout reached commit")
             })
             .expect_err("draft installation should fail");
@@ -337,7 +334,7 @@ fn show_swap_retries_a_failed_fixture_scan_without_enabling_network_output() {
     active.world_mut().run_schedule(Update);
     outputs.expect(&[(false, None)]);
     let mut swaps = SwapOrchestrator::new(active);
-    let result = swaps.stage_and_swap_with_before_commit(&factory, load(&incoming), 0, |_| {
+    let result = swaps.swap_and_acknowledge(&factory, load(&incoming), |_| {
         panic!("failed scan reached commit")
     });
     assert!(result.is_err());
@@ -353,7 +350,7 @@ fn show_swap_retries_a_failed_fixture_scan_without_enabling_network_output() {
     std::fs::rename(incoming.join("fixtures"), incoming.join("obstruction")).unwrap();
     drop(
         swaps
-            .stage_and_swap_with_before_commit(&factory, load(&incoming), 0, |_| {
+            .swap_and_acknowledge(&factory, load(&incoming), |_| {
                 outputs.expect(&[]);
             })
             .unwrap(),
@@ -379,7 +376,7 @@ fn show_swap_retries_a_failed_fixture_scan_without_enabling_network_output() {
 }
 
 /// Warm-up must leave both network workers alone. The first render after activation must
-/// already see the selected interface, even when the settings did not change during warm-up.
+/// already see the selected interface, even when the settings did not change during staging.
 #[cfg(all(feature = "artnet", feature = "sacn"))]
 #[test]
 fn show_swap_configures_outputs_before_first_publication() {
@@ -390,7 +387,7 @@ fn show_swap_configures_outputs_before_first_publication() {
     let factory = factory(true);
     let mut swaps = SwapOrchestrator::new(App::new());
     let outputs = FakeOutputs::install();
-    let staged = swaps.stage_world(&factory, load(&saved), 2).unwrap();
+    let staged = factory.stage_for_test(load(&saved), 2).unwrap();
     outputs.expect(&[]);
     drop(swaps.commit(staged, |_| {}).unwrap());
     let active = swaps.active_app_mut();

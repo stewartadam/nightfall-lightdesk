@@ -30,9 +30,9 @@ pub const IO_SETTINGS_SECTION: SettingsSection<IoRuntimeSettings> = SettingsSect
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct IoStateSync;
 
-/// Local settings preparation that runs without starting services or accepting commands.
+/// Copy the show's I/O settings into local resources without touching worker threads.
 #[derive(bevy_ecs::schedule::ScheduleLabel, Debug, Clone, PartialEq, Eq, Hash)]
-pub struct PrepareShow;
+pub struct ApplyIoSettings;
 
 /// Reconcile the active world's settings on Ready and after later command batches.
 #[derive(bevy_ecs::schedule::ScheduleLabel, Debug, Clone, PartialEq, Eq, Hash)]
@@ -57,7 +57,7 @@ impl Plugin for IoPlugin {
         app.init_resource::<NetworkStats>();
         app.add_message::<NotificationEnvelope<IoRuntimeNotification>>();
 
-        app.add_systems(PrepareShow, sync_runtime_resources_from_settings);
+        app.add_systems(ApplyIoSettings, sync_runtime_resources_from_settings);
         app.configure_sets(
             ApplyCommands,
             IoStateSync

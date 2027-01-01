@@ -561,7 +561,7 @@ fn mount_existing_draft_parses_before_changing_active_directory() {
     nightfall::set_nightfall_data_dir(Some(root.path().to_path_buf()));
     nightfall::set_active_show_data_dir(active_dir.clone());
 
-    let error = prepare_showfile_session(
+    let error = read_showfile_and_mount_draft(
         &showfile_draft_dir_path(Some("tour")).unwrap(),
         Some("tour"),
     )
@@ -671,7 +671,7 @@ mod show_swap;
 
 /// Verifies any directory can supply a snapshot while saving remains targeted elsewhere.
 #[test]
-fn prepare_showfile_session_loads_arbitrary_directory_and_resumes_working_storage() {
+fn opening_an_external_show_copies_files_and_reopening_the_draft_reuses_them() {
     let _guard = crate::process_config_lock()
         .lock()
         .expect("process config lock");
@@ -683,7 +683,8 @@ fn prepare_showfile_session_loads_arbitrary_directory_and_resumes_working_storag
     let json = serialize_showfile_snapshot_json(&snapshot).expect("serialize snapshot");
     std::fs::write(source.path().join(SHOWFILE_SNAPSHOT_FILENAME), &json).unwrap();
 
-    prepare_showfile_session(source.path(), Some("destination")).expect("load arbitrary source");
+    read_showfile_and_mount_draft(source.path(), Some("destination"))
+        .expect("load arbitrary source");
     let draft = showfile_draft_dir_path(Some("destination")).unwrap();
     assert_eq!(nightfall::active_show_data_dir(), Some(draft.clone()));
     assert!(
@@ -698,7 +699,7 @@ fn prepare_showfile_session_loads_arbitrary_directory_and_resumes_working_storag
     );
 
     std::fs::write(draft.join("session-marker"), "keep working assets").unwrap();
-    prepare_showfile_session(&draft, Some("destination")).expect("resume working storage");
+    read_showfile_and_mount_draft(&draft, Some("destination")).expect("resume working storage");
     assert_eq!(
         std::fs::read_to_string(ShowAssets::at(&draft).path("session-marker").unwrap()).unwrap(),
         "keep working assets"
@@ -731,7 +732,7 @@ fn failover_show_is_stored_apart_from_local_showfiles() {
     let json = serialize_showfile_snapshot_json(&snapshot).expect("serialize snapshot");
     std::fs::write(mirrored.join(SHOWFILE_SNAPSHOT_FILENAME), &json).unwrap();
 
-    prepare_showfile_session(&mirrored, Some("Tour")).expect("open the failover show");
+    read_showfile_and_mount_draft(&mirrored, Some("Tour")).expect("open the failover show");
     assert!(nightfall::show_storage_is_failover());
     let draft = failover.join("Tour.nightfall-show").join("draft");
     assert_eq!(nightfall::active_show_data_dir(), Some(draft.clone()));
@@ -754,7 +755,7 @@ fn failover_show_is_stored_apart_from_local_showfiles() {
 
     let local = tempfile::tempdir().expect("create a local source");
     std::fs::write(local.path().join(SHOWFILE_SNAPSHOT_FILENAME), &json).unwrap();
-    prepare_showfile_session(local.path(), Some("Local")).expect("open a local show");
+    read_showfile_and_mount_draft(local.path(), Some("Local")).expect("open a local show");
     assert!(!nightfall::show_storage_is_failover());
     assert_eq!(
         nightfall::active_show_data_dir(),
@@ -793,7 +794,7 @@ fn saved_baseline_matches_draft_revision_and_discovery() {
             .unwrap()
             .baseline;
         let (storage, head) = revisions::selected(&saved).unwrap().unwrap();
-        let (snapshot, _) = super::revisions::decode(&storage, &head).unwrap();
+        let snapshot = super::revisions::decode(&storage, &head).unwrap().snapshot;
         assert_eq!(snapshot.cues.len(), id as usize);
         let mut expected = ShowfileCleanSnapshotHash::default();
         update_clean_snapshot_hash(&mut expected, &snapshot).unwrap();
@@ -983,7 +984,7 @@ fn save_leaves_out_unused_library_copies() {
 
     save(&mut setup_world());
     let saved = showfile_dir_path(Some("Tour")).unwrap();
-    prepare_showfile_session(&saved, Some("Tour")).unwrap();
+    read_showfile_and_mount_draft(&saved, Some("Tour")).unwrap();
     assert_eq!(listed(), [1, 1], "opening the show again drops the copies");
     assert_eq!(newest_save_files("Tour"), mine);
 
@@ -1005,7 +1006,7 @@ fn library_copies_stay_recognized_across_opening_and_save_as() {
         "Tour",
     );
     let saved = showfile_dir_path(Some("Tour")).unwrap();
-    prepare_showfile_session(&saved, Some("Tour")).unwrap();
+    read_showfile_and_mount_draft(&saved, Some("Tour")).unwrap();
 
     save_with_library(
         &mut world_using_library_files(),
@@ -1173,7 +1174,7 @@ fn fixture_files_and_fx_modules_stay_in_stored_assets() {
             );
         }
         nightfall::clear_active_show_data_dir();
-        prepare_showfile_session(&saved, Some("Tour")).expect("open the saved show");
+        read_showfile_and_mount_draft(&saved, Some("Tour")).expect("open the saved show");
     }
     assert_eq!(std::fs::read_dir(saved.join("assets")).unwrap().count(), 2);
 
@@ -1314,7 +1315,7 @@ fn save_records_the_save_it_is_based_on() {
 
     let saved = showfile_dir_path(Some("Tour")).unwrap();
     let mut reopened =
-        prepare_showfile_session(&saved.join("revisions").join(&first), Some("Tour")).unwrap();
+        read_showfile_and_mount_draft(&saved.join("revisions").join(&first), Some("Tour")).unwrap();
     reopened.metadata.last_saved_unix_sec += 2;
     let (third, based_on) = save(&reopened, &draft);
     assert_ne!(third, second);
@@ -1352,9 +1353,9 @@ fn unreadable_newest_save_fails_the_load() {
     )
     .unwrap();
 
-    let error = prepare_showfile_session(&saved, Some("Tour")).unwrap_err();
+    let error = read_showfile_and_mount_draft(&saved, Some("Tour")).unwrap_err();
     assert!(error.contains("damaged"), "{error}");
-    prepare_showfile_session(&saved.join("revisions").join(&earlier), Some("Tour"))
+    read_showfile_and_mount_draft(&saved.join("revisions").join(&earlier), Some("Tour"))
         .expect("open the earlier save");
 
     // With no readable save left, the load still fails and does not open the draft in its place.
@@ -1365,9 +1366,9 @@ fn unreadable_newest_save_fails_the_load() {
     .unwrap();
     let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
     assert!(showfile_snapshot_path_in_dir(&draft).is_file());
-    let error = prepare_showfile_session(&saved, Some("Tour")).unwrap_err();
+    let error = read_showfile_and_mount_draft(&saved, Some("Tour")).unwrap_err();
     assert!(error.contains("damaged"), "{error}");
-    prepare_showfile_session(&draft, Some("Tour")).expect("open the draft when asked for it");
+    read_showfile_and_mount_draft(&draft, Some("Tour")).expect("open the draft when asked for it");
 
     nightfall::clear_active_show_data_dir();
     nightfall::set_nightfall_data_dir(None);
@@ -1395,10 +1396,9 @@ fn received_failover_show_opens_clean() {
     )
     .unwrap();
     std::fs::rename(export.path(), &mirrored).unwrap();
-    prepare_showfile_session(&mirrored, Some("Tour")).expect("open the failover show");
-
-    refresh_clean_snapshot_hash_after_showfile_bootstrap(&mut world, Some("Tour"), &mirrored)
-        .unwrap();
+    let show = read_and_validate_showfile(&mirrored).unwrap();
+    let draft = load_showfile_into_world(&mut world, Some("Tour"), show).unwrap();
+    draft.mount().expect("open the failover show");
     assert!(world.resource::<ShowfileCleanSnapshotHash>().hash.is_some());
     std::fs::remove_dir_all(&mirrored).unwrap();
     let files = nightfall_show_assets::prelude::ShowAssets::open_show().unwrap();
@@ -1461,12 +1461,15 @@ fn missing_audio_does_not_block_saving_or_opening() {
     std::fs::remove_dir_all(saved.join("assets")).unwrap();
     std::fs::create_dir(saved.join("assets")).unwrap();
     assert_eq!(
-        prepare_showfile_session(&saved, None).unwrap().timelines[0].audio_path,
+        read_showfile_and_mount_draft(&saved, None)
+            .unwrap()
+            .timelines[0]
+            .audio_path,
         audio
     );
     snapshot.timelines[0].identifiers.label = "Renamed".into();
     save_managed_show("Tour", &snapshot);
-    let opened = prepare_showfile_session(&saved, None).unwrap();
+    let opened = read_showfile_and_mount_draft(&saved, None).unwrap();
     assert_eq!(opened.timelines[0].identifiers.label, "Renamed");
     assert_eq!(opened.timelines[0].audio_path, audio);
     // The second save left the audio out, and the open validation still reports it as missing.
@@ -1587,7 +1590,7 @@ fn assets_from_another_show_is_copied() {
 
     let elsewhere = root.path().join("elsewhere.nightfall-show");
     copy_directory_recursive(&saved, &elsewhere).unwrap();
-    prepare_showfile_session(&elsewhere, Some("Tour")).unwrap();
+    read_showfile_and_mount_draft(&elsewhere, Some("Tour")).unwrap();
     let copy = ShowAssets::at(&draft).path(audio).unwrap();
     assert!(copy.starts_with(&saved), "{}", copy.display());
     assert_eq!(std::fs::read(copy).unwrap(), b"audio");
@@ -1685,7 +1688,7 @@ fn history_reuses_audio_and_restores_the_selected_asset() {
     let selection =
         ShowfileRevisionSelection::from_revision_name(shows[0].revisions[1].name.clone()).unwrap();
     let source = revisions::resolve_showfile_revision_directory(&selection).unwrap();
-    let restored = prepare_showfile_session(&source, None).unwrap();
+    let restored = read_showfile_and_mount_draft(&source, None).unwrap();
     assert_eq!(restored.cues[0].identifiers.label, "Original cue");
     assert_eq!(
         std::fs::metadata(ShowAssets::at(&draft).path(audio).unwrap())
@@ -1694,7 +1697,7 @@ fn history_reuses_audio_and_restores_the_selected_asset() {
         16 * 1024 * 1024
     );
     assert_eq!(
-        prepare_showfile_session(&saved, None).unwrap().cues[0]
+        read_showfile_and_mount_draft(&saved, None).unwrap().cues[0]
             .identifiers
             .label,
         "Changed cue"
@@ -1733,7 +1736,7 @@ fn opening_an_earlier_save_keeps_all_saves() {
 
     let selection = ShowfileRevisionSelection::from_revision_name(listed[0].0.clone())
         .expect("parse revision selection");
-    let loaded = prepare_showfile_session(
+    let loaded = read_showfile_and_mount_draft(
         &revisions::resolve_showfile_revision_directory(&selection)
             .expect("resolve selected directory"),
         Some(&selection.showfile_name),
@@ -1760,7 +1763,7 @@ fn opening_an_earlier_save_keeps_all_saves() {
     std::fs::write(&marker, "keep").unwrap();
     let selection = ShowfileRevisionSelection::from_revision_name(listed[1].0.clone())
         .expect("parse revision selection");
-    let error = prepare_showfile_session(
+    let error = read_showfile_and_mount_draft(
         &revisions::resolve_showfile_revision_directory(&selection)
             .expect("resolve selected directory"),
         Some(&selection.showfile_name),
@@ -3169,7 +3172,7 @@ fn save_as_copies_files_and_the_library_follows() {
     let mut world = setup_open_tour();
     let profile = root.path().join("spot.gdtf");
     write_profile(&profile, "Spot");
-    let upload = nightfall::ShowSession::current();
+    let upload = nightfall::DraftUpload::begin();
     let tour = ShowAssets::open_show().unwrap();
     tour.change(|writer| writer.add_file("fixtures/spot.gdtf", &profile))
         .unwrap();
@@ -3200,7 +3203,7 @@ fn save_as_copies_files_and_the_library_follows() {
 
     assert!(
         upload
-            .with_directory::<()>(|_| panic!("old upload reached the copy"))
+            .with_draft_dir::<()>(|_| panic!("old upload reached the copy"))
             .is_err()
     );
     std::fs::remove_dir_all(showfile_dir_path(Some("Tour")).unwrap()).unwrap();

@@ -609,10 +609,10 @@ mod tests {
         assert_eq!(&ART_SYNC_PACKET[10..], &[0, 14, 0, 0]);
     }
 
-    /// A tick with sync enabled sends every ArtDmx packet first and then one ArtSync, and a tick
-    /// with sync disabled sends no ArtSync.
+    /// ArtSync follows the data only when enabled. After close, even a late publish
+    /// from the retired world produces neither ArtDmx nor ArtSync.
     #[test]
-    fn sync_follows_the_tick_only_when_enabled() {
+    fn sync_follows_data_when_enabled_and_close_stops_both() {
         let receiver = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind receiver");
         receiver
             .set_read_timeout(Some(Duration::from_millis(200)))
