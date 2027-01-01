@@ -89,7 +89,7 @@ Keep physical outputs disconnected during software validation. Review the virtua
 
 The [commissioning procedure](laser-feasibility.md#mk2-commissioning-record) includes a read-only Ethernet inventory, an offline two-route rehearsal, and a tool for comparing independent timing observations. Qualification remains open for both projectors. Nightfall has no live LaserCube sender or physical arm path.
 
-1. The left MK2 passed Ethernet discovery and three status reads in LaserOS mode on firmware 2.2. Confirm the device identity survives address changes. Compare the MK2's Ether Dream greeting and discovery metadata with the [recorded native baseline](laser-feasibility.md#mk2-commissioning-record) before selecting a streaming adapter.
+1. The left MK2 passed Ethernet discovery and three status reads in LaserOS mode on firmware 2.2. The second MK2 passed [Ether Dream discovery and initial status](laser-feasibility.md#ethernet-mode-comparison). Both advertised 35,000 points/s and 8,000 buffer slots. Prioritize Ether Dream for transport testing. Confirm each device's identity survives address changes and verify any cross-mode binding on the same physical unit.
 2. Under qualified supervision with independent safeguards and controlled beam termination, compare a known test pattern with the preview. Measure buffering, stop latency, watchdog behavior and reconnect behavior. Record firmware and test conditions.
 3. Bind both units. Verify distinct routing, mirrored patterns and phase offsets. Measure start skew and sustained drift. Interrupt one connection and verify isolation, group blackout and explicit recovery.
 

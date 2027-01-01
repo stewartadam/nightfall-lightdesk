@@ -77,15 +77,19 @@ Initial enrollment established a private baseline. Identity after an address cha
 
 ### Ethernet mode comparison
 
+On the operator's LAN the second MK2 returned an Ether Dream TCP greeting and a UDP discovery announcement. Both reported protocol 2, light engine ready (0), playback idle (0), source 0, all flags clear, zero buffered points, zero current point rate and zero point count. Discovery advertised hardware revision 1, software revision 202, an 8,000-point buffer and a maximum rate of 35,000 points/s. Keep revision 202 as reported until the device firmware is independently confirmed.
+
+The two units advertised the same capacity and maximum rate. The comparison spans different projectors. No same-device identifier comparison was requested, so `laserOsComparison` was null. The Ether Dream idle rate of zero is expected. The [laser-dac 0.14.3 status decoder](https://docs.rs/crate/laser-dac/0.14.3/source/src/protocols/ether_dream/dac/mod.rs) retains the protocol byte and the [backend](https://docs.rs/crate/laser-dac/0.14.3/source/src/protocols/ether_dream/backend.rs) uses nonzero advertised limits. This source review and the operator's read-only probe support testing Ether Dream first. Neither establishes streaming, blackout latency or physical safety.
+
 The [MK2 manual](https://wiki.laseros.com/docs/guides/ultra-mk2-pro-manual/#ether-dream-control-mode) says Ether Dream mode applies on-device image setup, colour balance and Safety Zone to incoming points. Verify the resulting geometry and masks against Nightfall's preview before qualification. Record each mode separately. The [Ether Dream protocol](https://ether-dream.com/protocol.html) defines initial status on TCP connection and discovery metadata over UDP. Check which fields the MK2 implements before assuming parity with a dedicated DAC or reusing a LaserOS identity. Keep the native LaserOS inventory as evidence for that mode only.
 
 With emission physically inhibited and other controllers disconnected, select Ether-Dream on the MK2. The unit restarts. Confirm the displayed address and set `CUBE_IP` accordingly. Run from the same LAN with Node.js 24.2 or later.
 
 ```sh
-node scripts/etherdream-status.mjs "$CUBE_IP" "$HOME/cube-single.json"
+node scripts/etherdream-status.mjs "$CUBE_IP"
 ```
 
-Omit the file argument to skip the local LaserOS comparison. The probe listens for a 36-byte UDP announcement on port 7654 from the specified IP for up to 3.5 seconds. It briefly occupies a TCP connection on port 7765 to read the initial 22-byte greeting without sending commands. The report excludes IP and hardware addresses. Either missing channel produces a nonzero exit code with the other channel's findings intact. A missing broadcast can reflect LAN filtering or device behavior. Treat a different identifier as a reason for independent verification. Never bind across modes by IP alone.
+Append the private LaserOS inventory path only when comparing the same physical unit across modes. The probe listens for a 36-byte UDP announcement on port 7654 from the specified IP for up to 3.5 seconds. It briefly occupies a TCP connection on port 7765 to read the initial 22-byte greeting without sending commands. The report excludes IP and hardware addresses. Either missing channel produces a nonzero exit code with the other channel's findings intact. A missing broadcast can reflect LAN filtering or device behavior. Treat a different identifier as a reason for independent verification. Never bind across modes by IP alone.
 
 In standard status replies, light engine 0 means ready and playback 0 means idle. Point rate can be zero while idle. Compare the advertised maximum rate and capacity to the native baseline instead. Neither channel proves emission state, blackout latency, control of buffered points or safe reconnect behavior.
 
