@@ -79,7 +79,7 @@ Each projector UID has one active zone. The browser keeps a versioned local arch
 
 Mapping uses normalized half-extents, local inversions, horizontal shear, counterclockwise rotation and translation. The entire transformed square must fit the scanner field. Rectangular masks use scanner coordinates. Exclusion boxes use projector-local metres along +Z with rays (x, y, 1), independent of the scene mesh. Calibrated preview uses those same rays. Conservative clipping blanks the endpoints of any intersecting sampled interval, removes isolated stationary fragments and inserts blanked boundary samples. The completed cycle must still meet the 1,000-point budget and motion checks. This can remove slightly more of a path than an exact geometric cut. Calibrated geometry uses no temporal trails across masks.
 
-The native `laser-processing::transport` simulation tests local confirmation, disarmed takeover, prior-host fencing, device claims, backpressure and delayed acknowledgements. Trusted presence, healthy feedback and proof of fencing are injected test inputs. There is no production identity provider, physical arming action, network sender or hardware adapter. The browser controls only its own virtual session. A browser reset grants no authority on the host.
+The native `laser-processing::transport` simulation tests local confirmation, disarmed takeover, prior-host fencing, device claims, backpressure and delayed acknowledgements. Trusted presence, healthy feedback and proof of fencing are injected test inputs. The native Ether Dream rehearsal has no production identity provider, physical arming action or point sender. The browser controls only its own virtual session. A browser reset grants no authority on the host.
 
 #### Controlled test review before Phase 5
 
@@ -88,6 +88,20 @@ Keep physical outputs disconnected during software validation. Review the virtua
 ### Phase 5 — LaserCube MK2 commissioning
 
 The [commissioning procedure](laser-feasibility.md#mk2-commissioning-record) includes a read-only Ethernet inventory, an offline two-route rehearsal, and a tool for comparing independent timing observations. Qualification remains open for both projectors. Nightfall has no live LaserCube sender or physical arm path.
+
+#### 5A — Ether Dream transport rehearsal
+
+Use the pinned `laser-dac` protocol codec directly. Retain the source timestamp across preparation, quantization, blanked travel from the previous cycle and serialization. Validate the whole cycle on both coordinate grids. Include existing occupancy and stop time in the deadline check. Limit the simulated queue to an active cycle and one waiting cycle. Never replay a cached publication. Exercise independent deadline cancellation against blocked TCP reads and writes on loopback.
+
+The rehearsal discards bytes in memory. The queue model assumes constant consumption. A live transport still needs feedback from the actual FIFO, acknowledged commands, an independently interruptible connection and measured bounds on residual device output. Closing TCP cannot establish darkness.
+
+#### 5B — Native service and installation
+
+The [host rehearsal](laser-feasibility.md#native-ether-dream-rehearsal) consumes the latest merged controls and matching library off the render schedule. Passive discovery checks the private fixture bindings. Each projector reports its source sequence, calibration revision and either an inhibition reason, a dark result or the size of the encoded cycle. Source expiry and host blackout latch until restart. The browser has no installation access. No client can arm, including after takeover.
+
+Before enabling any physical path, establish authenticated local authority, fence the previous host on takeover, require fresh calibration approval and explicit local rearming, and wire blackout independently of the render loop. Keep remote and automated clients unable to arm. Verify the hardware checks below under the controlled test review.
+
+#### MK2 hardware trials
 
 1. The left MK2 passed Ethernet discovery and three status reads in LaserOS mode on firmware 2.2. The second MK2 passed [Ether Dream discovery and initial status](laser-feasibility.md#ethernet-mode-comparison). Both advertised 35,000 points/s and 8,000 buffer slots. Prioritize Ether Dream for transport testing. Confirm each device's identity survives address changes and verify any cross-mode binding on the same physical unit.
 2. Under qualified supervision with independent safeguards and controlled beam termination, compare a known test pattern with the preview. Measure buffering, stop latency, watchdog behavior and reconnect behavior. Record firmware and test conditions.
@@ -103,7 +117,7 @@ Apply the same adapter contract and tests to IDN using a software receiver first
 
 ## Crate layout and data flow
 
-Proposed paths under `crates/` group work by responsibility. Start with modules inside each crate and split adapters only when platform or dependency constraints require it.
+The rehearsal lives in `laser-playback::native` behind the native target guard. The native world factory owns one shared worker so a show swap cannot open a second listener or clear a blackout. Following another desk, missing role state or a takeover epoch change latches inhibition. A shared handle suffices while the installation is fixed at startup. Extract `output_laser` and use `service_host::WorkerSlot` for a rebindable transport with the responsibilities below.
 
 | Crate | Proposed modules | Owns |
 | --- | --- | --- |

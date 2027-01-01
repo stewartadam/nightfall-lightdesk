@@ -1075,6 +1075,7 @@ fn initial_world_bootstrap_can_seed_sample_data_explicitly() {
     );
 }
 
+/// Offline worlds propagate transport policy without opening a private rehearsal listener.
 #[test]
 fn world_factory_build_propagates_network_enabled_states() {
     let factory = WorldFactory::new(test_log_config(), false, true, true);
@@ -1088,6 +1089,10 @@ fn world_factory_build_propagates_network_enabled_states() {
     assert!(!settings.network_output_enabled);
     assert!(settings.network_input_enabled);
     assert!(settings.usb_output_enabled);
+    let lasers = app
+        .world()
+        .resource::<nightfall_laser_playback::native::LaserOutput>();
+    assert!(lasers.reports().is_none());
 }
 
 /// Verifies the inner wash arc is seeded with its profile and placement.

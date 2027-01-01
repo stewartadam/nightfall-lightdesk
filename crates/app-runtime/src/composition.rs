@@ -65,12 +65,14 @@ impl PeriodicDraftAutosaveTimer {
 /// Builds the backend Bevy application from typed startup configuration.
 pub fn init_bevy(log_config: LogConfig, runtime_config: RuntimeConfig) -> App {
     let factory = WorldFactory::for_config(log_config, runtime_config);
-    init_bevy_with_transport_policy(
-        factory.log_config,
+    let mut app = init_bevy_with_transport_policy(
+        factory.log_config.clone(),
         factory.transport_policy,
         &factory.runtime_config,
         &factory.client_transport,
-    )
+    );
+    factory.attach_laser_output(&mut app);
+    app
 }
 
 /// Process-scoped client transport shared by every world a backend session builds.

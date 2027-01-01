@@ -253,6 +253,7 @@ dependencies = [
  "nightfall-input-sacn",
  "nightfall-instances",
  "nightfall-io",
+ "nightfall-laser-playback",
  "nightfall-macros",
  "nightfall-mvr-import",
  "nightfall-object-library",
@@ -3349,7 +3350,7 @@ dependencies = [
  "libc",
  "percent-encoding",
  "pin-project-lite",
- "socket2",
+ "socket2 0.6.5",
  "tokio",
  "tower-service",
  "tracing",
@@ -4019,6 +4020,7 @@ dependencies = [
  "bitflags 2.13.2",
  "byteorder",
  "log",
+ "socket2 0.5.10",
  "thiserror 1.0.69",
  "thread-priority",
 ]
@@ -5210,7 +5212,7 @@ dependencies = [
  "nightfall-service-host",
  "nightfall-timecode",
  "nightfall-workspace-hack",
- "socket2",
+ "socket2 0.6.5",
  "tokio",
  "tracing",
 ]
@@ -5353,6 +5355,7 @@ version = "0.1.0-beta.2"
 dependencies = [
  "bevy_app",
  "bevy_ecs",
+ "laser-dac",
  "nightfall",
  "nightfall-compositor",
  "nightfall-cues",
@@ -5361,10 +5364,13 @@ dependencies = [
  "nightfall-fixtures",
  "nightfall-instances",
  "nightfall-laser-model",
+ "nightfall-laser-processing",
  "nightfall-programming",
  "nightfall-showfile",
  "nightfall-workspace-hack",
  "serde",
+ "serde_json",
+ "tracing",
  "web-time",
 ]
 
@@ -7219,7 +7225,7 @@ dependencies = [
  "quinn-udp",
  "rustc-hash 2.1.4",
  "rustls",
- "socket2",
+ "socket2 0.6.5",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -7258,7 +7264,7 @@ dependencies = [
  "cfg_aliases",
  "libc",
  "once_cell",
- "socket2",
+ "socket2 0.6.5",
  "tracing",
  "windows-sys 0.61.2",
 ]
@@ -7840,7 +7846,7 @@ dependencies = [
  "byteorder",
  "libc",
  "log",
- "socket2",
+ "socket2 0.6.5",
  "thiserror 2.0.21",
  "uuid",
 ]
@@ -8482,6 +8488,16 @@ checksum = "eeb7109d23f319619d4cc0de5464613c8b7b1a09db2774a58101459cf6be2f10"
 dependencies = [
  "borsh",
  "serde_core",
+]
+
+[[package]]
+name = "socket2"
+version = "0.5.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e22376abed350d73dd1cd119b57ffccad95b4e585a7cda43e286245ce23c0678"
+dependencies = [
+ "libc",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -9475,7 +9491,7 @@ dependencies = [
  "mio",
  "pin-project-lite",
  "signal-hook-registry",
- "socket2",
+ "socket2 0.6.5",
  "tokio-macros",
  "windows-sys 0.61.2",
 ]

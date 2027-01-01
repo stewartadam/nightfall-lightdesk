@@ -48,6 +48,7 @@ nightfall-framepace = { path = "../framepace" }
 nightfall-fx = { path = "../fx" }
 nightfall-fixtures = { path = "../fixtures" }
 nightfall-io = { path = "../io", features = ["native-network-watch"] }
+nightfall-laser-playback = { path = "../laser-playback" }
 nightfall-fixture-library = { path = "../fixture-library", optional = true }
 nightfall-mvr-import = { path = "../mvr-import", optional = true }
 nightfall-gdtf-share = { path = "../gdtf-share", optional = true }

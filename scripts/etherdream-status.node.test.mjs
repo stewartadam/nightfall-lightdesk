@@ -9,7 +9,10 @@
 import assert from "node:assert/strict";
 import { createSocket } from "node:dgram";
 import { once } from "node:events";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { decodeDiscovery, inspect } from "./etherdream-status.mjs";
 
@@ -69,6 +72,43 @@ test("Ether Dream probe reads both channels without sending commands", async (t)
   assert.equal(report.liveQualified, false);
   assert.ok(!JSON.stringify(report).includes(host));
   assert.ok(!JSON.stringify(report).includes(baseline.serial));
+});
+
+/** Enrollment is exclusive, fully masked and private, even with a public report. */
+test("record only idle protocol 2 projectors in a new private file", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "nightfall-etherdream-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const path = join(root, "inventory.json");
+  const fixtureUid = "1".repeat(32);
+  const record = { fixtureUid, path };
+  const udp = createSocket("udp4");
+  udp.bind(0, host);
+  await once(udp, "listening");
+  t.after(() => udp.close());
+  const packet = announcement();
+  packet.fill(0, 16);
+  packet[16] = 2;
+  packet[17] = 1;
+  const server = createServer((socket) => {
+    socket.end(Buffer.concat([Buffer.from("a?"), packet.subarray(16)]));
+    udp.send(packet, 7654, host);
+  });
+  server.listen(7765, host);
+  await once(server, "listening");
+  t.after(() => server.close());
+  await assert.rejects(inspect(host, null, record), /idle/);
+  packet[17] = 0;
+  const report = await inspect(host, null, record);
+  assert.ok(!JSON.stringify(report).includes(baseline.serial));
+  const saved = JSON.parse(await readFile(path, "utf8"));
+  assert.equal(saved.bindings[0].deviceId, baseline.serial);
+  assert.equal(saved.bindings[0].fixtureUid, fixtureUid);
+  assert.deepEqual(saved.bindings[0].exclusions, [
+    { min: [-1, -1], max: [1, 1] },
+  ]);
+  if (process.platform !== "win32")
+    assert.equal((await stat(path)).mode & 0o077, 0);
+  await assert.rejects(inspect(host, null, record), /new private/);
 });
 
 /** A short greeting is independent of discovery failure and cannot imply an idle scanner. */

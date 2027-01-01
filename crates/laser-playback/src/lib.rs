@@ -6,11 +6,13 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-//! Immutable virtual projector publications. No scan construction or device authority.
+//! Immutable projector publications and optional native, non-emitting rehearsal.
 
 mod clock;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod native;
 
-use std::{collections::BTreeMap, time::Duration};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use bevy_app::{App, Plugin};
 use bevy_ecs::prelude::*;
@@ -38,6 +40,8 @@ pub struct LaserPlaybackPlugin;
 impl Plugin for LaserPlaybackPlugin {
     /// Both embedded and native engines publish the same state stream.
     fn build(&self, app: &mut App) {
+        #[cfg(not(target_arch = "wasm32"))]
+        app.init_resource::<native::LaserOutput>();
         app.add_systems(Render, publish.in_set(ClientOutput));
     }
 }
@@ -53,7 +57,7 @@ enum Message<'a> {
         generation: u32,
         seq: u32,
         published_ms: f64,
-        projectors: BTreeMap<String, BTreeMap<String, f64>>,
+        projectors: &'a BTreeMap<String, BTreeMap<String, f64>>,
     },
 }
 
@@ -65,7 +69,7 @@ struct Publisher {
     last_assets: Option<Instant>,
     patch: Vec<FixtureRef>,
     sources: Vec<Vec<LayerAssertion>>,
-    effective: LaserLibrary,
+    effective: Arc<LaserLibrary>,
 }
 
 type ActiveLayer = (
@@ -285,6 +289,14 @@ fn resolve(library: &LaserLibrary, sources: &[Vec<LayerAssertion>]) -> LaserLibr
     next
 }
 
+/// The native host and connected previews consume the same publication.
+#[derive(SystemParam)]
+struct Destinations<'w> {
+    sink: Res<'w, ClientEventSink>,
+    #[cfg(not(target_arch = "wasm32"))]
+    output: Res<'w, native::LaserOutput>,
+}
+
 /// Refresh the patch only on mutation and send a final empty frame on removal.
 /// Repeat definitions once a second so late subscribers can join a held look.
 fn publish(
@@ -293,7 +305,7 @@ fn publish(
     parameters: Query<&Parameter>,
     clocks: SourceClocks,
     layers: LayerSources,
-    sink: Res<ClientEventSink>,
+    destinations: Destinations,
     mut state: Local<Publisher>,
 ) {
     let had_lasers = !state.patch.is_empty();
@@ -359,7 +371,7 @@ fn publish(
         || fixtures.is_changed()
         || state.last_assets.is_none()
     {
-        state.effective = resolve(&library.0, &sources);
+        state.effective = Arc::new(resolve(&library.0, &sources));
         state.sources = sources;
         state.generation = state.generation.wrapping_add(1);
         state.last_assets = None;
@@ -368,7 +380,7 @@ fn publish(
         .last_assets
         .is_none_or(|last| now.duration_since(last).as_secs() >= 1)
     {
-        sink.publish(
+        destinations.sink.publish(
             DISCRIMINATOR_NON_DROPPABLE,
             &Message::LaserAssets {
                 generation: state.generation,
@@ -378,13 +390,17 @@ fn publish(
         state.last_assets = Some(now);
     }
     state.seq = state.seq.wrapping_add(1);
-    sink.publish(
+    destinations.sink.publish(
         DISCRIMINATOR_DROPPABLE,
         &Message::LaserPlayback {
             generation: state.generation,
             seq: state.seq,
             published_ms,
-            projectors,
+            projectors: &projectors,
         },
     );
+    #[cfg(not(target_arch = "wasm32"))]
+    destinations
+        .output
+        .publish(now, state.seq, Arc::clone(&state.effective), projectors);
 }

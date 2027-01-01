@@ -7,7 +7,7 @@
  */
 
 import { createSocket } from "node:dgram";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { createConnection, isIPv4 } from "node:net";
 
 // Packed little-endian layouts from https://ether-dream.com/protocol.html
@@ -51,7 +51,7 @@ async function greeting(host) {
   }
 }
 
-/** Compare advertised capabilities locally. No network identifier leaves this function. */
+/** Compare advertised capabilities without putting the identifier in the report. */
 export function decodeDiscovery(packet, baseline) {
   if (packet.length !== 36)
     return { issue: "unexpected discovery length", bytes: packet.length };
@@ -84,7 +84,7 @@ export function decodeDiscovery(packet, baseline) {
 }
 
 /** Wait for one matching announcement without broadcasting or exposing other devices. */
-async function discovery(host, baseline) {
+async function discovery(host) {
   const socket = createSocket("udp4");
   let timer;
   try {
@@ -97,7 +97,7 @@ async function discovery(host, baseline) {
         resolve({ issue: error.code ?? "UDP unavailable" }),
       );
       socket.on("message", (packet, peer) => {
-        if (peer.address === host) resolve(decodeDiscovery(packet, baseline));
+        if (peer.address === host) resolve(packet);
       });
       socket.bind(7654);
     });
@@ -107,19 +107,67 @@ async function discovery(host, baseline) {
   }
 }
 
+/** Only seed a private, fully masked rehearsal when both observations agree on idle. */
+async function recordBinding({ fixtureUid, path }, packet, { tcp, udp }) {
+  if (
+    !/^[0-9a-f]{32}$/.test(fixtureUid) ||
+    /^0+$/.test(fixtureUid) ||
+    tcp.issue ||
+    udp.issue ||
+    udp.capacity < 1000 ||
+    udp.maxPointsPerSecond < 30000 ||
+    ![tcp.status, udp.status].every(
+      ({ protocol, ...fields }) =>
+        protocol === 2 && Object.values(fields).every((v) => v === 0),
+    )
+  )
+    throw new Error(
+      "Expected a compact fixture UUID and matching idle protocol 2 observations",
+    );
+  const binding = {
+    fixtureUid,
+    deviceId: packet.toString("hex", 0, 6).toUpperCase(),
+    hardwareRevision: udp.hardwareRevision,
+    softwareRevision: udp.softwareRevision,
+    capacity: udp.capacity,
+    maxPointsPerSecond: udp.maxPointsPerSecond,
+    calibrationRevision: 1,
+    exclusions: [{ min: [-1, -1], max: [1, 1] }],
+  };
+  try {
+    await writeFile(
+      path,
+      `${JSON.stringify({ version: 1, bindings: [binding] }, null, 2)}\n`,
+      {
+        flag: "wx",
+        mode: 0o600,
+      },
+    );
+  } catch {
+    throw new Error("Could not create a new private Ether Dream inventory");
+  }
+}
+
 /** Report TCP and UDP independently because an MK2 may support only direct addressing. */
-export async function inspect(host, baseline) {
+export async function inspect(host, baseline, record) {
   if (
     !isIPv4(host) ||
     host.startsWith("0.") ||
     Number(host.split(".")[0]) >= 224
   )
     throw new Error("Expected one unicast IPv4 address");
-  const [udp, tcp] = await Promise.all([
-    discovery(host, baseline),
-    greeting(host),
-  ]);
-  return { mode: "Ether Dream status only", liveQualified: false, tcp, udp };
+  const [packet, tcp] = await Promise.all([discovery(host), greeting(host)]);
+  const udp = Buffer.isBuffer(packet)
+    ? decodeDiscovery(packet, baseline)
+    : packet;
+  const report = {
+    mode: "Ether Dream status only",
+    liveQualified: false,
+    tcp,
+    udp,
+  };
+  if (record) await recordBinding(record, packet, report);
+  return report;
 }
 
 /** Only compare against a single previously enrolled left unit. Never guess pair roles. */
@@ -147,11 +195,14 @@ async function loadBaseline(path) {
 if (import.meta.main) {
   try {
     const [host, path, ...extra] = process.argv.slice(2);
-    if (!host || extra.length)
+    const recording = path === "--record";
+    if (!host || extra.length !== (recording ? 2 : 0))
       throw new Error(
-        "Usage: node etherdream-status.mjs <IPv4> [private-inventory]",
+        "Usage: node etherdream-status.mjs <IPv4> [private-inventory | --record <fixture-uid> <new-file>]",
       );
-    const report = await inspect(host, path ? await loadBaseline(path) : null);
+    const report = recording
+      ? await inspect(host, null, { fixtureUid: extra[0], path: extra[1] })
+      : await inspect(host, path ? await loadBaseline(path) : null);
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
     if (report.tcp.issue || report.udp.issue) process.exitCode = 1;
   } catch (error) {

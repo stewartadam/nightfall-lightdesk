@@ -8,7 +8,7 @@ edition.workspace = true
 nightfall-workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
-laser-dac = { version = "=0.14.3", default-features = false }
+laser-dac = { version = "=0.14.3", default-features = false, features = ["ether-dream"] }
 
 [lints]
 workspace = true

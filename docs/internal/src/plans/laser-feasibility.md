@@ -143,7 +143,35 @@ For two units, include booleans `distinctRouting`, `mirrorMatched`, `phaseMatche
 
 ## Adapter evidence
 
-Source review of the [laser-dac 0.14.3 manifest](https://docs.rs/crate/laser-dac/0.14.3/source/Cargo.toml.orig) found an MIT license and default features that include USB, audio and ASIO. For a network-only experiment disable default features and select only the protocol under test (`lasercube-network`, `idn` or `ether-dream`). This avoids pulling in ASIO SDK requirements on Windows. Nightfall pins the crate as a native test dependency with all hardware features disabled.
+Source review of the [laser-dac 0.14.3 manifest](https://docs.rs/crate/laser-dac/0.14.3/source/Cargo.toml.orig) found an MIT license and default features that include USB, audio and ASIO. Native playback pins this version with defaults disabled and only the Ether Dream feature enabled. The scheduler experiments remain tests.
+
+### Native Ether Dream rehearsal
+
+With the service stopped, run `node scripts/etherdream-status.mjs <IPv4> --record <fixture-uid> <new-file>` on the local network to enroll one idle projector. The script reads the unsolicited TCP greeting and the UDP announcement. It requires idle protocol 2 observations on both channels. It writes an exclusive private file (0600 on Unix) with a full-field exclusion, so every lit scan initially fails the mask check. Confirm the device locally, configure the intended rehearsal exclusions and increment the calibration revision. For a pair, combine the two verified binding records in the same array. Protect this file with host permissions. The printed report omits the identifier.
+
+Leave `NIGHTFALL_LASER_INVENTORY` unset to avoid starting the worker or opening a socket. To rehearse, allow network input and set the variable on the native host to the path of a private JSON file outside the show and repository. Restart after changes. This example uses synthetic identifiers and an illustrative exclusion.
+
+```json
+{
+  "version": 1,
+  "bindings": [{
+    "fixtureUid": "11111111111111111111111111111111",
+    "deviceId": "020304050607",
+    "hardwareRevision": 1,
+    "softwareRevision": 202,
+    "capacity": 8000,
+    "maxPointsPerSecond": 35000,
+    "calibrationRevision": 1,
+    "exclusions": [{"min": [-1, -1], "max": [1, -0.5]}]
+  }]
+}
+```
+
+Use the virtual projector's compact UUID and the six discovery identifier bytes as uppercase hex without separators. Verify them locally. The public status report omits the identifier. The revision labels a configuration and confers no approval. Masks use normalized projector XY after projection. A lit crossing inhibits the complete scan.
+
+The worker listens for protocol 2 broadcasts on UDP 7654. Require a matching, idle announcement younger than three seconds. Treat conflicting address claims as a latched fault. Broadcasts are unauthenticated. Check the native log for `Laser rehearsal status` transitions or read `LaserOutput::reports()` on the host.
+
+The simulated profile allows 1,000 points per cycle at 30,000 points/s and 30 Hz, with a 500 ms publication lifetime and a synthetic 5 ms stop allowance. These numbers do not qualify an installation. No points are transmitted. Exercise both crates with `cargo test --locked -p nightfall-laser-playback -p nightfall-laser-processing --all-targets`.
 
 ### Frame API experiment
 

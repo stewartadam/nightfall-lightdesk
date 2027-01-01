@@ -7,21 +7,33 @@
  */
 
 use bevy_app::App;
+use bevy_ecs::prelude::{IntoScheduleConfigs, Res};
 use bevy_ecs::resource::Resource;
 use bevy_state::app::AppExtStates;
+use nightfall_backup::BackupState;
 use nightfall_config::RuntimeConfig;
 use nightfall_controls::prelude::{Master, add_default_show_masters};
 use nightfall_engine::logging::LogConfig;
 use nightfall_engine::prelude::{
-    AppState, DataProvider, ToastLevel, UiNotification, UiNotificationState,
+    AppState, ClientOutput, DataProvider, Render, ToastLevel, UiNotification, UiNotificationState,
 };
 use nightfall_io::TransportRuntimePolicy;
+use nightfall_laser_playback::native::LaserOutput;
 use nightfall_websocket::prelude::SharedWebUiAssets;
 
 use crate::{
     composition::{ClientTransport, init_bevy_with_transport_policy},
     sample_data,
 };
+
+/// Observe the native backup role before publishing a snapshot, including during takeover.
+fn guard_laser_role(state: Option<Res<BackupState>>, output: Res<LaserOutput>) {
+    if let Some(state) = state {
+        output.observe_role(state.is_backup(), state.epoch);
+    } else {
+        output.blackout();
+    }
+}
 
 /// Marks an in-memory sample world whose draft and bundled media must be installed before runtime starts.
 #[derive(Resource)]
@@ -56,6 +68,7 @@ pub enum WorldBootstrap {
 /// so clients stay connected while one world replaces another.
 #[derive(Clone)]
 pub struct WorldFactory {
+    laser_output: LaserOutput,
     pub(super) log_config: LogConfig,
     pub(super) transport_policy: TransportRuntimePolicy,
     pub(super) runtime_config: RuntimeConfig,
@@ -69,6 +82,11 @@ impl WorldFactory {
     /// Builds a world factory from typed runtime configuration.
     pub fn for_config(log_config: LogConfig, runtime_config: RuntimeConfig) -> Self {
         Self {
+            laser_output: if runtime_config.transports.network_input_enabled {
+                LaserOutput::from_environment()
+            } else {
+                LaserOutput::default()
+            },
             log_config,
             transport_policy: TransportRuntimePolicy::new(
                 runtime_config.transports.network_output_enabled,
@@ -108,6 +126,7 @@ impl WorldFactory {
             runtime_config,
             client_transport: ClientTransport::default(),
             telemetry: None,
+            laser_output: LaserOutput::default(),
         }
     }
 
@@ -138,7 +157,14 @@ impl WorldFactory {
         }
         built?;
 
+        self.attach_laser_output(&mut bevy_app);
         Ok(bevy_app)
+    }
+
+    /// Install the same process-owned worker in both direct and replacement app worlds.
+    pub(super) fn attach_laser_output(&self, app: &mut App) {
+        app.insert_resource(self.laser_output.clone());
+        app.add_systems(Render, guard_laser_role.before(ClientOutput));
     }
 
     /// Fills a freshly built app from empty, sample, or showfile data.

@@ -333,11 +333,7 @@ pub fn optimize(
 
 /// Check a complete, already sampled cycle without changing its ordering or timing.
 /// Include the wrap interval, which may be the last blank step between layers.
-pub(crate) fn validate_cycle(
-    samples: &[Sample],
-    rate: u32,
-    hz: u32,
-) -> Result<OptimizedScan, ScanError> {
+pub fn validate_cycle(samples: &[Sample], rate: u32, hz: u32) -> Result<OptimizedScan, ScanError> {
     if rate == 0 || hz == 0 {
         return Err(ScanError::InvalidRate);
     }
@@ -348,6 +344,9 @@ pub(crate) fn validate_cycle(
         let mut previous = last;
         let mut start = 0;
         for (index, point) in samples.iter().enumerate() {
+            if !point.position.iter().all(|v| (-1.0..=1.0).contains(v)) {
+                return Err(ScanError::InvalidPosition(index));
+            }
             let [x, y] = point.position;
             let [u, v] = previous.position;
             let density = if point.blanked {
@@ -437,6 +436,21 @@ mod tests {
         Sample {
             position: [x, y],
             blanked: false,
+        }
+    }
+
+    /// The public cycle check also covers blank travel supplied outside the optimizer.
+    #[test]
+    fn sampled_cycle_rejects_invalid_dark_coordinates() {
+        for x in [f32::NAN, f32::INFINITY, 1.1, -1.1] {
+            let point = Sample {
+                position: [x, 0.],
+                blanked: true,
+            };
+            assert_eq!(
+                validate_cycle(&[point], 30_000, 30),
+                Err(ScanError::InvalidPosition(0))
+            );
         }
     }
 
