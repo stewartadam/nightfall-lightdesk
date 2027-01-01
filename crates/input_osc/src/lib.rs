@@ -71,16 +71,22 @@ impl Plugin for InputOscPlugin {
             app.is_plugin_added::<ActionsPlugin>(),
             "InputOscPlugin requires ActionsPlugin (provides registered action invocation)"
         );
-        let osc_service = service::process_osc_input_service();
-        let status = osc_service.configure_bind_addr(self.bind_addr);
-        let waker = app.world().get_resource::<FrameWaker>().cloned();
-        let osc_rx = osc_service.client().subscribe(waker).unwrap_or_else(|| {
-            let (_tx, rx) = tokio::sync::mpsc::unbounded_channel::<RawOscEvent>();
-            rx
+        let bind_addr = self.bind_addr;
+        app.insert_resource(OscEventReceiver(tokio::sync::mpsc::unbounded_channel().1));
+        app.insert_resource(OscRuntimeStatus(OscListenerStatus {
+            is_listening: false,
+            bind_address: bind_addr.ip().to_string(),
+            port: bind_addr.port(),
+        }));
+        app.add_systems(PreStartup, move |world: &mut World| {
+            let service = service::process_osc_input_service();
+            let status = service.configure_bind_addr(bind_addr);
+            let waker = world.get_resource::<FrameWaker>().cloned();
+            if let Some(rx) = service.client().subscribe(waker) {
+                world.insert_resource(OscEventReceiver(rx));
+            }
+            world.insert_resource(OscRuntimeStatus(status));
         });
-
-        app.insert_resource(OscEventReceiver(osc_rx));
-        app.insert_resource(OscRuntimeStatus(status));
         app.init_resource::<OscMappings>();
         app.init_resource::<LastOscEvent>();
         app.init_resource::<OscSources>();

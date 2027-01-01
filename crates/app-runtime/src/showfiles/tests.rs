@@ -667,6 +667,8 @@ fn effective_save_showfile_name_uses_current_loaded_showfile() {
     );
 }
 
+mod show_swap;
+
 /// Verifies any directory can supply a snapshot while saving remains targeted elsewhere.
 #[test]
 fn prepare_showfile_session_loads_arbitrary_directory_and_resumes_working_storage() {

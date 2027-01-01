@@ -23,24 +23,24 @@ use nightfall_io::prelude::{
 pub mod output_artnet;
 mod service;
 
+#[cfg(feature = "test-support")]
+pub use service::{ArtNetFrame, ArtNetOutputClient, record_bindings};
+
+/// Activate only the publisher installed by this world's output plugin.
+pub fn activate_output(world: &World) {
+    if let Some(client) = world.get_resource::<service::ArtNetOutputClient>() {
+        client.activate();
+    }
+}
+
 /// Prelude for ergonomic imports
 pub mod prelude {
-    pub use crate::OutputArtnetPlugin;
+    pub use crate::{OutputArtnetPlugin, activate_output};
 }
 
 /// Plugin for adding Art-Net output to the app
-pub struct OutputArtnetPlugin {
-    /// Whether network output is enabled.
-    pub network_output_enabled: bool,
-}
-
-impl Default for OutputArtnetPlugin {
-    fn default() -> Self {
-        Self {
-            network_output_enabled: true,
-        }
-    }
-}
+#[derive(Default)]
+pub struct OutputArtnetPlugin;
 
 /// Rebinds the Art-Net worker when IO settings, network interfaces or the standby state change.
 ///
@@ -89,7 +89,6 @@ impl Plugin for OutputArtnetPlugin {
         app.init_resource::<nightfall_io::NetworkStats>();
         output_artnet::register_diagnostics(app);
         let artnet_service = service::process_artnet_output_service();
-        let _ = artnet_service.configure_network_output_enabled(self.network_output_enabled);
 
         app.insert_resource(artnet_service.client());
         app.insert_resource(artnet_service.recent_frames());
@@ -99,7 +98,7 @@ impl Plugin for OutputArtnetPlugin {
                 .after(nightfall_fixtures::output_frames::compose_output_frames)
                 .in_set(DmxOutput),
         );
-        app.add_systems(Update, sync_artnet_output_binding.after(CommandApplication));
+        app.add_systems(nightfall_io::DmxTransportSync, sync_artnet_output_binding);
     }
 }
 

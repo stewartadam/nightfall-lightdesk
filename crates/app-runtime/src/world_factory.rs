@@ -21,6 +21,7 @@ use nightfall_websocket::prelude::SharedWebUiAssets;
 use crate::{
     composition::{ClientTransport, init_bevy_with_transport_policy},
     sample_data,
+    showfiles::{CandidateStorage, ValidatedShowfile, preflight_showfile},
 };
 
 /// Marks an in-memory sample world whose draft and bundled media must be installed before runtime starts.
@@ -47,6 +48,86 @@ pub enum WorldBootstrap {
         /// Storage location to read while bootstrapping the world.
         source: std::path::PathBuf,
     },
+}
+
+/// Inputs ready for staging. A show retains its requested path for clean-hash semantics
+/// even when its only snapshot was found inside its draft.
+pub(super) enum PreparedWorld {
+    New {
+        name: Option<String>,
+        seeded: bool,
+    },
+    Load {
+        name: Option<String>,
+        source: std::path::PathBuf,
+        show: Box<ValidatedShowfile>,
+    },
+}
+
+impl WorldBootstrap {
+    /// Reject unreadable shows before pausing the active world or constructing any plugins.
+    pub(super) fn preflight(self) -> Result<PreparedWorld, String> {
+        Ok(match self {
+            Self::Empty { showfile_name } => PreparedWorld::New {
+                name: showfile_name,
+                seeded: false,
+            },
+            Self::SampleData { showfile_name } => PreparedWorld::New {
+                name: showfile_name,
+                seeded: true,
+            },
+            Self::Showfile { name, source } => PreparedWorld::Load {
+                show: Box::new(preflight_showfile(&source)?),
+                name,
+                source,
+            },
+        })
+    }
+}
+
+/// Only a prepared app and its matching checkout can enter the swap transaction.
+pub(super) struct StagedWorld {
+    pub(super) app: App,
+    storage: Option<CandidateStorage>,
+    opens_show: bool,
+}
+
+impl StagedWorld {
+    /// Install the checkout before transferring any process services to the new world.
+    pub(super) fn commit(mut self, outgoing: Option<&mut App>) -> Result<App, String> {
+        let local = self
+            .storage
+            .as_ref()
+            .is_some_and(|storage| !storage.failover);
+        if let Some(storage) = self.storage {
+            let _directory = storage.install()?;
+            #[cfg(feature = "fixture-library")]
+            if let Some(mut library) =
+                self.app
+                    .world_mut()
+                    .get_resource_mut::<nightfall_fixture_library::manager::FixtureLibraryManager>()
+            {
+                library.follow_show(&_directory);
+            }
+        } else if !self.opens_show {
+            nightfall::install_show_mount(None, false, || Ok(()))?;
+        }
+        if local
+            && let Some(previous) = outgoing
+            && let Some(notification) =
+                crate::systems::backup_mirror::leave_for_committed_show(previous.world_mut())
+        {
+            queue_startup_ui_notifications(&mut self.app, vec![notification]);
+        }
+        nightfall_backup::prepare_output_policy(self.app.world_mut());
+        crate::swap_orchestrator::activate_publishers(&self.app);
+        self.app.insert_state(if self.opens_show {
+            AppState::Ready
+        } else {
+            AppState::Initializing
+        });
+        Ok(self.app)
+    }
 }
 
 /// Builds fresh app worlds with deterministic startup configuration.
@@ -131,6 +212,11 @@ impl WorldFactory {
 
     /// Create a fresh Bevy app and bootstrap it from empty, sample, or showfile data.
     pub fn build(&self, bootstrap: WorldBootstrap) -> Result<App, String> {
+        self.build_prepared(bootstrap.preflight()?)?.commit(None)
+    }
+
+    /// Construct plugins only once the requested bootstrap is known to be readable.
+    pub(super) fn build_prepared(&self, bootstrap: PreparedWorld) -> Result<StagedWorld, String> {
         let mut bevy_app = init_bevy_with_transport_policy(
             self.log_config.clone(),
             self.transport_policy,
@@ -141,48 +227,53 @@ impl WorldFactory {
             bevy_app.add_plugins(crate::telemetry::TelemetryPlugin { host: host.clone() });
         }
 
-        // A world that fails to build leaves the open show where it is stored.
-        let storage_was_failover = nightfall::show_storage_is_failover();
-        let built = self.bootstrap_world(&mut bevy_app, bootstrap);
-        if built.is_err() {
-            nightfall::set_show_storage_failover(storage_was_failover);
-        }
-        built?;
-
-        Ok(bevy_app)
+        bevy_app.insert_state(AppState::ShowLoading);
+        let opens_show = !matches!(
+            &bootstrap,
+            PreparedWorld::New {
+                name: None,
+                seeded: false
+            }
+        );
+        let storage = self.bootstrap_world(&mut bevy_app, bootstrap)?;
+        bevy_app.world_mut().run_schedule(nightfall_io::PrepareShow);
+        Ok(StagedWorld {
+            app: bevy_app,
+            storage,
+            opens_show,
+        })
     }
 
-    /// Fills a freshly built app from empty, sample, or showfile data.
-    fn bootstrap_world(&self, bevy_app: &mut App, bootstrap: WorldBootstrap) -> Result<(), String> {
+    /// Prepare private files alongside the world, without changing the active mount.
+    fn bootstrap_world(
+        &self,
+        bevy_app: &mut App,
+        bootstrap: PreparedWorld,
+    ) -> Result<Option<CandidateStorage>, String> {
         match bootstrap {
-            WorldBootstrap::Empty { showfile_name } => finalize_new_world(
-                bevy_app,
-                showfile_name.as_deref(),
-                false,
-                self.runtime_config.resource_dir.as_deref(),
-            ),
-            WorldBootstrap::SampleData { showfile_name } => {
-                sample_data::populate_sample_entities(bevy_app.world_mut());
+            PreparedWorld::New { name, seeded } => {
+                if seeded {
+                    sample_data::populate_sample_entities(bevy_app.world_mut());
+                }
                 finalize_new_world(
                     bevy_app,
-                    showfile_name.as_deref(),
-                    true,
+                    name.as_deref(),
+                    seeded,
                     self.runtime_config.resource_dir.as_deref(),
                 )
             }
-            WorldBootstrap::Showfile { name, source } => {
-                crate::showfiles::load_showfile_into_world(
+            PreparedWorld::Load { name, source, show } => {
+                let storage = crate::showfiles::load_showfile_into_world(
                     bevy_app.world_mut(),
                     name.as_deref(),
-                    source.clone(),
+                    *show,
                 )?;
                 crate::showfiles::refresh_clean_snapshot_hash_after_showfile_bootstrap(
                     bevy_app.world_mut(),
                     name.as_deref(),
                     &source,
                 )?;
-                bevy_app.insert_state(AppState::Ready);
-                Ok(())
+                Ok(Some(storage))
             }
         }
     }
@@ -266,8 +357,7 @@ fn finalize_new_world(
     showfile_name: Option<&str>,
     seeded: bool,
     resource_dir: Option<&std::path::Path>,
-) -> Result<(), String> {
-    crate::showfiles::select_library_show_storage();
+) -> Result<Option<CandidateStorage>, String> {
     add_default_show_masters(&mut app.world_mut().resource_mut::<DataProvider<Master>>())
         .map_err(|error| format!("failed to add default show masters: {error}"))?;
     app.world_mut()
@@ -284,28 +374,27 @@ fn finalize_new_world(
             .map(sample_data::sample_audio_assets)
             .transpose()?
             .unwrap_or_default();
-        crate::showfiles::persist_new_showfile_draft_from_world(
+        return crate::showfiles::persist_new_showfile_draft_from_world(
             app.world_mut(),
             showfile_name,
             &assets,
-        )?;
+        )
+        .map(Some);
     } else {
         if let Some(directory) = audio_directory {
             app.insert_resource(PendingSampleDraft(directory));
         }
         crate::showfiles::refresh_clean_snapshot_hash_from_world(app.world_mut())?;
     }
-    if seeded || showfile_name.is_some() {
-        app.insert_state(AppState::Ready);
-    }
-    Ok(())
+    Ok(None)
 }
 
 /// Installs a CLI/fallback sample world's draft before runtime services consume its media paths.
 pub(super) fn persist_pending_sample_draft(app: &mut App) -> Result<(), String> {
     if let Some(pending) = app.world().get_resource::<PendingSampleDraft>() {
         let assets = sample_data::sample_audio_assets(&pending.0)?;
-        crate::showfiles::persist_new_showfile_draft_from_world(app.world_mut(), None, &assets)?;
+        crate::showfiles::persist_new_showfile_draft_from_world(app.world_mut(), None, &assets)?
+            .install()?;
         app.world_mut().remove_resource::<PendingSampleDraft>();
     }
     Ok(())

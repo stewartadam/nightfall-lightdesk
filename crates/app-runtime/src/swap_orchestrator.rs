@@ -10,31 +10,21 @@ use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
 use bevy_state::{
     app::{AppExtStates, StatesPlugin},
-    prelude::{State, States},
+    prelude::State,
 };
 use nightfall_engine::prelude::AppState;
 use uuid::Uuid;
 
-use crate::{WorldBootstrap, WorldFactory};
+use crate::{WorldBootstrap, WorldFactory, world_factory::StagedWorld};
 
-/// Runtime command/event processing state around world swap boundaries.
-#[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum CommandProcessingState {
-    /// Command/event systems are active.
-    #[default]
-    Running,
-    /// Command/event systems are paused during transition windows.
-    Paused,
-}
-
-/// Runtime output state around world swap boundaries.
-#[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum RuntimeOutputState {
-    /// Output systems are active.
-    #[default]
-    Running,
-    /// Output systems are paused during transition windows.
-    Paused,
+/// Revoke the old publishers even if the new world never renders a frame.
+pub(super) fn activate_publishers(_app: &App) {
+    #[cfg(feature = "artnet")]
+    nightfall_output_artnet::activate_output(_app.world());
+    #[cfg(feature = "sacn")]
+    nightfall_output_sacn::activate_output(_app.world());
+    #[cfg(feature = "usb")]
+    nightfall_output_usb::activate_usb_output(_app.world());
 }
 
 /// Deferred world swap requests produced by in-world systems.
@@ -171,8 +161,7 @@ impl SwapOrchestrator {
     /// Create a new orchestrator with an initial active app.
     pub fn new(mut active_app: App) -> Self {
         ensure_runtime_resources(&mut active_app);
-        #[cfg(feature = "usb")]
-        nightfall_output_usb::activate_usb_output(active_app.world());
+        activate_publishers(&active_app);
         Self { active_app }
     }
 
@@ -186,36 +175,24 @@ impl SwapOrchestrator {
         &mut self.active_app
     }
 
-    /// Stage a world with factory bootstrap and optional warm-up ticks.
-    pub fn stage_world(
+    /// Warm only local preparation systems. A normal startup would attach the shared HTTP host.
+    pub(crate) fn stage_world(
         &self,
         factory: &WorldFactory,
         bootstrap: WorldBootstrap,
         warm_up_ticks: usize,
-    ) -> Result<App, String> {
-        let mut staged_app = factory.build(bootstrap)?;
-        // Keep staged worlds output-quiet until commit, including optional warm-up ticks.
-        set_runtime_paused(&mut staged_app, true);
-        factory.warm_up(&mut staged_app, warm_up_ticks);
-        Ok(staged_app)
+    ) -> Result<StagedWorld, String> {
+        let mut staged = factory.build_prepared(bootstrap.preflight()?)?;
+        for _ in 0..warm_up_ticks {
+            staged
+                .app
+                .world_mut()
+                .run_schedule(nightfall_io::PrepareShow);
+        }
+        Ok(staged)
     }
 
-    /// Atomically swap the active app with a staged app.
-    pub fn swap(&mut self, mut staged_app: App) -> App {
-        ensure_runtime_resources(&mut staged_app);
-        set_runtime_paused(&mut staged_app, false);
-        #[cfg(feature = "usb")]
-        nightfall_output_usb::activate_usb_output(staged_app.world());
-        std::mem::replace(&mut self.active_app, staged_app)
-    }
-
-    /// Stage a world, invoke a callback while the current app is still active, then swap.
-    ///
-    /// The callback runs only after staging succeeds and before the current app is
-    /// replaced, which lets callers acknowledge commands through resources that
-    /// belong to the still-active world. The factory sets the staged world's lifecycle state: a
-    /// world that opens a show starts ready, and one that closes it starts up like a fresh
-    /// process, so clients prompt for a show.
+    /// Finish all fallible work before acknowledging the command through the outgoing world.
     pub fn stage_and_swap_with_before_commit<F>(
         &mut self,
         factory: &WorldFactory,
@@ -226,80 +203,44 @@ impl SwapOrchestrator {
     where
         F: FnOnce(&mut App),
     {
-        let previous_app_state = app_state(&mut self.active_app);
-        self.active_app.insert_state(AppState::ShowLoading);
-        set_runtime_paused(&mut self.active_app, true);
-
-        let mut staged_app = match self.stage_world(factory, bootstrap, warm_up_ticks) {
-            Ok(staged_app) => staged_app,
-            Err(error) => {
-                set_runtime_paused(&mut self.active_app, false);
-                self.active_app.insert_state(previous_app_state);
-                return Err(error);
-            }
-        };
-
-        ensure_runtime_resources(&mut staged_app);
-        before_commit(&mut self.active_app);
-        Ok(self.swap(staged_app))
+        let staged = self.stage_world(factory, bootstrap, warm_up_ticks)?;
+        self.commit(staged, before_commit)
     }
 
-    #[cfg(test)]
-    fn stage_and_swap_with<F>(&mut self, stage: F) -> Result<App, String>
-    where
-        F: FnMut() -> Result<App, String>,
-    {
-        self.stage_and_swap_with_before_commit_with(stage, |_| {})
-    }
-
-    #[cfg(test)]
-    fn stage_and_swap_with_before_commit_with<F, G>(
+    /// A rejected checkout leaves the outgoing world untouched, including its lifecycle state.
+    pub(crate) fn commit(
         &mut self,
-        mut stage: F,
-        before_commit: G,
-    ) -> Result<App, String>
-    where
-        F: FnMut() -> Result<App, String>,
-        G: FnOnce(&mut App),
-    {
-        let previous_app_state = app_state(&mut self.active_app);
-        self.active_app.insert_state(AppState::ShowLoading);
-        set_runtime_paused(&mut self.active_app, true);
-
-        let mut staged_app = match stage() {
-            Ok(staged_app) => staged_app,
-            Err(error) => {
-                set_runtime_paused(&mut self.active_app, false);
-                self.active_app.insert_state(previous_app_state);
-                return Err(error);
-            }
-        };
-
-        ensure_runtime_resources(&mut staged_app);
-        before_commit(&mut self.active_app);
-        Ok(self.swap(staged_app))
+        staged: StagedWorld,
+        acknowledge: impl FnOnce(&mut App),
+    ) -> Result<App, String> {
+        let incoming = staged.commit(Some(&mut self.active_app))?;
+        Ok(self.replace(incoming, acknowledge))
     }
-}
 
-/// Return the current lifecycle state, ensuring it exists for minimal test apps.
-fn app_state(app: &mut App) -> AppState {
-    ensure_runtime_resources(app);
-    *app.world().resource::<State<AppState>>().get()
+    /// Keep command resources alive through acknowledgement, then return the retired world.
+    fn replace(&mut self, mut incoming: App, acknowledge: impl FnOnce(&mut App)) -> App {
+        ensure_runtime_resources(&mut incoming);
+        let mut previous = std::mem::replace(&mut self.active_app, incoming);
+        acknowledge(&mut previous);
+        previous
+    }
+
+    /// Exercise replacement with minimal test apps that have no show storage.
+    #[cfg(test)]
+    fn stage_and_swap_with(
+        &mut self,
+        stage: impl FnOnce() -> Result<App, String>,
+    ) -> Result<App, String> {
+        let app = stage()?;
+        activate_publishers(&app);
+        Ok(self.replace(app, |_| {}))
+    }
 }
 
 /// Ensure runtime state/resources required by swap orchestration exist in the app world.
 fn ensure_runtime_resources(app: &mut App) {
     if !app.is_plugin_added::<StatesPlugin>() {
         app.add_plugins(StatesPlugin);
-    }
-    if !app
-        .world()
-        .contains_resource::<State<CommandProcessingState>>()
-    {
-        app.init_state::<CommandProcessingState>();
-    }
-    if !app.world().contains_resource::<State<RuntimeOutputState>>() {
-        app.init_state::<RuntimeOutputState>();
     }
     if !app.world().contains_resource::<State<AppState>>() {
         app.init_state::<AppState>();
@@ -311,23 +252,6 @@ fn ensure_runtime_resources(app: &mut App) {
     {
         app.insert_resource(PendingWorldSwapRequest::default());
     }
-}
-
-/// Set both runtime scheduling states to paused or running.
-fn set_runtime_paused(app: &mut App, paused: bool) {
-    ensure_runtime_resources(app);
-    let command_state = if paused {
-        CommandProcessingState::Paused
-    } else {
-        CommandProcessingState::Running
-    };
-    let output_state = if paused {
-        RuntimeOutputState::Paused
-    } else {
-        RuntimeOutputState::Running
-    };
-    app.insert_state(command_state);
-    app.insert_state(output_state);
 }
 
 #[cfg(test)]
@@ -344,16 +268,6 @@ mod tests {
     /// Test marker resource used to confirm which app world is active after a swap.
     #[derive(Resource)]
     struct Marker(&'static str);
-
-    fn command_state(app: &App) -> CommandProcessingState {
-        *app.world()
-            .resource::<State<CommandProcessingState>>()
-            .get()
-    }
-
-    fn output_state(app: &App) -> RuntimeOutputState {
-        *app.world().resource::<State<RuntimeOutputState>>().get()
-    }
 
     fn lifecycle_state(app: &App) -> AppState {
         *app.world().resource::<State<AppState>>().get()
@@ -392,7 +306,7 @@ mod tests {
 
         let mut incoming = App::new();
         incoming.insert_resource(staged.clone());
-        let _previous = orchestrator.swap(incoming);
+        let _previous = orchestrator.stage_and_swap_with(|| Ok(incoming)).unwrap();
         assert!(!active.is_active());
         assert!(staged.is_active());
     }
@@ -417,14 +331,6 @@ mod tests {
         assert_eq!(
             lifecycle_state(orchestrator.active_app()),
             AppState::Initializing
-        );
-        assert_eq!(
-            command_state(orchestrator.active_app()),
-            CommandProcessingState::Running
-        );
-        assert_eq!(
-            output_state(orchestrator.active_app()),
-            RuntimeOutputState::Running
         );
     }
 
@@ -456,30 +362,24 @@ mod tests {
         assert!((frame_rate - 44.0).abs() < 1e-6);
     }
 
+    /// Successful swaps acknowledge the command through the outgoing world's resources.
     #[test]
-    fn stage_and_swap_before_commit_runs_while_active_world_is_current() {
+    fn swap_acknowledges_through_the_retired_world() {
         let mut active = App::new();
         active.insert_resource(Marker("active"));
 
         let mut orchestrator = SwapOrchestrator::new(active);
         let callback_marker = std::cell::Cell::new(None);
         let callback_state = std::cell::Cell::new(None);
-        let _previous_app = orchestrator
-            .stage_and_swap_with_before_commit_with(
-                || {
-                    let mut staged = App::new();
-                    staged.insert_resource(Marker("staged"));
-                    Ok(staged)
-                },
-                |active_app| {
-                    callback_marker.set(Some(marker_value(active_app)));
-                    callback_state.set(Some(lifecycle_state(active_app)));
-                },
-            )
-            .expect("stage and swap");
+        let mut staged = App::new();
+        staged.insert_resource(Marker("staged"));
+        let _previous_app = orchestrator.replace(staged, |active_app| {
+            callback_marker.set(Some(marker_value(active_app)));
+            callback_state.set(Some(lifecycle_state(active_app)));
+        });
 
         assert_eq!(callback_marker.get(), Some("active"));
-        assert_eq!(callback_state.get(), Some(AppState::ShowLoading));
+        assert_eq!(callback_state.get(), Some(AppState::Initializing));
         assert_eq!(marker_value(orchestrator.active_app()), "staged");
     }
 
@@ -496,14 +396,6 @@ mod tests {
         assert_eq!(
             lifecycle_state(orchestrator.active_app()),
             AppState::Initializing
-        );
-        assert_eq!(
-            command_state(orchestrator.active_app()),
-            CommandProcessingState::Running
-        );
-        assert_eq!(
-            output_state(orchestrator.active_app()),
-            RuntimeOutputState::Running
         );
     }
 
@@ -553,28 +445,8 @@ mod tests {
     fn ensure_runtime_resources_initializes_support_resources() {
         let mut app = App::new();
         ensure_runtime_resources(&mut app);
-        assert!(
-            app.world()
-                .contains_resource::<State<CommandProcessingState>>()
-        );
-        assert!(app.world().contains_resource::<State<RuntimeOutputState>>());
         assert!(app.world().contains_resource::<PendingWorldSwapRequest>());
-        assert_eq!(command_state(&app), CommandProcessingState::Running);
-        assert_eq!(output_state(&app), RuntimeOutputState::Running);
-    }
-
-    #[test]
-    fn set_runtime_paused_sets_both_command_and_output_states() {
-        let mut app = App::new();
-        ensure_runtime_resources(&mut app);
-
-        set_runtime_paused(&mut app, true);
-        assert_eq!(command_state(&app), CommandProcessingState::Paused);
-        assert_eq!(output_state(&app), RuntimeOutputState::Paused);
-
-        set_runtime_paused(&mut app, false);
-        assert_eq!(command_state(&app), CommandProcessingState::Running);
-        assert_eq!(output_state(&app), RuntimeOutputState::Running);
+        assert_eq!(lifecycle_state(&app), AppState::Initializing);
     }
 
     /// Test resource that increments a shared counter when an app world is dropped.
@@ -595,7 +467,7 @@ mod tests {
 
         let mut orchestrator = SwapOrchestrator::new(active);
         let staged = App::new();
-        let _ = orchestrator.swap(staged);
+        drop(orchestrator.stage_and_swap_with(|| Ok(staged)).unwrap());
 
         assert_eq!(drop_count.load(Ordering::SeqCst), 1);
     }

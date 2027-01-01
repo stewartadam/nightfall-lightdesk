@@ -41,22 +41,12 @@ pub mod prelude {
 /// Shared Art-Net listener support is intended for broadcast reception across
 /// multiple backend instances on the same host. Unicast Art-Net remains
 /// singleton-by-design and is not replicated to every local listener.
-pub struct InputArtnetPlugin {
-    /// Whether network input is enabled.
-    pub network_input_enabled: bool,
-}
-
-impl Default for InputArtnetPlugin {
-    /// Verifies default.
-    fn default() -> Self {
-        Self {
-            network_input_enabled: true,
-        }
-    }
-}
+#[derive(Default)]
+pub struct InputArtnetPlugin;
 
 /// Synchronize the input listener and disable input if binding fails.
 fn sync_artnet_input_binding(
+    mut receiver: ResMut<ArtnetEventReceiver>,
     settings: Option<ResMut<IoRuntimeSettings>>,
     network_interface_state: Option<Res<NetworkInterfaceState>>,
     transport_policy: Option<Res<TransportRuntimePolicy>>,
@@ -80,6 +70,12 @@ fn sync_artnet_input_binding(
             &network_interface_state,
             &transport_policy,
         );
+        if status != NetworkInputBindStatus::Unchanged || receiver.0.is_closed() {
+            receiver.0 = service::process_artnet_input_service()
+                .client()
+                .subscribe()
+                .unwrap_or_else(|| tokio::sync::mpsc::unbounded_channel().1);
+        }
         status == NetworkInputBindStatus::Failed
             && transport_policy.network_input_enabled(&settings)
     };
@@ -123,16 +119,13 @@ impl Plugin for InputArtnetPlugin {
         app.init_resource::<TransportRuntimePolicy>();
         app.add_message::<AcceptedDmxFrame>();
         let artnet_service = service::process_artnet_input_service();
-        let _ = artnet_service.configure_network_input_enabled(self.network_input_enabled);
         app.world_mut()
             .get_resource_or_init::<ExternalTimecodeFeeds>()
             .register(TimecodeSource::ArtNet, artnet_service.timecode_feed());
-        let artnet_rx = artnet_service.client().subscribe().unwrap_or_else(|| {
-            let (_tx, rx) = tokio::sync::mpsc::unbounded_channel::<RawArtnetFrame>();
-            rx
-        });
-
-        app.insert_resource(ArtnetEventReceiver(artnet_rx));
+        // The first settings sync subscribes after binding the selected interface.
+        app.insert_resource(ArtnetEventReceiver(
+            tokio::sync::mpsc::unbounded_channel().1,
+        ));
         app.insert_resource(ArtNetInputStartup::default());
         app.add_systems(Update, sync_artnet_input_binding.after(CommandApplication));
         app.add_systems(Render, artnet_event_system.in_set(DmxInputSet::Ingress));
@@ -1042,9 +1035,7 @@ mod tests {
         add_render_schedule(&mut app);
         app.add_plugins(TransportInputPlugin);
         app.configure_sets(Render, DmxOutput.after(LayerGeneration));
-        app.add_plugins(InputArtnetPlugin {
-            network_input_enabled: false,
-        });
+        app.add_plugins(InputArtnetPlugin);
 
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<RawArtnetFrame>();
         app.insert_resource(ArtnetEventReceiver(rx));

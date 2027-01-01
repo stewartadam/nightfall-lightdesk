@@ -59,37 +59,31 @@ pub(crate) fn opens_a_show(command: &ShowfileCommand) -> bool {
     )
 }
 
-/// Stops following the primary when a client opens or creates a show, before the show load
-/// runs, so the world it loads starts as a normal desk.
-pub(crate) fn leave_backup_role_for_show_loads(
-    mut commands: MessageReader<CommandEnvelope<ShowfileCommand>>,
-    state: Option<ResMut<BackupState>>,
-    closing: Option<ResMut<nightfall_backup::ClosingCopiedShow>>,
-    mut notifications: MessageWriter<UiNotification>,
-) {
-    let (Some(mut state), Some(mut closing)) = (state, closing) else {
-        return;
-    };
-    if !commands
-        .read()
-        .any(|envelope| opens_a_show(&envelope.command))
+/// A failed load must leave the pairing intact. Only a local show that has committed ends it.
+pub(crate) fn leave_for_committed_show(world: &mut World) -> Option<UiNotification> {
+    if !world.contains_resource::<BackupState>()
+        || !world.contains_resource::<nightfall_backup::ClosingCopiedShow>()
     {
-        return;
+        return None;
     }
-    let was_backup = state.is_backup();
-    let primary = state.primary_address.clone().unwrap_or_default();
-    let save_error = nightfall_backup::leave_backup_role_for_show_load(&mut state, &mut closing);
-    if !was_backup {
-        return;
-    }
-    let message = match save_error {
-        None => format!("Opening a show stopped following {primary}."),
-        Some(error) => format!(
-            "Opening a show stopped following {primary}, but this will not survive a restart: \
+    world.resource_scope(|world, mut state: Mut<BackupState>| {
+        let mut closing = world.resource_mut::<nightfall_backup::ClosingCopiedShow>();
+        let was_backup = state.is_backup();
+        let primary = state.primary_address.clone().unwrap_or_default();
+        let save_error =
+            nightfall_backup::leave_backup_role_for_show_load(&mut state, &mut closing);
+        if !was_backup {
+            return None;
+        }
+        let message = match save_error {
+            None => format!("Opening a show stopped following {primary}."),
+            Some(error) => format!(
+                "Opening a show stopped following {primary}, but this will not survive a restart: \
              {error}"
-        ),
-    };
-    notifications.write(UiNotification::toast(ToastLevel::Info, message));
+            ),
+        };
+        Some(UiNotification::toast(ToastLevel::Info, message))
+    })
 }
 
 /// Records whether the open show is the failover pair's show kept in the failover folder, so

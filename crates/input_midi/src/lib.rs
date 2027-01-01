@@ -84,15 +84,16 @@ impl Plugin for InputMidiPlugin {
             "InputMidiPlugin requires ActionsPlugin (provides registered action invocation)"
         );
         let midi_service = service::process_midi_input_service();
-        midi_service.set_input_port(self.input_port.clone());
-        let _ = midi_service.ensure_started();
-        let midi_client = midi_service.client();
-        let waker = app.world().get_resource::<FrameWaker>().cloned();
-        let midi_rx = midi_client.subscribe(waker).unwrap_or_else(|| {
-            let (_tx, rx) = tokio::sync::mpsc::unbounded_channel::<RawMidiEvent>();
-            rx
+        let input_port = self.input_port.clone();
+        app.add_systems(PreStartup, move |world: &mut World| {
+            midi_service.set_input_port(input_port.clone());
+            let _ = midi_service.ensure_started();
+            let waker = world.get_resource::<FrameWaker>().cloned();
+            if let Some(rx) = midi_service.client().subscribe(waker) {
+                world.insert_resource(MidiEventReceiver(rx));
+            }
         });
-
+        let midi_client = midi_service.client();
         app.world_mut()
             .get_resource_or_init::<ExternalTimecodeFeeds>()
             .register(TimecodeSource::MidiMtc, midi_service.timecode_feed());
@@ -104,7 +105,7 @@ impl Plugin for InputMidiPlugin {
         );
         app.insert_resource(DetectedMidiDevices::new(&devices));
         app.insert_resource(devices);
-        app.insert_resource(MidiEventReceiver(midi_rx));
+        app.insert_resource(MidiEventReceiver(tokio::sync::mpsc::unbounded_channel().1));
         app.insert_resource(MidiOutput(midi_service.output_client()));
         app.init_resource::<MidiMappings>();
         app.init_resource::<MidiFeedbackCache>();

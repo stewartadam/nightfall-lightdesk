@@ -170,15 +170,6 @@ pub(super) fn library_showfile_draft_dir_path(name: Option<&str>) -> Result<Path
     showfile_draft_dir_path_in_root(&showfile_library_root_path()?, name)
 }
 
-/// Stores the show about to open from `source` in the failover folder when it comes from there,
-/// and with this computer's own showfiles otherwise, so a failover pair's show and its drafts and
-/// saves never land among the local showfiles.
-pub(crate) fn select_show_storage_for_source(source: &Path) {
-    let failover =
-        nightfall::failover_data_dir().is_some_and(|failover_dir| source.starts_with(failover_dir));
-    nightfall::set_show_storage_failover(failover);
-}
-
 /// Stores a newly created show with this computer's own showfiles.
 pub(crate) fn select_library_show_storage() {
     nightfall::set_show_storage_failover(false);

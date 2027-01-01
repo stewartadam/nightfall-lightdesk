@@ -58,6 +58,8 @@ mod paths;
 mod revisions;
 mod save;
 mod snapshot;
+mod staging;
+pub(crate) use staging::CandidateStorage;
 mod state;
 mod trash;
 mod validation;
@@ -70,7 +72,7 @@ pub use commands::handle_events;
 pub(crate) use conversion::convert_library_unattended;
 #[cfg(test)]
 use draft::normalize_clean_snapshot_hash_metadata;
-pub(crate) use draft::{DraftSaveOutcome, OpenShowDraft};
+pub(crate) use draft::{DraftSaveOutcome, OpenShowDraft, ValidatedShowfile, preflight_showfile};
 use draft::{
     prepare_showfile_session, prepare_working_draft_for_save, remove_draft_showfile,
     replace_working_draft_with_saved_snapshot, save_initial_draft_showfile_snapshot,
@@ -91,7 +93,7 @@ use import::{import_showfile_path, merge_showfile_snapshots};
 pub(crate) use load::ShowfileLoadState;
 #[cfg(test)]
 use load::load_showfile_in_place;
-pub use load::load_showfile_into_world;
+pub(crate) use load::load_showfile_into_world;
 use load::load_showfile_snapshot_from_state;
 #[cfg(test)]
 use manifest::{read_current_showfile_manifest_from_dir, write_showfile_manifest_to_dir};
@@ -105,16 +107,15 @@ use nightfall_showfile::{
 };
 #[cfg(test)]
 use nightfall_showfile::{ShowfileLoadDomain, ordered_showfile_load_domains};
-pub(crate) use paths::select_library_show_storage;
 use paths::*;
 pub(crate) use save::{
     persist_new_showfile_draft_from_world, refresh_clean_snapshot_hash_after_showfile_bootstrap,
     refresh_clean_snapshot_hash_from_world, serialize_showfile_snapshot_json_from_world,
 };
 use save::{update_clean_snapshot_hash, update_clean_snapshot_hash_from_saved_show};
+use snapshot::hash_showfile_snapshot_with_metadata;
 #[cfg(test)]
 use snapshot::write_showfile_snapshot_with_manifest_to_dir;
-use snapshot::{hash_showfile_snapshot_with_metadata, read_showfile_snapshot};
 pub(crate) use snapshot::{live_showfile_revision, read_showfile_snapshot_from_path};
 pub use state::{CurrentShowfile, ShowfileCleanSnapshotHash};
 use trash::{

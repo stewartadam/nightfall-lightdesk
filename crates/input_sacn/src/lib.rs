@@ -36,22 +36,12 @@ pub mod prelude {
 }
 
 /// Plugin for handling sACN input
-pub struct InputSacnPlugin {
-    /// Whether network input is enabled.
-    pub network_input_enabled: bool,
-}
-
-impl Default for InputSacnPlugin {
-    /// Verifies default.
-    fn default() -> Self {
-        Self {
-            network_input_enabled: true,
-        }
-    }
-}
+#[derive(Default)]
+pub struct InputSacnPlugin;
 
 /// Synchronize the input listener and disable input if binding fails.
 fn sync_sacn_input_binding(
+    mut receiver: ResMut<SacnEventReceiver>,
     settings: Option<ResMut<IoRuntimeSettings>>,
     network_interface_state: Option<Res<NetworkInterfaceState>>,
     transport_policy: Option<Res<TransportRuntimePolicy>>,
@@ -75,6 +65,12 @@ fn sync_sacn_input_binding(
             &network_interface_state,
             &transport_policy,
         );
+        if status != NetworkInputBindStatus::Unchanged || receiver.0.is_closed() {
+            receiver.0 = service::process_sacn_input_service()
+                .client()
+                .subscribe()
+                .unwrap_or_else(|| tokio::sync::mpsc::unbounded_channel().1);
+        }
         status == NetworkInputBindStatus::Failed
             && transport_policy.network_input_enabled(&settings)
     };
@@ -117,14 +113,8 @@ impl Plugin for InputSacnPlugin {
         app.add_message::<NotificationEnvelope<IoRuntimeNotification>>();
         app.init_resource::<TransportRuntimePolicy>();
         app.add_message::<AcceptedDmxFrame>();
-        let sacn_service = service::process_sacn_input_service();
-        let _ = sacn_service.configure_network_input_enabled(self.network_input_enabled);
-        let sacn_rx = sacn_service.client().subscribe().unwrap_or_else(|| {
-            let (_tx, rx) = tokio::sync::mpsc::unbounded_channel::<RawSacnFrame>();
-            rx
-        });
-
-        app.insert_resource(SacnEventReceiver(sacn_rx));
+        // The first settings sync subscribes after binding the selected interface.
+        app.insert_resource(SacnEventReceiver(tokio::sync::mpsc::unbounded_channel().1));
         app.add_systems(Update, sync_sacn_input_binding.after(CommandApplication));
         app.add_systems(Render, sacn_event_system.in_set(DmxInputSet::Ingress));
     }
@@ -455,9 +445,7 @@ mod tests {
         add_render_schedule(&mut app);
         app.add_plugins(TransportInputPlugin);
         app.configure_sets(Render, DmxOutput.after(LayerGeneration));
-        app.add_plugins(InputSacnPlugin {
-            network_input_enabled: false,
-        });
+        app.add_plugins(InputSacnPlugin);
 
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<RawSacnFrame>();
         app.insert_resource(SacnEventReceiver(rx));

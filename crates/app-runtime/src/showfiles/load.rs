@@ -102,43 +102,40 @@ pub(super) fn load_showfile_snapshot_from_state(
     loaded
 }
 
-/// Loads showfile data into an existing world by running the load system once.
-pub fn load_showfile_into_world(
+/// Scans the private checkout and moves its snapshot into the load system.
+pub(crate) fn load_showfile_into_world(
     world: &mut World,
     showfile_name: Option<&str>,
-    source: std::path::PathBuf,
-) -> Result<(), String> {
-    let showfile_name = showfile_name.map(str::to_string);
-    let loaded_showfile_name = showfile_name.clone();
-    let snapshot = prepare_showfile_session(&source, showfile_name.as_deref())?;
+    validated: ValidatedShowfile,
+) -> Result<CandidateStorage, String> {
+    let (snapshot, storage) = draft::prepare_validated_session(validated, showfile_name)?;
     #[cfg(feature = "fixture-library")]
     if let Some(mut library) =
         world.get_resource_mut::<nightfall_fixture_library::manager::FixtureLibraryManager>()
     {
         library
-            .set_showfile_directory(nightfall::active_show_data_dir())
+            .set_show_assets(Some(storage.assets()))
             .map_err(|error| error.to_string())?;
     }
     let load_result = world
-        .run_system_once(
-            move |mut showfile_load_state: ShowfileLoadState, mut commands: Commands| {
-                load_showfile_snapshot_from_state(
-                    snapshot.clone(),
-                    &mut showfile_load_state,
-                    &mut commands,
-                )
+        .run_system_once_with(
+            |In(snapshot): In<ShowfileSnapshot>,
+             mut state: ShowfileLoadState,
+             mut commands: Commands| {
+                load_showfile_snapshot_from_state(snapshot, &mut state, &mut commands)
             },
+            snapshot,
         )
         .map_err(|error| format!("failed to run showfile load system: {}", error))?;
     load_result?;
 
     if let Some(mut current_showfile) = world.get_resource_mut::<CurrentShowfile>() {
-        current_showfile.set_name(loaded_showfile_name.as_deref())?;
+        current_showfile.set_name(showfile_name)?;
     } else {
         world.insert_resource(CurrentShowfile {
-            name: current_showfile_name(loaded_showfile_name.as_deref())?,
+            name: current_showfile_name(showfile_name)?,
         });
     }
 
-    Ok(())
+    Ok(storage)
 }

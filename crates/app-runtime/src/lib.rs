@@ -73,10 +73,7 @@ pub use session::{run_bevy_session, run_headless};
 pub use shutdown::install_panic_shutdown_hook;
 pub use shutdown::monitor_bevy_session;
 pub use startup_commands::get_stdin;
-pub use swap_orchestrator::{
-    CommandProcessingState, PendingWorldSwap, PendingWorldSwapRequest, RuntimeOutputState,
-    SwapOrchestrator,
-};
+pub use swap_orchestrator::{PendingWorldSwap, PendingWorldSwapRequest, SwapOrchestrator};
 pub use world_factory::{WorldBootstrap, WorldFactory};
 
 pub use crate::showfiles::draft_save_failure;

@@ -30,6 +30,14 @@ pub const IO_SETTINGS_SECTION: SettingsSection<IoRuntimeSettings> = SettingsSect
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct IoStateSync;
 
+/// Local settings preparation that runs without starting services or accepting commands.
+#[derive(bevy_ecs::schedule::ScheduleLabel, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PrepareShow;
+
+/// Reconcile the active world's settings on Ready and after later command batches.
+#[derive(bevy_ecs::schedule::ScheduleLabel, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DmxTransportSync;
+
 /// Owns the showfile's transport settings and their command, the live output targets derived
 /// from them, the host's network interfaces with their feed and loss alerts, and the toasts for
 /// IO listener failures.
@@ -49,6 +57,7 @@ impl Plugin for IoPlugin {
         app.init_resource::<NetworkStats>();
         app.add_message::<NotificationEnvelope<IoRuntimeNotification>>();
 
+        app.add_systems(PrepareShow, sync_runtime_resources_from_settings);
         app.configure_sets(
             ApplyCommands,
             IoStateSync

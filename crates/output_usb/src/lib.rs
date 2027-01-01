@@ -107,7 +107,7 @@ impl Plugin for OutputUsbDmxPlugin {
                 .chain()
                 .after(refresh_available_usb_dmx_devices),
         );
-        app.add_systems(Update, configure_usb_dmx_worker.after(CommandApplication));
+        app.add_systems(nightfall_io::DmxTransportSync, configure_usb_dmx_worker);
         app.add_systems(PostUpdate, output::suspend_disabled_output);
         app.add_resource_feed::<AvailableUsbDmxDevices>();
         app.add_resource_feed::<UsbDmxTargetStates>();

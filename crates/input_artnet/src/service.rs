@@ -55,6 +55,8 @@ pub(crate) enum NetworkInputBindStatus {
     Disabled,
     /// The Art-Net listener is bound and forwarding frames.
     Listening,
+    /// The current listener is still running with the requested binding.
+    Unchanged,
     /// The Art-Net listener failed while binding or configuring its socket.
     Failed,
 }
@@ -302,28 +304,6 @@ pub(crate) struct ArtNetInputBinding {
 }
 
 impl ArtNetInputBinding {
-    fn from_enabled(enabled: bool) -> Self {
-        if !enabled {
-            return Self {
-                enabled,
-                bind_ip: None,
-                interface_name: None,
-            };
-        }
-
-        let interface = nightfall_io::get_default_interface();
-        let bind_ip = interface
-            .as_ref()
-            .and_then(|iface| iface.addresses.first())
-            .and_then(|address| address.parse().ok());
-        let interface_name = interface.map(|iface| iface.name);
-        Self {
-            enabled,
-            bind_ip,
-            interface_name,
-        }
-    }
-
     fn from_settings(
         settings: &IoRuntimeSettings,
         interface_state: &NetworkInterfaceState,
@@ -376,11 +356,6 @@ impl ArtNetInputService {
         self.timecode_feed.clone()
     }
 
-    /// Configure whether Art-Net input is enabled and ensure the process-lifetime worker is bound.
-    pub fn configure_network_input_enabled(&self, enabled: bool) -> NetworkInputBindStatus {
-        self.configure_binding(ArtNetInputBinding::from_enabled(enabled))
-    }
-
     /// Configures Art-Net input binding from IO settings and the current interface snapshot.
     pub fn sync_with_settings(
         &self,
@@ -420,8 +395,8 @@ impl ArtNetInputService {
             |worker| worker.shutdown(),
             |worker| worker.is_alive(),
         );
-        if has_worker {
-            status = NetworkInputBindStatus::Listening;
+        if has_worker && status != NetworkInputBindStatus::Listening {
+            status = NetworkInputBindStatus::Unchanged;
         }
         let sender = self
             .slot

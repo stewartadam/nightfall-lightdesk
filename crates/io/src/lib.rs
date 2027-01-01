@@ -25,6 +25,7 @@ mod network_interfaces;
 mod network_stats;
 #[cfg(feature = "plugin")]
 mod plugin;
+mod publication;
 mod settings;
 #[cfg(feature = "plugin")]
 mod settings_command;
@@ -38,7 +39,7 @@ pub use input::{
 };
 pub use network_stats::{NetworkOutputSendFailure, NetworkStats};
 #[cfg(feature = "plugin")]
-pub use plugin::{IO_SETTINGS_SECTION, IoPlugin, IoStateSync};
+pub use plugin::{DmxTransportSync, IO_SETTINGS_SECTION, IoPlugin, IoStateSync, PrepareShow};
 use serde::{Deserialize, Serialize};
 #[cfg(feature = "plugin")]
 pub use settings_command::IoSettingsCommand;
@@ -50,6 +51,7 @@ pub use crate::constants::{
 
 /// Prelude for ergonomic IO transport imports.
 pub mod prelude {
+    pub use crate::publication::{OutputBatch, OutputPublisher};
     pub use crate::{
         ARTNET_SOURCE_TIMEOUT, AcceptedDmxFrame, ArtNetDelivery, ArtNetRecentFramesByUniverse,
         CurrentNetworkInterfaceMode, DEFAULT_DMX_OUTPUT_RATE_HZ,
@@ -73,7 +75,10 @@ pub mod prelude {
         usb_dmx_device_label, usb_dmx_device_selector, usb_dmx_serial_selector,
     };
     #[cfg(feature = "plugin")]
-    pub use crate::{IO_SETTINGS_SECTION, IoPlugin, IoSettingsCommand, IoStateSync};
+    pub use crate::{
+        DmxTransportSync, IO_SETTINGS_SECTION, IoPlugin, IoSettingsCommand, IoStateSync,
+        PrepareShow,
+    };
 }
 
 pub use settings::{

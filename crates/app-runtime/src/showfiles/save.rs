@@ -144,7 +144,20 @@ pub(super) fn update_clean_snapshot_hash_from_saved_show(
     showfile_name: Option<&str>,
     settings_registry: Option<&SettingsRegistry>,
 ) -> Result<(), String> {
-    match read_showfile_snapshot(showfile_name) {
+    update_clean_hash_from_path(
+        clean_snapshot_hash,
+        &showfile_dir_path(showfile_name)?,
+        settings_registry,
+    )
+}
+
+/// Read the baseline from the selected namespace before switching the live mount.
+fn update_clean_hash_from_path(
+    clean_snapshot_hash: &mut ShowfileCleanSnapshotHash,
+    path: &std::path::Path,
+    settings_registry: Option<&SettingsRegistry>,
+) -> Result<(), String> {
+    match read_showfile_snapshot_from_path(path) {
         Ok(mut snapshot) => {
             if let Some(registry) = settings_registry {
                 snapshot.settings = registry.canonical_saved(&snapshot.settings);
@@ -173,11 +186,11 @@ pub(crate) fn persist_new_showfile_draft_from_world(
     world: &mut World,
     showfile_name: Option<&str>,
     initial_assets: &[InitialShowfileAsset],
-) -> Result<(), String> {
+) -> Result<CandidateStorage, String> {
     let mut snapshot = snapshot_from_world(world)?;
     snapshot.metadata = current_showfile_metadata();
     let snapshot_hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata)?;
-    save_initial_draft_showfile_snapshot(
+    let storage = save_initial_draft_showfile_snapshot(
         &mut snapshot,
         showfile_name,
         snapshot_hash,
@@ -187,7 +200,8 @@ pub(crate) fn persist_new_showfile_draft_from_world(
     let mut clean_snapshot_hash = world
         .get_resource_mut::<ShowfileCleanSnapshotHash>()
         .ok_or_else(|| "showfile clean hash resource is missing".to_string())?;
-    update_clean_snapshot_hash(&mut clean_snapshot_hash, &snapshot)
+    update_clean_snapshot_hash(&mut clean_snapshot_hash, &snapshot)?;
+    Ok(storage)
 }
 
 /// Refreshes the clean snapshot hash after a fresh-world showfile bootstrap.
@@ -196,16 +210,17 @@ pub(crate) fn refresh_clean_snapshot_hash_after_showfile_bootstrap(
     showfile_name: Option<&str>,
     source: &std::path::Path,
 ) -> Result<(), String> {
-    let saved_dir = showfile_dir_path(showfile_name)?;
+    let (target, failover) = CandidateStorage::destination(source, showfile_name)?;
+    let saved_dir = target.parent().ok_or("Missing show directory")?;
     // A copy received from a primary sits inside the show's folder in the failover folder. It is
     // the saved state of that show until this computer saves the show itself.
-    let received_copy = nightfall::show_storage_is_failover()
-        && !revisions::managed(&saved_dir)
-        && source != showfile_draft_dir_path(showfile_name)?
+    let received_copy = failover
+        && !revisions::managed(saved_dir)
+        && source != target
         && source
             .parent()
-            .is_some_and(|parent| assets::paths_refer_to_same_file(parent, &saved_dir));
-    if received_copy || assets::paths_refer_to_same_file(source, &saved_dir) {
+            .is_some_and(|parent| assets::paths_refer_to_same_file(parent, saved_dir));
+    if received_copy || assets::paths_refer_to_same_file(source, saved_dir) {
         refresh_clean_snapshot_hash_from_world(world)
     } else {
         if !world.contains_resource::<ShowfileCleanSnapshotHash>() {
@@ -213,9 +228,9 @@ pub(crate) fn refresh_clean_snapshot_hash_after_showfile_bootstrap(
         }
         let result = world.resource_scope(
             |world, mut clean_snapshot_hash: Mut<ShowfileCleanSnapshotHash>| {
-                update_clean_snapshot_hash_from_saved_show(
+                update_clean_hash_from_path(
                     &mut clean_snapshot_hash,
-                    showfile_name,
+                    saved_dir,
                     world.get_resource::<SettingsRegistry>(),
                 )
             },

@@ -56,6 +56,7 @@ pub async fn upload_timeline_audio(
         Err(message) => return error_response(StatusCode::BAD_REQUEST, message),
     };
 
+    let session = nightfall::ShowSession::current();
     let Some(field) = (match multipart.next_field().await {
         Ok(field) => field,
         Err(error) => {
@@ -92,7 +93,7 @@ pub async fn upload_timeline_audio(
     // A running save can hold up the upload for a moment, so it must not block the server's thread.
     let stored = tokio::task::spawn_blocking({
         let name = relative_audio_path.clone();
-        move || ShowAssets::open_show()?.add(&name, audio_bytes.as_ref())
+        move || session.with_directory(|path| ShowAssets::at(path).add(&name, audio_bytes.as_ref()))
     })
     .await
     .unwrap_or_else(|error| Err(std::io::Error::other(error)));

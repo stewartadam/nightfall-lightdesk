@@ -70,8 +70,6 @@ pub struct SacnOutputReport {
 /// State shared between ECS clients and the worker thread.
 #[derive(Debug)]
 struct SacnShared {
-    /// Frames transmitted on every tick, replaced by each engine frame.
-    frames: Mutex<Arc<Vec<SacnFrame>>>,
     /// Outcomes not yet drained by the ECS.
     report: Mutex<SacnOutputReport>,
     /// Whether a worker is currently running. Set by the worker when it starts and cleared when
@@ -90,7 +88,6 @@ impl Default for SacnShared {
     /// Starts with no frames, no worker, no synchronization and the standard default priority.
     fn default() -> Self {
         Self {
-            frames: Mutex::default(),
             report: Mutex::default(),
             running: AtomicBool::new(false),
             source_cid: Mutex::default(),
@@ -107,14 +104,18 @@ impl Default for SacnShared {
 #[derive(Clone, Default, Resource)]
 pub struct SacnOutputClient {
     shared: Arc<SacnShared>,
+    publisher: nightfall_io::prelude::OutputPublisher<SacnFrame>,
 }
 
 impl SacnOutputClient {
+    /// Transfer publication rights at world commit without waiting for a render.
+    pub(crate) fn activate(&self) {
+        self.publisher.activate();
+    }
+
     /// Replaces the frames the worker transmits from its next tick onwards.
     pub fn publish(&self, frames: Vec<SacnFrame>) {
-        if let Ok(mut published) = self.shared.frames.lock() {
-            *published = Arc::new(frames);
-        }
+        self.publisher.publish(frames);
     }
 
     /// Takes the send outcomes accumulated since the previous call.
@@ -147,13 +148,9 @@ impl SacnOutputClient {
     }
 
     /// Returns the frames the worker transmits on its next tick.
-    #[cfg(test)]
-    pub(crate) fn published(&self) -> Arc<Vec<SacnFrame>> {
-        self.shared
-            .frames
-            .lock()
-            .map(|frames| Arc::clone(&frames))
-            .unwrap_or_default()
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn published(&self) -> Arc<Vec<SacnFrame>> {
+        self.publisher.latest().frames
     }
 
     /// Marks the worker as running or stopped.
@@ -194,6 +191,22 @@ impl SacnOutputClient {
     }
 }
 
+/// Destinations of each registered universe, retained until the stream ends.
+type Streams = BTreeMap<u16, Vec<SocketAddr>>;
+
+/// A binding can be replaced between ticks, before the worker observes an empty batch.
+struct BoundSource {
+    source: SacnSource,
+    streams: Streams,
+}
+
+impl Drop for BoundSource {
+    /// End unicast streams as well as multicast streams before the socket goes away.
+    fn drop(&mut self) {
+        terminate_unpublished_universes(&mut self.source, &mut self.streams, &[], SACN_PORT);
+    }
+}
+
 /// Background worker that transmits the latest published frames at the configured output rate.
 pub(crate) struct SacnWorker {
     /// Source CID exposed by this worker for loopback filtering and metadata.
@@ -209,17 +222,20 @@ impl SacnWorker {
         client: SacnOutputClient,
         period: FixedRatePeriod,
     ) -> Option<Self> {
-        let mut source = init_source(binding)?;
+        let source = init_source(binding)?;
         let source_cid = source.cid().ok().map(|cid| *cid.as_bytes());
-        let mut registered_universes = HashSet::<u16>::new();
+        let mut bound = BoundSource {
+            source,
+            streams: Streams::new(),
+        };
         // Never replay frames published before output stopped; wait for the next engine frame.
-        client.publish(Vec::new());
+        client.publisher.clear();
         client.set_running(true);
         let tick_client = client.clone();
         let spawned = FixedRateWorker::spawn("sacn-output-service", period, move || {
             let flow = transmit_tick(
-                &mut source,
-                &mut registered_universes,
+                &mut bound.source,
+                &mut bound.streams,
                 &tick_client,
                 SACN_PORT,
             );
@@ -258,16 +274,12 @@ impl SacnWorker {
 /// reconfigured.
 fn transmit_tick(
     source: &mut SacnSource,
-    registered_universes: &mut HashSet<u16>,
+    registered_universes: &mut Streams,
     client: &SacnOutputClient,
     unicast_port: u16,
 ) -> ControlFlow<()> {
-    let frames = client
-        .shared
-        .frames
-        .lock()
-        .map(|frames| Arc::clone(&frames))
-        .unwrap_or_default();
+    let batch = client.publisher.latest();
+    let frames = &batch.frames;
     let start = Instant::now();
     let mut sent_count = 0u32;
     let mut outcomes = Vec::with_capacity(frames.len());
@@ -275,7 +287,12 @@ fn transmit_tick(
     let sync_universe = client.sync_universe();
     let priority = client.priority();
 
+    // A replacement may publish before this worker sees the empty handoff batch.
+    terminate_unpublished_universes(source, registered_universes, frames, unicast_port);
     for frame in frames.iter() {
+        if !batch.is_live() {
+            return ControlFlow::Continue(());
+        }
         let key = (frame.universe, frame.unicast_ip);
         match send_universe(
             source,
@@ -320,13 +337,12 @@ fn transmit_tick(
         }
     }
 
-    if flow.is_continue() {
+    if flow.is_continue() && batch.is_live() {
         if let Some(sync_universe) = sync_universe
             && sent_count > 0
         {
-            send_sync_packets(source, sync_universe, &frames, unicast_port);
+            send_sync_packets(source, sync_universe, &batch, unicast_port);
         }
-        terminate_unpublished_universes(source, registered_universes, &frames);
     }
     client.record_tick(outcomes, start.elapsed(), sent_count);
     flow
@@ -338,12 +354,26 @@ fn transmit_tick(
 /// tested without sending packets.
 trait StreamTerminator {
     /// Sends the Stream_Terminated packets for `universe` and deregisters it from the source.
-    fn terminate_stream(&mut self, universe: u16, start_code: u8) -> Result<(), SacnError>;
+    fn terminate_stream(
+        &mut self,
+        universe: u16,
+        destinations: &[SocketAddr],
+    ) -> Result<(), SacnError>;
 }
 
 impl StreamTerminator for SacnSource {
-    fn terminate_stream(&mut self, universe: u16, start_code: u8) -> Result<(), SacnError> {
-        SacnSource::terminate_stream(self, universe, start_code)
+    /// Notify the same receivers that received levels, including unicast-only receivers.
+    fn terminate_stream(
+        &mut self,
+        universe: u16,
+        destinations: &[SocketAddr],
+    ) -> Result<(), SacnError> {
+        let result = self.terminate_stream_to(universe, DMX_START_CODE, destinations);
+        // Targeted termination deregisters even on a send failure. Restore it for the retry.
+        if matches!(result, Err(SacnError::Io(_))) && !destinations.is_empty() {
+            self.register_universe(universe)?;
+        }
+        result
     }
 }
 
@@ -356,12 +386,15 @@ impl StreamTerminator for SacnSource {
 fn send_sync_packets(
     source: &mut SacnSource,
     sync_universe: u16,
-    frames: &[SacnFrame],
+    batch: &nightfall_io::prelude::OutputBatch<SacnFrame>,
     unicast_port: u16,
 ) {
     let destinations: BTreeSet<Option<Ipv4Addr>> =
-        frames.iter().map(|frame| frame.unicast_ip).collect();
+        batch.frames.iter().map(|frame| frame.unicast_ip).collect();
     for destination in destinations {
+        if !batch.is_live() {
+            return;
+        }
         let dst_ip = destination.map(|ip| SocketAddr::new(ip.into(), unicast_port));
         if let Err(error) = source.send_sync_packet(sync_universe, dst_ip) {
             tracing::trace!(
@@ -374,27 +407,45 @@ fn send_sync_packets(
     }
 }
 
-/// Ends the stream of every registered universe that is no longer published.
-///
-/// E1.31 asks a source that stops sending a universe to say so with three Stream_Terminated
-/// packets, so receivers release it at once instead of holding the last look until their
-/// 2.5 s data-loss timeout. Terminating also deregisters the universe, which drops it from the
-/// source's universe discovery adverts.
-///
-/// The source only deregisters a universe once all of its termination packets were sent, so a
-/// universe whose termination fails stays registered on both sides and is retried next tick.
-/// A universe the source no longer knows about is simply forgotten.
+/// Resolve the receiver that needs termination when this route disappears.
+fn destination(frame: &SacnFrame, port: u16) -> Result<SocketAddr, SacnError> {
+    match frame.unicast_ip {
+        Some(ip) => Ok(SocketAddr::new(ip.into(), port)),
+        None => Ok(
+            sacn::packet::universe_to_ipv4_multicast_addr(frame.universe)?
+                .as_socket()
+                .expect("IPv4 destination"),
+        ),
+    }
+}
+
+/// Send three Stream_Terminated packets to each receiver that lost a route. Targeted
+/// termination deregisters the entire universe, so do this before sending data and let
+/// the first surviving route register it again. Failed terminations retry next tick.
 fn terminate_unpublished_universes(
     source: &mut impl StreamTerminator,
-    registered_universes: &mut HashSet<u16>,
+    registered_universes: &mut Streams,
     frames: &[SacnFrame],
+    unicast_port: u16,
 ) {
-    let published: HashSet<u16> = frames.iter().map(|frame| frame.universe).collect();
-    registered_universes.retain(|&universe| {
-        if published.contains(&universe) {
+    let published: HashSet<_> = frames
+        .iter()
+        .filter_map(|frame| {
+            destination(frame, unicast_port)
+                .ok()
+                .map(|addr| (frame.universe, addr))
+        })
+        .collect();
+    registered_universes.retain(|&universe, destinations| {
+        let removed: Vec<_> = destinations
+            .iter()
+            .copied()
+            .filter(|addr| !published.contains(&(universe, *addr)))
+            .collect();
+        if removed.is_empty() {
             return true;
         }
-        match source.terminate_stream(universe, DMX_START_CODE) {
+        match source.terminate_stream(universe, &removed) {
             Ok(()) | Err(SacnError::UniverseNotRegistered(_)) => false,
             Err(error) => {
                 tracing::debug!(
@@ -415,14 +466,14 @@ fn terminate_unpublished_universes(
 /// adverts since it carries no data. A unicast frame goes to `unicast_port` on its destination.
 fn send_universe(
     source: &mut SacnSource,
-    registered_universes: &mut HashSet<u16>,
+    registered_universes: &mut Streams,
     frame: &SacnFrame,
     priority: u8,
     sync_universe: Option<u16>,
     unicast_port: u16,
 ) -> Result<(), SacnError> {
     let universe = frame.universe;
-    if !registered_universes.contains(&universe) {
+    if !registered_universes.contains_key(&universe) {
         source.register_universe(universe).inspect_err(|error| {
             tracing::trace!(
                 ?error,
@@ -430,19 +481,22 @@ fn send_universe(
                 "Could not register sACN universe before send"
             );
         })?;
-        registered_universes.insert(universe);
     }
 
     let payload = with_start_code(&frame.data);
     let dst_ip = frame
         .unicast_ip
         .map(|ip| SocketAddr::new(ip.into(), unicast_port));
+    let destinations = registered_universes.entry(universe).or_default();
+    let destination = destination(frame, unicast_port)?;
+    if !destinations.contains(&destination) {
+        destinations.push(destination);
+    }
     let result = source.send(&[universe], &payload, Some(priority), dst_ip, sync_universe);
     if !matches!(result, Err(SacnError::UniverseNotRegistered(_))) {
         return result;
     }
 
-    registered_universes.remove(&universe);
     source.register_universe(universe).inspect_err(|error| {
         tracing::trace!(
             ?error,
@@ -450,7 +504,6 @@ fn send_universe(
             "Could not re-register sACN universe after UniverseNotRegistered error"
         );
     })?;
-    registered_universes.insert(universe);
     source.send(&[universe], &payload, Some(priority), dst_ip, sync_universe)
 }
 
@@ -475,28 +528,6 @@ pub(crate) struct SacnOutputBinding {
 }
 
 impl SacnOutputBinding {
-    fn from_enabled(enabled: bool) -> Self {
-        if !enabled {
-            return Self {
-                enabled,
-                bind_ip: None,
-                interface_name: None,
-            };
-        }
-
-        let interface = nightfall_io::get_default_interface();
-        let bind_ip = interface
-            .as_ref()
-            .and_then(|iface| iface.addresses.first())
-            .and_then(|address| address.parse().ok());
-        let interface_name = interface.map(|iface| iface.name);
-        Self {
-            enabled,
-            bind_ip,
-            interface_name,
-        }
-    }
-
     fn from_settings(
         settings: &IoRuntimeSettings,
         interface_state: &NetworkInterfaceState,
@@ -578,11 +609,6 @@ impl SacnOutputService {
         }
     }
 
-    /// Configure whether sACN output is enabled and ensure the process-lifetime worker is bound.
-    pub fn configure_network_output_enabled(&self, enabled: bool) -> bool {
-        self.configure_binding(SacnOutputBinding::from_enabled(enabled))
-    }
-
     /// Configures sACN output binding and rate from IO settings and the current interface
     /// snapshot; a rate or sync change applies to the running worker without rebinding it.
     pub fn sync_with_settings(
@@ -601,6 +627,11 @@ impl SacnOutputService {
     }
 
     fn configure_binding(&self, binding: SacnOutputBinding) -> bool {
+        #[cfg(feature = "test-support")]
+        if let Some(bindings) = TEST_BINDINGS.lock().unwrap().as_mut() {
+            bindings.push((binding.enabled, binding.interface_name));
+            return binding.enabled;
+        }
         let has_worker = self.slot.rebind(
             binding,
             |binding| SacnWorker::spawn(binding, self.client.clone(), self.period.clone()),
@@ -619,7 +650,10 @@ impl SacnOutputService {
 
     /// Cloneable sACN client for insertion into ECS worlds.
     pub fn client(&self) -> SacnOutputClient {
-        self.client.clone()
+        SacnOutputClient {
+            publisher: self.client.publisher.for_world(),
+            shared: self.client.shared.clone(),
+        }
     }
 
     /// Shutdown process-lifetime worker.
@@ -640,6 +674,20 @@ impl Drop for SacnOutputService {
 pub fn process_sacn_output_service() -> &'static SacnOutputService {
     static PROCESS_SERVICE: OnceLock<SacnOutputService> = OnceLock::new();
     process_singleton(&PROCESS_SERVICE, SacnOutputService::new)
+}
+
+#[cfg(feature = "test-support")]
+type BindingLog = Vec<(bool, Option<String>)>;
+
+#[cfg(feature = "test-support")]
+static TEST_BINDINGS: Mutex<Option<BindingLog>> = Mutex::new(None);
+
+/// Records worker configuration requests in memory, without opening a socket. Returns the
+/// requests since the last call. Pass false to restore the process service after the test.
+#[cfg(feature = "test-support")]
+pub fn record_bindings(enabled: bool) -> Vec<(bool, Option<String>)> {
+    std::mem::replace(&mut *TEST_BINDINGS.lock().unwrap(), enabled.then(Vec::new))
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -680,7 +728,11 @@ mod tests {
     impl StreamTerminator for FakeTerminator {
         /// Mirrors `SacnSource::terminate_stream`: rejects unknown universes, fails on a send
         /// error without deregistering, and otherwise deregisters the universe.
-        fn terminate_stream(&mut self, universe: u16, _start_code: u8) -> Result<(), SacnError> {
+        fn terminate_stream(
+            &mut self,
+            universe: u16,
+            _destinations: &[SocketAddr],
+        ) -> Result<(), SacnError> {
             self.terminated.push(universe);
             if !self.universes.contains(&universe) {
                 return Err(SacnError::UniverseNotRegistered(universe));
@@ -698,11 +750,13 @@ mod tests {
     #[test]
     fn unpublished_universes_are_terminated() {
         let mut source = FakeTerminator::with_universes(&[1, 2]);
-        let mut registered = HashSet::from([1, 2]);
+        let mut registered = Streams::from_iter(
+            [1, 2].map(|u| (u, vec![destination(&frame(u), SACN_PORT).unwrap()])),
+        );
 
-        terminate_unpublished_universes(&mut source, &mut registered, &[frame(1)]);
+        terminate_unpublished_universes(&mut source, &mut registered, &[frame(1)], SACN_PORT);
 
-        assert_eq!(registered, HashSet::from([1]));
+        assert_eq!(registered.keys().copied().collect::<Vec<_>>(), [1]);
         assert_eq!(source.universes, HashSet::from([1]));
         assert_eq!(source.terminated, vec![2]);
     }
@@ -713,13 +767,14 @@ mod tests {
     fn failed_termination_is_retried() {
         let mut source = FakeTerminator::with_universes(&[2]);
         source.send_error = Some(std::io::ErrorKind::NetworkUnreachable);
-        let mut registered = HashSet::from([2]);
+        let mut registered =
+            Streams::from_iter([2].map(|u| (u, vec![destination(&frame(u), SACN_PORT).unwrap()])));
 
-        terminate_unpublished_universes(&mut source, &mut registered, &[]);
-        assert_eq!(registered, HashSet::from([2]));
+        terminate_unpublished_universes(&mut source, &mut registered, &[], SACN_PORT);
+        assert_eq!(registered.keys().copied().collect::<Vec<_>>(), [2]);
 
         source.send_error = None;
-        terminate_unpublished_universes(&mut source, &mut registered, &[]);
+        terminate_unpublished_universes(&mut source, &mut registered, &[], SACN_PORT);
 
         assert!(registered.is_empty());
         assert!(source.universes.is_empty());
@@ -730,12 +785,66 @@ mod tests {
     #[test]
     fn universe_unknown_to_source_is_forgotten() {
         let mut source = FakeTerminator::default();
-        let mut registered = HashSet::from([3]);
+        let mut registered =
+            Streams::from_iter([3].map(|u| (u, vec![destination(&frame(u), SACN_PORT).unwrap()])));
 
-        terminate_unpublished_universes(&mut source, &mut registered, &[]);
+        terminate_unpublished_universes(&mut source, &mut registered, &[], SACN_PORT);
 
         assert!(registered.is_empty());
         assert_eq!(source.terminated, vec![3]);
+    }
+
+    /// Even with no empty tick, a new show routing the same universe to another receiver
+    /// ends the previous receiver's stream before the new levels go out.
+    #[test]
+    fn replacement_retires_only_the_old_destination() {
+        use sacn::packet::{AcnRootLayerProtocol, E131RootLayerData};
+        let socket = || std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let old = socket();
+        let new = socket();
+        let mut bound = BoundSource {
+            source: SacnSource::with_ip("test", sacn_output_bind_addr(Ipv4Addr::LOCALHOST))
+                .unwrap(),
+            streams: Streams::new(),
+        };
+        bound.source.set_is_sending_discovery(false);
+        let client = SacnOutputClient::default();
+        let frames = vec![SacnFrame {
+            unicast_ip: Some(Ipv4Addr::LOCALHOST),
+            ..frame(1)
+        }];
+        client.publish(frames.clone());
+        let _ = transmit_tick(
+            &mut bound.source,
+            &mut bound.streams,
+            &client,
+            old.local_addr().unwrap().port(),
+        );
+        let next = client.publisher.for_world();
+        next.activate();
+        next.publish(frames);
+        let _ = transmit_tick(
+            &mut bound.source,
+            &mut bound.streams,
+            &client,
+            new.local_addr().unwrap().port(),
+        );
+        assert_eq!(bound.streams[&1], [new.local_addr().unwrap()]);
+        drop(bound);
+        for receiver in [old, new] {
+            receiver
+                .set_read_timeout(Some(Duration::from_secs(1)))
+                .unwrap();
+            let mut buffer = [0; 1144];
+            for terminated in [false, true, true, true] {
+                let len = receiver.recv(&mut buffer).unwrap();
+                let packet = AcnRootLayerProtocol::parse(&buffer[..len]).unwrap();
+                let E131RootLayerData::DataPacket(data) = packet.pdu.data else {
+                    panic!("expected levels")
+                };
+                assert_eq!(data.stream_terminated, terminated);
+            }
+        }
     }
 
     /// With sync on, every data packet names the sync universe and the tick ends with one sync
@@ -753,7 +862,7 @@ mod tests {
         let mut source = SacnSource::with_ip("test", sacn_output_bind_addr(Ipv4Addr::LOCALHOST))
             .expect("open sACN source");
         source.set_is_sending_discovery(false);
-        let mut registered = HashSet::new();
+        let mut registered = Streams::new();
         let client = SacnOutputClient::default();
         client.publish(
             [1, 2]
@@ -790,6 +899,25 @@ mod tests {
             packets(&receiver),
             vec![(false, 900), (false, 900), (true, 900)]
         );
-        assert_eq!(registered, HashSet::from([1, 2]));
+        assert_eq!(registered.keys().copied().collect::<Vec<_>>(), [1, 2]);
+
+        // An empty owner terminates both streams without a render or process exit.
+        let old = client.published();
+        client.publisher.for_world().activate();
+        client.publish((*old).clone());
+        let _ = transmit_tick(&mut source, &mut registered, &client, port);
+        assert!(registered.is_empty());
+        let mut buffer = [0u8; 1144];
+        let mut ended = Vec::new();
+        while let Ok(length) = receiver.recv(&mut buffer) {
+            let packet = AcnRootLayerProtocol::parse(&buffer[..length]).unwrap();
+            let E131RootLayerData::DataPacket(data) = packet.pdu.data else {
+                panic!("unexpected packet after close");
+            };
+            assert!(data.stream_terminated);
+            ended.push(data.universe);
+        }
+        ended.sort_unstable();
+        assert_eq!(ended, [1, 1, 1, 2, 2, 2]);
     }
 }
