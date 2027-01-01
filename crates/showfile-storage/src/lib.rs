@@ -31,11 +31,13 @@
 
 mod assets;
 mod disk;
+mod draft;
 mod manifest;
 mod revisions;
 mod store;
 
 pub use assets::{ASSETS, asset_file_name, file_digest, reader_digest, storable_name};
+pub use draft::PreparedDraft;
 pub use manifest::{
     ASSETS_KEY, Asset, Assets, BasedOn, MANIFEST, Manifest, ManifestFields, NewerSave,
     RevisionContents, SaveParams, VERSION, check_names, read_folder_manifest,

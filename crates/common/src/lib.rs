@@ -102,6 +102,9 @@ struct ShowMount {
     generation: u64,
 }
 
+// Uploads share this guard. A switch drains them before changing files. Always take
+// it before SHOW_MOUNT so readers can still resolve the current path during preparation.
+static SHOW_WRITES: RwLock<()> = RwLock::new(());
 static SHOW_MOUNT: RwLock<ShowMount> = RwLock::new(ShowMount {
     path: None,
     failover: false,
@@ -123,6 +126,7 @@ impl ShowSession {
         self,
         write: impl FnOnce(&std::path::Path) -> std::io::Result<T>,
     ) -> std::io::Result<T> {
+        let _upload = SHOW_WRITES.read().unwrap();
         let mount = SHOW_MOUNT.read().unwrap();
         if mount.generation != self.0 {
             return Err(std::io::Error::other(
@@ -131,9 +135,10 @@ impl ShowSession {
         }
         let path = mount
             .path
-            .as_deref()
+            .clone()
             .ok_or_else(|| std::io::Error::other("No show is open"))?;
-        write(path)
+        drop(mount);
+        write(&path)
     }
 }
 
@@ -143,8 +148,9 @@ pub fn install_show_mount(
     failover: bool,
     install: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
-    let mut mount = SHOW_MOUNT.write().unwrap();
+    let _switch = SHOW_WRITES.write().unwrap();
     install()?;
+    let mut mount = SHOW_MOUNT.write().unwrap();
     mount.path = path;
     mount.failover = failover;
     mount.generation += 1;
@@ -188,6 +194,7 @@ pub fn active_show_data_dir() -> Option<PathBuf> {
 
 /// Sets the mounted show data directory for showfile-scoped runtime assets.
 pub fn set_active_show_data_dir(path: impl Into<PathBuf>) {
+    let _switch = SHOW_WRITES.write().unwrap();
     let mut mount = SHOW_MOUNT.write().unwrap();
     mount.path = Some(path.into());
     mount.generation += 1;
@@ -195,6 +202,7 @@ pub fn set_active_show_data_dir(path: impl Into<PathBuf>) {
 
 /// Clears the mounted show data directory override and returns to the default show folder.
 pub fn clear_active_show_data_dir() {
+    let _switch = SHOW_WRITES.write().unwrap();
     let mut mount = SHOW_MOUNT.write().unwrap();
     mount.path = None;
     mount.generation += 1;
@@ -230,6 +238,7 @@ pub fn show_storage_is_failover() -> bool {
 
 /// Selects where the open show is stored: the failover folder, or this computer's showfiles.
 pub fn set_show_storage_failover(failover: bool) {
+    let _switch = SHOW_WRITES.write().unwrap();
     SHOW_MOUNT.write().unwrap().failover = failover;
 }
 
@@ -445,9 +454,12 @@ mod tests {
         assert!(former.ends_with(former_end));
     }
 
+    static MOUNT_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     /// Verifies show-local runtime paths use the mounted draft override when present.
     #[test]
     fn active_show_data_dir_prefers_process_override() {
+        let _guard = MOUNT_TEST.lock().unwrap();
         set_active_show_data_dir("/tmp/nightfall/drafts/default.nightfall-show");
 
         assert_eq!(
@@ -457,6 +469,41 @@ mod tests {
             ))
         );
 
+        clear_active_show_data_dir();
+    }
+
+    /// Installation excludes uploads without holding the mount metadata lock during disk I/O.
+    /// A failed install leaves the original upload session valid.
+    #[test]
+    fn installation_preserves_read_access_and_only_invalidates_uploads_on_success() {
+        let _guard = MOUNT_TEST.lock().unwrap();
+        let original = PathBuf::from("original");
+        let next = Some(PathBuf::from("next"));
+        set_active_show_data_dir(original.clone());
+        let upload = super::ShowSession::current();
+        let error = super::install_show_mount(next.clone(), true, || {
+            let mount = super::SHOW_MOUNT
+                .try_read()
+                .expect("mount must remain readable");
+            assert_eq!(mount.path.as_ref(), Some(&original));
+            assert!(super::SHOW_WRITES.try_read().is_err());
+            Err("install failed".into())
+        });
+        assert!(error.is_err());
+        upload
+            .with_directory(|path| {
+                assert_eq!(path, original);
+                assert!(super::SHOW_WRITES.try_write().is_err());
+                Ok(())
+            })
+            .unwrap();
+        super::install_show_mount(next.clone(), false, || Ok(())).unwrap();
+        assert_eq!(active_show_data_dir(), next);
+        assert!(
+            upload
+                .with_directory::<()>(|_| panic!("stale upload"))
+                .is_err()
+        );
         clear_active_show_data_dir();
     }
 }

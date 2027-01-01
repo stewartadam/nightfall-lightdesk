@@ -82,10 +82,7 @@ pub use draft_status::draft_save_failure;
 pub(crate) use draft_status::mirror_draft_save_status;
 use feedback::*;
 #[cfg(test)]
-use folders::{
-    copy_directory_recursive, copy_directory_recursive_excluding_names,
-    replace_showfile_dir_with_temp,
-};
+use folders::{copy_directory_recursive, copy_directory_recursive_excluding_names};
 pub(crate) use http_routes::register_showfile_http_routes;
 #[cfg(test)]
 use import::resolve_import_showfile_path;

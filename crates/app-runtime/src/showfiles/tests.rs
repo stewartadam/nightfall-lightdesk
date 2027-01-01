@@ -769,17 +769,6 @@ fn failover_show_is_stored_apart_from_local_showfiles() {
     nightfall::set_nightfall_data_dir(None);
 }
 
-/// A draft that cannot be replaced is put back, so its unsaved work is still there.
-#[test]
-fn failed_draft_install_restores_the_previous_directory() {
-    let root = tempfile::tempdir().unwrap();
-    let draft = root.path().join("draft");
-    std::fs::create_dir(&draft).unwrap();
-    std::fs::write(draft.join("original"), b"preserved").unwrap();
-    assert!(replace_showfile_dir_with_temp(&root.path().join("missing"), &draft).is_err());
-    assert_eq!(std::fs::read(draft.join("original")).unwrap(), b"preserved");
-}
-
 /// A named save and a subsequent edit publish one snapshot with the clean hash returned to Bevy.
 #[test]
 fn saved_baseline_matches_draft_revision_and_discovery() {
@@ -3180,6 +3169,7 @@ fn save_as_copies_files_and_the_library_follows() {
     let mut world = setup_open_tour();
     let profile = root.path().join("spot.gdtf");
     write_profile(&profile, "Spot");
+    let upload = nightfall::ShowSession::current();
     let tour = ShowAssets::open_show().unwrap();
     tour.change(|writer| writer.add_file("fixtures/spot.gdtf", &profile))
         .unwrap();
@@ -3208,6 +3198,11 @@ fn save_as_copies_files_and_the_library_follows() {
     );
     world.run_system_once(handle_events).unwrap();
 
+    assert!(
+        upload
+            .with_directory::<()>(|_| panic!("old upload reached the copy"))
+            .is_err()
+    );
     std::fs::remove_dir_all(showfile_dir_path(Some("Tour")).unwrap()).unwrap();
     let festival = showfile_dir_path(Some("Festival")).unwrap();
     let path = profile_path(&world).expect("the profile of the new show");

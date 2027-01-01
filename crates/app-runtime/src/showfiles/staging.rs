@@ -6,33 +6,28 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-//! A candidate owns its temporary files until the orchestrator commits the swap.
+//! Select the incoming show's storage without changing the active show's mount.
 
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 use nightfall_show_assets::prelude::*;
-use nightfall_showfile_storage::AssetStore;
-use tempfile::TempDir;
+use nightfall_showfile_storage::PreparedDraft;
 
-use super::{
-    ShowfileSnapshot, assets::remove_unreferenced_assets, folders::replace_showfile_dir_with_temp,
-    paths::*,
-};
+use super::{ShowfileSnapshot, assets::remove_unreferenced_assets, paths::*};
 
-/// A staged show either resumes a draft, replaces one, or reserves a new show at commit.
+/// A prepared draft and the namespace to publish when the show opens.
 pub(crate) struct CandidateStorage {
-    pub(super) target: PathBuf,
     pub(crate) failover: bool,
-    pub(super) action: DraftAction,
+    action: DraftAction,
 }
 
-pub(super) enum DraftAction {
-    Resume(Box<ShowfileSnapshot>),
-    Replace(TempDir),
-    Create(TempDir),
+/// A resumed draft keeps its undo-only files until the previous world retires.
+enum DraftAction {
+    Resume {
+        target: PathBuf,
+        snapshot: Box<ShowfileSnapshot>,
+    },
+    Install(PreparedDraft),
 }
 
 impl CandidateStorage {
@@ -48,68 +43,61 @@ impl CandidateStorage {
         }
     }
 
-    /// Existing stores hold immutable files. Only the new draft manifest stays private.
+    /// Defer pruning until the show has passed validation.
+    pub(super) fn resume(target: PathBuf, failover: bool, snapshot: &ShowfileSnapshot) -> Self {
+        Self {
+            failover,
+            action: DraftAction::Resume {
+                target,
+                snapshot: Box::new(snapshot.clone()),
+            },
+        }
+    }
+
+    /// Keep the checkout private until the orchestrator accepts the world.
+    pub(super) fn prepared(draft: PreparedDraft, failover: bool) -> Self {
+        Self {
+            failover,
+            action: DraftAction::Install(draft),
+        }
+    }
+
+    /// Read the candidate's assets during fixture scanning.
     #[cfg(feature = "fixture-library")]
     pub(super) fn assets(&self) -> ShowAssets {
         match &self.action {
-            DraftAction::Resume(_) => ShowAssets::at(&self.target),
-            DraftAction::Replace(temp) => ShowAssets::preparing(
-                &draft_dir_in_show(temp.path()),
-                self.target.parent().unwrap(),
-            ),
-            DraftAction::Create(temp) => ShowAssets::at(&draft_dir_in_show(temp.path())),
+            DraftAction::Resume { target, .. } => ShowAssets::at(target),
+            DraftAction::Install(draft) => {
+                ShowAssets::preparing(&draft.folder(), draft.store_root())
+            }
         }
     }
 
-    /// Publish the namespace and folder only if the draft installation succeeds.
+    /// Publish the selected namespace and draft together after installation succeeds.
     pub(crate) fn install(self) -> Result<PathBuf, String> {
-        let Self {
-            target,
-            failover,
-            action,
-        } = self;
-        let show = target.parent().ok_or("Missing show folder")?;
-        nightfall::install_show_mount(Some(target.clone()), failover, || {
-            match action {
-                DraftAction::Resume(snapshot) => {
-                    if let Err(error) =
-                        remove_unreferenced_assets(&snapshot, &ShowAssets::at(&target))
-                    {
-                        tracing::warn!(
-                            "Opened the draft with unused assets because cleanup failed: {error}"
-                        );
-                    }
+        let target = match &self.action {
+            DraftAction::Resume { target, .. } => target.clone(),
+            DraftAction::Install(draft) => draft_dir_in_show(draft.show()),
+        };
+        nightfall::install_show_mount(Some(target.clone()), self.failover, || match self.action {
+            DraftAction::Install(draft) => {
+                if draft.creates_show() && !self.failover {
+                    validate_new_showfile_name(Some(&showfile_name_from_dir(draft.show())?))?;
                 }
-                DraftAction::Replace(temp) => {
-                    let _writer = AssetStore::new(show).lock().map_err(|e| e.to_string())?;
-                    replace_showfile_dir_with_temp(&draft_dir_in_show(temp.path()), &target)?;
-                }
-                DraftAction::Create(temp) => {
-                    if !failover {
-                        validate_new_showfile_name(Some(&showfile_name_from_dir(show)?))?;
-                    }
-                    install_new_show(temp.path(), show)?;
-                }
+                draft
+                    .commit()
+                    .map_err(|error| format!("Cannot install show: {error}"))
             }
-            Ok(())
+            DraftAction::Resume { snapshot, .. } => {
+                if let Err(error) = remove_unreferenced_assets(&snapshot, &ShowAssets::at(&target))
+                {
+                    tracing::warn!(
+                        "Opened the draft with unused assets because cleanup failed: {error}"
+                    );
+                }
+                Ok(())
+            }
         })?;
         Ok(target)
     }
-}
-
-/// Reserve the name exclusively. On failure clean up only a directory we created.
-fn install_new_show(staging: &Path, show: &Path) -> Result<(), String> {
-    fs::create_dir(show).map_err(|error| format!("Cannot create new show: {error}"))?;
-    let install = || -> std::io::Result<()> {
-        for part in fs::read_dir(staging)? {
-            let part = part?;
-            fs::rename(part.path(), show.join(part.file_name()))?;
-        }
-        Ok(())
-    };
-    if let Err(error) = install() {
-        let _ = fs::remove_dir_all(show);
-        return Err(format!("Cannot install new show: {error}"));
-    }
-    Ok(())
 }

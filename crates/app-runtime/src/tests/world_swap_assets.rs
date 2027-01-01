@@ -309,7 +309,7 @@ fn world_swap_asset_mount_follows_new_and_close() {
     nightfall::set_nightfall_data_dir(None);
 }
 
-/// If another writer takes the candidate name after staging, promotion must reject it
+/// If another writer takes a case variant of the staged name, promotion must reject it
 /// without disturbing the newly created folder or the running show.
 #[test]
 fn world_swap_asset_promotion_rechecks_the_new_name() {
@@ -325,7 +325,7 @@ fn world_swap_asset_promotion_rechecks_the_new_name() {
             0,
         )
         .unwrap();
-    let folder = root.path().join("shows/Race.nightfall-show");
+    let folder = root.path().join("shows/race.nightfall-show");
     std::fs::create_dir(&folder).unwrap();
     std::fs::write(folder.join("marker"), b"theirs").unwrap();
     let error = swaps
