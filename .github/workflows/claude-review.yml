@@ -8,7 +8,8 @@ name: Claude mergeability review
 # pull_request_target runs this file, the rubric and the policy script from the default branch, so
 # a PR cannot change the rules it is judged by. PR code is only ever read as data: Claude gets read-only file tools and no shell.
 # Maintainers can also rerun the review by commenting `/review` on a PR, or `/review skip-policy`
-# to waive the size and path check for the commit it reviews.
+# to waive the size and path check for the commit it reviews. That also works on a draft, which gets
+# the verdict but never the label or auto-merge.
 # See "Claude mergeability review" in .github/workflows/README.md.
 on:
   pull_request_target: # zizmor: ignore[dangerous-triggers] runs default-branch code; PR code is data only
@@ -50,11 +51,12 @@ jobs:
       skip-policy: ${{ steps.start.outputs.skip-policy }}
       check-run: ${{ steps.start.outputs.check-run }}
     steps:
-      # Refuses commenters without write access, drafts and fork PRs, and reacts on the comment.
+      # Refuses commenters without write access and fork PRs, and reacts on the comment.
       - uses: github/command@v2.0.3
         id: command
         with:
           command: /review
+          allow_drafts: true
           skip_ci: true
           skip_reviews: true
       # A maintainer asked, so the author checks of the automatic review do not apply; the PR must
@@ -356,6 +358,7 @@ jobs:
           PR_NUMBER: ${{ needs.metadata.outputs.number }}
           HEAD_SHA: ${{ needs.metadata.outputs.sha }}
           BASE_REF: ${{ needs.metadata.outputs.base }}
+          REQUESTED: ${{ needs.command.outputs.sha != '' }}
           SKIP_POLICY: ${{ needs.command.outputs.skip-policy }}
           REVOKE_RESULT: ${{ needs.revoke.result }}
           POLICY_RESULT: ${{ needs.policy.result }}
@@ -368,12 +371,14 @@ jobs:
           marker='<!-- claude-mergeability-review -->'
           # A newer push or a retarget away from develop has its own run; never label or merge a head
           # this run did not review. A PR reviewed against another branch only ever earns the label,
-          # so its verdict still stands if its base changes during the review.
+          # so its verdict still stands if its base changes during the review. Only a requested review
+          # posts on a draft.
           pr="$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER")"
-          state="$(jq -r '"\(.head.sha) \(.state) \(.draft)"' <<< "$pr")"
-          if [[ "$state" != "$HEAD_SHA open false" ||
+          state="$(jq -r '"\(.head.sha) \(.state)"' <<< "$pr")"
+          draft="$(jq -r .draft <<< "$pr")"
+          if [[ "$state" != "$HEAD_SHA open" || ("$draft" == true && "$REQUESTED" != true) ||
             ("$BASE_REF" == develop && "$(jq -r .base.ref <<< "$pr")" != develop) ]]; then
-            echo "::notice::PR moved on since this review ($state); leaving it to the newer run."
+            echo "::notice::PR moved on since this review ($state, draft: $draft); leaving it to the newer run."
             printf '%s\n' 'conclusion=skipped' 'title=The PR changed during the review' >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -384,9 +389,10 @@ jobs:
           # Only a PR reviewed against develop and outside any stack auto-merges. A PR into another
           # branch, higher in a stack or not, is merged by hand when it is ready; GitHub refuses
           # auto-merge for every PR in a stack, the lowest included. A clearance only labels these
-          # PRs low risk.
+          # PRs low risk. A draft gets neither: its author has not offered it for merging yet.
           merge_role="$(jq -r --arg base "$BASE_REF" '
-            if $base != "develop" then (if .stack != null then "higher" else "side" end)
+            if .draft then "draft"
+            elif $base != "develop" then (if .stack != null then "higher" else "side" end)
             elif .stack != null then "lowest" else "" end' <<< "$pr")"
           manual="$(jq -n --arg role "$merge_role" '$role != ""')"
 
@@ -439,7 +445,9 @@ jobs:
           fi
 
           status=""
-          if [[ "$(jq -r .verdict <<< "$verdict")" == auto-merge && "$manual" == true ]]; then
+          if [[ "$(jq -r .verdict <<< "$verdict")" == auto-merge && "$merge_role" == draft ]]; then
+            status="It is a draft, so it did not get the \`low-risk\` label or auto-merge. Clearing it to merge takes another review once it is ready."
+          elif [[ "$(jq -r .verdict <<< "$verdict")" == auto-merge && "$manual" == true ]]; then
             gh label create low-risk --color 0E8A16 \
               --description 'Cleared as low risk by the Claude mergeability review' \
               2> /dev/null || true
@@ -501,8 +509,9 @@ jobs:
             gh api --method POST "repos/$GH_REPO/issues/$PR_NUMBER/comments" -f body="$body" > /dev/null
           fi
           jq -r '"Verdict: \(.verdict)"' <<< "$verdict" >> "$GITHUB_STEP_SUMMARY"
-          jq -r --argjson manual "$manual" '
+          jq -r --argjson manual "$manual" --arg role "$merge_role" '
             if .verdict != "auto-merge" then "conclusion=neutral\ntitle=Needs a human"
+            elif $role == "draft" then "conclusion=success\ntitle=Low risk, still a draft"
             elif $manual then "conclusion=success\ntitle=Low risk, merge by hand"
             else "conclusion=success\ntitle=Ready to auto-merge" end' <<< "$verdict" >> "$GITHUB_OUTPUT"
           exit "${failed:-0}"

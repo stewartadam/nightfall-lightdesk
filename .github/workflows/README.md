@@ -175,7 +175,7 @@ or 👎 when it finishes.
 | --- | --- |
 | `/recheck-cla` | Asks cla-assistant.io to revalidate the PR, then waits up to two minutes for the `license/cla` status. Use it when the check is stuck on "Waiting for status to be reported". Works on fork PRs. |
 | `/republish` | On a draft PR, reruns the preview job of an earlier preview-only run for the same commit (from opening the draft or an earlier `/republish`), or else starts a manual CI run that builds and deploys only the preview from the PR branch. On a ready PR, reruns the **Browser preview** job of the PR's latest CI run. If that run's demo artifact expired, it reruns the whole run; if a failed job skipped the preview, it reruns the failed jobs. When CI is still running or never selected a preview, it explains why in a comment instead. If the run it starts fails to build or deploy the preview, CI comments a link to that run. |
-| `/review` | Reruns the [Claude mergeability review](#claude-mergeability-review) for the PR's current commit. `/review skip-policy` also waives the size and path check for that commit. Runs from `claude-review.yml`. |
+| `/review` | Reruns the [Claude mergeability review](#claude-mergeability-review) for the PR's current commit, or runs it on a draft. `/review skip-policy` also waives the size and path check for that commit. Runs from `claude-review.yml`. |
 
 They run from the default branch's copy of their workflow, never the PR's, and
 none executes PR code. The steps are gated by
@@ -220,18 +220,23 @@ Pushing to a cleared PR, reopening it, moving its base away from `develop` or co
 draft disables its auto-merge and removes the label before any new review starts. The review comment keeps its
 content and gains a line naming the commit it reviewed. This keys off the label:
 removing the label by hand leaves auto-merge on, so disable auto-merge itself to stop a merge. To keep a PR out of the review entirely, add the
-`no-auto-merge` label before marking it ready. Drafts and bot PRs are never reviewed on their own.
+`no-auto-merge` label before marking it ready. Drafts and bot PRs are only reviewed on request.
 
-A maintainer can comment `/review` on a ready PR to review its current commit again, for example
-after the rubric changed or a review failed. The request shows on the PR as a **Claude review**
-check that links to the run and ends with the verdict, while the verdict comment updates as usual.
+A maintainer can comment `/review` on a PR to review its current commit again, for example
+after the rubric changed or a review failed, or to review a draft. The request shows on the PR as
+a **Claude review** check that links to the run and ends with the verdict, while the verdict
+comment updates as usual.
 `/review skip-policy` waives the size and path check for that commit: the "Auto-merge scope" check
 passes with a note naming who waived it, so a PR Claude clears gets auto-merge. The waiver lasts
 until the next push, whose automatic review applies the check again. Requested reviews work on bot
-PRs too, but never on drafts, fork PRs or PRs labelled `no-auto-merge`; the workflow says why in a
+PRs too, but never on fork PRs or PRs labelled `no-auto-merge`; the workflow says why in a
 comment instead. On a PR in a stack or into a branch other than `develop`, `/review skip-policy`
 can earn the `low-risk` label but still never auto-merge. A request on a cleared PR first
 withdraws its auto-merge, and a newer request or push cancels a running one.
+
+A requested review of a draft posts its verdict but never adds the `low-risk` label or turns on
+auto-merge. Marking the draft ready starts its usual automatic review, which can clear it and which
+applies the size and path check again even if the draft's review waived it.
 
 The workflow runs on `pull_request_target`, so the workflow, the rubric and the policy script
 always come from `develop`: a PR cannot loosen the rules it is judged by, and changes to them take

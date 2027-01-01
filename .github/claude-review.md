@@ -12,7 +12,9 @@ the area a file lives in is not a doubt on its own.
 - `.pr-review/pr.json`: the PR's title, description, author and branches. `stack` is set when the
   PR builds on other unmerged PRs in a stack: its base is then the branch of the PR below it, and
   `stack.target` is where the stack lands. Review only this PR's diff against its base, stacked or
-  not; code already on the base branch is reviewed on the PRs that add it.
+  not; code already on the base branch is reviewed on the PRs that add it. `draft` is true when the
+  maintainer asked for a review before the PR is ready: judge it as if it were ready, and do not
+  fail a check only because it is a draft.
 - `.pr-review/pr.diff`: the full diff against the base branch.
 - `pr-head/`: the repository at the PR's head commit, for reading surrounding code, callers, tests
   and docs. The working directory is `develop`, so for a PR into another branch (`base` in
