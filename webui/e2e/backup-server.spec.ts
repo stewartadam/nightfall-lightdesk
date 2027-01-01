@@ -946,6 +946,7 @@ test("a backup leaves the pair for the welcome screen, or opens a show instead",
   test.setTimeout(300_000);
   const primary = await startPrimary(backendSlot);
   try {
+    await prepareFreshBackendShowfile(primary.backend.backendPort);
     await page.setViewportSize({ width: 1600, height: 1000 });
     await followPrimary(page, primary.backend.backendPort);
     const banner = page.getByTestId("backup-banner");
@@ -1186,6 +1187,7 @@ test("a restarted pair picks its roles from the backup server dialog", async ({
   const firstAddress = `127.0.0.1:${first.backend.backendPort}`;
   const secondAddress = `127.0.0.1:${second.backend.backendPort}`;
   try {
+    await prepareFreshBackendShowfile(first.backend.backendPort);
     const secondPage = await openBackendPage(
       browser,
       backendSlot.baseURL,
