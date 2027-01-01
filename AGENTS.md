@@ -37,7 +37,7 @@ The cloud environment's setup script prepares the checkout before you start. `CO
 
 - Before you build or commit, check for `node_modules`, `.env` and `webui/types/index.ts`. Setup creates them in that order and installs the Git hooks before `.env`. If any are missing, run `.claude/hooks/cloud-session-start.sh` in Claude Code or `.codex/hooks/cloud-setup.sh` in Codex and tell the user that setup was incomplete.
 - Run the same script again after restoring a cached checkout or changing dependency or toolchain versions. Existing hooks can point to a removed prek binary.
-- Setup saves its output to `nightfall-cloud-setup.log`, in `~/.cache` in Claude Code and `/workspace/.cache` in Codex. Read it if a tool or file is missing.
+- Setup saves its output to `nightfall-cloud-setup.log`, in `~/.cache` in Claude Code and `/workspace/.cache` in Codex. Read it if a tool or file is missing. For Codex provisioning failures, check `/workspace/.cache/nightfall-cloud-install.log`.
 - Setup leaves out the WASM packages. Run `pnpm run wasm --dev` before you typecheck or commit TypeScript changes. The Playwright wrapper builds them itself.
 - Cloud setup builds our own crates unoptimized, including the dev WASM packages. Set `CARGO_PROFILE_DEV_OPT_LEVEL=1` when you measure engine or browser demo performance.
 

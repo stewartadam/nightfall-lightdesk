@@ -7,6 +7,9 @@
 
 # Provision a Debian 13 amd64 Codex Cloud machine once per environment build.
 set -euo pipefail
+mkdir -p /workspace/.cache
+exec > >(tee /workspace/.cache/nightfall-cloud-install.log >&2) 2>&1
+
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 # Share these settings with later shells. Quote the delimiter so each shell
@@ -21,16 +24,21 @@ export CARGO_HOME=/workspace/.cargo
 # rustup needs a writable location for the toolchain pinned by the checkout.
 export RUSTUP_HOME=/workspace/.rustup
 
-# pnpm derives its package store from the XDG data directory.
+# pnpm stores global tools under the data directory and saves build
+# permissions under the config directory.
 export XDG_DATA_HOME=/workspace/.local/share
+export XDG_CONFIG_HOME=/workspace/.config
+
+# Dolt creates .dolt under this directory on first use.
+export DOLT_ROOT_PATH=/workspace
 
 # Corepack, prek and Playwright share this cache across sessions.
 export XDG_CACHE_HOME=/workspace/.cache
 
-# Prefer the pnpm shim and Rust tools installed below, even on repeat activation.
+# Keep the Corepack shim and global tools on PATH across repeat activation.
 case "$PATH" in
-  /workspace/.local/bin:"$CARGO_HOME/bin":*) ;;
-  *) export PATH=/workspace/.local/bin:$CARGO_HOME/bin:$PATH ;;
+  /workspace/.local/bin:"$XDG_DATA_HOME/pnpm/bin:$CARGO_HOME/bin":*) ;;
+  *) export PATH=/workspace/.local/bin:$XDG_DATA_HOME/pnpm/bin:$CARGO_HOME/bin:$PATH ;;
 esac
 
 # Node 24 needs this opt-in for fetch() to use the Cloud HTTP proxy.
