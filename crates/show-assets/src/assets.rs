@@ -20,6 +20,8 @@ use nightfall_showfile_storage::{
     read_folder_manifest, storable_name, update_folder_manifest,
 };
 
+pub(crate) mod mounted;
+
 /// Files of a show folder that hold the show's data and are not among its assets.
 const SHOW_DATA_FILES: [&str; 5] = [
     "showfile.json",

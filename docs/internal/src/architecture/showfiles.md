@@ -68,6 +68,10 @@ Code never builds a path to a show's file. It asks `ShowAssets`, in the `nightfa
 - **Look a file up each time you open it.** A name can get other contents, and saving under a new name moves the show to another folder. Keep the name, not the path. The fixture library does this for the show's own profiles. It keeps the path of profiles from the shared library.
 - **Files nobody uses are removed by the next save.** Discarding a draft can leave files in `assets/` that no save uses. The show's next save deletes them.
 
+The mounted show can also look up a file by its SHA-256 hash. `MountedAssets` builds both lookups together under the writer lock. Only names supplied by the active show appear in this index. Two names can share a hash and still have different cleanup rules. Rebuild the index when references or loose files change. If the manifest can't be read, the mount stops serving files until a refresh succeeds.
+
+An upload can wait in a temporary file until a feature gives it a name. Dropping the pending upload deletes the file. Only the mount that staged it can attach it, even if the same draft opens again. A feature adds the name to the approved set once the show refers to it.
+
 A file that you put into the draft folder by hand is found under its path in the folder, and wins over a stored file with that name. The next save stores it, unless its name has a colon or a backslash, which Windows can't hold. The save then leaves the file out and tells the user. An exported show has no `assets/` folder and holds its files under their own names, and `ShowAssets` reads those the same way.
 
 ### What the format guarantees
