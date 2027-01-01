@@ -78,7 +78,8 @@ export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-/opt/pw-browsers}"
 env -u PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD pnpm run playwright:install:mesa
 
 if [ -n "${BD_SYNC_REMOTE:-}" ]; then
-  # Sessions inherit /usr/local/bin without loading pnpm's shell profile.
+  # Install bd on the system PATH so non-interactive sessions can find it
+  # without sourcing shell startup files.
   PNPM_CONFIG_GLOBAL_BIN_DIR=/usr/local/bin bash scripts/cloud-beads.sh /usr/local/bin
   # The environment's setup script can't reach private repositories yet, so the
   # first sync fails there. It must not fail the rest of the setup.
