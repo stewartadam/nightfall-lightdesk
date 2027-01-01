@@ -240,7 +240,7 @@ directory that holds the checkouts and can't read the environment's variables:
 
 ```sh
 cd nightfall-lightdesk
-# Optionally export BEADS_SYNC_REMOTE here for private issue sync.
+# Optionally export BD_SYNC_REMOTE here for private issue sync.
 CLAUDE_CODE_REMOTE=true bash .claude/hooks/cloud-session-start.sh
 ```
 
@@ -283,23 +283,25 @@ bd hooks install --chain
 
 You can keep Beads local or sync it through your own private repository.
 Never push issues to this repository or commit the private URL. For Claude
-Code cloud, set `BEADS_SYNC_REMOTE` to the private Dolt remote URL once
-you've published the database on `refs/heads/beads-data`.
+Code cloud, set `BD_SYNC_REMOTE` to the private Dolt remote URL once
+you've published the database on `refs/heads/beads-data`. Beads 1.4.2
+reads `BD_SYNC_REMOTE` as an override for `sync.remote`, so scope it to
+the checkout or cloud environment that uses that database.
 [ADR 10](docs/adr/0010-beads-storage-on-a-git-branch.md) explains why the
 hook clones that Git branch.
 
 If your remote moved from `claude/beads-data` to `beads-data`, reconnect
 each existing clone before syncing. Stop other sessions first. Use the
-Dolt CLI (`brew install dolt` on macOS) and set `BEADS_SYNC_REMOTE` to the
+Dolt CLI (`brew install dolt` on macOS) and set `BD_SYNC_REMOTE` to the
 same private URL as before. Substitute your database name for `beads` if
 it differs. These commands preserve local commits.
 
 ```sh
 (
-  : "${BEADS_SYNC_REMOTE:?Set the private Dolt remote URL first}"
+  : "${BD_SYNC_REMOTE:?Set the private Dolt remote URL first}"
   cd .beads/embeddeddolt/beads &&
     dolt remote remove origin &&
-    dolt remote add --ref refs/heads/beads-data origin "$BEADS_SYNC_REMOTE" &&
+    dolt remote add --ref refs/heads/beads-data origin "$BD_SYNC_REMOTE" &&
     dolt fetch origin &&
     dolt branch -u origin/main main
 ) && bd dolt pull

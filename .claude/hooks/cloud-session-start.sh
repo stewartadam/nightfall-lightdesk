@@ -96,7 +96,7 @@ env -u PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD pnpm run playwright:install:mesa
 # A failed clone only costs issue tracking, so it must not fail the session.
 # bd comes from the pin maintainers' machines install too: a newer bd can
 # migrate the shared database's schema past what older clients read.
-if [ -n "${BEADS_SYNC_REMOTE:-}" ]; then
+if [ -n "${BD_SYNC_REMOTE:-}" ]; then
   dolt_version=2.7.2
   dolt_sha256=72825a65d96bf0a0967ec408ad43bc21afc9b1c899b84cb84344a35f567fb11f
   pnpm run setup:tools bd
@@ -109,8 +109,8 @@ if [ -n "${BEADS_SYNC_REMOTE:-}" ]; then
     mkdir -p .beads/embeddeddolt
     chmod 700 .beads
     printf '{"database":"dolt","backend":"dolt","dolt_mode":"embedded","dolt_database":"beads"}\n' >.beads/metadata.json
-    printf 'sync.remote: "%s"\n' "$BEADS_SYNC_REMOTE" >.beads/config.yaml
-    dolt clone --ref refs/heads/beads-data "$BEADS_SYNC_REMOTE" .beads/embeddeddolt/beads ||
+    printf 'sync.remote: "%s"\n' "$BD_SYNC_REMOTE" >.beads/config.yaml
+    dolt clone --ref refs/heads/beads-data "$BD_SYNC_REMOTE" .beads/embeddeddolt/beads ||
       echo "beads clone failed; bd issues are unavailable this session" >&2
   else
     bd sync || echo "bd sync failed; beads issues may be stale" >&2

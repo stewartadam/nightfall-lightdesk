@@ -40,10 +40,10 @@ The cloud environment's setup script prepares the checkout before you start. `CO
 - Setup leaves out the WASM packages. Run `pnpm run wasm --dev` before you typecheck or commit TypeScript changes. The Playwright wrapper builds them itself.
 - Claude Code cloud builds our own crates unoptimized, including the dev WASM packages. Set `CARGO_PROFILE_DEV_OPT_LEVEL=1` when you measure engine or browser demo performance.
 
-Claude Code cloud installs `bd` and clones the issue database when `BEADS_SYNC_REMOTE` is set. Codex needs a separately configured Beads database. Never push beads data to this repository's remote or name the beads remote in committed files.
+Claude Code cloud installs `bd` and clones the issue database when `BD_SYNC_REMOTE` is set. Codex needs a separately configured Beads database. Never push beads data to this repository's remote or name the beads remote in committed files.
 
 - Run `bd dolt pull` before you read issues, because the database can be days old. Run `bd dolt push` after you change issues. Don't rely on hooks for either: project threads and sessions with several repositories don't run them.
-- If `bd` reports no database in Claude Code cloud, run its setup script with `BEADS_SYNC_REMOTE` set.
+- If `bd` reports no database in Claude Code cloud, run its setup script with `BD_SYNC_REMOTE` set.
 
 ## Local setup
 
