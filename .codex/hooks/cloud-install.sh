@@ -83,8 +83,9 @@ apt=(
 )
 "${apt[@]}" update
 
-# Native builds need ALSA headers even with playback disabled. The test
-# runner uses tini to reap orphaned child processes in the container.
+# Native builds need ALSA headers even with playback disabled.
+# Run pnpm test under tini -s because PID 1 (tail) leaves zombies behind.
+# The process cleanup tests time out while those PIDs still exist.
 (
   packages=$(mktemp -d)
   trap 'rm -rf "$packages"' EXIT

@@ -245,6 +245,21 @@ of prek that pnpm removed. Cache dependencies and tools in the snapshot.
 Leave Cargo and WASM builds to the running checkout so the snapshot doesn't
 carry stale build artifacts.
 
+**Running Node.js tests in Codex Cloud**
+
+When the container runs `tail` as PID 1, run the test suite under Tini.
+
+```sh
+/workspace/.sysroot/usr/bin/tini -s -- pnpm test
+```
+
+The process cleanup tests in `scripts/owned-process.node.test.mjs` wait for
+descendant process IDs to disappear. When a parent exits first, `tail`
+adopts the orphaned processes but never reaps them. Their IDs remain visible
+after exit, so the tests can time out. The `-s` flag makes Tini adopt and
+reap those processes instead. If PID 1 already reaps orphans, use `pnpm test`
+directly.
+
 **Optional HTTP signing in Codex Cloud**
 
 Leave the signing variables unset to keep your existing Git configuration.
