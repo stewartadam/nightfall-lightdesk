@@ -130,12 +130,13 @@ test("fader assignments survive saving and loading a showfile", async ({
   expect([...compressed.subarray(0, 2)]).toEqual([0x1f, 0x8b]);
   expect(existsSync(join(newestSave.dir, "showfile.json"))).toBe(false);
   const persisted = JSON.parse(gunzipSync(compressed).toString("utf8"));
-  const response = await page.request.get(
-    "/api/showfiles/current/showfile.json",
+  const draft = JSON.parse(
+    gunzipSync(
+      readFileSync(join(savedDirectory, "draft", "showfile.json.gz")),
+    ).toString("utf8"),
   );
-  expect(response.ok()).toBe(true);
   expect(persisted.faders).toBeDefined();
-  expect((await response.json()).faders).toEqual(persisted.faders);
+  expect(draft.faders).toEqual(persisted.faders);
   const cleared = await page.evaluate(() =>
     (window as any).appStores.sendAndAwait({
       module: "FaderCommand",

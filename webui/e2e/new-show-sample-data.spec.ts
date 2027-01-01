@@ -6,12 +6,14 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   readShowfileJsonSync,
   savedShowfileAssetPathSync,
 } from "../../scripts/showfile-storage.mjs";
+import { API_BASE } from "../lib/api-path";
 import { expect, test } from "./playwright-fixtures";
 
 test.setTimeout(60_000);
@@ -99,7 +101,7 @@ test("new show optionally includes standalone sample data", async ({
     );
     expect(installedAudio.equals(bundledAudio)).toBe(true);
     const response = await page.request.get(
-      `/api/showfiles/current/${audioPath}`,
+      `${API_BASE}/current-showfile/assets/${createHash("sha256").update(bundledAudio).digest("hex")}`,
     );
     expect(response.ok()).toBe(true);
     expect((await response.body()).equals(bundledAudio)).toBe(true);
@@ -247,11 +249,11 @@ test("new show optionally includes standalone sample data", async ({
     "Sample Tour.nightfall-show",
   );
   for (const timeline of snapshot.timelines) {
-    const response = await page.request.get(
-      `/api/showfiles/current/${timeline.audio_path}`,
-    );
     const savedAudio = readFileSync(
       savedShowfileAssetPathSync(savedShow, timeline.audio_path),
+    );
+    const response = await page.request.get(
+      `${API_BASE}/current-showfile/assets/${createHash("sha256").update(savedAudio).digest("hex")}`,
     );
     expect(savedAudio.length).toBeGreaterThan(0);
     expect((await response.body()).equals(savedAudio)).toBe(true);
