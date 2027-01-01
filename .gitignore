@@ -46,6 +46,8 @@ webui/assets/models/beat-this/*.onnx
 !.codex/hooks/
 .codex/hooks/*
 !.codex/hooks/cloud-setup.sh
+!.codex/hooks/cloud-install.sh
+!.codex/hooks/configure-signing.sh
 .serena/
 .beads/
 .playwright-mcp/
