@@ -17,6 +17,8 @@ if ! command -v rustup >/dev/null; then
   exit 1
 fi
 
+bash scripts/cloud-cargo-config.sh
+
 # Keep build artifacts out of the snapshot. The Playwright wrapper builds
 # the WASM packages from the checkout under test.
 pnpm run setup --skip-wasm

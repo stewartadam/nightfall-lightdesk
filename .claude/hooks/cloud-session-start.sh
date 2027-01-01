@@ -23,23 +23,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 # SessionStart stdout is injected into the model context; keep install logs out.
 exec >&2
 
-# Agents spend more time rebuilding tests than running them, so build
-# our own crates unoptimized, as CI does. Dependencies stay optimized.
-# Cloud sessions also have a fixed disk allowance. zlib-compressed debug sections
-# more than halve the test binaries while keeping backtrace line numbers (std
-# cannot read zstd). That flag is scoped to the host target so wasm32 builds keep
-# their default linker flags.
-# Cargo's user config applies to every later shell, unlike exported variables.
-cargo_config="${CARGO_HOME:-$HOME/.cargo}/config.toml"
-if [ ! -f "$cargo_config" ]; then
-  cat >"$cargo_config" <<'EOF'
-[profile.dev]
-opt-level = 0
-
-[target.x86_64-unknown-linux-gnu]
-rustflags = ["-C", "link-arg=-Wl,--compress-debug-sections=zlib"]
-EOF
-fi
+bash scripts/cloud-cargo-config.sh
 
 # Native backend builds link alsa-sys; ANGLE loads Mesa's EGL and GLES
 # libraries for the llvmpipe launch flags in scripts/cloud-chromium.sh.

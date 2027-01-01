@@ -212,13 +212,15 @@ their containers need:
 | Service | Script | Adds |
 | --- | --- | --- |
 | Claude Code | `.claude/hooks/cloud-session-start.sh` | Native libraries, `cargo-binstall`, faster and smaller Rust builds, Playwright browsers and the beads database. |
-| Codex Cloud | `.codex/hooks/cloud-setup.sh` | Playwright browsers. |
+| Codex Cloud | `.codex/hooks/cloud-setup.sh` | Faster and smaller Rust builds and Playwright browsers. |
 
 In Codex Cloud, provide the [general tools](#general-dependencies), Bash,
 the [Linux dependencies](#linux) and the Playwright system libraries.
 Provide `rustup` on `PATH` during installation and in later shells. If the
 home directory is read-only, point `XDG_CACHE_HOME` and `XDG_DATA_HOME` at
 writable, persistent directories. Prek and pnpm use these locations by default.
+Use the same `CARGO_HOME` in later shells, because setup adds the Rust build
+settings to its `config.toml`.
 Configure Git signing and Beads separately.
 
 Run this command from the repository root on fresh and restored checkouts,
