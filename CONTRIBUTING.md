@@ -19,10 +19,12 @@ Detailed contribution guides live in [`docs/contributing/`](docs/contributing/).
     - [Windows](#windows)
     - [Nightfall setup](#nightfall-setup)
     - [Git hooks](#git-hooks)
+      - [Beads (optional)](#beads-optional)
     - [Optional tools](#optional-tools)
   - [Running Nightfall](#running-nightfall)
   - [Error reports](#error-reports)
   - [Quality checks and browser tests](#quality-checks-and-browser-tests)
+    - [Chromium graphics and Vite modes](#chromium-graphics-and-vite-modes)
     - [Visualizer optics and performance tests](#visualizer-optics-and-performance-tests)
   - [Building the documentation](#building-the-documentation)
   - [Validating showfile restore idempotency](#validating-showfile-restore-idempotency)
@@ -73,7 +75,7 @@ Install Git, [Git LFS](https://git-lfs.com/), [rustup](https://rustup.rs/), **No
 
 Rustup reads `rust-toolchain.toml`, which pins the nightly compiler and installs rustfmt, Clippy, and the `wasm32-unknown-unknown` target. Do not substitute a stable compiler or set `RUSTUP_TOOLCHAIN` when validating a change. Update the pin deliberately with native and WASM validation.
 
-Install the pinned Cargo tools: the type generator used by `pnpm run typeshare`, the Rust test runner used by the push hook, the workspace-hack manager and unused-dependency checker used by the commit hooks, the license collector used by distribution builds, wasm-pack for the WebAssembly packages, and mdBook for the documentation:
+`pnpm run setup`, described in [Nightfall setup](#nightfall-setup), installs the pinned Cargo tools: the type generator used by `pnpm run typeshare`, the Rust test runner used by the push hook, the workspace-hack manager and unused-dependency checker used by the commit hooks, the license collector used by distribution builds, wasm-pack for the WebAssembly packages, and mdBook for the documentation. To install or update only these tools, run:
 
 ```sh
 pnpm run setup:tools
@@ -142,18 +144,16 @@ The desktop shell also requires the Microsoft Edge WebView2 runtime. Use **Git B
 
 #### Nightfall setup
 
-From the repository root of a fresh clone:
+After you install the dependencies for your platform, run these commands from
+the repository root on macOS, Linux or Windows. Keep the `run`: in older pnpm
+versions, `pnpm setup` is a built-in command that edits your shell profile.
 
 ```sh
-git lfs install --local
-git lfs pull
-rustup show
-pnpm install --frozen-lockfile
-node scripts/setup-env.mjs
-pnpm run typeshare
-pnpm run wasm --dev
+pnpm run setup
 cargo build --tests --locked
 ```
+
+`pnpm run setup` configures Git LFS and pulls the assets, then installs the pinned Rust toolchain, the pnpm dependencies, the [Git hooks](#git-hooks) and the pinned Cargo tools. It also creates `.env` and generates the TypeScript types and both WASM packages. Run it again whenever a checkout looks incomplete: it keeps an existing `.env` and skips or quickly repeats finished steps. Pass `--skip-wasm` to leave out the WASM packages, which take most of the time. `scripts/setup-checkout.mjs` lists the steps, and a new step that every machine needs belongs there.
 
 `wasm` builds both WASM packages with the pinned wasm-pack from `pnpm run setup:tools`. Day-to-day, the dev server only needs the
 bridge (`pnpm run wasm:bridge --dev`), which is what the post-merge hook,
@@ -168,9 +168,9 @@ Production web and Tauri builds generate dependency notices with the pinned
 See [distribution notices](docs/internal/src/contributing/distribution-notices.md)
 for packaging and dependency-update requirements.
 
-Run `pnpm run setup:tools` first if you have not already installed the generator. `setup-env.mjs` creates the ignored `.env`; it keeps the backend port the checkout's `.env` already has (3030 for a new clone, or `--port=<n>` to choose one) and configures the shared Playwright browser location. It overwrites that file, so run it once for a new checkout rather than over an environment you have customized.
+`pnpm run setup:env` writes the ignored `.env` and configures the shared Playwright browser location. It keeps the existing backend port or uses 3030 for a new clone. To choose a port, run `pnpm run setup:env --port=3544`. This command rewrites the file. The full setup command leaves an existing `.env` untouched.
 
-If you use [kache](https://github.com/kunobi-ninja/kache) as your `rustc` wrapper on macOS, set `cache_executables = false` under `[cache]` in `~/.config/kache/config.toml`. Each time kache stores a binary or test harness it runs `dsymutil`, which takes ~20s for each app-runtime executable, while relinking them on a cache hit takes a few seconds.
+On macOS, setup creates a local `.kache.toml` that inherits your [kache](https://github.com/kunobi-ninja/kache) settings and disables executable caching for this checkout. This avoids running `dsymutil` for each test executable. If you already have a project configuration, setup keeps it. To apply the same setting, set `cache_executables = false` under `[cache]` in that file.
 
 The backend port is `NIGHTFALL_PORT` in `.env`; Vite uses the following port. For example, `NIGHTFALL_PORT=3544` gives a web UI at `http://localhost:3545`. Keep the existing Cargo target directory, including when another worktree is building. A build lock means another build is using those artifacts.
 
@@ -206,13 +206,51 @@ stops the worktree's services and removes it. Dirty worktrees are kept, and
 branches with unmerged commits survive the worktree. Keep personal Claude Code
 settings in `.claude/settings.local.json`.
 
-Claude Code cloud sessions run `.claude/hooks/cloud-session-start.sh` at
-startup; it does nothing on local machines. It pulls Git LFS files and
-installs the pinned Rust toolchain before parallel `cargo` calls can race
-rustup's auto-install, the Playwright browser revisions our `@playwright/test`
-expects, `libasound2-dev`, pnpm dependencies, pnpm's native binary (needed by
-nested `pnpm run`), prek hooks, cargo-nextest, typeshare, and the generated
-`.env`.
+Cloud agents run `pnpm run setup --skip-wasm` through a script that adds what
+their containers need:
+
+| Service | Script | Adds |
+| --- | --- | --- |
+| Claude Code | `.claude/hooks/cloud-session-start.sh` | Native libraries, `cargo-binstall`, faster and smaller Rust builds, Playwright browsers and the beads database. |
+| Codex Cloud | `.codex/hooks/cloud-setup.sh` | Faster and smaller Rust builds and Playwright browsers. |
+
+In Codex Cloud, provide the [general tools](#general-dependencies), Bash,
+the [Linux dependencies](#linux) and the Playwright system libraries.
+Provide `rustup` on `PATH` during installation and in later shells. If the
+home directory is read-only, point `XDG_CACHE_HOME` and `XDG_DATA_HOME` at
+writable, persistent directories. Prek and pnpm use these locations by default.
+Use the same `CARGO_HOME` in later shells, because setup adds the Rust build
+settings to its `config.toml`.
+Configure Git signing and Beads separately.
+
+Run this command from the repository root on fresh and restored checkouts,
+including after dependency updates.
+
+```sh
+.codex/hooks/cloud-setup.sh
+```
+
+The hook runs `pnpm run setup --skip-wasm` and installs the browsers. Call
+the shared command directly for a checkout that doesn't need browsers.
+Run setup even if the hooks exist. Cached hooks can still point to a version
+of prek that pnpm removed. Cache dependencies and tools in the snapshot.
+Leave Cargo and WASM builds to the running checkout so the snapshot doesn't
+carry stale build artifacts.
+
+In Claude Code, the environment's setup script starts in the
+directory that holds the checkouts and can't read the environment's variables:
+
+```sh
+cd nightfall-lightdesk
+# Optionally export BD_SYNC_REMOTE here for private issue sync.
+CLAUDE_CODE_REMOTE=true bash .claude/hooks/cloud-session-start.sh
+```
+
+`.claude/settings.json` also registers the Claude Code script as a
+`SessionStart` hook. That hook covers a cloud session with this repository
+alone. Claude Code ignores repository hooks in project threads and in sessions
+with several repositories, so those depend on the environment's setup script.
+The hook does nothing on local machines.
 
 Sample MP3s are tracked with Git LFS and packaged as external resources. Run
 `git lfs pull` before packaging or creating a sample show in development. Rust
@@ -230,49 +268,56 @@ commits, and `git push`; the LFS pre-push hook uploads its contents.
 #### Git hooks
 
 This project uses [prek](https://prek.j178.dev) to enforce quality gates during development.
-Install Git LFS before installing prek hooks so prek chains the existing LFS hooks.
-For an existing checkout that already has prek hooks, run the following once to
-reinstall both tools in that order (without making commits or pushes between steps):
+`pnpm run setup` refreshes `pre-commit`, `commit-msg`, `pre-push`, `post-merge`
+and `post-rewrite` on each run. With Git 2.54 or later, prek registers them in
+Git's config, and `git hook list <hook>` shows them. Earlier versions get files
+in `.git/hooks`. Both preserve the Git LFS hooks for `pre-push` and
+`post-merge`. Avoid `prek install --force` because it can remove them.
 
-```sh
-pnpm exec prek uninstall -t pre-commit -t commit-msg -t pre-push -t post-merge -t post-rewrite
-git lfs install --local
-```
+##### Beads (optional)
 
-Then install the combined hooks:
-
-```sh
-pnpm exec prek install -t pre-commit -t commit-msg -t pre-push -t post-merge -t post-rewrite
-```
-
-If you wish to also use beads, ensure hooks are chained. `config/optional-tools.json`
-pins the `bd` version that cloud sessions install too. Install it from npm, and
-run this again after the pin changes:
+Install the same version of `bd` as the cloud hook and chain its hooks to
+the existing ones. Repeat this when the pin in `config/optional-tools.json` changes.
 
 ```sh
 pnpm run setup:tools bd
 bd hooks install --chain
 ```
 
-Maintainers share the issue database through a separate Dolt remote, never
-this repository's, stored under the branch ref `refs/heads/claude/beads-data`
-so cloud sessions can push it. Cloud sessions read the remote from the
-`BEADS_SYNC_REMOTE` environment variable. bd cannot set a git ref, so point a
-local database at it with the dolt CLI (`brew install dolt`):
+You can keep Beads local or sync it through your own private repository.
+Never push issues to this repository or commit the private URL. For Claude
+Code cloud, set `BD_SYNC_REMOTE` to the private Dolt remote URL once
+you've published the database on `refs/heads/beads-data`. Beads 1.4.2
+reads `BD_SYNC_REMOTE` as an override for `sync.remote`, so scope it to
+the checkout or cloud environment that uses that database.
+[ADR 10](docs/adr/0010-beads-storage-on-a-git-branch.md) explains why the
+hook clones that Git branch.
+
+If your remote moved from `claude/beads-data` to `beads-data`, reconnect
+each existing clone before syncing. Stop other sessions first. Use the
+Dolt CLI (`brew install dolt` on macOS) and set `BD_SYNC_REMOTE` to the
+same private URL as before. Substitute your database name for `beads` if
+it differs. These commands preserve local commits.
 
 ```sh
-cd .beads/embeddeddolt/<database>
-dolt remote remove origin
-dolt remote add --ref refs/heads/claude/beads-data origin <remote>
-cd - && bd dolt pull
+(
+  : "${BD_SYNC_REMOTE:?Set the private Dolt remote URL first}"
+  cd .beads/embeddeddolt/beads &&
+    dolt remote remove origin &&
+    dolt remote add --ref refs/heads/beads-data origin "$BD_SYNC_REMOTE" &&
+    dolt fetch origin &&
+    dolt branch -u origin/main main
+) && bd dolt pull
 ```
 
-Claude Code sessions run `bd sync` on start through
+Local Claude Code sessions run `bd sync` on start through
 `.claude/hooks/beads-sync.sh`, which pulls other machines' changes and pushes
 anything left over, and push unpushed issue writes at the end of each turn
 through `.claude/hooks/beads-push.sh`, which needs the dolt CLI and `jq`.
 
-Outside Claude Code, run `bd dolt pull` and `bd dolt push` to sync by hand.
+Project threads and cloud sessions with several repositories don't run these
+hooks, and other tools don't have them. There, run `bd dolt pull` before you read
+issues and `bd dolt push` after you change them.
 Dolt records a commit for every issue write, so run `bd flatten` occasionally
 to drop history and keep the synced data small. Flattening rewrites history every other copy shares, so
 push it with `dolt push --force origin main` from the database directory and
@@ -338,21 +383,8 @@ session or inheriting backend world and undo state from another test. Owned
 services and disposable data are removed after each test and swept again when
 Playwright exits.
 
-`NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS` adds whitespace-separated switches to every
-Chromium launch. On a machine without a GPU, Chromium renders WebGL with
-SwiftShader, and the visualizer drops to about 1 FPS. Installing Mesa's EGL
-libraries (`libegl1 libegl-mesa0 libgles2` on Debian and Ubuntu) and setting it to
-`--use-angle=gl-egl --ignore-gpu-blocklist` renders with Mesa's llvmpipe instead,
-about ten times faster. Claude Code and Codex cloud sessions set this up automatically,
-and also run the visualizer's WebGPU renderer on Mesa's lavapipe, which is about
-three times faster than llvmpipe in the demo show. Chromium won't use lavapipe by
-itself, so `scripts/lavapipe-swiftshader.c` takes the place of the
-SwiftShader library in the downloaded Chromium. If that setup fails, the session
-falls back to WebGL. After a Playwright upgrade, run `pnpm run playwright:install`
-in Codex Cloud or `CLAUDE_PROJECT_DIR=$PWD .claude/hooks/cloud-session-start.sh`
-in Claude Code cloud. Codex uses the workspace's Debian package lists to unpack
-Mesa beside Chromium without root access. The test wrapper reads the flags for
-that browser build unless you set `NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS`.
+For GPU tests on Linux or to override browser launch flags, see
+[Chromium graphics and Vite modes](#chromium-graphics-and-vite-modes).
 
 All workers share one web server per run. Native runs build the web UI once
 with `vite build --mode e2e` (while Cargo checks the backend) and serve that
@@ -570,7 +602,11 @@ through. Commands for the whole repository use a plain verb; the rest are named
 | `test:packet-timing` | Run the sample show with timeline 1 playing and Art-Net and sACN routed from the console for ten seconds, and check each protocol's packets stay on the output tick grid. The test is ignored in normal runs, CI and the push hook because other load on the machine makes it fail, so run it on an otherwise idle machine after changing output scheduling or the engine frame loop. |
 | `test:webui-playwright` | Run Playwright specs through the wrapper. Pass `--headed`, `--ui`, `--target embedded-demo` or spec paths. |
 | `test:webui-smoke`, `test:webui-hmr` | Run the CI smoke specs, or the dev-server hot-reload specs. |
+| `setup` | Set up a fresh clone or repair an existing checkout. `--skip-wasm` leaves out the WASM packages. |
+| `setup:env` | Write the checkout's `.env`. Pass `--port=<n>` to choose the backend port. |
+| `setup:tools` | Install the pinned Cargo tools, or only the tools you name. |
 | `playwright:install` | Install the Playwright browsers into the shared cache. |
+| `playwright:install:mesa` | Install the browsers and configure Chromium for Mesa on Linux. |
 | `design-lab:build` | Build the design lab as a standalone page in `webui/design-lab/dist/`, from a WASM bridge that is already built. CI publishes it beside the Developer Guide. |
 | `demo:build` | Build the WASM packages, then `demo:bundle`. |
 | `demo:bundle` | Package the browser demo from WASM that is already built; CI uses this. |
@@ -642,6 +678,42 @@ pnpm run test:webui-playwright --headed webui/e2e/clip-go-button.spec.ts
 Use `--grep` to select a scenario and `--workers=1` to reduce concurrent load. Inspect screenshots and traces under `test-results/playwright/`; verify the visible result, not just command acknowledgements. Stop timeline playback at the end of a test that starts it. The wrapper disables timeline audio during its test runs.
 
 Tests tagged `@gpu` (`GPU_TAG` from `webui/e2e/gpu-gate.ts`) assert on pixels the app's 3D visualizer rasterized. They run on a GPU or on Mesa's llvmpipe/lavapipe, which GPU-less cloud containers use for WebGL and WebGPU. They are skipped, with the WebGL renderer and WebGPU adapter in the report, when the visualizer would render through SwiftShader (Chromium's built-in fallback, as on a stock ubuntu CI runner) or Windows WARP, when it has neither a WebGPU adapter nor WebGL2, or when the probe fails. A missing WebGPU adapter alone does not skip them, since the visualizer then renders through WebGL2. Set `NIGHTFALL_PLAYWRIGHT_RUN_GPU_SPECS=1` to run them anyway, or pass `--grep-invert @gpu` to leave them out of a run entirely. Tag new app tests that read back visualizer pixels the same way; tests that inspect scene state through the visualizer API stay untagged. A gated test skips before `beforeEach` hooks run, but `afterEach` hooks still run and set up the fixtures they request, so return early from them when `testInfo.status` is `"skipped"`. The optics harness specs below gate on their backend themselves.
+
+#### Chromium graphics and Vite modes
+
+Playwright launches the browser. Vite serves the app. You can change either
+independently. For example, to test WebGL on Linux without a GPU, install
+Mesa's EGL and GLES libraries (`libegl1 libegl-mesa0 libgles2` on Debian or
+Ubuntu) and run a WebGL test with llvmpipe.
+
+```sh
+NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS="--use-angle=gl-egl --ignore-gpu-blocklist" \
+  pnpm run test:webui-playwright --target embedded-demo --vite-mode dev \
+  webui/e2e/visualizer-antialias.spec.ts --grep 'distant emitter antialiasing on WebGL'
+```
+
+In [playwright.config.ts](playwright.config.ts), `extraChromiumArgs` takes
+the first available value in this order.
+
+1. `NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS` replaces the installed switches for
+   the run. Set it to an empty string to disable all extra switches.
+2. Otherwise, Playwright reads `.nightfall-chromium-args` beside its Chromium
+   executable. If the file is absent, it uses no extra switches.
+
+Playwright splits the value on whitespace and always keeps `--mute-audio`.
+Firefox ignores these switches. Unset the variable to restore the installed
+defaults. The cloud hooks run `pnpm run playwright:install:mesa` to configure
+WebGL and WebGPU for the current Chromium build. After a Playwright upgrade,
+rerun the hook with the same browser cache that tests use.
+
+To select the frontend, pass `--vite-mode` or set `NIGHTFALL_PLAYWRIGHT_VITE_MODE`.
+The command-line option takes precedence.
+
+| Mode | What the wrapper serves |
+| --- | --- |
+| `dev` | Vite dev server with hot reload. Default for `--target embedded-demo`. |
+| `e2e` | A fresh test build served by Vite preview. Default for `--target native`. |
+| `preview` | An existing distribution. Run `pnpm run demo:build` first for the packaged demo. |
 
 #### Visualizer optics and performance tests
 

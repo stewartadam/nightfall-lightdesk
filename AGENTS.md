@@ -33,12 +33,18 @@ These pages hold the rules for each area. Read the ones that match your change b
 
 ## Cloud agent setup
 
-When running remotely, check `CONTRIBUTING.md` subsection *Nightfall setup* for setup instructions.
+The cloud environment's setup script prepares the checkout before you start. `CONTRIBUTING.md` subsection *Nightfall setup* describes it.
 
-Issue numbers provided are tracked by beads. When the environment sets `BEADS_SYNC_REMOTE`, the session start hook installs `bd` and clones the issue database from that remote. Never push beads data to this repository's remote or name the beads remote in committed files.
+- Before you build or commit, check for `node_modules`, `.env` and `webui/types/index.ts`. Setup creates them in that order and installs the Git hooks before `.env`. If any are missing, run `.claude/hooks/cloud-session-start.sh` in Claude Code or `.codex/hooks/cloud-setup.sh` in Codex and tell the user that setup was incomplete.
+- Run the same script again after restoring a cached checkout or changing dependency or toolchain versions. Existing hooks can point to a removed prek binary.
+- Setup leaves out the WASM packages. Run `pnpm run wasm --dev` before you typecheck or commit TypeScript changes. The Playwright wrapper builds them itself.
+- Cloud setup builds our own crates unoptimized, including the dev WASM packages. Set `CARGO_PROFILE_DEV_OPT_LEVEL=1` when you measure engine or browser demo performance.
 
-- Sessions pull issues on start and push issue writes at the end of each turn. Run `bd dolt pull` before picking up work in a long session.
-- If `bd` reports no database, run `bd bootstrap --yes`.
+### Beads
+
+- Never push Beads data to this repository's remote or name the private remote in committed files.
+- Run `bd dolt pull` before you read issues, because the database can be days old. Run `bd dolt push` after you change issues. Don't rely on hooks for either: project threads and sessions with several repositories don't run them.
+- If `bd` reports no database in Claude Code cloud, run its setup script with `BD_SYNC_REMOTE` set.
 
 ## Local setup
 

@@ -1,4 +1,5 @@
 # Cargo
+/.kache.toml
 .cargo/*
 !.cargo/config.toml
 debug/
@@ -41,7 +42,10 @@ webui/assets/models/beat-this/*.onnx
 .claude/*
 !.claude/settings.json
 !.claude/hooks/
-.codex/
+.codex/*
+!.codex/hooks/
+.codex/hooks/*
+!.codex/hooks/cloud-setup.sh
 .serena/
 .beads/
 .playwright-mcp/

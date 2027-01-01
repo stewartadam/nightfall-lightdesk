@@ -8,9 +8,9 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
-import { defineConfig } from "@playwright/test";
+import { chromium, defineConfig } from "@playwright/test";
 
 function readBackendPort(): number {
   const environmentPort = process.env.NIGHTFALL_PORT?.trim();
@@ -33,16 +33,21 @@ const browserName =
   process.env.NIGHTFALL_PLAYWRIGHT_BROWSER === "firefox"
     ? ("firefox" as const)
     : ("chromium" as const);
-/**
- * Extra Chromium switches from `NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS`, split on
- * whitespace. GPU-less cloud containers set it to render WebGL and WebGPU with
- * Mesa's CPU drivers, which run the visualizer many times faster than the
- * SwiftShader fallback Chromium picks on its own.
- */
-const extraChromiumArgs =
-  process.env.NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS?.split(/\s+/).filter(
-    Boolean,
-  ) ?? [];
+
+/** Explicit switches override the defaults installed with this Chromium build. */
+function chromiumArgs(): string[] {
+  if (browserName !== "chromium") return [];
+  const defaults = join(
+    dirname(chromium.executablePath()),
+    ".nightfall-chromium-args",
+  );
+  const args =
+    process.env.NIGHTFALL_PLAYWRIGHT_CHROMIUM_ARGS ??
+    (existsSync(defaults) ? readFileSync(defaults, "utf8") : "");
+  return args.split(/\s+/).filter(Boolean);
+}
+
+const extraChromiumArgs = chromiumArgs();
 
 /**
  * Returns the configured pool size, or one worker per core minus one, capped
