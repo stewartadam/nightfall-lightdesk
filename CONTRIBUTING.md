@@ -269,9 +269,10 @@ commits, and `git push`; the LFS pre-push hook uploads its contents.
 
 This project uses [prek](https://prek.j178.dev) to enforce quality gates during development.
 `pnpm run setup` refreshes `pre-commit`, `commit-msg`, `pre-push`, `post-merge`
-and `post-rewrite` on each run. It preserves the Git LFS hooks that prek
-chains to `pre-push` and `post-merge`. Avoid `prek install --force` because
-it removes the chained hooks.
+and `post-rewrite` on each run. With Git 2.54 or later, prek registers them in
+Git's config, and `git hook list <hook>` shows them. Earlier versions get files
+in `.git/hooks`. Both preserve the Git LFS hooks for `pre-push` and
+`post-merge`. Avoid `prek install --force` because it can remove them.
 
 ##### Beads (optional)
 

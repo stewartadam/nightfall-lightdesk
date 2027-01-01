@@ -69,11 +69,25 @@ test("repeat setup refreshes all five stale hooks and keeps both Git LFS chains"
   writeFileSync(join(cwd, ".pre-commit-config.yaml"), "repos: []\n");
   git(["lfs", "install", "--local"]);
   const hooks = join(cwd, ".git", "hooks");
-  /** Read the actual installed shim or chained hook for comparison. */
-  const read = (name) => readFileSync(join(hooks, name), "utf8");
-  const push = read("pre-push");
-  const merge = read("post-merge");
+  const push = readFileSync(join(hooks, "pre-push"), "utf8");
+  const merge = readFileSync(join(hooks, "post-merge"), "utf8");
   installHooks({ cwd, env });
+  // prek registers its hooks in Git's config from Git 2.54 on and leaves the
+  // Git LFS files alone. Older versions get hook files that chain Git LFS.
+  const inConfig = git(["config", "--list"]).includes("hook.prek-managed-");
+  /** Name the config key that holds one of prek's registered hooks. */
+  const key = (name) => `hook.prek-managed-${name}.command`;
+  /** Read the hook that prek installed for this version of Git. */
+  const read = (name) =>
+    inConfig
+      ? git(["config", "--get", key(name)]).toString()
+      : readFileSync(join(hooks, name), "utf8");
+  /** Point an installed hook at a prek binary that no longer exists. */
+  const makeStale = (name) => {
+    const stale = read(name).replace(/PREK=[^\n;]*/, "PREK=missing/prek");
+    if (inConfig) git(["config", key(name), stale.trimEnd()]);
+    else writeFileSync(join(hooks, name), stale);
+  };
   const originals = new Map();
   for (const name of [
     "pre-commit",
@@ -82,18 +96,15 @@ test("repeat setup refreshes all five stale hooks and keeps both Git LFS chains"
     "post-merge",
     "post-rewrite",
   ]) {
-    const shim = read(name);
-    assert.match(shim, /^PREK=/m);
-    originals.set(name, shim);
-    writeFileSync(
-      join(hooks, name),
-      shim.replace(/^PREK=.*$/m, 'PREK="missing/prek@0.5.10/prek"'),
-    );
+    originals.set(name, read(name));
+    makeStale(name);
+    assert.notEqual(read(name), originals.get(name), name);
   }
   installHooks({ cwd, env });
-  for (const [name, shim] of originals) assert.equal(read(name), shim, name);
-  assert.equal(read("pre-push.legacy"), push);
-  assert.equal(read("post-merge.legacy"), merge);
+  for (const [name, hook] of originals) assert.equal(read(name), hook, name);
+  const suffix = inConfig ? "" : ".legacy";
+  assert.equal(readFileSync(join(hooks, `pre-push${suffix}`), "utf8"), push);
+  assert.equal(readFileSync(join(hooks, `post-merge${suffix}`), "utf8"), merge);
 });
 
 /** Keep the macOS workaround local and never replace a contributor's config. */
