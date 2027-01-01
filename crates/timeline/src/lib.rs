@@ -24,8 +24,6 @@ use nightfall_engine::prelude::*;
 use nightfall_instances::DomainInstanceReconstructionRequest;
 use nightfall_timecode::prelude::Timecode;
 use nightfall_undo::prelude::*;
-#[cfg(feature = "http")]
-use nightfall_websocket::WebsocketPlugin;
 use serde::{Deserialize, Serialize};
 
 use crate::prelude::*;
@@ -38,8 +36,6 @@ mod browser_audio;
 mod components;
 mod diagnostics;
 mod edit;
-#[cfg(feature = "http")]
-mod http_routes;
 /// Deterministic, ECS-free timeline playback planning.
 pub mod planner;
 mod recording;
@@ -71,7 +67,9 @@ pub mod prelude {
     pub use crate::recording::{
         TimelineRecordingPreview, TimelineRecordingState, TimelineRecordingStates,
     };
-    pub use crate::storage::{TIMELINE_AUDIO_DIR, is_timeline_audio_asset};
+    pub use crate::storage::{
+        TIMELINE_AUDIO_DIR, is_timeline_audio_asset, timeline_audio_relative_path,
+    };
     pub use crate::timeline::{
         Action, ActionKind, AutomationLane, AutomationPoint, BeatMarker, BeatgridData,
         BeatgridDetectionFailed, BeatgridDetectionReady, BeatgridDetectionStarted,
@@ -99,7 +97,6 @@ pub(crate) struct TimelineAudioOutputEnabled(pub bool);
 pub struct TimelinePlugin {
     audio_enabled: bool,
     browser_audio_enabled: bool,
-    http_enabled: bool,
     beatgrid_detector: Option<BeatgridDetector>,
 }
 
@@ -110,7 +107,6 @@ impl TimelinePlugin {
         Self {
             audio_enabled,
             browser_audio_enabled: false,
-            http_enabled: true,
             beatgrid_detector: None,
         }
     }
@@ -121,7 +117,6 @@ impl TimelinePlugin {
         Self {
             audio_enabled: false,
             browser_audio_enabled: true,
-            http_enabled: false,
             beatgrid_detector: None,
         }
     }
@@ -140,15 +135,6 @@ impl TimelinePlugin {
 impl Plugin for TimelinePlugin {
     fn build(&self, app: &mut App) {
         tracing::debug!("Registering TimelinePlugin");
-        #[cfg(feature = "http")]
-        if self.http_enabled {
-            assert!(
-                app.is_plugin_added::<WebsocketPlugin>(),
-                "TimelinePlugin with http requires WebsocketPlugin (provides HttpRouteRegistry)"
-            );
-        }
-        #[cfg(not(feature = "http"))]
-        let _ = self.http_enabled;
         register_client_command::<TimelineCommand>(app, Undo::Captured);
         register_engine_operation::<TimelineOperation>(app);
         nightfall_engine::protocol::dispatch_ast::register_converter::<
@@ -182,16 +168,6 @@ impl Plugin for TimelinePlugin {
         app.world_mut()
             .resource_mut::<UndoRegistry>()
             .register_operation::<TimelineOperation>();
-        #[cfg(feature = "http")]
-        if self.http_enabled {
-            app.world_mut()
-                .resource_mut::<nightfall_websocket::prelude::HttpRouteRegistry>()
-                .register(
-                    "/api/showfiles/current/timeline-audio/{timeline_uid}",
-                    axum::routing::post(crate::http_routes::upload_timeline_audio)
-                        .layer(crate::http_routes::timeline_audio_upload_limit()),
-                );
-        }
         audio_integration::add_event_handling_systems(app);
         if self.browser_audio_enabled {
             app.init_resource::<browser_audio::BrowserTimelineAudio>();

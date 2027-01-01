@@ -107,7 +107,7 @@ Plugin crates each own one area of the show. They add themselves to the engine a
 | `fx` | Demo | Procedural FX and Step FX, and their runtime state. |
 | `fx-module` | No | FX modules: the WebAssembly Interface Type (WIT) contract, Rust types for module authors, and the Wasmtime host that runs modules. |
 | `flow` | Demo | Flow node graphs: definitions, built-in nodes, and the runtime. The demo build leaves out FX module nodes. |
-| `timeline` | Demo | Timelines: tracks, planning, seeking, recording, and audio and beat grid integration. The demo build leaves out native audio and the HTTP routes. |
+| `timeline` | Demo | Timeline tracks, planning, seeking, recording, audio and beat grid integration. The demo build leaves out native audio. |
 | `scene-objects` | Demo | Non-fixture 3D objects for the visualizer, such as trusses and stage elements. |
 | `fixture-library` | No | Finds GDTF and OFL files in the data directory, converts them to fixture profiles, and watches for changes. Also holds the fixture editor's drafts of GDTF fixture types, which every client shares and which save into the user's fixture library. |
 | `gdtf-share` | No | GDTF Share integration: signs in with the user's account, kept in the operating system's keychain, and finds and downloads fixture profiles and their newer revisions. It registers HTTP routes rather than a Bevy plugin. |

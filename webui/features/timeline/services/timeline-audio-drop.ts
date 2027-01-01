@@ -8,13 +8,11 @@
 
 import { createSignal } from "solid-js";
 import { getBackendUrl } from "../../../lib/api";
+import { commandClient } from "../../../lib/engine-commands";
 import { getLogger } from "../../../lib/logger";
 import { isEmbeddedDemoRuntime } from "../../../lib/runtime-config";
-import {
-  isSupportedTimelineAudioFile,
-  resolveTimelineAudioUrl,
-  uploadTimelineAudio,
-} from "../../../lib/timeline-audio";
+import { uploadMedia } from "../../../lib/showfile-resources";
+import { isSupportedTimelineAudioFile } from "../../../lib/timeline-audio";
 import { pushToast } from "../../../state/appStores";
 import type { TimelineContextType } from "../context/timeline-context-contract";
 
@@ -48,10 +46,13 @@ export function createTimelineAudioDropController(ctx: TimelineContextType) {
 
     setIsUploadingAudio(true);
     try {
-      const { audioPath } = await uploadTimelineAudio(ctx.timelineUid, file);
-      const saved = await ctx.edits.editSettings({ audio_path: audioPath });
-      if (!saved) throw new Error("Timeline audio could not be saved");
-      ctx.setAudioPath(resolveTimelineAudioUrl(audioPath, Date.now()));
+      const ticket = await uploadMedia(file);
+      const result = await commandClient.invoke("MediaCommand", {
+        type: "AttachTimelineAudio",
+        data: { timeline_uid: ctx.timelineUid, ticket },
+      });
+      if (result.outcome.type !== "Succeeded")
+        throw new Error("Timeline audio could not be saved");
       pushToast("success", `Updated timeline audio to ${file.name}`);
     } catch (error) {
       const message =

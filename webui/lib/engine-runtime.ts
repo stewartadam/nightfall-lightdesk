@@ -17,10 +17,7 @@ import { setStoreAction } from "./nanostore-action";
 import { measurePerformanceScope } from "./performance-marks";
 import { recordExternalPerformanceMeasure } from "./performance-measure-collector";
 import { currentShowfileName } from "./showfile-loading";
-import {
-  configureActiveShowfileUrl,
-  resolveCurrentNativeShowfileUrl,
-} from "./showfile-resources";
+import { configureActiveShowfileUrl } from "./showfile-resources";
 import {
   createInitialWebsocketBacklogSnapshot,
   DEFAULT_WEBSOCKET_BACKLOG_THRESHOLDS,
@@ -659,9 +656,7 @@ export const engineRuntime = {
     this.scope = scope ?? null;
     this.isRunning = true;
     configureActiveShowfileUrl(
-      config.mode === "embedded-demo"
-        ? config.showfileUrl
-        : resolveCurrentNativeShowfileUrl(),
+      config.mode === "embedded-demo" ? config.showfileUrl : null,
     );
     if (config.mode === "embedded-demo") {
       const showfileDirectory = new URL(".", config.showfileUrl).pathname

@@ -788,9 +788,14 @@ test("board buttons show uploaded images", async ({
   });
 
   // Clear removes the picture again.
+  const previousUrl = await photo.getAttribute("src");
+  expect(previousUrl).toBeTruthy();
   await panel.getByRole("tab", { name: "Edit" }).click();
   settings = await openSettings(0);
   await settings.getByRole("button", { name: "Clear" }).click();
   await expect.poll(() => storedImage(0)).toBeFalsy();
   await expect(photo).toHaveCount(0);
+  await expect
+    .poll(async () => (await page.request.get(previousUrl!)).status())
+    .toBe(404);
 });

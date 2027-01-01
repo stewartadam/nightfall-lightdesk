@@ -54,6 +54,7 @@ mod library_files;
 mod listing;
 mod load;
 mod manifest;
+pub(crate) mod media;
 mod paths;
 mod revisions;
 mod save;

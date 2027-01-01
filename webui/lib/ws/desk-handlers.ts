@@ -18,6 +18,7 @@ import {
   applyConfirmedShowfileChange,
   normalizedShowfileName,
 } from "../showfile-loading";
+import { setShowMedia } from "../showfile-resources";
 import type { WsMessageHandlerRegistry } from "./message-registry";
 import type { AnyWsMessage } from "./types";
 
@@ -27,6 +28,7 @@ const log = getLogger(import.meta.url);
 export function registerDeskHandlers(
   registry: WsMessageHandlerRegistry<AnyWsMessage>,
 ): void {
+  registry.register("ShowMedia", (message) => setShowMedia(message.data));
   registry.register("LogCommand", (message) => {
     handleLogCommand(message.data as unknown as types.LogCommand);
   });
