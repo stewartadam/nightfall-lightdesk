@@ -13,19 +13,10 @@
 
 use std::io::Cursor;
 
-use axum::{
-    Json,
-    extract::{DefaultBodyLimit, Multipart},
-    http::StatusCode,
-    response::{IntoResponse, Response},
-};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
-use nightfall::prelude::*;
-use nightfall_show_assets::prelude::*;
-use sha2::{Digest, Sha256};
 
 /// Largest file accepted before normalizing, so a phone photo still uploads.
-const BOARD_IMAGE_UPLOAD_LIMIT_BYTES: usize = 5 * 1024 * 1024;
+pub(super) const BOARD_IMAGE_UPLOAD_LIMIT_BYTES: usize = 5 * 1024 * 1024;
 
 /// Largest SVG stored as is; vector icons are far smaller, and big ones slow every client.
 const BOARD_IMAGE_SVG_LIMIT_BYTES: usize = 512 * 1024;
@@ -38,71 +29,6 @@ const BOARD_IMAGE_MAX_DECODED_SIDE: u32 = 8192;
 
 /// Most memory one upload may take while decoding.
 const BOARD_IMAGE_MAX_DECODED_BYTES: u64 = 256 * 1024 * 1024;
-
-/// Body returned after storing an uploaded board image.
-#[derive(serde::Serialize)]
-struct BoardImageUploadResponse {
-    /// ID to store on the board element.
-    image: String,
-}
-
-/// Limits board image upload bodies to the accepted file size plus multipart framing.
-pub(super) fn board_image_upload_limit() -> DefaultBodyLimit {
-    DefaultBodyLimit::max(BOARD_IMAGE_UPLOAD_LIMIT_BYTES + 64 * 1024)
-}
-
-/// Stores one uploaded image in the active show's board images and returns its ID.
-///
-/// The image is normalized off the async runtime because decoding and resizing a large photo
-/// takes tens of milliseconds.
-pub(super) async fn upload_board_image(mut multipart: Multipart) -> Response {
-    let field = match multipart.next_field().await {
-        Ok(Some(field)) => field,
-        Ok(None) => return (StatusCode::BAD_REQUEST, "missing image upload").into_response(),
-        Err(error) => {
-            return (
-                StatusCode::BAD_REQUEST,
-                format!("failed to read upload: {error}"),
-            )
-                .into_response();
-        }
-    };
-    let bytes = match field.bytes().await {
-        Ok(bytes) if bytes.is_empty() => {
-            return (StatusCode::BAD_REQUEST, "the image file is empty").into_response();
-        }
-        Ok(bytes) if bytes.len() > BOARD_IMAGE_UPLOAD_LIMIT_BYTES => {
-            return (StatusCode::PAYLOAD_TOO_LARGE, "images can be at most 5 MB").into_response();
-        }
-        Ok(bytes) => bytes,
-        Err(error) => {
-            return (
-                StatusCode::BAD_REQUEST,
-                format!("failed to read upload: {error}"),
-            )
-                .into_response();
-        }
-    };
-
-    let stored = tokio::task::spawn_blocking(move || {
-        let assets = ShowAssets::open_show().map_err(|error| error.to_string())?;
-        let (contents, extension) = normalize_board_image(&bytes)?;
-        store_board_image(&assets, &contents, extension)
-    })
-    .await;
-    match stored {
-        Ok(Ok(image)) => Json(BoardImageUploadResponse { image }).into_response(),
-        Ok(Err(error)) => (StatusCode::BAD_REQUEST, error).into_response(),
-        Err(error) => {
-            tracing::warn!(%error, "Board image upload task failed");
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "failed to store the image",
-            )
-                .into_response()
-        }
-    }
-}
 
 /// Turns uploaded bytes into what is stored: SVG text as is, any raster image as a PNG whose
 /// longest side is at most [`BOARD_IMAGE_MAX_SIDE`]. Returns the bytes and their extension.
@@ -183,27 +109,6 @@ fn looks_like_svg(bytes: &[u8]) -> bool {
     }
 }
 
-/// Writes image bytes under their content hash and returns the image ID, reusing the file when
-/// the same image was stored before.
-pub(crate) fn store_board_image(
-    assets: &ShowAssets,
-    contents: &[u8],
-    extension: &str,
-) -> Result<String, String> {
-    let digest: String = Sha256::digest(contents)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    let id = format!("{digest}.{extension}");
-    let name = format!("{BOARD_IMAGE_DIR}/{id}");
-    if !assets.contains(&name) {
-        assets
-            .add(&name, contents)
-            .map_err(|error| format!("could not store the image: {error}"))?;
-    }
-    Ok(id)
-}
-
 #[cfg(test)]
 mod tests {
     use image::RgbaImage;
@@ -266,22 +171,5 @@ mod tests {
         let tiff_header = b"II*\0\x08\0\0\0";
         let error = normalize_board_image(tiff_header).expect_err("refused");
         assert!(error.contains("PNG, JPEG"), "{error}");
-    }
-
-    /// Storing the same bytes twice yields one file and the same ID.
-    #[test]
-    fn stored_images_are_named_by_content() {
-        let show = tempfile::tempdir().expect("temp dir");
-        let assets = ShowAssets::at(show.path());
-        let first = store_board_image(&assets, b"same", "png").expect("stores");
-        let second = store_board_image(&assets, b"same", "png").expect("stores");
-        assert_eq!(first, second);
-        assert!(is_board_image_id(&first));
-        assert_eq!(
-            std::fs::read_dir(show.path().join(BOARD_IMAGE_DIR))
-                .expect("folder exists")
-                .count(),
-            1
-        );
     }
 }

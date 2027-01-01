@@ -16,13 +16,11 @@ name = "nightfall-headless"
 path = "src/main.rs"
 
 [dependencies]
-mime_guess.workspace = true
 axum = { workspace = true, features = ["multipart"] }
 bevy_app.workspace = true
 bevy_diagnostic.workspace = true
 bevy_ecs = { workspace = true, features = ["debug"] }
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
-sha2 = "0.11"
 bevy_state.workspace = true
 bevy_tasks.workspace = true
 bevy_time.workspace = true
@@ -38,6 +36,7 @@ nightfall-actions = { path = "../actions" }
 nightfall-macros = { path = "../macros" }
 nightfall-audio = { path = "../audio", optional = true }
 nightfall-agent-mcp = { path = "../agent-mcp" }
+nightfall-boards = { path = "../boards" }
 nightfall-backup = { path = "../backup" }
 nightfall-beat-detection = { path = "../beat-detection", optional = true }
 nightfall-builtin-fixtures = { path = "../builtin-fixtures" }
@@ -76,7 +75,7 @@ nightfall-show-assets = { path = "../show-assets" }
 nightfall-showfile = { path = "../showfile" }
 nightfall-showfile-storage = { path = "../showfile-storage" }
 nightfall-timecode = { path = "../timecode" }
-nightfall-timeline = { path = "../timeline", default-features = false, features = ["http"] }
+nightfall-timeline = { path = "../timeline", default-features = false }
 nightfall-undo = { path = "../undo" }
 nightfall-waveform = { path = "../waveform" }
 nightfall-websocket = { path = "../websocket" }
@@ -88,7 +87,7 @@ serde_json.workspace = true
 sysinfo = { version = "0.40.5", default-features = false, features = ["system"], optional = true }
 tokio = { workspace = true, features = ["signal", "sync"] }
 tokio-util = { version = "0.7", features = ["io"] }
-tower-http = { workspace = true, features = ["fs"] }
+http-range-header = "0.4"
 tracing-appender = "0.2"
 tracing-subscriber = { workspace = true, features = ["json"] }
 tracing.workspace = true

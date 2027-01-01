@@ -56,6 +56,7 @@ pub(crate) use library::record_mirror;
 mod listing;
 mod load;
 mod manifest;
+pub(crate) mod media;
 mod paths;
 mod revisions;
 mod save;

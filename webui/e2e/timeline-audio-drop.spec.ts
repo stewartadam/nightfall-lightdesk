@@ -6,6 +6,9 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+import { createHash } from "node:crypto";
+import { API_BASE } from "../lib/api-path";
+import { AssetProblemCode } from "../types";
 import { createSilentWavBuffer } from "./audio-fixture";
 import { prepareFreshBackendShowfile } from "./backend-showfile";
 import { expect, type Page, test } from "./playwright-fixtures";
@@ -130,10 +133,10 @@ async function openOwnedTimelineAudioApp(
 }
 
 /** Verifies dropped timeline audio is persisted and served from its showfile. */
-test("drops audio onto a timeline and serves it from the showfile resource root", async ({
+test("drops audio onto a timeline and serves it by content ID", async ({
   backendSlot,
   page,
-}) => {
+}, testInfo) => {
   const timelineUid = await openOwnedTimelineAudioApp(
     page,
     backendSlot.backendPort,
@@ -145,6 +148,20 @@ test("drops audio onto a timeline and serves it from the showfile resource root"
   await expect(surface).toBeVisible();
 
   const wavBytes = createSilentWavBuffer();
+  const oversized = await page.request.post(
+    `${API_BASE}/showfiles/current/assets`,
+    {
+      multipart: {
+        file: {
+          name: "too-large.png",
+          mimeType: "image/png",
+          buffer: Buffer.alloc(5 * 1024 * 1024 + 1),
+        },
+      },
+    },
+  );
+  expect(oversized.status()).toBe(413);
+  expect((await oversized.json()).code).toBe(AssetProblemCode.Limit);
   const dataTransfer = await page.evaluateHandle(
     ({ bytes, name, type }) => {
       const transfer = new DataTransfer();
@@ -183,24 +200,25 @@ test("drops audio onto a timeline and serves it from the showfile resource root"
     );
   }, timelineUid);
 
-  const storedAudioPath = await page.evaluate((uid) => {
-    const stores = (window as any).appStores;
-    return stores.timelines.get()[uid].audio_path as string;
-  }, timelineUid);
+  const id = createHash("sha256").update(wavBytes).digest("hex");
   await expect(surface.locator(".waveform-container")).toHaveAttribute(
     "data-waveform-state",
     "decoded",
   );
+  await page.screenshot({ path: testInfo.outputPath("attached-track.png") });
   const response = await page.request.get(
-    `/api/showfiles/current/${storedAudioPath}`,
+    `${API_BASE}/showfiles/current/assets/${id}`,
   );
   expect(response.ok()).toBeTruthy();
   expect(response.headers()["content-type"]).toContain("audio/wav");
 
   const rangeResponse = await page.request.get(
-    `/api/showfiles/current/${storedAudioPath}`,
+    `${API_BASE}/showfiles/current/assets/${id}`,
     { headers: { Range: "bytes=0-7" } },
   );
   expect(rangeResponse.status()).toBe(206);
+  expect(await rangeResponse.body()).toEqual(
+    Buffer.from(wavBytes).subarray(0, 8),
+  );
   expect(rangeResponse.headers()["content-range"]).toMatch(/^bytes 0-7\//);
 });

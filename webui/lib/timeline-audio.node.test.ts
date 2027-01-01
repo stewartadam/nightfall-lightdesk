@@ -8,25 +8,27 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { getBackendUrl } from "./api";
+import { API_BASE } from "./api-path";
 import {
   configureActiveShowfileUrl,
-  resolveCurrentNativeShowfileUrl,
   resolveShowfileResourceUrl,
+  setShowMedia,
 } from "./showfile-resources";
 import { resolveTimelineAudioUrl } from "./timeline-audio";
 
-/** Native audio resolves from the mounted showfile resource root. */
-test("resolveTimelineAudioUrl uses the current native showfile URL", () => {
-  configureActiveShowfileUrl(
-    "http://localhost:3030/api/showfiles/current/showfile.json",
-  );
+/** An unknown logical name never turns into a file URL. */
+test("native audio uses only the current publication", () => {
+  configureActiveShowfileUrl(null);
+  const name = "timeline-audio/test.wav";
+  const path = `${API_BASE}/showfiles/current/assets/${"a".repeat(64)}`;
+  setShowMedia({ [name]: path });
   assert.equal(
-    resolveTimelineAudioUrl(
-      "timeline-audio/abc123/42-track.mp3",
-      "refresh-token",
-    ),
-    "http://localhost:3030/api/showfiles/current/timeline-audio/abc123/42-track.mp3?rev=refresh-token",
+    resolveTimelineAudioUrl(name),
+    new URL(path, getBackendUrl()).href,
   );
+  setShowMedia({});
+  assert.equal(resolveTimelineAudioUrl(name), "");
 });
 
 /** Embedded audio uses the identical relative-resource resolution path. */
@@ -35,14 +37,6 @@ test("resolveTimelineAudioUrl uses the fetched embedded showfile URL", () => {
   assert.equal(
     resolveTimelineAudioUrl("timeline-audio/abc123/42-track.mp3"),
     "https://foo.example/bar/timeline-audio/abc123/42-track.mp3",
-  );
-});
-
-/** Native current-showfile URLs are rooted beneath the backend API. */
-test("resolveCurrentNativeShowfileUrl identifies the mounted showfile", () => {
-  assert.equal(
-    resolveCurrentNativeShowfileUrl("http://localhost:3030"),
-    "http://localhost:3030/api/showfiles/current/showfile.json",
   );
 });
 
