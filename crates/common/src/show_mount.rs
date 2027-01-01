@@ -28,13 +28,13 @@ static SHOW_MOUNT: RwLock<ShowMount> = RwLock::new(ShowMount {
     generation: 0,
 });
 
-/// An upload belongs to one opening of a show, even if the same draft is reopened.
+/// Identifies one opening of a show, even if a later mount reuses the same path.
 #[derive(Clone, Copy)]
-pub struct DraftUpload(u64);
+pub struct ShowMountToken(u64);
 
-impl DraftUpload {
-    /// Remember the current mount before awaiting the request body.
-    pub fn begin() -> Self {
+impl ShowMountToken {
+    /// Capture the current mount generation without blocking a later switch.
+    pub fn current() -> Self {
         Self(SHOW_MOUNT.read().unwrap().generation)
     }
 
@@ -162,7 +162,7 @@ mod tests {
         let original = PathBuf::from("original");
         let next = Some(PathBuf::from("next"));
         set_active_show_data_dir(original.clone());
-        let upload = super::DraftUpload::begin();
+        let upload = super::ShowMountToken::current();
         let error = super::install_show_mount(next.clone(), true, || {
             let mount = super::SHOW_MOUNT
                 .try_read()

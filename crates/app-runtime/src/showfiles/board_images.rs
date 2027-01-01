@@ -56,7 +56,7 @@ pub(super) fn board_image_upload_limit() -> DefaultBodyLimit {
 /// The image is normalized off the async runtime because decoding and resizing a large photo
 /// takes tens of milliseconds.
 pub(super) async fn upload_board_image(mut multipart: Multipart) -> Response {
-    let upload = nightfall::DraftUpload::begin();
+    let upload = AssetUpload::begin();
     let field = match multipart.next_field().await {
         Ok(Some(field)) => field,
         Ok(None) => return (StatusCode::BAD_REQUEST, "missing image upload").into_response(),
@@ -88,9 +88,8 @@ pub(super) async fn upload_board_image(mut multipart: Multipart) -> Response {
     let stored = tokio::task::spawn_blocking(move || {
         let (contents, extension) = normalize_board_image(&bytes)?;
         upload
-            .with_draft_dir(|path| {
-                store_board_image(&ShowAssets::at(path), &contents, extension)
-                    .map_err(std::io::Error::other)
+            .with_assets(|assets| {
+                store_board_image(assets, &contents, extension).map_err(std::io::Error::other)
             })
             .map_err(|error| error.to_string())
     })

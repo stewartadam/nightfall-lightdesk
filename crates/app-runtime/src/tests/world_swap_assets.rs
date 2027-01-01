@@ -17,6 +17,7 @@ use bevy_ecs::prelude::World;
 use nightfall::prelude::*;
 use nightfall_engine::prelude::*;
 use nightfall_io::prelude::*;
+use nightfall_show_assets::prelude::*;
 use nightfall_timeline::prelude::*;
 use uuid::Uuid;
 
@@ -82,7 +83,7 @@ fn world_swap_asset_mount_survives_failed_fixture_scan_and_autosave() {
         .resource::<IoRuntimeSettings>()
         .clone();
     assert_network_output_off(swaps.active_app().world());
-    let assets = nightfall_show_assets::prelude::ShowAssets::at(&a);
+    let assets = ShowAssets::at(&a);
     assets.add(audio, &b"draft-only audio"[..]).unwrap();
     std::fs::write(b.join("fixtures"), b"not a directory").unwrap();
     let error = swaps
@@ -206,9 +207,7 @@ fn world_swap_asset_mount_changes_only_at_commit() {
     );
     assert_eq!(incoming.resource::<IoRuntimeSettings>().sacn_priority, 71);
 
-    assert!(
-        !nightfall_show_assets::prelude::ShowAssets::at(&b).contains("timeline-audio/undo.wav")
-    );
+    assert!(!ShowAssets::at(&b).contains("timeline-audio/undo.wav"));
     assert_eq!(nightfall::active_show_data_dir(), Some(b));
     assert!(nightfall::show_storage_is_failover());
     nightfall::set_show_storage_failover(false);
@@ -217,7 +216,8 @@ fn world_swap_asset_mount_changes_only_at_commit() {
 }
 
 /// Reloading a different copy of the open show must leave its current draft intact until
-/// installation, even when the source and destination use the same show name.
+/// installation. Pending uploads can still write after staging is abandoned, but cannot
+/// reach a replacement that reuses the same path.
 #[test]
 fn world_swap_asset_replacement_waits_for_commit() {
     let _guard = crate::process_config_lock().lock().unwrap();
@@ -232,20 +232,30 @@ fn world_swap_asset_replacement_waits_for_commit() {
         name: Some("A".into()),
         source,
     };
-    let upload = nightfall::DraftUpload::begin();
+    let pending = AssetUpload::begin();
     let candidate = factory.stage_for_test(bootstrap.clone(), 0).unwrap();
     assert_eq!(std::fs::read(a.join("local")).unwrap(), b"original");
     drop(candidate);
     assert_eq!(std::fs::read(a.join("local")).unwrap(), b"original");
+    let audio = "timeline-audio/clip/track.wav";
+    pending
+        .with_assets(|assets| assets.add(audio, &b"audio"[..]))
+        .unwrap();
+    assert_eq!(
+        std::fs::read(ShowAssets::at(&a).path(audio).unwrap()).unwrap(),
+        b"audio"
+    );
+    let upload = AssetUpload::begin();
     let _previous = swaps
         .swap_and_acknowledge(&factory, bootstrap, |_| {})
         .unwrap();
     assert!(
         upload
-            .with_draft_dir::<()>(|_| panic!("old upload reached the new draft"))
+            .with_assets::<()>(|_| panic!("old upload reached the new draft"))
             .is_err()
     );
-    let assets = nightfall_show_assets::prelude::ShowAssets::at(&a);
+    let assets = ShowAssets::at(&a);
+    assert!(!assets.contains(audio));
     assert_eq!(
         std::fs::read(assets.path("local").unwrap()).unwrap(),
         b"replacement"
@@ -298,8 +308,8 @@ fn world_swap_asset_mount_follows_new_and_close() {
         nightfall::showfile_library_dir().map(|dir| dir.join(nightfall::constants::SHOW_DATA_DIR))
     );
     assert!(
-        nightfall::DraftUpload::begin()
-            .with_draft_dir::<()>(|_| panic!("upload reached a closed show"))
+        AssetUpload::begin()
+            .with_assets::<()>(|_| panic!("upload reached a closed show"))
             .is_err()
     );
     nightfall::clear_active_show_data_dir();

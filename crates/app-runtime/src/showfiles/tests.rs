@@ -3172,7 +3172,7 @@ fn save_as_copies_files_and_the_library_follows() {
     let mut world = setup_open_tour();
     let profile = root.path().join("spot.gdtf");
     write_profile(&profile, "Spot");
-    let upload = nightfall::DraftUpload::begin();
+    let upload = AssetUpload::begin();
     let tour = ShowAssets::open_show().unwrap();
     tour.change(|writer| writer.add_file("fixtures/spot.gdtf", &profile))
         .unwrap();
@@ -3203,7 +3203,7 @@ fn save_as_copies_files_and_the_library_follows() {
 
     assert!(
         upload
-            .with_draft_dir::<()>(|_| panic!("old upload reached the copy"))
+            .with_assets::<()>(|_| panic!("old upload reached the copy"))
             .is_err()
     );
     std::fs::remove_dir_all(showfile_dir_path(Some("Tour")).unwrap()).unwrap();

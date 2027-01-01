@@ -15,6 +15,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
+use nightfall::prelude::*;
 use nightfall_showfile_storage::{
     ASSETS_KEY, Asset, AssetStore, Assets, DRAFT_DIR, LockedStore, MANIFEST, Staged, check_names,
     read_folder_manifest, storable_name, update_folder_manifest,
@@ -85,6 +86,22 @@ fn invalid_name(name: &str) -> io::Error {
         io::ErrorKind::InvalidInput,
         format!("invalid show file name: {name}"),
     )
+}
+
+/// An upload bound to the show that was open when the request arrived.
+pub struct AssetUpload(ShowMountToken);
+
+impl AssetUpload {
+    /// Capture the current show before awaiting the request body or decoding the file.
+    pub fn begin() -> Self {
+        Self(ShowMountToken::current())
+    }
+
+    /// Reject the upload if the show closed or changed. Otherwise keep the show
+    /// mounted while the callback writes its assets, including the manifest entry.
+    pub fn with_assets<T>(self, write: impl FnOnce(&ShowAssets) -> io::Result<T>) -> io::Result<T> {
+        self.0.with_draft_dir(|path| write(&ShowAssets::at(path)))
+    }
 }
 
 /// The files of one show, by the names the show uses.
