@@ -231,7 +231,7 @@ flowchart TB
   publish --> clean[Remove old saves and files that no save uses]
 ```
 
-Save As works the same way with a new name. The engine first copies the current draft and its files into the new name's show folder and points the active show folder at it. The fixture library follows without reading its profiles again.
+Save As gives the new show its own copies of the files the open show uses. The engine waits for uploads that are writing files, copies the files and writes the current edits to the new draft. Only after the save succeeds do uploads and autosaves switch to the new show. The fixture library follows without reading its profiles again.
 
 The number of earlier saves to keep is the `backup_retention` field of the show's `showfile` settings section, 20 by default, and 0 keeps all of them. You can load an earlier save: the engine loads it into the show's working draft and adds nothing to the saves until you save.
 

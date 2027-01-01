@@ -6,8 +6,9 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-//! Showfile replacement pipeline and world-level load entry points.
+//! Load show data into a new or existing world and choose the show's working draft.
 
+use nightfall_show_assets::prelude::*;
 use nightfall_showfile_storage::{AssetStore, PreparedDraft};
 
 use super::{snapshot::write_showfile_snapshot_with_manifest_to_dir, *};
@@ -106,8 +107,9 @@ pub(super) fn load_showfile_snapshot_from_state(
     loaded
 }
 
-/// Use a requested working draft in place. For a save or an imported show, prepare a
-/// private draft that the fixture scan can read without changing the active mount.
+/// Prepare the working draft of `showfile_name` from `show` without replacing its
+/// current draft. Reopening the draft uses it as it stands. Opening a save of
+/// the same show reuses its stored files. A different show needs its own copies.
 fn stage_working_draft(
     show: DecodedShowfile,
     showfile_name: Option<&str>,
@@ -153,7 +155,9 @@ fn stage_working_draft(
         let saved_hash = read_showfile_snapshot_from_path(saved_dir)
             .and_then(|saved| hash_showfile_snapshot_with_metadata(&saved, &saved.metadata))
             .ok();
-        draft::copy_show_files_into_draft(source_dir, &draft)?;
+        ShowAssets::at(source_dir)
+            .copy_to_show(&draft)
+            .map_err(|error| format!("Cannot copy files from {}: {error}", source_dir.display()))?;
         write_showfile_snapshot_with_manifest_to_dir(
             snapshot,
             &staged_dir,
@@ -167,8 +171,8 @@ fn stage_working_draft(
     ))
 }
 
-/// Hosts that load into the existing world need the draft mounted immediately.
-/// The native swap path defers mounting until the replacement world can take over.
+/// Read the show at `source_dir` and start using its draft immediately. Use this
+/// when loading into the current world. A new world can wait until loading succeeds.
 pub(super) fn read_showfile_and_mount_draft(
     source_dir: &std::path::Path,
     showfile_name: Option<&str>,
@@ -179,8 +183,9 @@ pub(super) fn read_showfile_and_mount_draft(
     Ok(snapshot)
 }
 
-/// A show opened from its own folder or received from a primary starts clean.
-/// Compare an explicit draft or earlier revision against the show's latest save instead.
+/// Decide what counts as an unsaved edit. Opening a show from its own folder
+/// or receiving it from a primary starts with no edits. When the operator opens
+/// a draft or an earlier save, compare it with the latest save.
 fn set_clean_baseline_after_load(
     world: &mut World,
     source: &std::path::Path,
@@ -221,8 +226,8 @@ fn set_clean_baseline_after_load(
     }
 }
 
-/// Scan packaged fixtures, apply the decoded snapshot and record the clean baseline in
-/// the incoming world. The caller mounts the draft only after all these steps succeed.
+/// Load `show` and its fixture profiles into `world` and record which edits count
+/// as unsaved. Return the draft to use if the new world replaces the current one.
 pub(crate) fn load_showfile_into_world(
     world: &mut World,
     showfile_name: Option<&str>,

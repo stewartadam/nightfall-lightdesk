@@ -16,7 +16,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::{assets::*, disk::*, manifest::*, store::*};
+use crate::{PreparedDraft, assets::*, disk::*, manifest::*, store::*};
 
 /// Folder of revisions, each a folder named by save time and digest.
 pub const REVISIONS: &str = "revisions";
@@ -240,6 +240,20 @@ impl ShowStorageWriter {
         retention: u32,
         check: impl FnOnce(&[u8]) -> io::Result<()>,
     ) -> io::Result<String> {
+        self.publish_with_draft(contents, params, retention, None, check)
+    }
+
+    /// Add a save and, for Save As over an existing show, replace its draft.
+    /// Check the save before touching the previous draft. Only remove older
+    /// saves once both the draft and the new save are in place.
+    pub fn publish_with_draft(
+        &mut self,
+        contents: RevisionContents<impl AsRef<[u8]>>,
+        params: SaveParams<'_>,
+        retention: u32,
+        replacement: Option<PreparedDraft>,
+        check: impl FnOnce(&[u8]) -> io::Result<()>,
+    ) -> io::Result<String> {
         check_names(&contents.assets)?;
         for asset in contents.assets.values() {
             self.assets.path(asset)?;
@@ -284,7 +298,12 @@ impl ShowStorageWriter {
         }
         read_manifest(folder.path(), &id)?;
         check(&written)?;
-        fs::rename(folder.path(), parent.join(&id))?;
+        let destination = parent.join(&id);
+        if let Some(draft) = replacement {
+            draft.install_with_revision(&self.root, folder.path(), &destination)?;
+        } else {
+            fs::rename(folder.path(), &destination)?;
+        }
         // The folder has moved, so there is nothing left to clean up under its temporary name.
         let _ = folder.keep();
         sync_directory(&parent);

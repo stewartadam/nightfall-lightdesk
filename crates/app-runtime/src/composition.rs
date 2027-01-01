@@ -25,7 +25,7 @@ use crate::{
     swap_orchestrator::PendingWorldSwapRequest, systems, world_factory::WorldFactory,
 };
 
-/// Apply the active world's settings to DMX workers on entry to Ready and after commands.
+/// Apply the show's DMX settings before its first frame and after commands that can change them.
 fn sync_dmx_transports(world: &mut World) {
     world.run_schedule(nightfall_io::DmxTransportSync);
 }

@@ -173,7 +173,7 @@ fn world_swap_asset_mount_survives_failed_fixture_scan_and_autosave() {
     nightfall::set_nightfall_data_dir(None);
 }
 
-/// Staging and dropping B leaves A mounted. Only committing B switches both storage paths.
+/// Preparing show B leaves uploads and saves in A. Both move to B only if it opens.
 #[test]
 fn world_swap_asset_mount_changes_only_at_commit() {
     let _guard = crate::process_config_lock().lock().unwrap();
@@ -273,8 +273,8 @@ fn world_swap_asset_replacement_waits_for_commit() {
     nightfall::set_nightfall_data_dir(None);
 }
 
-/// Dropping an uncommitted new show leaves the name free. Closing the committed show
-/// releases its draft, so uploads cannot keep targeting a closed show.
+/// Abandoning a new show before it opens leaves its name free. Once the show
+/// opens and closes, its draft must stop accepting uploads.
 #[test]
 fn world_swap_asset_mount_follows_new_and_close() {
     let _guard = crate::process_config_lock().lock().unwrap();
@@ -316,8 +316,8 @@ fn world_swap_asset_mount_follows_new_and_close() {
     nightfall::set_nightfall_data_dir(None);
 }
 
-/// If another writer takes a case variant of the staged name, promotion must reject it
-/// without disturbing the newly created folder or the running show.
+/// If another process creates `race` while we create `Race`, leave its folder
+/// and the open show alone.
 #[test]
 fn world_swap_asset_promotion_rechecks_the_new_name() {
     let _guard = crate::process_config_lock().lock().unwrap();

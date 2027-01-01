@@ -362,12 +362,12 @@ struct PendingProbe {
 #[derive(Debug, Default, Resource)]
 struct PendingFollow(Option<PendingProbe>);
 
-/// The link must start with the same preferences that established the world's restrictions.
+/// Keep the settings that decided whether this computer can control the show until the backup link starts.
 #[derive(Resource)]
 struct PendingLinkPreferences(preferences::BackupPreferences);
 
-/// Resolve local ingress and output restrictions before Ready, without publishing a role
-/// or attaching a link. Startup connects the committed world to the process services.
+/// Decide whether this computer may accept commands and send DMX before the show
+/// is ready. Wait until startup to tell the other computer which role we have.
 pub fn apply_stored_backup_role(world: &mut World) {
     let (stored, error) = preferences::current(preferences::preferences_path().as_deref());
     let mut state = world.resource_mut::<BackupState>();
@@ -385,8 +385,8 @@ pub fn apply_stored_backup_role(world: &mut World) {
     world.insert_resource(PendingLinkPreferences(stored));
 }
 
-/// Connect the committed world to the backup link using the role resolved before Ready.
-/// Standalone users of the plugin can start without a world factory.
+/// Tell the other computer our role and connect to the primary if we are its backup.
+/// Read the settings here if the host did not already apply them.
 fn configure_backup_link(world: &mut World) {
     if !world.contains_resource::<PendingLinkPreferences>() {
         apply_stored_backup_role(world);

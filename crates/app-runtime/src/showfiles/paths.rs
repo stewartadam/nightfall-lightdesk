@@ -182,11 +182,6 @@ pub(super) fn library_showfile_draft_dir_path(name: Option<&str>) -> Result<Path
     showfile_draft_dir_path_in_root(&showfile_library_root_path()?, name)
 }
 
-/// Stores a newly created show with this computer's own showfiles.
-pub(crate) fn select_library_show_storage() {
-    nightfall::set_show_storage_failover(false);
-}
-
 /// Reject names already occupied by this computer's shows, including case variants.
 pub(super) fn validate_new_showfile_name(name: Option<&str>) -> Result<(), String> {
     validate_new_showfile_name_in_root(&showfile_library_root_path()?, name)

@@ -164,7 +164,7 @@ impl FixtureLibraryManager {
         self.set_show_assets(directory.as_deref().map(ShowAssets::at))
     }
 
-    /// Scan a candidate's private draft using the store that owns its manifest entries.
+    /// Read the fixture profiles that come with `show`, even while its draft is in a temporary folder.
     pub fn set_show_assets(&mut self, show: Option<ShowAssets>) -> Result<()> {
         if self.show.is_some() {
             self.show = show;

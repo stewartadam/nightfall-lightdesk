@@ -27,7 +27,7 @@ fn factory(allow_network_output: bool) -> WorldFactory {
     )
 }
 
-/// Target the disposable show without assuming where the operator keeps shows.
+/// Open the test show named Tour from `source`.
 fn load(source: &Path) -> WorldBootstrap {
     WorldBootstrap::Showfile {
         name: Some("Tour".into()),
@@ -40,14 +40,14 @@ struct FakeOutputs;
 
 #[cfg(all(feature = "artnet", feature = "sacn"))]
 impl FakeOutputs {
-    /// Intercept both protocols before either plugin can bind to the host.
+    /// Record Art-Net and sACN settings without opening network sockets.
     fn install() -> Self {
         nightfall_output_artnet::record_bindings(true);
         nightfall_output_sacn::record_bindings(true);
         Self
     }
 
-    /// Check the complete binding history since the previous assertion, including transient changes.
+    /// Check every interface selected since the last call, even one selected only briefly.
     fn expect(&self, expected: &[(bool, Option<String>)]) {
         assert_eq!(nightfall_output_artnet::record_bindings(true), expected);
         assert_eq!(nightfall_output_sacn::record_bindings(true), expected);
@@ -56,7 +56,7 @@ impl FakeOutputs {
 
 #[cfg(all(feature = "artnet", feature = "sacn"))]
 impl Drop for FakeOutputs {
-    /// Release the process-wide fakes even if an assertion unwinds.
+    /// Restore normal network output even if the test fails.
     fn drop(&mut self) {
         nightfall_output_artnet::record_bindings(false);
         nightfall_output_sacn::record_bindings(false);
@@ -115,8 +115,8 @@ fn show_swap_rejects_bad_snapshots_before_staging() {
     nightfall::set_nightfall_data_dir(None);
 }
 
-/// Discarding a staged close leaves both workers live. Committing it must empty their
-/// mailboxes without a render, even if the previous world tries to publish again.
+/// Cancelling a close keeps Art-Net and sACN running. Closing the show clears
+/// both outputs even if the old world sends more frames and the new one sends none.
 #[cfg(all(feature = "artnet", feature = "sacn"))]
 #[test]
 fn show_swap_close_revokes_output_without_rendering() {
@@ -202,7 +202,7 @@ fn show_swap_enters_ready_with_standby_policy() {
     nightfall::set_nightfall_data_dir(None);
 }
 
-/// Staging consumes the snapshot selected when reading the show, even if its file changes afterward.
+/// Load the show data already read from disk, even if the file changes before we build the world.
 #[test]
 fn show_swap_uses_the_snapshot_decoded_before_staging() {
     let (_guard, _root) = managed_show_fixture();
@@ -235,8 +235,7 @@ fn show_swap_uses_the_snapshot_decoded_before_staging() {
     nightfall::set_nightfall_data_dir(None);
 }
 
-/// A valid snapshot can still fail to install its draft. Neither output may be rebound to
-/// the host defaults while the old show keeps network DMX off.
+/// If the new draft cannot be installed, keep network DMX off as the open show requested.
 #[cfg(all(feature = "artnet", feature = "sacn"))]
 #[test]
 fn show_swap_late_failure_preserves_disabled_outputs_and_live_bindings() {
@@ -295,8 +294,8 @@ fn show_swap_late_failure_preserves_disabled_outputs_and_live_bindings() {
     nightfall::set_nightfall_data_dir(None);
 }
 
-/// A package scan can fail after decoding. Keep the live show silent, then activate the
-/// repaired show through the same transaction and check its mount before the first frame.
+/// If the new show's fixture scan fails, leave network DMX off. After fixing the files,
+/// check that the retry uses the new draft and settings before the first frame.
 #[cfg(all(feature = "fixture-library", feature = "artnet", feature = "sacn"))]
 #[test]
 fn show_swap_retries_a_failed_fixture_scan_without_enabling_network_output() {
@@ -375,8 +374,8 @@ fn show_swap_retries_a_failed_fixture_scan_without_enabling_network_output() {
     nightfall::set_nightfall_data_dir(None);
 }
 
-/// Warm-up must leave both network workers alone. The first render after activation must
-/// already see the selected interface, even when the settings did not change during staging.
+/// Reading the new show's settings must leave network output alone. Apply the chosen
+/// interface when the show opens, before either protocol can send its first frame.
 #[cfg(all(feature = "artnet", feature = "sacn"))]
 #[test]
 fn show_swap_configures_outputs_before_first_publication() {

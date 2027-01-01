@@ -231,8 +231,8 @@ fn publish_outgoing_draft_save_failure(bevy_app: &App, error: &str) {
     );
 }
 
-/// Finish the command through the retired world's command tracker after the swap.
-/// Send the result directly because that world will never run client output again.
+/// Tell clients the show changed successfully.
+/// The old world received the command and has no more frames in which to reply.
 pub(super) fn complete_and_publish_world_swap_success(
     retired: &mut App,
     request: &PendingWorldSwap,

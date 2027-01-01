@@ -59,7 +59,7 @@ pub(crate) fn opens_a_show(command: &ShowfileCommand) -> bool {
     )
 }
 
-/// A failed load must leave the pairing intact. Only a local show that has committed ends it.
+/// End the backup pairing only when a local show opens successfully.
 pub(crate) fn leave_for_committed_show(world: &mut World) -> Option<UiNotification> {
     if !world.contains_resource::<BackupState>()
         || !world.contains_resource::<nightfall_backup::ClosingCopiedShow>()

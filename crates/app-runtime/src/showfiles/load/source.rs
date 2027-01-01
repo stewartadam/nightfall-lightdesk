@@ -31,9 +31,12 @@ pub(crate) struct DecodedShowfile {
     pub(super) saved_id: Option<String>,
 }
 
-/// Read the requested revision, draft or standalone show and check its snapshot and asset
-/// versions. File integrity checks run separately in the showfile validation workflow.
-/// Never silently fall back to an older save when the newest one is unreadable.
+/// Read the show in `requested_dir` and check that this version of Nightfall can open it.
+/// For a show folder, use its newest save, or its draft if it has never been saved.
+/// Report an unreadable newest save so the operator can choose an earlier one.
+///
+/// Failure leaves the open show and its autosave destination intact.
+/// Checking the contents of each file is a separate step in the Open dialog.
 pub(crate) fn read_and_validate_showfile(requested_dir: &Path) -> Result<DecodedShowfile, String> {
     let mut source_dir = requested_dir.to_owned();
     let selected = if revisions::managed(requested_dir) {

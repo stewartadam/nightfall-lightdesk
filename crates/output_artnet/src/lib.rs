@@ -26,7 +26,7 @@ mod service;
 #[cfg(feature = "test-support")]
 pub use service::{ArtNetFrame, ArtNetOutputClient, record_bindings};
 
-/// Activate only the publisher installed by this world's output plugin.
+/// Let this world supply Art-Net frames if it has the Art-Net output plugin.
 pub fn activate_output(world: &World) {
     if let Some(client) = world.get_resource::<service::ArtNetOutputClient>() {
         client.activate();

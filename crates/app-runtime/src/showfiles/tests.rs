@@ -838,7 +838,7 @@ fn save_managed_show(name: &str, snapshot: &ShowfileSnapshot) -> std::path::Path
     replace_working_draft_with_saved_snapshot(&encoded, &draft, hash).unwrap();
     revisions::save(
         &saved,
-        &draft,
+        None,
         &encoded,
         hash,
         based_on,
@@ -1031,14 +1031,14 @@ fn library_copies_stay_recognized_across_opening_and_save_as() {
     nightfall::set_nightfall_data_dir(None);
 }
 
-/// A library copy made by a save that then fails is still known as one, so a later save drops it
-/// once the show stops using it.
+/// If an in-place save fails after copying a library file, the draft still remembers
+/// where the file came from. The next save can leave it out if the show no longer uses it.
 #[test]
 fn library_copies_stay_recognized_after_a_failed_save() {
     let (_guard, root) = managed_show_fixture();
     std::fs::create_dir_all(root.path().join("fx-modules")).unwrap();
     std::fs::write(root.path().join("fx-modules/sparkle.wasm"), "sparkle").unwrap();
-    let mut world = setup_world();
+    let mut world = setup_open_tour();
     world
         .resource_mut::<DataProvider<StoredFxModule>>()
         .extend([StoredFxModule {
@@ -1209,7 +1209,7 @@ fn file_with_an_unstorable_name_is_left_out_and_reported() {
     let encoded = super::snapshot::EncodedSnapshot::new(&snapshot).unwrap();
 
     let result =
-        revisions::save(&saved, &draft, &encoded, hash, None, 5, &Default::default()).unwrap();
+        revisions::save(&saved, None, &encoded, hash, None, 5, &Default::default()).unwrap();
     assert_eq!(result.left_out, ["fixtures/spot: v2.gdtf"]);
     let storage = revisions::open(&saved).unwrap();
     let (_, manifest) = storage.newest().unwrap();
@@ -1646,7 +1646,7 @@ fn history_reuses_audio_and_restores_the_selected_asset() {
         let hash = hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata).unwrap();
         let encoded = super::snapshot::EncodedSnapshot::new(snapshot).unwrap();
         replace_working_draft_with_saved_snapshot(&encoded, &draft, hash).unwrap();
-        revisions::save(&saved, &draft, &encoded, hash, None, 2, &Default::default()).unwrap();
+        revisions::save(&saved, None, &encoded, hash, None, 2, &Default::default()).unwrap();
         assert!(!draft.join(audio).exists());
     };
     save(&snapshot);
@@ -3003,6 +3003,103 @@ fn stored_edit(folder: &Path) -> Option<String> {
         Some(VariableValue::String(value)) => Some(value),
         _ => None,
     }
+}
+
+/// A draft saved under another name includes edits made since the last autosave.
+/// The new show keeps its files even after the original show is removed.
+#[test]
+fn named_draft_keeps_current_edits_and_its_own_files() {
+    let (_guard, _root) = managed_show_fixture();
+    let mut world = setup_open_tour();
+    let original = showfile_dir_path(Some("Tour")).unwrap();
+    let source = draft_dir_in_show(&original);
+    edit_show(&world, "earlier");
+    save_managed_show("Tour", &collect_snapshot(&mut world));
+    let file = "fixtures/spot.gdtf";
+    ShowAssets::at(&source).add(file, &b"profile"[..]).unwrap();
+
+    edit_show(&world, "latest");
+    let command = submit_showfile_command(
+        &mut world,
+        ShowfileCommand::SaveNamedDraftShowfile("Rehearsal".into()),
+    );
+    world.run_system_once(handle_events).unwrap();
+    assert_eq!(drain_succeeded_commands(&mut world), [command]);
+    let rehearsal = showfile_dir_path(Some("Rehearsal")).unwrap();
+    assert!(revisions::managed(&rehearsal));
+    let copy = draft_dir_in_show(&rehearsal);
+    assert_eq!(nightfall::active_show_data_dir().as_ref(), Some(&source));
+    assert_eq!(world.resource::<CurrentShowfile>().name(), Some("Tour"));
+    assert_eq!(stored_edit(&source).as_deref(), Some("earlier"));
+    edit_show(&world, "later");
+    world
+        .run_system_once(|mut draft: OpenShowDraft| draft.save_if_dirty())
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored_edit(&source).as_deref(), Some("later"));
+    std::fs::remove_dir_all(original).unwrap();
+    assert_eq!(stored_edit(&copy).as_deref(), Some("latest"));
+    assert_eq!(
+        std::fs::read(ShowAssets::at(&copy).path(file).unwrap()).unwrap(),
+        b"profile"
+    );
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// A failed Save As must preserve the destination's unsaved edits and leave the
+/// original show open. Only a successful retry switches to the local copy.
+#[test]
+fn save_as_leaves_failover_storage_only_after_the_save_succeeds() {
+    let (_guard, _root) = managed_show_fixture();
+    nightfall::set_show_storage_failover(true);
+    let mut world = setup_open_tour();
+    let original = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let target = library_showfile_dir_path(Some("Festival")).unwrap();
+    let existing = draft_dir_in_show(&target);
+    edit_show(&world, "unsaved destination edit");
+    let snapshot = collect_snapshot(&mut world);
+    let hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata).unwrap();
+    write_showfile_snapshot_with_manifest_to_dir(&snapshot, &existing, hash, None).unwrap();
+    // Let the draft finish, then fail when the save needs the revisions folder.
+    std::fs::write(target.join("revisions"), b"blocked").unwrap();
+    let pending = AssetUpload::begin();
+    edit_show(&world, "latest");
+    let save_as = ShowfileCommand::SaveNamedShowfile("Festival".into());
+    submit_showfile_command(&mut world, save_as.clone());
+    world.run_system_once(handle_events).unwrap();
+    assert!(drain_succeeded_commands(&mut world).is_empty());
+    assert_eq!(nightfall::active_show_data_dir().as_ref(), Some(&original));
+    assert_eq!(
+        stored_edit(&existing).as_deref(),
+        Some("unsaved destination edit")
+    );
+    assert!(nightfall::show_storage_is_failover());
+    assert_eq!(world.resource::<CurrentShowfile>().name(), Some("Tour"));
+    let file = "fixtures/spot.gdtf";
+    pending
+        .with_assets(|assets| assets.add(file, &b"profile"[..]))
+        .unwrap();
+    assert!(ShowAssets::at(&original).contains(file));
+
+    std::fs::remove_file(target.join("revisions")).unwrap();
+    world
+        .resource_mut::<Messages<CommandEnvelope<ShowfileCommand>>>()
+        .clear();
+    let retry = submit_showfile_command(&mut world, save_as);
+    world.run_system_once(handle_events).unwrap();
+    assert_eq!(drain_succeeded_commands(&mut world), [retry]);
+    assert!(!nightfall::show_storage_is_failover());
+    assert_eq!(
+        nightfall::active_show_data_dir(),
+        Some(draft_dir_in_show(&target))
+    );
+    assert_eq!(stored_edit(&target).as_deref(), Some("latest"));
+    assert!(ShowAssets::open_show().unwrap().contains(file));
+
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
 }
 
 /// A save writes the show as it was when the command ran, and answers the command only once the

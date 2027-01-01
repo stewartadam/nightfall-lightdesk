@@ -168,8 +168,8 @@ impl SwapOrchestrator {
         &mut self.active_app
     }
 
-    /// Replace the active app, then acknowledge success through the retired app's
-    /// command resources. If loading or mounting fails the caller handles the error.
+    /// Replace the open show, then call `acknowledge` on the old app because it
+    /// received the command. On failure, leave the old app running and return the error.
     pub fn swap_and_acknowledge(
         &mut self,
         factory: &WorldFactory,
@@ -180,7 +180,7 @@ impl SwapOrchestrator {
         self.commit(staged, acknowledge)
     }
 
-    /// A rejected checkout leaves the outgoing world untouched, including its lifecycle state.
+    /// Switch to `staged` only if its draft can be installed. Otherwise keep the current show running.
     pub(crate) fn commit(
         &mut self,
         staged: StagedWorld,
@@ -190,7 +190,7 @@ impl SwapOrchestrator {
         Ok(self.replace(incoming, acknowledge))
     }
 
-    /// Keep command resources alive through acknowledgement, then return the retired world.
+    /// Keep the old app alive long enough to reply to the command that opened the new show.
     fn replace(&mut self, mut incoming: App, acknowledge: impl FnOnce(&mut App)) -> App {
         ensure_runtime_resources(&mut incoming);
         let mut previous = std::mem::replace(&mut self.active_app, incoming);

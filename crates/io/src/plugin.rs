@@ -34,7 +34,7 @@ pub struct IoStateSync;
 #[derive(bevy_ecs::schedule::ScheduleLabel, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ApplyIoSettings;
 
-/// Reconcile the active world's settings on Ready and after later command batches.
+/// Update the DMX outputs when a show opens and after commands change its settings.
 #[derive(bevy_ecs::schedule::ScheduleLabel, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DmxTransportSync;
 

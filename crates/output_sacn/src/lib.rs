@@ -28,7 +28,7 @@ mod service;
 #[cfg(feature = "test-support")]
 pub use service::{SacnFrame, SacnOutputClient, record_bindings};
 
-/// Activate only the publisher installed by this world's output plugin.
+/// Let this world supply sACN frames if it has the sACN output plugin.
 pub fn activate_output(world: &World) {
     if let Some(client) = world.get_resource::<service::SacnOutputClient>() {
         client.activate();
@@ -40,7 +40,7 @@ pub mod prelude {
     pub use crate::{OutputSacnPlugin, activate_output};
 }
 
-/// Make the current worker's CID available to input loopback filtering before rendering.
+/// Give sACN input our source ID so it can ignore packets we sent ourselves.
 fn sync_sacn_output_identity(
     sacn_client: Option<Res<service::SacnOutputClient>>,
     sacn_output_identity: Option<ResMut<SacnOutputIdentity>>,

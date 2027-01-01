@@ -108,7 +108,7 @@ pub struct SacnOutputClient {
 }
 
 impl SacnOutputClient {
-    /// Transfer publication rights at world commit without waiting for a render.
+    /// Stop sending the previous show's sACN frames as soon as the show changes.
     pub(crate) fn activate(&self) {
         self.publisher.activate();
     }
@@ -194,7 +194,7 @@ impl SacnOutputClient {
 /// Destinations of each registered universe, retained until the stream ends.
 type DestinationsByUniverse = BTreeMap<u16, Vec<SocketAddr>>;
 
-/// A binding can be replaced between ticks, before the worker observes an empty batch.
+/// Keep track of receivers to notify if the socket closes before the next send.
 struct BoundSource {
     source: SacnSource,
     streams: DestinationsByUniverse,
@@ -407,7 +407,7 @@ fn send_sync_packets(
     }
 }
 
-/// Resolve the receiver that needs termination when this route disappears.
+/// Find the receiver to notify when the show stops sending this universe.
 fn frame_destination(frame: &SacnFrame, port: u16) -> Result<SocketAddr, SacnError> {
     match frame.unicast_ip {
         Some(ip) => Ok(SocketAddr::new(ip.into(), port)),

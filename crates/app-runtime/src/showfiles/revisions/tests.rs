@@ -69,7 +69,7 @@ fn migrate_the_real_schema_19_demo_and_preserve_original_bytes() {
     assert_eq!(restored.metadata.showfile_version, CURRENT_SHOWFILE_VERSION);
     restored.metadata = current_showfile_metadata();
     let encoded = EncodedSnapshot::new(&restored).unwrap();
-    let saved = publish_snapshot(&mut storage, &encoded, "state", assets, None, 0).unwrap();
+    let saved = publish_snapshot(&mut storage, &encoded, "state", assets, None, 0, None).unwrap();
     assert_eq!(storage.saved().len(), 3);
     assert_eq!(
         storage.manifest(&saved).unwrap().showfile_version,

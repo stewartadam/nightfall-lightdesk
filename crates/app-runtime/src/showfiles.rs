@@ -6,8 +6,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-//! Read, save and replace shows. Loading selects a snapshot and stages its working draft.
-//! The native host mounts that draft only when the incoming world takes over.
+//! Open and save shows. When loading a show, keep uploads and autosaves pointed
+//! at the open show until the new one has loaded successfully.
 
 #[cfg(test)]
 use std::path::Path;
@@ -70,9 +70,7 @@ pub(crate) use conversion::convert_library_unattended;
 #[cfg(test)]
 use draft::normalize_clean_snapshot_hash_metadata;
 pub(crate) use draft::{DraftSaveOutcome, OpenShowDraft, stage_new_show_draft};
-use draft::{
-    ensure_draft_mounted_for_save, remove_draft_showfile, replace_working_draft_with_saved_snapshot,
-};
+use draft::{remove_draft_showfile, replace_working_draft_with_saved_snapshot};
 pub(crate) use draft_mount::PendingDraftMount;
 pub use draft_status::DraftSaveStatus;
 pub use draft_status::draft_save_failure;

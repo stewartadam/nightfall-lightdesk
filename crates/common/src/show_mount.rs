@@ -6,9 +6,12 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-//! Track the active draft and keep uploads bound to the show that accepted them.
+//! Track which draft receives uploads and autosaves when the operator switches shows.
 
-use std::{path::PathBuf, sync::RwLock};
+use std::{
+    path::PathBuf,
+    sync::{RwLock, RwLockWriteGuard},
+};
 
 use crate::{failover_data_dir, showfile_library_dir};
 
@@ -28,17 +31,17 @@ static SHOW_MOUNT: RwLock<ShowMount> = RwLock::new(ShowMount {
     generation: 0,
 });
 
-/// Identifies one opening of a show, even if a later mount reuses the same path.
+/// Identifies the show that accepted an upload. Reopening the same folder gives it a new token.
 #[derive(Clone, Copy)]
 pub struct ShowMountToken(u64);
 
 impl ShowMountToken {
-    /// Capture the current mount generation without blocking a later switch.
+    /// Remember which show is open while the server receives the file.
     pub fn current() -> Self {
         Self(SHOW_MOUNT.read().unwrap().generation)
     }
 
-    /// Reject a closed or replaced show, then hold the draft in place for the write.
+    /// Run `write` in the original draft if the show is still open. A switch waits for `write` to finish.
     pub fn with_draft_dir<T>(
         self,
         write: impl FnOnce(&std::path::Path) -> std::io::Result<T>,
@@ -59,20 +62,32 @@ impl ShowMountToken {
     }
 }
 
-/// Wait for active upload writes, run `install`, then publish the draft path and failover flag.
-/// On failure the previous mount and its pending uploads remain valid.
-pub fn install_show_mount(
-    path: Option<PathBuf>,
-    failover: bool,
-    install: impl FnOnce() -> Result<(), String>,
-) -> Result<(), String> {
-    let _switch = UPLOAD_GATE.write().unwrap();
-    install()?;
-    let mut mount = SHOW_MOUNT.write().unwrap();
-    mount.path = path;
-    mount.failover = failover;
-    mount.generation += 1;
-    Ok(())
+/// Prevents uploads from writing while the app copies or replaces the open draft.
+/// If the operation fails, dropping this guard lets uploads continue on the original show.
+#[must_use = "hold this guard until the storage switch is complete"]
+pub struct PausedUploads {
+    _guard: RwLockWriteGuard<'static, ()>,
+}
+
+/// Wait for uploads already writing to finish. Other uploads can receive data
+/// while the caller copies files, but must wait to write it.
+pub fn pause_asset_uploads() -> PausedUploads {
+    PausedUploads {
+        _guard: UPLOAD_GATE.write().unwrap(),
+    }
+}
+
+impl PausedUploads {
+    /// Send future uploads to the draft at `path`, or reject them if the show closed.
+    /// With `failover` set, future saves go to the backup pair's folder. Otherwise
+    /// they go to the local library. Unfinished uploads from the previous show
+    /// cannot write to this draft, even if the two shows use the same path.
+    pub fn switch_show_storage(self, path: Option<PathBuf>, failover: bool) {
+        let mut mount = SHOW_MOUNT.write().unwrap();
+        mount.path = path;
+        mount.failover = failover;
+        mount.generation += 1;
+    }
 }
 
 /// Standalone tools use the default data folder without mounting a named show.
@@ -80,11 +95,8 @@ fn default_show_directory() -> Option<PathBuf> {
     showfile_library_dir().map(|shows| shows.join(crate::constants::SHOW_DATA_DIR))
 }
 
-/// Returns the mounted show data directory used for showfile-scoped runtime assets.
-///
-/// The backend normally points this at a working draft folder so browser-side
-/// asset uploads and object snapshots cannot mutate the canonical saved
-/// showfile folder until the user explicitly saves.
+/// Return the open show's draft folder. Tools that run without an open show
+/// use the default show folder. Uploads require an open show.
 pub fn active_show_data_dir() -> Option<PathBuf> {
     SHOW_MOUNT
         .read()
@@ -94,20 +106,14 @@ pub fn active_show_data_dir() -> Option<PathBuf> {
         .or_else(default_show_directory)
 }
 
-/// Sets the mounted show data directory for showfile-scoped runtime assets.
+/// Use `path` as the working draft without changing where saves go.
 pub fn set_active_show_data_dir(path: impl Into<PathBuf>) {
-    let _switch = UPLOAD_GATE.write().unwrap();
-    let mut mount = SHOW_MOUNT.write().unwrap();
-    mount.path = Some(path.into());
-    mount.generation += 1;
+    pause_asset_uploads().switch_show_storage(Some(path.into()), show_storage_is_failover());
 }
 
 /// Clears the mounted show data directory override and returns to the default show folder.
 pub fn clear_active_show_data_dir() {
-    let _switch = UPLOAD_GATE.write().unwrap();
-    let mut mount = SHOW_MOUNT.write().unwrap();
-    mount.path = None;
-    mount.generation += 1;
+    pause_asset_uploads().switch_show_storage(None, show_storage_is_failover());
 }
 
 /// Returns the folder that holds the open show's saved copy, working draft and backups. Use the
@@ -154,8 +160,8 @@ mod tests {
         clear_active_show_data_dir();
     }
 
-    /// Installation excludes uploads without holding the mount metadata lock during disk I/O.
-    /// A failed install leaves the original upload valid.
+    /// While uploads wait, readers can still find the open show. An upload can finish
+    /// if the switch is abandoned, but cannot write to the next show.
     #[test]
     fn installation_preserves_read_access_and_only_invalidates_uploads_on_success() {
         let _guard = MOUNT_TEST.lock().unwrap();
@@ -163,15 +169,14 @@ mod tests {
         let next = Some(PathBuf::from("next"));
         set_active_show_data_dir(original.clone());
         let upload = super::ShowMountToken::current();
-        let error = super::install_show_mount(next.clone(), true, || {
+        {
+            let _uploads = pause_asset_uploads();
             let mount = super::SHOW_MOUNT
                 .try_read()
                 .expect("mount must remain readable");
             assert_eq!(mount.path.as_ref(), Some(&original));
             assert!(super::UPLOAD_GATE.try_read().is_err());
-            Err("install failed".into())
-        });
-        assert!(error.is_err());
+        }
         upload
             .with_draft_dir(|path| {
                 assert_eq!(path, original);
@@ -179,7 +184,7 @@ mod tests {
                 Ok(())
             })
             .unwrap();
-        super::install_show_mount(next.clone(), false, || Ok(())).unwrap();
+        pause_asset_uploads().switch_show_storage(next.clone(), false);
         assert_eq!(active_show_data_dir(), next);
         assert!(
             upload

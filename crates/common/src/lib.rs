@@ -33,9 +33,9 @@ pub mod partial_result;
 pub mod playback_speed;
 mod show_mount;
 pub use show_mount::{
-    ShowMountToken, active_show_data_dir, clear_active_show_data_dir, install_show_mount,
-    set_active_show_data_dir, set_show_storage_failover, show_storage_is_failover,
-    show_storage_root,
+    PausedUploads, ShowMountToken, active_show_data_dir, clear_active_show_data_dir,
+    pause_asset_uploads, set_active_show_data_dir, set_show_storage_failover,
+    show_storage_is_failover, show_storage_root,
 };
 pub mod spanned_selection;
 pub mod spatial_projection;
@@ -93,7 +93,7 @@ pub mod prelude {
     };
     pub use crate::value_source::ValueSource;
     pub use crate::variables::VariableValue;
-    pub use crate::{ShowMountToken, SimpleUuid, install_show_mount};
+    pub use crate::{PausedUploads, ShowMountToken, SimpleUuid, pause_asset_uploads};
 }
 
 use serde::{Deserialize, Serialize};

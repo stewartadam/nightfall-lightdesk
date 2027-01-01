@@ -50,7 +50,7 @@ pub enum WorldBootstrap {
     },
 }
 
-/// The initial contents of a world, with any on-disk snapshot already decoded.
+/// What to put in the new world, including the show data already read from disk.
 pub(super) enum ResolvedBootstrap {
     New {
         name: Option<String>,
@@ -63,7 +63,7 @@ pub(super) enum ResolvedBootstrap {
 }
 
 impl WorldBootstrap {
-    /// Read any requested show before constructing plugins for the incoming world.
+    /// Read the requested show first so a damaged file fails before any plugins start.
     pub(super) fn resolve(self) -> Result<ResolvedBootstrap, String> {
         Ok(match self {
             Self::Empty { showfile_name } => ResolvedBootstrap::New {
@@ -82,7 +82,7 @@ impl WorldBootstrap {
     }
 }
 
-/// Revoke the old publishers even if the new world never renders a frame.
+/// Stop sending the old show's DMX when switching shows or returning to the welcome screen.
 pub(super) fn activate_dmx_publishers(_app: &App) {
     #[cfg(feature = "artnet")]
     nightfall_output_artnet::activate_output(_app.world());
@@ -92,7 +92,7 @@ pub(super) fn activate_dmx_publishers(_app: &App) {
     nightfall_output_usb::activate_usb_output(_app.world());
 }
 
-/// An inactive app and its pending draft. Dropping them leaves the running show in place.
+/// A new world and its draft, ready to replace the open show if loading succeeds.
 pub(super) struct StagedWorld {
     pub(super) app: App,
     draft_mount: Option<PendingDraftMount>,
@@ -100,8 +100,8 @@ pub(super) struct StagedWorld {
 }
 
 impl StagedWorld {
-    /// Mount any pending draft, apply the backup role and transfer DMX output before entering Ready.
-    /// Closing a show clears the mount and leaves the new app waiting for a show.
+    /// Start using the new draft and apply the backup settings before the new world
+    /// can send DMX. Closing a show stops the old output and leaves no draft open.
     pub(super) fn activate(mut self, outgoing: Option<&mut App>) -> Result<App, String> {
         let opens_local_show = self
             .draft_mount
@@ -118,7 +118,7 @@ impl StagedWorld {
                 library.follow_show(&_draft_dir);
             }
         } else if !self.opens_show {
-            nightfall::install_show_mount(None, false, || Ok(()))?;
+            nightfall::pause_asset_uploads().switch_show_storage(None, false);
         }
         if opens_local_show
             && let Some(previous) = outgoing
@@ -218,13 +218,13 @@ impl WorldFactory {
         self
     }
 
-    /// Build and activate the first world with its output policy. Unnamed sample worlds
-    /// defer mounting their bundled media until the native host starts the session.
+    /// Build the first world and decide whether it may send DMX. For an unnamed
+    /// sample show, the host installs its bundled media just before starting the app.
     pub fn build(&self, bootstrap: WorldBootstrap) -> Result<App, String> {
         self.stage(bootstrap.resolve()?)?.activate(None)
     }
 
-    /// Populate the incoming world and apply its I/O settings without starting runtime services.
+    /// Load the new show and its I/O settings without starting listeners or changing DMX output.
     pub(super) fn stage(&self, bootstrap: ResolvedBootstrap) -> Result<StagedWorld, String> {
         let mut bevy_app = init_bevy_with_transport_policy(
             self.log_config.clone(),
@@ -255,7 +255,7 @@ impl WorldFactory {
         })
     }
 
-    /// Prepare private files alongside the world, without changing the active mount.
+    /// Fill the new world and return the draft to use if the show opens.
     fn populate_world(
         &self,
         bevy_app: &mut App,
@@ -371,8 +371,8 @@ pub(super) fn initial_world_bootstrap(should_seed_sample_data: bool) -> WorldBoo
     }
 }
 
-/// Add default masters and stage a named show's first draft. Unnamed sample worlds
-/// keep their media source until the host starts the runtime.
+/// Add the default masters and prepare the first draft of a named show.
+/// For an unnamed sample show, remember where to find the audio when the app starts.
 fn initialize_new_show(
     app: &mut App,
     showfile_name: Option<&str>,

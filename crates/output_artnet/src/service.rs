@@ -92,7 +92,7 @@ pub struct ArtNetOutputClient {
 }
 
 impl ArtNetOutputClient {
-    /// Transfer publication rights at world commit without waiting for a render.
+    /// Stop sending the previous show's Art-Net frames as soon as the show changes.
     pub(crate) fn activate(&self) {
         self.publisher.activate();
     }

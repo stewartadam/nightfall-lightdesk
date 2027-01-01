@@ -6,7 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-//! Select the incoming show's storage without changing the active show's mount.
+//! Choose the draft that uploads and autosaves will use if the show opens.
 
 use std::path::PathBuf;
 
@@ -15,13 +15,14 @@ use nightfall_showfile_storage::PreparedDraft;
 
 use super::{ShowfileSnapshot, assets::remove_unreferenced_assets, paths::*};
 
-/// The draft to mount if the world becomes active. Dropping it leaves the current mount intact.
+/// The draft to use once the show opens. Until then the open show keeps its
+/// own draft, even when the two shows have the same name.
 pub(crate) struct PendingDraftMount {
     pub(crate) failover: bool,
     action: DraftAction,
 }
 
-/// Resuming reuses a draft in place. Creating a show or opening a save installs a private copy.
+/// Opening a draft reuses its files. Opening a save or a new show replaces the draft.
 enum DraftAction {
     Resume {
         target: PathBuf,
@@ -31,7 +32,8 @@ enum DraftAction {
 }
 
 impl PendingDraftMount {
-    /// Keep files that undo might still need until the load succeeds.
+    /// Open the existing draft at `target`. Keep `snapshot` so we can remove unused files
+    /// after the show opens. Until then the current show's undo history may need them.
     pub(super) fn resume(target: PathBuf, failover: bool, snapshot: &ShowfileSnapshot) -> Self {
         Self {
             failover,
@@ -42,7 +44,7 @@ impl PendingDraftMount {
         }
     }
 
-    /// Take ownership of a new or replacement draft until the host mounts it.
+    /// Keep the new draft in its temporary folder until the show opens.
     pub(super) fn from_staged_draft(draft: PreparedDraft, failover: bool) -> Self {
         Self {
             failover,
@@ -50,7 +52,7 @@ impl PendingDraftMount {
         }
     }
 
-    /// Read the candidate's assets during fixture scanning.
+    /// Give the fixture library access to the new show's files before the show opens.
     #[cfg(feature = "fixture-library")]
     pub(super) fn assets(&self) -> ShowAssets {
         match &self.action {
@@ -69,18 +71,20 @@ impl PendingDraftMount {
         }
     }
 
-    /// Install the staged files or prune a resumed draft, then switch the active directory
-    /// and failover setting together. Cleanup errors leave extra files in the resumed draft.
+    /// Make this draft the one uploads and autosaves use. Replace the old draft
+    /// on disk only if we made a new one. When reopening an existing draft,
+    /// remove files the show no longer uses. A cleanup failure leaves them in place.
     pub(crate) fn mount(self) -> Result<PathBuf, String> {
         let target = self.draft_dir();
-        nightfall::install_show_mount(Some(target.clone()), self.failover, || match self.action {
+        let uploads = nightfall::pause_asset_uploads();
+        match self.action {
             DraftAction::Install(draft) => {
                 if draft.creates_show() && !self.failover {
                     validate_new_showfile_name(Some(&showfile_name_from_dir(draft.show_dir())?))?;
                 }
                 draft
                     .commit()
-                    .map_err(|error| format!("Cannot install show: {error}"))
+                    .map_err(|error| format!("Cannot install show: {error}"))?;
             }
             DraftAction::Resume { snapshot, .. } => {
                 if let Err(error) = remove_unreferenced_assets(&snapshot, &ShowAssets::at(&target))
@@ -89,9 +93,9 @@ impl PendingDraftMount {
                         "Opened the draft with unused assets because cleanup failed: {error}"
                     );
                 }
-                Ok(())
             }
-        })?;
+        }
+        uploads.switch_show_storage(Some(target.clone()), self.failover);
         Ok(target)
     }
 }
