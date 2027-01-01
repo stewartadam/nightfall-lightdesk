@@ -52,24 +52,20 @@ pub(super) fn showfile_name_stem(name: Option<&str>) -> Result<String, String> {
     let Some(Component::Normal(filename)) = components.next() else {
         return Err(format!("invalid showfile name: {name}"));
     };
-    if components.next().is_some() {
+    if components.next().is_some() || name.contains(['/', '\\', '\0']) {
         return Err(format!("invalid showfile name: {name}"));
     }
 
     let filename = filename
         .to_str()
         .ok_or_else(|| format!("invalid showfile name: {name}"))?;
-    if filename.contains('/') || filename.contains('\\') {
-        return Err(format!("invalid showfile name: {name}"));
-    }
-
     let extension = format!(".{SHOWFILE_FOLDER_EXTENSION}");
     let stem = if let Some(stem) = filename.strip_suffix(&extension) {
         stem
     } else {
         filename
     };
-    if stem.trim().is_empty() {
+    if stem.trim().is_empty() || matches!(stem.trim(), "." | "..") {
         return Err(format!("invalid showfile name: {name}"));
     }
 
@@ -184,6 +180,19 @@ pub(crate) fn select_library_show_storage() {
     nightfall::set_show_storage_failover(false);
 }
 
+/// An explicit save can append to the named show, but must never create a case variant.
+pub(super) fn validate_save_name(name: Option<&str>) -> Result<(), String> {
+    let root = showfile_library_root_path()?;
+    if let Some(existing) = existing_show_name(&root, name)?
+        && existing != showfile_name_stem(name)?
+    {
+        return Err(format!(
+            "A show named \"{existing}\" already exists. Use its exact spelling."
+        ));
+    }
+    Ok(())
+}
+
 /// Reject names already occupied by this computer's shows, including case variants.
 pub(super) fn validate_new_showfile_name(name: Option<&str>) -> Result<(), String> {
     validate_new_showfile_name_in_root(&showfile_library_root_path()?, name)
@@ -194,22 +203,32 @@ pub(super) fn validate_new_showfile_name_in_root(
     root: &Path,
     name: Option<&str>,
 ) -> Result<(), String> {
+    if let Some(existing) = existing_show_name(root, name)? {
+        return Err(format!(
+            "A show named \"{existing}\" already exists. Choose a different name."
+        ));
+    }
+    Ok(())
+}
+
+/// A damaged show still occupies its name. Only a complete scan can establish absence.
+pub(super) fn existing_show_name(
+    root: &Path,
+    name: Option<&str>,
+) -> Result<Option<String>, String> {
     let folder = showfile_folder_name(name)?.to_lowercase();
     let entries = match std::fs::read_dir(root) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(format!("Cannot check existing show names: {error}")),
     };
     for entry in entries {
         let entry = entry.map_err(|error| format!("Cannot check existing show names: {error}"))?;
         if entry.file_name().to_string_lossy().to_lowercase() == folder {
-            return Err(format!(
-                "A show named \"{}\" already exists. Choose a different name.",
-                showfile_name_stem(name)?
-            ));
+            return showfile_name_from_dir(&entry.path()).map(Some);
         }
     }
-    Ok(())
+    Ok(None)
 }
 
 /// Return the first of `name`, `name (2)`, `name (3)` and so on that no show in `root` uses.

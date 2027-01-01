@@ -11,7 +11,7 @@ import type {
   AvailableShowfilesResponse,
   PendingShowfileConversion,
 } from "../../../features/showfile";
-import { getBackendUrl } from "../../../lib/api";
+import { apiUrl } from "../../../lib/api";
 import {
   connectionStatus,
   EngineRuntimeStatus,
@@ -89,7 +89,7 @@ function askForConversion(
 
 /** Fetches the shows the backend can open, with what waits in the trash or for conversion. */
 async function fetchAvailableShowfiles(): Promise<AvailableShowfilesResponse> {
-  const response = await fetch(`${getBackendUrl()}/api/showfiles`);
+  const response = await fetch(apiUrl("/showfiles"));
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return (await response.json()) as AvailableShowfilesResponse;
 }

@@ -49,7 +49,8 @@ The server answers these routes:
 |------|-------|-------------|
 | `/ws` | `websocket` crate | The websocket endpoint. All commands, updates, and state frames use it. |
 | `/api/pairing` and `/api/pairing/pin` | `websocket` crate | Pairing status, PIN entry, and PIN management for devices on the network. |
-| `/api/showfiles/...` | `app-runtime` | Showfile listing, name validation, export, drafts, board button image uploads, and files inside the current showfile. |
+| `/api/v1/showfiles`, `/api/v1/showfile-library/...` and `/api/v1/current-showfile/export` | `app-runtime` | [Show discovery, validation, draft metadata, conversion, restore and export](showfiles.md). |
+| `/api/showfiles/current/...` | `app-runtime` | Board button image uploads, mounted files and the live replication fingerprint. |
 | `/api/showfiles/current/timeline-audio/{timeline_uid}` | `timeline` | Audio for a timeline. |
 | `/api/mesh/...` and `/api/gdtf-wheel/...` | `fixture-library` | 3D meshes and wheel images from fixture profiles. |
 | `/api/object-model/{object_path}` | `object-library` | 3D models for scene objects. |

@@ -102,6 +102,12 @@ pub fn handle_events(
                         }
                     };
                 let is_current_name = showfile_name.as_deref() == current_showfile.name();
+                if !is_current_name
+                    && let Err(error) = super::paths::validate_save_name(showfile_name.as_deref())
+                {
+                    fail_showfile_command(&mut saver.responder, event.command_id, error);
+                    continue;
+                }
                 // Saving a failover pair's show under a new name makes it one of this
                 // computer's own showfiles.
                 let leaves_failover_storage =

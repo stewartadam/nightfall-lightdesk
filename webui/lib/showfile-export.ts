@@ -6,7 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { getBackendUrl } from "./api";
+import { apiUrl, decodeApiProblem } from "./api";
 import type { ShowfileExportPolicy } from "./showfile-export-options";
 import { isTauriRuntime } from "./tauri";
 
@@ -38,16 +38,16 @@ export async function exportShowfile(
     const { invoke } = await import("@tauri-apps/api/core");
     return invoke<ShowfileExportResult | null>("export_showfile", options);
   }
-  const response = await fetch(
-    `${getBackendUrl()}/api/showfiles/current/export`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(options),
-    },
-  );
+  const response = await fetch(apiUrl("/current-showfile/export"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(options),
+  });
   if (!response.ok)
-    throw new Error((await response.text()) || "Could not export showfile.");
+    throw new Error(
+      (await decodeApiProblem(response))?.detail ||
+        "Could not export showfile.",
+    );
   const blob = await response.blob();
   const path = `${exportName}.nightfall-show.zip`;
   const url = URL.createObjectURL(blob);

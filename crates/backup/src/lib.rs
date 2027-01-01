@@ -58,7 +58,7 @@ pub const LIVE_STATE_PATH: &str = "/api/backup/live-state";
 pub const LIVE_STATE_WAIT_HEADER: &str = "x-nightfall-capture-wait-ms";
 
 /// Primary route that exports its live show as an archive.
-pub const SHOWFILE_EXPORT_PATH: &str = "/api/showfiles/current/export";
+pub const SHOWFILE_EXPORT_PATH: &str = "/current-showfile/export";
 
 /// Primary route a backup long-polls for the commands the primary forwards as they happen.
 pub const FORWARDED_COMMANDS_PATH: &str = "/api/backup/commands";
