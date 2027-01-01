@@ -34,12 +34,13 @@ Private GitHub repository
 
 ## Consequences
 
-If you sync your own issues through Claude Code, consider using a branch
-like `refs/heads/beads-data` in your private repository. The
-[cloud hook](../../.claude/hooks/cloud-session-start.sh) expects that name.
+To sync your own issues in Claude Code cloud, set `BD_SYNC_REMOTE` to the
+Dolt URL of your private Git repository. The
+[cloud hook](../../.claude/hooks/cloud-session-start.sh) expects the
+database on `refs/heads/beads-data`.
 
 - `bd bootstrap` in Beads 1.4.2 only checks the default ref and can create
-  an empty database. The hook passes `BD_SYNC_REMOTE` to `dolt clone --ref`.
+  an empty database. The hook selects the branch with `dolt clone --ref`.
   Dolt saves the URL and ref in the clone, so subsequent pulls and pushes
   work without `.beads/config.yaml`.
 - The [end-of-turn hook](../../.claude/hooks/beads-push.sh) also uses the
