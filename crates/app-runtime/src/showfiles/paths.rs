@@ -12,12 +12,12 @@ use std::path::{Component, Path, PathBuf};
 pub(super) const SHOWFILE_DRAFT_DIR: &str = nightfall_showfile_storage::DRAFT_DIR;
 pub(super) const SHOWFILE_TRASH_DIR: &str = "trash";
 pub(super) const SHOWFILE_FOLDER_EXTENSION: &str = "nightfall-show";
-pub(super) const SHOWFILE_SNAPSHOT_FILENAME: &str = "showfile.json";
-pub(super) const SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME: &str = "showfile.json.gz";
-pub(super) const SHOWFILE_MANIFEST_FILENAME: &str = nightfall_showfile_storage::MANIFEST;
-/// Manifest file name that earlier versions wrote beside the show data.
-pub(super) const EARLIER_SHOWFILE_MANIFEST_FILENAME: &str = "showfile-manifest.json";
-pub(super) const LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME: &str = "metadata.json";
+#[cfg(test)]
+pub(super) use nightfall_showfile_storage::MANIFEST as SHOWFILE_MANIFEST_FILENAME;
+pub(super) use nightfall_showfile_storage::{
+    SHOWFILE_SNAPSHOT_FILENAME, SNAPSHOT as SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME,
+    showfile_snapshot_path_in_dir,
+};
 pub(super) const DEFAULT_SHOWFILE_NAME: &str = "default";
 
 /// Normalize a loaded showfile name for active runtime state.
@@ -116,16 +116,6 @@ pub(super) fn draft_destination_for_load(
         Ok((showfile_draft_dir_path_in_root(&root, name)?, true))
     } else {
         Ok((library_showfile_draft_dir_path(name)?, false))
-    }
-}
-
-/// Resolve the stored gzip snapshot, or the plain JSON interchange snapshot in a show folder.
-pub(super) fn showfile_snapshot_path_in_dir(path: &Path) -> PathBuf {
-    let compressed = path.join(SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME);
-    if compressed.exists() {
-        compressed
-    } else {
-        path.join(SHOWFILE_SNAPSHOT_FILENAME)
     }
 }
 

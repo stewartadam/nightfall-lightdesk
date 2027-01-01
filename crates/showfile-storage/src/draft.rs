@@ -15,7 +15,7 @@ use std::{
 
 use tempfile::TempDir;
 
-use crate::{AssetStore, DRAFT_DIR, ShowStorageWriter, disk::directory};
+use crate::{AssetStore, DRAFT_DIR, RevisionContents, ShowStorageWriter, disk::directory};
 
 /// A draft being written for `show`. For an existing show, only the draft folder
 /// will be replaced. For a new show, the temporary folder holds both the draft
@@ -27,6 +27,52 @@ pub struct PreparedDraft {
 }
 
 impl PreparedDraft {
+    /// Stage a compressed snapshot and its references without touching the mounted draft.
+    /// Reuse files in the same show and copy them into a different show's store.
+    /// Report unavailable files so the caller can warn and still open the rest of the show.
+    pub fn stage_contents(
+        &self,
+        source: &AssetStore,
+        contents: RevisionContents<impl AsRef<[u8]>>,
+        state_hash: u64,
+        same_show: bool,
+    ) -> Result<Vec<(String, io::Error)>, String> {
+        use std::io::Write;
+
+        let folder = self.staging_dir();
+        fs::create_dir(&folder).map_err(|e| e.to_string())?;
+        let mut missing = Vec::new();
+        let store_files = || -> io::Result<()> {
+            crate::manifest::check_names(&contents.assets)?;
+            let store = AssetStore::new(self.asset_store_root()).lock()?;
+            let mut assets = crate::Assets::new();
+            for (name, asset) in contents.assets {
+                let path = match source.path(&asset) {
+                    Ok(path) => path,
+                    Err(error) => {
+                        missing.push((name, error));
+                        continue;
+                    }
+                };
+                let stored = if same_show {
+                    store.path(&asset)?;
+                    asset
+                } else {
+                    let mut copy = store.put_file(&name, &path)?;
+                    copy.library_copy = asset.library_copy;
+                    copy
+                };
+                assets.insert(name, stored);
+            }
+            crate::set_folder_assets(&folder, &assets)
+        };
+        store_files().map_err(|e| e.to_string())?;
+        crate::write_folder_snapshot(&folder, state_hash, Some(state_hash), true, |file| {
+            file.write_all(contents.snapshot.as_ref())
+        })?;
+        Ok(missing)
+    }
+
     /// Make room for a draft of `show` when opening a save or copying another show.
     /// The caller writes the show data and chooses which files the draft uses.
     pub fn for_checkout(show: &Path) -> io::Result<Self> {

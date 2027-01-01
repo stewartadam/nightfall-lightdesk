@@ -127,7 +127,7 @@ pub(crate) struct ManifestVersion {
 
 /// Reject asset names that could lead outside the folder they are extracted into, and stored
 /// names that could lead outside the assets folder.
-pub fn check_names(assets: &Assets) -> io::Result<()> {
+pub(crate) fn check_names(assets: &Assets) -> io::Result<()> {
     if !assets.keys().all(|name| storable_name(name)) {
         return Err(invalid("unsafe asset name"));
     }
@@ -169,7 +169,7 @@ pub(crate) fn read_manifest(folder: &Path, id: &str) -> io::Result<Manifest> {
 }
 
 /// Entry of a draft's manifest that lists the assets it uses, by the names the show uses for them.
-pub const ASSETS_KEY: &str = "assets";
+pub(crate) const ASSETS_KEY: &str = "assets";
 
 /// A manifest as the JSON object it is stored as.
 pub type ManifestFields = serde_json::Map<String, serde_json::Value>;
@@ -194,10 +194,11 @@ pub fn read_folder_manifest(root: &Path) -> io::Result<ManifestFields> {
 /// Change the manifest of the plain show folder `root` and replace the file in one step, so a reader
 /// never sees part of it. `edit` gets the current fields, or none when the manifest is missing
 /// or unreadable. A manifest that ends up without fields is removed.
-pub fn update_folder_manifest(
+pub(crate) fn update_folder_manifest(
     root: &Path,
     edit: impl FnOnce(&mut ManifestFields),
 ) -> io::Result<()> {
+    crate::folder::require_mutable_folder(root)?;
     let _guard = MANIFEST_WRITES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -220,4 +221,27 @@ pub fn update_folder_manifest(
         let _ = fs::remove_file(&temporary);
     }
     result
+}
+
+/// Read just the asset list, including drafts that have uploads before their first autosave.
+pub fn folder_assets(folder: &Path) -> io::Result<Assets> {
+    let Some(list) = read_folder_manifest(folder)?.remove(ASSETS_KEY) else {
+        return Ok(Assets::new());
+    };
+    let stored = serde_json::from_value(list)?;
+    check_names(&stored)?;
+    Ok(stored)
+}
+
+/// Replace the asset list under the manifest lock, preserving the latest snapshot metadata.
+pub fn set_folder_assets(folder: &Path, assets: &Assets) -> io::Result<()> {
+    check_names(assets)?;
+    let list = serde_json::to_value(assets)?;
+    update_folder_manifest(folder, |fields| {
+        if assets.is_empty() {
+            fields.remove(ASSETS_KEY);
+        } else {
+            fields.insert(ASSETS_KEY.to_owned(), list);
+        }
+    })
 }

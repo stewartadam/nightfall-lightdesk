@@ -56,9 +56,13 @@ fn saved_labels(show_dir: &Path) -> Vec<String> {
         .saved()
         .map(|id| {
             let mut json = String::new();
-            flate2::read::GzDecoder::new(&storage.snapshot(id).unwrap()[..])
-                .read_to_string(&mut json)
-                .unwrap();
+            flate2::read::GzDecoder::new(
+                &storage
+                    .snapshot(nightfall_showfile_storage::RevisionId::Saved(id))
+                    .unwrap()[..],
+            )
+            .read_to_string(&mut json)
+            .unwrap();
             let value: serde_json::Value = serde_json::from_str(&json).unwrap();
             value["label"].as_str().unwrap().to_owned()
         })

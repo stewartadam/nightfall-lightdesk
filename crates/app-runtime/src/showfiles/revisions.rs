@@ -14,14 +14,14 @@
 //! for whole saves. The assets of a draft are handled in `assets.rs`.
 
 use std::{
-    fs, io,
+    io,
     path::{Path, PathBuf},
 };
 
 use nightfall_show_assets::prelude::*;
 use nightfall_showfile::ShowfileRevisionSelection;
 use nightfall_showfile_storage::{
-    Assets, BasedOn, Manifest, PreparedDraft, REVISIONS, RevisionContents, SaveParams, ShowStorage,
+    Assets, BasedOn, Manifest, PreparedDraft, RevisionContents, SaveParams, ShowStorage,
     ShowStorageWriter,
 };
 
@@ -66,11 +66,12 @@ pub(super) fn decode(
     storage: &ShowStorage,
     id: &str,
 ) -> Result<RevisionContents<ShowfileSnapshot>, String> {
-    let manifest = storage.manifest(id).map_err(|e| e.to_string())?;
-    let bytes = storage.snapshot(id).map_err(|e| e.to_string())?;
+    let contents = storage
+        .contents(nightfall_showfile_storage::RevisionId::Saved(id))
+        .map_err(|e| e.to_string())?;
     Ok(RevisionContents {
-        snapshot: parse_compressed_snapshot(&bytes, id)?,
-        assets: manifest.assets.clone(),
+        snapshot: parse_compressed_snapshot(&contents.snapshot, id)?,
+        assets: contents.assets,
     })
 }
 
@@ -201,16 +202,7 @@ pub(super) fn save(
 /// Resolve a path to the revision it selects: the newest one for a show folder, or a specific
 /// one for a path inside its revisions folder. Returns `None` for standalone show folders.
 pub(super) fn selected(path: &Path) -> Result<Option<(ShowStorage, String)>, String> {
-    let (root, id) = if managed(path) {
-        (path, None)
-    } else if let Some(root) = path
-        .parent()
-        .filter(|parent| parent.ends_with(REVISIONS))
-        .and_then(Path::parent)
-        .filter(|root| managed(root))
-    {
-        (root, path.file_name().and_then(|name| name.to_str()))
-    } else {
+    let Some((root, id)) = ShowStorage::saved_location(path) else {
         return Ok(None);
     };
     let storage = open(root)?;
@@ -222,60 +214,6 @@ pub(super) fn selected(path: &Path) -> Result<Option<(ShowStorage, String)>, Str
         return Err("This save is no longer available".into());
     }
     Ok(Some((storage, id)))
-}
-
-/// Prepare a draft of the show folder `show` in the new folder `draft` from a revision.
-///
-/// The draft refers to the stored assets of the revision when `owns_draft` says that the revision
-/// belongs to the same show. Another show's assets are copied, because that show can disappear.
-/// Missing files are reported and left out, so the rest of the show still opens.
-pub(super) fn checkout(
-    source: &nightfall_showfile_storage::AssetStore,
-    assets: &Assets,
-    owns_draft: bool,
-    draft: &Path,
-    show: &Path,
-) -> io::Result<()> {
-    fs::create_dir(draft)?;
-    ShowAssets::preparing(draft, show).change(|writer| {
-        for (name, stored) in assets {
-            let source = match source.path(stored) {
-                Ok(source) => source,
-                Err(error) => {
-                    tracing::warn!("Opened the show without {name}: {error}");
-                    continue;
-                }
-            };
-            if owns_draft {
-                writer.use_stored(name, stored)?;
-            } else if stored.library_copy {
-                writer.add_library_copy(name, &source)?;
-            } else {
-                writer.add_file(name, &source)?;
-            }
-        }
-        Ok(())
-    })
-}
-
-/// Return the part of a save's folder name that gives its save time, such as `20261224T100947Z`.
-pub(super) fn save_time(id: &str) -> &str {
-    id.split('-').next().unwrap_or_default()
-}
-
-/// Return the folder name of the show's latest save when its description cannot be read.
-///
-/// Such a save is not among the show's saves and has no number to order it by, so its folder
-/// name decides: it starts with the save time. A save from the same second as the newest
-/// readable one counts as later, because an unneeded message costs less than a save that is
-/// skipped without one.
-pub(super) fn unreadable_latest(storage: &ShowStorage) -> Option<&str> {
-    let newest = storage.newest().map_or("", |(id, _)| save_time(id));
-    storage
-        .damaged()
-        .iter()
-        .rfind(|damaged| save_time(damaged) >= newest)
-        .map(String::as_str)
 }
 
 /// Return the name clients use for an earlier save of the show called `show_name`: the show's
@@ -306,12 +244,11 @@ pub(super) fn revisions(root: &Path) -> Result<Vec<(String, PathBuf, u64)>, Stri
     let name = showfile_name_from_dir(root)?;
     let storage = open(root)?;
     let mut revisions = vec![];
-    let latest_is_listed = usize::from(unreadable_latest(&storage).is_none());
-    for id in storage.saved().rev().skip(latest_is_listed) {
-        let manifest = storage.manifest(id).map_err(|error| error.to_string())?;
+    let latest_is_listed = usize::from(storage.unreadable_latest().is_none());
+    for (_, manifest, folder) in storage.saves().rev().skip(latest_is_listed) {
         revisions.push((
             revision_name(&name, manifest),
-            root.join(REVISIONS).join(id),
+            folder,
             manifest.timestamp_ms,
         ));
     }

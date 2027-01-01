@@ -799,7 +799,9 @@ fn saved_baseline_matches_draft_revision_and_discovery() {
         let mut expected = ShowfileCleanSnapshotHash::default();
         update_clean_snapshot_hash(&mut expected, &snapshot).unwrap();
         assert_eq!(baseline, expected);
-        let bytes = storage.snapshot(&head).unwrap();
+        let bytes = storage
+            .snapshot(nightfall_showfile_storage::RevisionId::Saved(&head))
+            .unwrap();
         assert_eq!(
             std::fs::read(draft.join(SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME)).unwrap(),
             bytes
@@ -1751,7 +1753,12 @@ fn opening_an_earlier_save_keeps_all_saves() {
         saves.saved().collect::<Vec<_>>(),
         [damaged_id.as_str(), earlier_id.as_str(), newest_id.as_str()]
     );
-    assert_eq!(saves.snapshot(&newest_id).unwrap(), b"broken newest save");
+    assert_eq!(
+        saves
+            .snapshot(nightfall_showfile_storage::RevisionId::Saved(&newest_id))
+            .unwrap(),
+        b"broken newest save"
+    );
     assert!(
         list_available_showfiles_in_root(show_dir.parent().unwrap()).unwrap()[0]
             .draft
