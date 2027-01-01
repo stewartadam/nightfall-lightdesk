@@ -18,7 +18,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use nightfall::prelude::{BOARD_IMAGE_DIR, is_board_image_id};
+use nightfall::prelude::is_board_image_asset;
 use nightfall_show_assets::prelude::*;
 use nightfall_websocket::prelude::HttpRouteRegistry;
 use tower_http::services::ServeFile;
@@ -353,10 +353,7 @@ async fn serve_current_showfile_resource(
         }
     };
     let is_snapshot = resource_path == super::paths::SHOWFILE_SNAPSHOT_FILENAME;
-    let is_board_image = resource_path
-        .strip_prefix(BOARD_IMAGE_DIR)
-        .and_then(|rest| rest.strip_prefix('/'))
-        .is_some_and(is_board_image_id);
+    let is_board_image = is_board_image_asset(&resource_path);
     let media_type = mime_guess::from_path(&resource_path).first_or_octet_stream();
     let path = if is_snapshot {
         Ok(super::paths::showfile_snapshot_path_in_dir(&show_data_dir))

@@ -6,9 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-#[cfg(feature = "http")]
-use std::path::Path;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 #[cfg(feature = "http")]
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -16,9 +14,35 @@ use nightfall_show_assets::prelude::*;
 #[cfg(feature = "http")]
 use uuid::Uuid;
 
-#[cfg(feature = "http")]
-const TIMELINE_AUDIO_DIR: &str = "timeline-audio";
+use crate::timeline::Timeline;
 
+/// Folder of a show that holds the audio of its timelines.
+pub const TIMELINE_AUDIO_DIR: &str = "timeline-audio";
+
+impl Timeline {
+    /// Returns the name under which the show holds this timeline's audio, or `None` when the
+    /// timeline has no audio or plays a file outside the show.
+    pub fn audio_asset(&self) -> Option<&str> {
+        let name = self.audio_path.trim();
+        in_audio_folder(name).then_some(name)
+    }
+}
+
+/// Returns whether the show's file called `name` is audio that only timelines use.
+///
+/// Another kind of file in the same folder was put there by the user, so it is not one.
+pub fn is_timeline_audio_asset(name: &str) -> bool {
+    in_audio_folder(name) && supported_audio_extension(name).is_some()
+}
+
+/// Returns whether `name` is a path inside the show's timeline audio folder.
+fn in_audio_folder(name: &str) -> bool {
+    name.strip_prefix(TIMELINE_AUDIO_DIR)
+        .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// Turns an uploaded file's stem into lowercase letters, digits and dashes, or `track` when
+/// nothing is left of it.
 #[cfg(feature = "http")]
 fn sanitize_audio_filename_stem(value: &str) -> String {
     let mut sanitized = String::with_capacity(value.len());
@@ -50,7 +74,7 @@ fn sanitize_audio_filename_stem(value: &str) -> String {
     }
 }
 
-#[cfg(feature = "http")]
+/// Returns the lowercase extension of a file that timelines can play, or `None` for other files.
 fn supported_audio_extension(filename: &str) -> Option<&'static str> {
     let extension = Path::new(filename)
         .extension()
@@ -97,11 +121,33 @@ pub(crate) fn resolve_timeline_audio_path(audio_path: &str) -> Result<PathBuf, S
         .map_err(|error| error.to_string())
 }
 
-#[cfg(all(test, feature = "http"))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
+    /// A timeline names its audio only when the show holds it, and only playable files in the audio
+    /// folder count as audio of timelines.
+    #[test]
+    fn timelines_name_the_audio_the_show_holds() {
+        let asset = |audio_path: &str| {
+            let timeline = Timeline {
+                audio_path: audio_path.into(),
+                ..Default::default()
+            };
+            timeline.audio_asset().map(str::to_owned)
+        };
+        let name = "timeline-audio/t1/track.WAV";
+        assert_eq!(asset(&format!(" {name} ")).as_deref(), Some(name));
+        assert!(is_timeline_audio_asset(name));
+        for outside in ["", "/music/track.wav", "timeline-audio.wav"] {
+            assert_eq!(asset(outside), None);
+            assert!(!is_timeline_audio_asset(outside));
+        }
+        assert!(!is_timeline_audio_asset("timeline-audio/notes.txt"));
+    }
+
     /// HTTP audio uploads retain the owning timeline in their stored relative path.
+    #[cfg(feature = "http")]
     #[test]
     fn timeline_audio_relative_path_uses_timeline_uid_directory() {
         let timeline_uid = Uuid::from_u128(0x1234);

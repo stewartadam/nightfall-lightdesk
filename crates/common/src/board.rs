@@ -55,6 +55,13 @@ pub fn board_image_path(id: &str) -> Option<String> {
     is_board_image_id(id).then(|| format!("{BOARD_IMAGE_DIR}/{id}"))
 }
 
+/// Returns whether the show's file called `name` is an image that only board buttons use.
+pub fn is_board_image_asset(name: &str) -> bool {
+    name.strip_prefix(BOARD_IMAGE_DIR)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .is_some_and(is_board_image_id)
+}
+
 /// Shared showfile object holding operator-arranged controls on an open grid of small cells.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, SmartDefault)]
 #[typeshare::typeshare]
@@ -85,6 +92,13 @@ impl Board {
     /// Returns the element with `uid`, if the board contains it.
     pub fn element(&self, uid: Uuid) -> Option<&BoardElement> {
         self.elements.iter().find(|element| element.uid == uid)
+    }
+
+    /// Returns the names under which the show holds the images that this board's buttons show.
+    pub fn image_assets(&self) -> impl Iterator<Item = String> + '_ {
+        self.elements
+            .iter()
+            .filter_map(|element| board_image_path(element.image.as_deref()?))
     }
 
     /// Returns the exclusive frames whose area fully contains `cell`.
@@ -348,6 +362,28 @@ mod tests {
             digest.clone(),
         ] {
             assert!(!is_board_image_id(&invalid), "{invalid} should be rejected");
+        }
+    }
+
+    /// A board names the images its buttons show as files of the show, and only stored images
+    /// count as such files.
+    #[test]
+    fn boards_name_the_images_they_show() {
+        let id = format!("{}.png", "a".repeat(64));
+        let name = format!("board-images/{id}");
+        let board = Board {
+            elements: [Some(id.clone()), None, Some("../photo.png".into())]
+                .map(|image| BoardElement {
+                    image,
+                    ..target(ObjectType::Clip, 0, 0)
+                })
+                .into(),
+            ..Default::default()
+        };
+        assert!(is_board_image_asset(&name));
+        assert_eq!(board.image_assets().collect::<Vec<_>>(), [name]);
+        for other in [id.as_str(), "board-images/notes.txt", "board-images"] {
+            assert!(!is_board_image_asset(other), "{other} is not a board image");
         }
     }
 

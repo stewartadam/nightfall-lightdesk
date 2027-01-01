@@ -71,6 +71,7 @@ pub mod prelude {
     pub use crate::recording::{
         TimelineRecordingPreview, TimelineRecordingState, TimelineRecordingStates,
     };
+    pub use crate::storage::{TIMELINE_AUDIO_DIR, is_timeline_audio_asset};
     pub use crate::timeline::{
         Action, ActionKind, AutomationLane, AutomationPoint, BeatMarker, BeatgridData,
         BeatgridDetectionFailed, BeatgridDetectionReady, BeatgridDetectionStarted,

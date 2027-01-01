@@ -6,13 +6,11 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-//! Images shown on board buttons: upload normalization, storage in the show folder, and the
-//! copy and cleanup rules that keep them travelling with the show.
+//! Images shown on board buttons: upload normalization and storage in the show folder.
 //!
 //! Images are stored once per content under `board-images/<sha256>.<ext>`, so the same picture
 //! used on many buttons is one file and its name never changes while it exists.
 
-use std::collections::HashSet;
 use std::io::Cursor;
 
 use axum::{
@@ -24,10 +22,7 @@ use axum::{
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 use nightfall::prelude::*;
 use nightfall_show_assets::prelude::*;
-use nightfall_showfile::ShowfileImportPolicy;
 use sha2::{Digest, Sha256};
-
-use super::assets::copy_imported_assets;
 
 /// Largest file accepted before normalizing, so a phone photo still uploads.
 const BOARD_IMAGE_UPLOAD_LIMIT_BYTES: usize = 5 * 1024 * 1024;
@@ -209,55 +204,6 @@ pub(crate) fn store_board_image(
     Ok(id)
 }
 
-/// Returns the image IDs that the boards' buttons show.
-fn referenced_board_images(boards: &[Board]) -> HashSet<&str> {
-    boards
-        .iter()
-        .flat_map(|board| &board.elements)
-        .filter_map(|element| element.image.as_deref())
-        .filter(|image| is_board_image_id(image))
-        .collect()
-}
-
-/// Copies the images shown by imported boards from the imported show into the current one.
-///
-/// Board images are named by content, so an image already present is left as it is.
-pub(super) fn copy_imported_board_images(
-    current: &[Board],
-    incoming: &[Board],
-    policy: ShowfileImportPolicy,
-    source: &ShowAssets,
-    current_assets: &ShowAssets,
-) -> Result<(), String> {
-    let imported_uids = super::assets::imported_identified_uids(current, incoming, policy);
-    let imported: Vec<Board> = incoming
-        .iter()
-        .filter(|board| imported_uids.contains(&board.identifiers.uid))
-        .cloned()
-        .collect();
-    let names: Vec<String> = referenced_board_images(&imported)
-        .into_iter()
-        .map(|image| format!("{BOARD_IMAGE_DIR}/{image}"))
-        .filter(|name| !current_assets.contains(name))
-        .filter(|name| {
-            let held = source.contains(name);
-            if !held {
-                tracing::warn!(
-                    name,
-                    "An imported board shows an image the show does not have"
-                );
-            }
-            held
-        })
-        .collect();
-    copy_imported_assets(
-        names.iter().map(String::as_str).collect(),
-        source,
-        current_assets,
-        "board image",
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use image::RgbaImage;
@@ -276,31 +222,6 @@ mod tests {
             .write_to(&mut Cursor::new(&mut bytes), format)
             .expect("test image should encode");
         bytes
-    }
-
-    /// Builds a board holding one button for each image ID.
-    fn board_showing(images: &[&str]) -> Board {
-        Board {
-            elements: images
-                .iter()
-                .enumerate()
-                .map(|(index, image)| BoardElement {
-                    cell: BoardCell {
-                        x: index as u32,
-                        ..Default::default()
-                    },
-                    image: Some((*image).to_string()),
-                    kind: BoardElementKind::Target {
-                        target: ObjectIdentity {
-                            object_type: ObjectType::Group,
-                            uid: uuid::Uuid::new_v4(),
-                        },
-                    },
-                    ..Default::default()
-                })
-                .collect(),
-            ..Default::default()
-        }
     }
 
     /// Large photos shrink to the stored size, keep their aspect ratio and become PNG.
@@ -362,27 +283,5 @@ mod tests {
                 .count(),
             1
         );
-    }
-
-    /// Importing a board brings the images its buttons show into the current show.
-    #[test]
-    fn imported_boards_bring_their_images() {
-        let shows = tempfile::tempdir().expect("temp dir");
-        let source = ShowAssets::at(&shows.path().join("source"));
-        let target = ShowAssets::at(&shows.path().join("target").join(DRAFT_DIR));
-        let image = store_board_image(&source, b"imported", "png").expect("stores");
-        let mut incoming = board_showing(&[&image]);
-        incoming.identifiers.id = 1;
-
-        copy_imported_board_images(
-            &[],
-            &[incoming],
-            ShowfileImportPolicy::Merge,
-            &source,
-            &target,
-        )
-        .expect("copies");
-
-        assert!(target.contains(&format!("{BOARD_IMAGE_DIR}/{image}")));
     }
 }

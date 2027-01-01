@@ -143,6 +143,18 @@ pub fn showfile_model_name(model_path: &str) -> Option<String> {
     })
 }
 
+/// Returns the name under which the show holds the bundle that a scene object uses, if it uses one
+/// of the show's own.
+pub fn scene_object_asset(scene_object: &SceneObject) -> Option<String> {
+    scene_object_model_path(scene_object).and_then(showfile_model_name)
+}
+
+/// Returns whether the show's file called `name` is a bundle that only scene objects use.
+pub fn is_scene_object_asset(name: &str) -> bool {
+    name.strip_prefix(SHOWFILE_OBJECT_SNAPSHOTS_DIR)
+        .is_some_and(|rest| rest.starts_with('/') && rest.ends_with(".robj"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -205,5 +217,18 @@ mod tests {
             showfile_model_name(&encode_object_path(Path::new("object-a.robj"))),
             None
         );
+    }
+
+    /// Verifies only bundles in the show's object folder count as files of scene objects.
+    #[test]
+    fn scene_object_assets_are_bundles_in_the_object_folder() {
+        assert!(is_scene_object_asset("scene-objects/abc-object-a.robj"));
+        for other in [
+            "scene-objects/notes.txt",
+            "scene-objects.robj",
+            "fixtures/a.robj",
+        ] {
+            assert!(!is_scene_object_asset(other), "{other} is not a bundle");
+        }
     }
 }

@@ -9,11 +9,16 @@
 //! The assets of a show folder.
 //!
 //! An asset is a file the show uses: timeline audio, a board image, a 3D object, a fixture file or
-//! an FX module. [`ShowAssets`] adds, reads and removes them by the names the show uses. This module
-//! finds the assets a snapshot references, forgets the ones it no longer references, and copies
-//! assets from another show during an import.
+//! an FX module. [`ShowAssets`] adds, reads and removes them by the names the show uses. Timelines,
+//! boards and scene objects each say which assets they use. This module puts those answers together
+//! for a whole show: it finds the assets that are missing, forgets the ones nothing uses any more,
+//! and copies assets from another show during an import.
 
-use std::{collections::HashSet, io, path::Path};
+use std::{
+    collections::{BTreeSet, HashSet},
+    io,
+    path::Path,
+};
 
 use nightfall::prelude::*;
 #[cfg(feature = "object-library")]
@@ -32,7 +37,58 @@ use super::{
     paths::*,
 };
 
-/// Copy imported showfile-scoped assets that will be referenced by the merged snapshot.
+/// Return the show-relative names of the assets that a show's timelines, boards and scene objects
+/// use.
+pub(super) fn used_assets(snapshot: &ShowfileSnapshot) -> BTreeSet<String> {
+    let audio = snapshot.timelines.iter().filter_map(Timeline::audio_asset);
+    audio
+        .map(str::to_owned)
+        .chain(snapshot.boards.iter().flat_map(Board::image_assets))
+        .chain(snapshot.scene_objects.iter().filter_map(scene_object_asset))
+        .collect()
+}
+
+/// Return whether nothing in a show that uses the assets in `used` needs the asset called `name`.
+///
+/// Only assets of timelines, boards and scene objects can be unused here. [`CopyUse`] decides about
+/// copies of library files. Anything else in the folder belongs to the user.
+pub(super) fn is_unused(used: &BTreeSet<String>, name: &str) -> bool {
+    let has_known_users =
+        is_timeline_audio_asset(name) || is_board_image_asset(name) || is_scene_object_asset(name);
+    has_known_users && !used.contains(name)
+}
+
+/// Return the name of the 3D object bundle in the show that a scene object uses. Without the object
+/// library no scene object has one.
+fn scene_object_asset(scene_object: &SceneObject) -> Option<String> {
+    #[cfg(feature = "object-library")]
+    return showfile::scene_object_asset(scene_object);
+
+    #[cfg(not(feature = "object-library"))]
+    {
+        let _ = scene_object;
+        None
+    }
+}
+
+/// Return whether an asset is a 3D object bundle that only scene objects use. Without the object
+/// library nothing can tell, so a bundle is treated as the user's own file.
+fn is_scene_object_asset(name: &str) -> bool {
+    #[cfg(feature = "object-library")]
+    return showfile::is_scene_object_asset(name);
+
+    #[cfg(not(feature = "object-library"))]
+    {
+        let _ = name;
+        false
+    }
+}
+
+/// Copy the assets that the imported timelines, boards and scene objects use into the current show.
+///
+/// Only those assets are read, so an import of cues neither copies the show's audio nor fails
+/// because a track is missing. An import that needs a missing track or 3D object fails. A missing
+/// board image is logged, and the button is imported without it.
 pub(super) fn prepare_imported_showfile_assets(
     incoming: &ShowfileSnapshot,
     current: &ShowfileSnapshot,
@@ -43,159 +99,79 @@ pub(super) fn prepare_imported_showfile_assets(
     validate_showfile_import_options(options)?;
 
     let source_show_data_dir = showfile_snapshot_dir_from_path(import_path)?;
-    let imported_assets = [
-        (SHOWFILE_TIMELINE_AUDIO_DIR, options.timelines),
-        (BOARD_IMAGE_DIR, options.boards),
-        ("scene-objects", options.scene_objects),
-    ];
-    if imported_assets
-        .iter()
-        .all(|(_, policy)| *policy == ShowfileImportPolicy::Skip)
-    {
-        return Ok(());
-    }
-    // Media of a domain that is not imported is left where it is, so an import of cues does not
-    // copy the show's audio or fail because a track is missing.
-    let wanted = |name: &str| {
-        imported_assets.iter().any(|(directory, policy)| {
-            *policy != ShowfileImportPolicy::Skip
-                && name
-                    .strip_prefix(directory)
-                    .is_some_and(|rest| rest.starts_with('/'))
-        })
-    };
-    let staging = tempfile::tempdir().map_err(|error| error.to_string())?;
-    let source = source_assets(source_show_data_dir, staging.path(), wanted)?;
-
-    copy_imported_timeline_audio_assets(
-        &current.timelines,
-        &incoming.timelines,
-        options.timelines,
-        &source,
-        current_assets,
-    )?;
-    copy_imported_scene_object_assets(
+    let audio = imported_rows(&current.timelines, &incoming.timelines, options.timelines)
+        .filter_map(Timeline::audio_asset)
+        .map(str::to_owned);
+    let models = imported_rows(
         &current.scene_objects,
         &incoming.scene_objects,
         options.scene_objects,
-        &source,
-        current_assets,
-    )?;
-    super::board_images::copy_imported_board_images(
-        &current.boards,
-        &incoming.boards,
-        options.boards,
-        &source,
-        current_assets,
     )
-}
-
-/// Copy imported timeline audio files for timeline rows selected by the import policy.
-fn copy_imported_timeline_audio_assets(
-    current: &[Timeline],
-    incoming: &[Timeline],
-    policy: ShowfileImportPolicy,
-    source: &ShowAssets,
-    current_assets: &ShowAssets,
-) -> Result<(), String> {
-    let imported_uids = imported_identified_uids(current, incoming, policy);
-    let names = incoming
-        .iter()
-        .filter(|timeline| imported_uids.contains(&timeline.identifiers().uid))
-        .map(|timeline| timeline.audio_path.trim())
-        .filter(|name| name.starts_with(&format!("{SHOWFILE_TIMELINE_AUDIO_DIR}/")))
+    .filter_map(scene_object_asset);
+    let mut names: BTreeSet<String> = audio.chain(models).collect();
+    // Images are named by content, so one that the current show has is the same image.
+    let images: BTreeSet<String> = imported_rows(&current.boards, &incoming.boards, options.boards)
+        .flat_map(Board::image_assets)
+        .filter(|name| !current_assets.contains(name))
         .collect();
-    copy_imported_assets(names, source, current_assets, "timeline audio")
-}
-
-/// Copy imported showfile-scoped scene object bundles for selected scene objects.
-pub(super) fn copy_imported_scene_object_assets(
-    current: &[SceneObject],
-    incoming: &[SceneObject],
-    policy: ShowfileImportPolicy,
-    source: &ShowAssets,
-    current_assets: &ShowAssets,
-) -> Result<(), String> {
-    #[cfg(feature = "object-library")]
-    {
-        let imported_uids = imported_identified_uids(current, incoming, policy);
-        let names: HashSet<String> = incoming
-            .iter()
-            .filter(|object| imported_uids.contains(&object.identifiers().uid))
-            .filter_map(showfile::scene_object_model_path)
-            .filter_map(showfile::showfile_model_name)
-            .collect();
-        copy_imported_assets(
-            names.iter().map(String::as_str).collect(),
-            source,
-            current_assets,
-            "scene object bundle",
-        )
-    }
-
-    #[cfg(not(feature = "object-library"))]
-    {
-        let _ = (current, incoming, policy, source, current_assets);
-        Ok(())
-    }
-}
-
-/// Select incoming identified rows that can contribute data under the import policy.
-pub(super) fn imported_identified_uids<T>(
-    current: &[T],
-    incoming: &[T],
-    policy: ShowfileImportPolicy,
-) -> HashSet<Uuid>
-where
-    T: HasIdentifiers,
-{
-    match policy {
-        ShowfileImportPolicy::Skip => HashSet::new(),
-        ShowfileImportPolicy::Overwrite | ShowfileImportPolicy::Replace => {
-            incoming.iter().map(|item| item.identifiers().uid).collect()
-        }
-        ShowfileImportPolicy::Merge => {
-            let current_uids: HashSet<Uuid> =
-                current.iter().map(|item| item.identifiers().uid).collect();
-            incoming
-                .iter()
-                .filter_map(|item| {
-                    let uid = item.identifiers().uid;
-                    (!current_uids.contains(&uid)).then_some(uid)
-                })
-                .collect()
-        }
-    }
-}
-
-/// Copy files of an imported show into the current show under the same names. `label` says what
-/// they are.
-pub(super) fn copy_imported_assets(
-    names: HashSet<&str>,
-    source: &ShowAssets,
-    current_assets: &ShowAssets,
-    label: &str,
-) -> Result<(), String> {
-    if names.is_empty() || source == current_assets {
+    if names.is_empty() && images.is_empty() {
         return Ok(());
     }
-    let failed = |name: &str, error| format!("failed to copy imported {label} {name}: {error}");
+
+    let staging = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let source = source_assets(source_show_data_dir, staging.path(), |name| {
+        names.contains(name) || images.contains(name)
+    })?;
+    for name in images {
+        if source.contains(&name) {
+            names.insert(name);
+        } else {
+            tracing::warn!("The imported show lacks {name}. Its buttons show no image.");
+        }
+    }
+    copy_assets(&names, &source, current_assets)
+}
+
+/// Return the incoming rows that an import with this policy takes.
+fn imported_rows<'a, T: HasIdentifiers>(
+    current: &[T],
+    incoming: &'a [T],
+    policy: ShowfileImportPolicy,
+) -> impl Iterator<Item = &'a T> {
+    let kept: HashSet<Uuid> = match policy {
+        ShowfileImportPolicy::Merge => current.iter().map(|row| row.identifiers().uid).collect(),
+        _ => HashSet::new(),
+    };
+    incoming.iter().filter(move |row| {
+        policy != ShowfileImportPolicy::Skip && !kept.contains(&row.identifiers().uid)
+    })
+}
+
+/// Copy assets of one show into another under the same names.
+fn copy_assets(
+    names: &BTreeSet<String>,
+    source: &ShowAssets,
+    destination: &ShowAssets,
+) -> Result<(), String> {
+    if names.is_empty() || source == destination {
+        return Ok(());
+    }
     let files = names
-        .into_iter()
+        .iter()
         .map(|name| {
-            Ok((
-                name,
-                source.path(name).map_err(|error| failed(name, error))?,
-            ))
+            let path = source
+                .path(name)
+                .map_err(|error| format!("failed to copy imported file {name}: {error}"))?;
+            Ok((name, path))
         })
         .collect::<Result<Vec<_>, String>>()?;
-    current_assets
+    destination
         .change(|writer| {
             files
                 .iter()
                 .try_for_each(|(name, path)| writer.add_file(name, path))
         })
-        .map_err(|error| format!("failed to copy imported {label}: {error}"))
+        .map_err(|error| format!("failed to copy imported files: {error}"))
 }
 
 /// Return true when two paths resolve to the same existing file.
@@ -224,104 +200,16 @@ pub(super) fn normalize_scene_object_model_paths_for_showfile(
     }
 }
 
-/// Return true when a path names a supported timeline audio asset file.
-pub(super) fn is_showfile_timeline_audio_file(path: &Path) -> bool {
-    path.extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| {
-            matches!(
-                extension.to_ascii_lowercase().as_str(),
-                "mp3" | "wav" | "m4a" | "mp4"
-            )
-        })
-}
-
-/// Return the show-relative names of the 3D object bundles that scene objects use.
-pub(super) fn model_bundles(snapshot: &ShowfileSnapshot) -> Vec<String> {
-    #[cfg(feature = "object-library")]
-    {
-        use nightfall_object_library::showfile::{scene_object_model_path, showfile_model_name};
-        snapshot
-            .scene_objects
-            .iter()
-            .filter_map(scene_object_model_path)
-            .filter_map(showfile_model_name)
-            .collect()
-    }
-    #[cfg(not(feature = "object-library"))]
-    {
-        let _ = snapshot;
-        Vec::new()
-    }
-}
-
-/// Return whether a saved show needs a file.
-///
-/// Only audio, board images and 3D objects the engine stored can be unused here. [`CopyUse`]
-/// decides about copies of library files. Anything else in the folder belongs to the user.
-pub(super) fn referenced(snapshot: &ShowfileSnapshot, models: &[String], name: &str) -> bool {
-    let within = |directory: &str| {
-        name.strip_prefix(directory)
-            .and_then(|rest| rest.strip_prefix('/'))
-    };
-    if within(SHOWFILE_TIMELINE_AUDIO_DIR).is_some()
-        && is_showfile_timeline_audio_file(Path::new(name))
-    {
-        return snapshot
-            .timelines
-            .iter()
-            .any(|timeline| timeline.audio_path.trim() == name);
-    }
-    if let Some(image) = within(BOARD_IMAGE_DIR)
-        && is_board_image_id(image)
-    {
-        return snapshot
-            .boards
-            .iter()
-            .flat_map(|board| &board.elements)
-            .any(|element| element.image.as_deref() == Some(image));
-    }
-    #[cfg(feature = "object-library")]
-    if within("scene-objects").is_some() && name.ends_with(".robj") {
-        return models.iter().any(|model| model == name);
-    }
-    let _ = models;
-    true
-}
-
-/// List the timeline audio and board images that a show refers to but `assets` lacks.
+/// List the assets that a show's timelines, boards and scene objects use but `assets` lacks.
 ///
 /// A show can lose assets before it reaches the show's storage, for example when it comes from
-/// an export without assets. Callers report these instead of refusing to save.
+/// an export without assets, and a save leaves out an asset whose file is gone. Callers report
+/// these instead of refusing to save.
 pub(super) fn missing_assets(snapshot: &ShowfileSnapshot, assets: &Assets) -> Vec<String> {
-    let audio = snapshot
-        .timelines
-        .iter()
-        .map(|timeline| timeline.audio_path.trim())
-        .filter(|path| path.starts_with("timeline-audio/"))
-        .map(str::to_owned);
-    let images = snapshot
-        .boards
-        .iter()
-        .flat_map(|board| &board.elements)
-        .filter_map(|element| element.image.as_ref())
-        .map(|image| format!("board-images/{image}"));
-    audio
-        .chain(images)
+    used_assets(snapshot)
+        .into_iter()
         .filter(|name| !assets.contains_key(name))
         .collect()
-}
-
-/// Return the show-relative names of the audio and 3D object bundles that `snapshot` uses and
-/// `assets` does not hold. A save leaves out an asset whose file is gone.
-pub(super) fn assets_without_a_stored_file(
-    snapshot: &ShowfileSnapshot,
-    assets: &Assets,
-) -> Vec<String> {
-    let mut missing = missing_assets(snapshot, assets);
-    let models = model_bundles(snapshot);
-    missing.extend(models.into_iter().filter(|name| !assets.contains_key(name)));
-    missing
 }
 
 /// Return which of the files `stored` in a draft the show in `snapshot` does not use.
@@ -331,14 +219,12 @@ pub(super) fn unused_assets<'a>(
     snapshot: &ShowfileSnapshot,
     stored: &'a Assets,
 ) -> HashSet<&'a String> {
-    let models = model_bundles(snapshot);
+    let used = used_assets(snapshot);
     let unused_profiles = UnusedProfiles::new();
     let copies = CopyUse::new(snapshot, &unused_profiles);
     stored
         .iter()
-        .filter(|(name, asset)| {
-            !referenced(snapshot, &models, name) || copies.is_unused_copy(name, asset)
-        })
+        .filter(|(name, asset)| is_unused(&used, name) || copies.is_unused_copy(name, asset))
         .map(|(name, _)| name)
         .collect()
 }

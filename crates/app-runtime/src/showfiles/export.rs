@@ -16,6 +16,7 @@ use std::{
 
 use nightfall_show_assets::prelude::*;
 use nightfall_showfile::ShowfileSnapshot;
+use nightfall_timeline::prelude::TIMELINE_AUDIO_DIR;
 use serde::{Deserialize, Serialize};
 
 use super::{
@@ -342,7 +343,7 @@ fn collect_audio(
             continue;
         }
         if Path::new(path).is_absolute() {
-            if let Some(name) = collector.copy(Ok(PathBuf::from(path)), "timeline-audio", None)? {
+            if let Some(name) = collector.copy(Ok(PathBuf::from(path)), TIMELINE_AUDIO_DIR, None)? {
                 timeline.audio_path = name;
             }
         } else if let Err(error) = rooted_reference(collector.destination, path) {

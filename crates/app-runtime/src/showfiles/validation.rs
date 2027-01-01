@@ -322,8 +322,7 @@ pub(super) fn validate_show(
                 .ok_or(STOPPED)?;
             // A save leaves out an asset whose file was already gone, and the show still uses it.
             if let Ok((snapshot, _)) = super::revisions::decode(&storage, &id) {
-                let left_out =
-                    super::assets::assets_without_a_stored_file(&snapshot, &manifest.assets);
+                let left_out = super::assets::missing_assets(&snapshot, &manifest.assets);
                 problems.extend(left_out.into_iter().map(|name| AssetProblem {
                     name,
                     problem: AssetProblemKind::Missing,

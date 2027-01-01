@@ -29,9 +29,7 @@ use nightfall_io::IO_SETTINGS_SECTION;
 use nightfall_io::RouteTransport;
 use nightfall_io::{InputSignalLossPolicy, IoRuntimeSettings, TransportRuntimePolicy};
 #[cfg(feature = "object-library")]
-use nightfall_object_library::manager::{decode_object_path, encode_showfile_object_path};
-#[cfg(feature = "object-library")]
-use nightfall_object_library::showfile::{SHOWFILE_OBJECT_SNAPSHOTS_DIR, scene_object_model_path};
+use nightfall_object_library::manager::encode_showfile_object_path;
 use nightfall_programming::prelude::{ProgrammingSettings, SelectionFlattenPolicy};
 use nightfall_scene_objects::prelude::*;
 use nightfall_show_assets::prelude::*;
@@ -1507,11 +1505,19 @@ fn import_reads_only_the_assets_it_takes() {
         ..without_assets.clone()
     };
 
-    let prepare = |options: &ShowfileImportOptions| {
-        prepare_imported_showfile_assets(&source, &current, options, &saved, &destination)
+    let new_timelines = ShowfileImportOptions {
+        timelines: ShowfileImportPolicy::Merge,
+        ..without_assets.clone()
     };
-    assert_eq!(prepare(&without_assets), Ok(()));
-    assert!(prepare(&with_timelines).is_err());
+
+    let prepare = |current: &ShowfileSnapshot, options: &ShowfileImportOptions| {
+        prepare_imported_showfile_assets(&source, current, options, &saved, &destination)
+    };
+    assert_eq!(prepare(&current, &without_assets), Ok(()));
+    assert!(prepare(&current, &with_timelines).is_err());
+    assert!(prepare(&current, &new_timelines).is_err());
+    // The current show has the timeline already, so a merge doesn't take it.
+    assert_eq!(prepare(&source, &new_timelines), Ok(()));
 
     nightfall::clear_active_show_data_dir();
     nightfall::set_nightfall_data_dir(None);
@@ -2523,11 +2529,7 @@ fn prepare_imported_showfile_assets_copies_selected_timeline_audio() {
     let current = collect_snapshot(&mut world);
     let mut incoming = current.clone();
     let timeline_uid = incoming.timelines[0].identifiers().uid;
-    let relative_audio_path = format!(
-        "{}/{}/track.wav",
-        SHOWFILE_TIMELINE_AUDIO_DIR,
-        timeline_uid.simple()
-    );
+    let relative_audio_path = format!("{}/{}/track.wav", TIMELINE_AUDIO_DIR, timeline_uid.simple());
     incoming.timelines[0].audio_path = relative_audio_path.clone();
 
     let temp_root = std::env::temp_dir().join(format!(
@@ -2573,7 +2575,7 @@ fn prepare_imported_showfile_assets_accepts_show_folder_import_path() {
     let timeline_uid = incoming.timelines[0].identifiers().uid;
     let relative_audio_path = format!(
         "{}/{}/folder-track.wav",
-        SHOWFILE_TIMELINE_AUDIO_DIR,
+        TIMELINE_AUDIO_DIR,
         timeline_uid.simple()
     );
     incoming.timelines[0].audio_path = relative_audio_path.clone();
@@ -4624,58 +4626,67 @@ fn showfile_import_rejects_multiple_scene_object_versions_for_same_asset_name() 
     assert!(error.contains("multiple versions of scene object asset"));
 }
 
-/// Verifies imported showfile scene object bundles are copied into current show-data.
+/// An import brings the files that the scene objects and boards it takes use, and no others. An
+/// image the source show lost doesn't stop the import.
 #[cfg(feature = "object-library")]
 #[test]
-fn copy_imported_scene_object_assets_copies_showfile_bundle() {
-    let temp_root = std::env::temp_dir().join(format!(
-        "nightfall-showfile-events-import-object-{}",
-        Uuid::new_v4().simple()
-    ));
-    let source_show_data_dir = temp_root.join("source-show-data");
-    let current_show_data_dir = temp_root.join("current-show-data");
-    let source_bundle_path = source_show_data_dir
-        .join(SHOWFILE_OBJECT_SNAPSHOTS_DIR)
-        .join("case.robj");
-    std::fs::create_dir_all(source_bundle_path.parent().expect("bundle parent"))
-        .expect("create source bundle directory");
-    std::fs::write(&source_bundle_path, b"bundle").expect("write source bundle");
+fn import_brings_the_files_of_scene_objects_and_boards() {
+    let shows = tempfile::tempdir().unwrap();
+    let source_dir = shows.path().join("source");
+    let source = ShowAssets::at(&source_dir);
+    let current = ShowAssets::at(&shows.path().join("current"));
+    let image = |letter: &str| format!("{}.png", letter.repeat(64));
+    let board = |id: u32, images: &[String]| Board {
+        identifiers: identifiers(id, "Board"),
+        elements: images
+            .iter()
+            .map(|image| BoardElement {
+                image: Some(image.clone()),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let model = "scene-objects/case.robj".to_string();
+    let taken = format!("board-images/{}", image("a"));
+    let kept_board = format!("board-images/{}", image("b"));
+    for name in [&model, &taken, &kept_board] {
+        source.add(name, name.as_bytes()).unwrap();
+    }
+    let incoming = ShowfileSnapshot {
+        scene_objects: vec![SceneObject::new_custom(
+            1,
+            "Road Case",
+            CustomProperties {
+                model_path: encode_showfile_object_path(Path::new("case.robj")),
+                scale: 1.0,
+                color_override: None,
+                library_object_name: None,
+                library_object_version: None,
+                keep_model_origin: false,
+            },
+        )],
+        boards: vec![board(1, &[image("b")]), board(2, &[image("a"), image("c")])],
+        ..Default::default()
+    };
+    let current_show = ShowfileSnapshot {
+        boards: vec![board(1, &[])],
+        ..Default::default()
+    };
+    let options = ShowfileImportOptions {
+        scene_objects: ShowfileImportPolicy::Overwrite,
+        boards: ShowfileImportPolicy::Merge,
+        ..Default::default()
+    };
 
-    let current = vec![];
-    let incoming = vec![SceneObject::new_custom(
-        1,
-        "Road Case",
-        CustomProperties {
-            model_path: encode_showfile_object_path(&source_bundle_path),
-            scale: 1.0,
-            color_override: None,
-            library_object_name: None,
-            library_object_version: None,
-            keep_model_origin: false,
-        },
-    )];
+    prepare_imported_showfile_assets(&incoming, &current_show, &options, &source_dir, &current)
+        .unwrap();
 
-    copy_imported_scene_object_assets(
-        &current,
-        &incoming,
-        ShowfileImportPolicy::Overwrite,
-        &ShowAssets::at(&source_show_data_dir),
-        &ShowAssets::at(&current_show_data_dir),
-    )
-    .expect("scene object bundle should copy");
-
-    let decoded_path =
-        decode_object_path(scene_object_model_path(&incoming[0]).expect("model path"))
-            .expect("model path should decode");
-    let copied_bundle_path = current_show_data_dir
-        .join(SHOWFILE_OBJECT_SNAPSHOTS_DIR)
-        .join(decoded_path.bundle_filename);
-    assert_eq!(
-        std::fs::read(copied_bundle_path).expect("read copied object bundle"),
-        b"bundle"
-    );
-
-    std::fs::remove_dir_all(temp_root).expect("remove temp test directory");
+    assert!(!current.contains(&kept_board), "the current board stays");
+    for name in [&model, &taken] {
+        let copy = current.path(name).unwrap();
+        assert_eq!(std::fs::read(copy).unwrap(), name.as_bytes());
+    }
 }
 
 /// Verifies show-data copy helpers skip the manifest at the top of the folder and keep a file

@@ -123,6 +123,8 @@ The engine writes the snapshot gzip-compressed. It also reads a plain `showfile.
 
 Files that a show refers to live inside its folder, and the snapshot refers to them by relative path. A timeline stores the path of its audio file, such as `timeline-audio/<timeline-uid>/<timestamp>-track.wav`. A save lists only the audio files, scene object copies, and board images that its snapshot refers to, plus any other files in the draft. The draft keeps unused ones so that undo can bring them back, until the next load of that draft starts a new undo history and removes them.
 
+The crate that owns an object type says which files an object uses, and which files in a show only that type uses. Saves, imports, and validation ask it, so none of them reads an object's file paths itself. When you add a file to an object, add both answers to the owning crate and include them where a show's used files are collected. Otherwise the file never counts as missing or unused, and an import leaves it behind.
+
 A show can refer to a file that is missing, for example after an import without its assets. The engine still saves the show. [Validating a show before it opens](#validating-a-show-before-it-opens) describes what the operator sees when such a show opens.
 
 ### Data directories
@@ -408,6 +410,7 @@ A migration upgrades a showfile by one schema version, working on the raw JSON b
 | Reading and writing snapshots and manifests | `crates/app-runtime/src/showfiles/snapshot.rs`, `crates/app-runtime/src/showfiles/manifest.rs` |
 | Saving to and opening from revisions | `crates/app-runtime/src/showfiles/revisions.rs` |
 | A show's files by name, and the draft's list of them | `crates/show-assets/src/assets.rs` |
+| Which files an object uses | `crates/timeline/src/storage.rs`, `crates/common/src/board.rs`, `crates/object-library/src/showfile.rs` |
 | Which files a show uses, removing the others, and import copies | `crates/app-runtime/src/showfiles/assets.rs` |
 | Copying, staging and replacing whole folders | `crates/app-runtime/src/showfiles/folders.rs` |
 | Saves | `crates/showfile-storage/src/revisions.rs` |
@@ -418,7 +421,7 @@ A migration upgrades a showfile by one schema version, working on the raw JSON b
 | Validating a show before it opens | `crates/app-runtime/src/showfiles/validation.rs`, `webui/features/showfile/dialogs/open-validation.tsx` |
 | Saving, drafts, and trash | `crates/app-runtime/src/showfiles/save.rs`, `revisions.rs`, `draft.rs`, `trash.rs` in the same folder |
 | Writing in the background and recording the result | `crates/app-runtime/src/showfiles/background.rs` |
-| Board image uploads, import copies, and cleanup | `crates/app-runtime/src/showfiles/board_images.rs` |
+| Board image uploads | `crates/app-runtime/src/showfiles/board_images.rs` |
 | Periodic and last-client draft saves | `crates/app-runtime/src/composition.rs` |
 | Draft save status sent to clients | `crates/app-runtime/src/showfiles/draft_status.rs` |
 | Snapshot hashing for unsaved-change checks | `crates/app-runtime/src/showfiles/snapshot.rs` |

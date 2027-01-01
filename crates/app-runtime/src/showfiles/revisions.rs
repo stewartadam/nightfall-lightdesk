@@ -26,7 +26,7 @@ use nightfall_showfile_storage::{
 
 use super::{
     ShowfileSnapshot,
-    assets::{assets_without_a_stored_file, model_bundles, referenced},
+    assets::{is_unused, missing_assets, used_assets},
     library_files::{CopyUse, UnusedProfiles},
     manifest::snapshot_hash_label,
     paths::*,
@@ -145,19 +145,19 @@ pub(super) fn save(
     let stored = assets
         .stored()
         .map_err(|error| format!("Cannot read the show's files: {error}"))?;
-    let models = model_bundles(snapshot);
-    left_out.retain(|name| referenced(snapshot, &models, name));
+    let used = used_assets(snapshot);
+    left_out.retain(|name| !is_unused(&used, name));
     let copies = CopyUse::new(snapshot, unused_profiles);
     let assets: Assets = stored
         .iter()
         .filter(|(name, asset)| {
-            referenced(snapshot, &models, name)
+            !is_unused(&used, name)
                 && !copies.is_unused_copy(name, asset)
                 && storage.assets().path(asset).is_ok()
         })
         .map(|(name, asset)| (name.clone(), asset.clone()))
         .collect();
-    let missing = assets_without_a_stored_file(snapshot, &assets);
+    let missing = missing_assets(snapshot, &assets);
     if !missing.is_empty() {
         tracing::warn!(
             "Saved the show without missing assets: {}",
