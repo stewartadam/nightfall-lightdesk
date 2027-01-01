@@ -24,7 +24,6 @@ Nightfall's Claude Code setup makes two choices for issue sync.
 Nightfall checkout
 ├── .git/                         Application repository
 └── .beads/                       Ignored by Git
-    ├── config.yaml               sync.remote holds the private URL
     ├── metadata.json             Embedded database settings
     └── embeddeddolt/beads/
         └── Dolt branch main
@@ -40,8 +39,9 @@ like `refs/heads/beads-data` in your private repository. The
 [cloud hook](../../.claude/hooks/cloud-session-start.sh) expects that name.
 
 - `bd bootstrap` in Beads 1.4.2 only checks the default ref and can create
-  an empty database. The hook uses `dolt clone --ref` once. Embedded Beads
-  reuses the saved ref on subsequent pulls and pushes.
+  an empty database. The hook passes `BD_SYNC_REMOTE` to `dolt clone --ref`.
+  Dolt saves the URL and ref in the clone, so subsequent pulls and pushes
+  work without `.beads/config.yaml`.
 - The [end-of-turn hook](../../.claude/hooks/beads-push.sh) also uses the
   Dolt CLI to check for unpushed commits locally.
 - [Reconnect existing clones](../../CONTRIBUTING.md#beads-optional) before

@@ -109,7 +109,6 @@ if [ -n "${BD_SYNC_REMOTE:-}" ]; then
     mkdir -p .beads/embeddeddolt
     chmod 700 .beads
     printf '{"database":"dolt","backend":"dolt","dolt_mode":"embedded","dolt_database":"beads"}\n' >.beads/metadata.json
-    printf 'sync.remote: "%s"\n' "$BD_SYNC_REMOTE" >.beads/config.yaml
     dolt clone --ref refs/heads/beads-data "$BD_SYNC_REMOTE" .beads/embeddeddolt/beads ||
       echo "beads clone failed; bd issues are unavailable this session" >&2
   else
