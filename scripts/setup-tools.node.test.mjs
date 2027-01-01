@@ -87,8 +87,8 @@ test("the install plan covers only tools off their pin", () => {
 });
 
 /**
- * Checks that an optional tool is installed from npm at its pin only when it is named, so a plain
- * setup run never installs it, and that a pin without a known package is rejected.
+ * Checks that pnpm installs bd at its pin with permission to fetch the binary only
+ * when requested, and that a pin without a known package is rejected.
  */
 test("optional tools install only when named", () => {
   const tools = { mdbook: "0.5.4" };
@@ -98,8 +98,8 @@ test("optional tools install only when named", () => {
   assert.deepEqual(installPlan(tools, installed, { optional, only: ["bd"] }), [
     {
       name: "bd",
-      command: "npm",
-      args: ["install", "--global", "@beads/bd@1.4.2"],
+      command: "pnpm",
+      args: ["add", "--global", "--allow-build=@beads/bd", "@beads/bd@1.4.2"],
     },
   ]);
   assert.deepEqual(

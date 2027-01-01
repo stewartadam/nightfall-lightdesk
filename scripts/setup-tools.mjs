@@ -51,7 +51,7 @@ export function probeVersion(name, run = spawnSync) {
  * otherwise `cargo install --locked` builds each tool from source, enabling the features its binary
  * needs. Both replace a binary of the same name that cargo didn't install.
  *
- * Optional tools are installed globally from npm, and only when `only` names them, so a plain
+ * pnpm installs optional tools globally only when `only` names them, so a plain
  * setup run and CI stay limited to the Cargo tools.
  */
 export function installPlan(
@@ -99,8 +99,14 @@ export function installPlan(
     .filter(([name, version]) => installed.get(name) !== version)
     .map(([name, version]) => ({
       name,
-      command: "npm",
-      args: ["install", "--global", `${optionalToolPackages[name]}@${version}`],
+      command: "pnpm",
+      args: [
+        "add",
+        "--global",
+        // The bd package downloads its native binary in postinstall.
+        ...(name === "bd" ? [`--allow-build=${optionalToolPackages.bd}`] : []),
+        `${optionalToolPackages[name]}@${version}`,
+      ],
     }));
   return [...cargoPlan, ...optionalPlan];
 }

@@ -212,7 +212,7 @@ their containers need:
 | Service | Script | Adds |
 | --- | --- | --- |
 | Claude Code | `.claude/hooks/cloud-session-start.sh` | Native libraries, `cargo-binstall`, faster and smaller Rust builds, Playwright browsers and the beads database. |
-| Codex Cloud | `.codex/hooks/cloud-setup.sh` | Faster and smaller Rust builds and Playwright browsers. |
+| Codex Cloud | `.codex/hooks/cloud-setup.sh` | Faster and smaller Rust builds, Playwright browsers, and the Beads and Dolt clients. |
 
 For a Debian 13 x86-64 Codex Cloud machine, set **Install script** to the
 following commands. Adjust the checkout path if needed. The image must
@@ -238,8 +238,16 @@ cd /workspace/nightfall-lightdesk
 bash .codex/hooks/cloud-setup.sh
 ```
 
-The hook runs `pnpm run setup --skip-wasm` and installs the browsers. Call
-the shared command directly for a checkout that doesn't need browsers.
+The installer saves its full output to `/workspace/.cache/nightfall-cloud-install.log`.
+Each checkout setup refreshes `/workspace/.cache/nightfall-cloud-setup.log`
+without overwriting the install log.
+
+The hook runs `pnpm run setup --skip-wasm`, then installs the browsers and
+the pinned Beads and Dolt clients. Run the pnpm command directly for a
+checkout that doesn't need those tools. If you use Beads, run
+`scripts/sync-beads.sh` after the session starts to keep private issues
+out of the snapshot.
+
 Run setup even if the hooks exist. Cached hooks can still point to a version
 of prek that pnpm removed. Cache dependencies and tools in the snapshot.
 Leave Cargo and WASM builds to the running checkout so the snapshot doesn't
@@ -321,6 +329,7 @@ in `.git/hooks`. Both preserve the Git LFS hooks for `pre-push` and
 
 ##### Beads (optional)
 
+Make sure the global bin directory from `pnpm bin -g` is on your `PATH`.
 Install the same version of `bd` as the cloud hook and chain its hooks to
 the existing ones. Repeat this when the pin in `config/optional-tools.json` changes.
 
@@ -330,8 +339,8 @@ bd hooks install --chain
 ```
 
 You can keep Beads local or sync it through your own private repository.
-Never push issues to this repository or commit the private URL. For Claude
-Code cloud, set `BD_SYNC_REMOTE` to the private Dolt remote URL once
+Never push issues to this repository or commit the private URL. For Codex
+Cloud or Claude Code cloud, set `BD_SYNC_REMOTE` to the private Dolt remote URL once
 you've published the database on `refs/heads/beads-data`. Beads 1.4.2
 reads `BD_SYNC_REMOTE` as an override for `sync.remote`, so scope it to
 the checkout or cloud environment that uses that database.

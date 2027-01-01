@@ -77,16 +77,9 @@ pnpm run setup --skip-wasm
 export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-/opt/pw-browsers}"
 env -u PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD pnpm run playwright:install:mesa
 
-# bd comes from the pin maintainers' machines install too: a newer bd can
-# migrate the shared database's schema past what older clients read.
 if [ -n "${BD_SYNC_REMOTE:-}" ]; then
-  dolt_version=2.7.2
-  dolt_sha256=72825a65d96bf0a0967ec408ad43bc21afc9b1c899b84cb84344a35f567fb11f
-  pnpm run setup:tools bd
-  if ! dolt version 2>/dev/null | grep -qF "dolt version $dolt_version"; then
-    install_release "https://github.com/dolthub/dolt/releases/download/v$dolt_version/dolt-linux-amd64.tar.gz" \
-      "$dolt_sha256" -C /usr/local --strip-components=1 dolt-linux-amd64/bin/dolt
-  fi
+  # Sessions inherit /usr/local/bin without loading pnpm's shell profile.
+  PNPM_CONFIG_GLOBAL_BIN_DIR=/usr/local/bin bash scripts/cloud-beads.sh /usr/local/bin
   # The environment's setup script can't reach private repositories yet, so the
   # first sync fails there. It must not fail the rest of the setup.
   scripts/sync-beads.sh ||

@@ -28,3 +28,7 @@ bash scripts/cloud-cargo-config.sh
 # the WASM packages from the checkout under test.
 pnpm run setup --skip-wasm
 pnpm run playwright:install:mesa
+
+# Install the clients even when private repository access only becomes
+# available after startup. Leave the database out of the snapshot.
+bash scripts/cloud-beads.sh /workspace/.local/bin
