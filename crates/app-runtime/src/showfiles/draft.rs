@@ -7,33 +7,27 @@
  */
 
 use std::{
-    path::PathBuf,
-    time::{SystemTime, UNIX_EPOCH},
+    fs, io,
+    path::{Path, PathBuf},
 };
 
 use bevy_ecs::{prelude::*, system::SystemParam};
 use bevy_state::state::State;
 use nightfall_engine::prelude::AppState;
-use nightfall_showfile_storage::REVISIONS;
+use nightfall_show_assets::prelude::*;
+use nightfall_showfile_storage::{REVISIONS, storable_name};
 
 use super::{
     CurrentShowfile, InitialShowfileAsset, ShowfileCleanSnapshotHash, ShowfileSaveState,
     ShowfileSnapshot,
-    assets::{
-        Unreferenced, normalize_scene_object_model_paths_for_showfile, paths_refer_to_same_file,
-        remove_unreferenced_assets,
-    },
+    assets::{normalize_scene_object_model_paths_for_showfile, paths_refer_to_same_file},
     background::{ShowfileSaveJob, ShowfileSaver},
     current_showfile_metadata,
-    folders::{
-        copy_directory_recursive_excluding_names, replace_showfile_dir_with_temp,
-        temporary_showfile_dir,
-    },
+    folders::{replace_showfile_dir_with_temp, temporary_showfile_dir},
     manifest::{read_current_showfile_manifest_from_dir, snapshot_hash_label},
     paths::{
-        EARLIER_SHOWFILE_MANIFEST_FILENAME, LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME,
-        SHOWFILE_MANIFEST_FILENAME, show_data_dir_path, showfile_draft_dir_path,
-        showfile_folder_name, showfile_snapshot_path_in_dir,
+        show_data_dir_path, showfile_draft_dir_path, showfile_folder_name,
+        showfile_snapshot_path_in_dir,
     },
     snapshot::{
         hash_showfile_snapshot_with_metadata, read_showfile_snapshot,
@@ -66,7 +60,7 @@ pub(crate) struct OpenShowDraft<'w, 's> {
     save_state: ShowfileSaveState<'w, 's>,
     current_showfile: Res<'w, CurrentShowfile>,
     app_state: Res<'w, State<AppState>>,
-    pub(crate) saver: ShowfileSaver<'w, 's>,
+    pub(crate) saver: ShowfileSaver<'w>,
 }
 
 impl OpenShowDraft<'_, '_> {
@@ -118,15 +112,6 @@ pub(super) fn working_draft_is_active(showfile_name: Option<&str>) -> bool {
         .unwrap_or(false)
 }
 
-/// Controls how draft saves seed files before writing the canonical snapshot.
-#[derive(Debug, Clone, Copy)]
-enum DraftAssetSource<'a> {
-    /// Copy the currently mounted show data directory so referenced assets are preserved.
-    ActiveShowDataDir,
-    /// Start with a fresh directory and install only the supplied bundled files.
-    InitialAssets(&'a [InitialShowfileAsset]),
-}
-
 /// Copy the active show root into the target draft folder when saving under a new name.
 pub(super) fn prepare_working_draft_for_save(
     showfile_name: Option<&str>,
@@ -144,18 +129,34 @@ pub(super) fn prepare_working_draft_for_save(
         return Ok(draft_dir);
     }
 
-    let draft_parent = draft_dir
+    let temp_dir = prepare_draft_copy(&active_dir, &draft_dir, showfile_name)?;
+    replace_showfile_dir_with_temp(&temp_dir, &draft_dir)?;
+    nightfall::set_active_show_data_dir(draft_dir.clone());
+    Ok(draft_dir)
+}
+
+/// Create the folder of a show that may not have been saved yet.
+fn create_show_folder(show_dir: &std::path::Path) -> Result<(), String> {
+    std::fs::create_dir_all(show_dir).map_err(|error| {
+        format!(
+            "Cannot create the show folder {}: {error}",
+            show_dir.display()
+        )
+    })
+}
+
+/// Copy the show at `source` into a temporary folder beside the draft folder `draft_dir`, which it
+/// is meant to replace, and return that folder. The files go into the store of the draft's show.
+fn prepare_draft_copy(
+    source: &std::path::Path,
+    draft_dir: &std::path::Path,
+    showfile_name: Option<&str>,
+) -> Result<PathBuf, String> {
+    let show_dir = draft_dir
         .parent()
         .ok_or_else(|| format!("invalid showfile draft path {}", draft_dir.display()))?;
-    std::fs::create_dir_all(draft_parent).map_err(|error| {
-        format!(
-            "failed to create showfile drafts directory {}: {}",
-            draft_parent.display(),
-            error
-        )
-    })?;
-
-    let temp_dir = temporary_showfile_dir(draft_parent, &showfile_folder_name(showfile_name)?);
+    create_show_folder(show_dir)?;
+    let temp_dir = temporary_showfile_dir(show_dir, &showfile_folder_name(showfile_name)?);
     if temp_dir.exists() {
         std::fs::remove_dir_all(&temp_dir).map_err(|error| {
             format!(
@@ -165,30 +166,8 @@ pub(super) fn prepare_working_draft_for_save(
             )
         })?;
     }
-    if active_dir.exists() {
-        copy_directory_recursive_excluding_names(
-            &active_dir,
-            &temp_dir,
-            &[
-                LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME,
-                SHOWFILE_MANIFEST_FILENAME,
-                EARLIER_SHOWFILE_MANIFEST_FILENAME,
-            ],
-        )?;
-        super::assets::materialize(&active_dir, &temp_dir)?;
-    } else {
-        std::fs::create_dir_all(&temp_dir).map_err(|error| {
-            format!(
-                "failed to create working draft directory {}: {}",
-                temp_dir.display(),
-                error
-            )
-        })?;
-    }
-
-    replace_showfile_dir_with_temp(&temp_dir, &draft_dir)?;
-    nightfall::set_active_show_data_dir(draft_dir.clone());
-    Ok(draft_dir)
+    copy_into_draft(source, &temp_dir, show_dir)?;
+    Ok(temp_dir)
 }
 
 /// Prepare editable session storage from a selected directory and a separate save target.
@@ -231,8 +210,10 @@ pub(super) fn prepare_showfile_session(
     super::paths::select_show_storage_for_source(source_dir);
     let draft_dir = showfile_draft_dir_path(showfile_name)?;
     if paths_refer_to_same_file(source_dir, &draft_dir) {
-        if let Err(error) = remove_unreferenced_assets(&snapshot, &draft_dir, Unreferenced::All) {
-            tracing::warn!("Failed to remove unreferenced assets from the draft: {error}");
+        if let Err(error) =
+            super::assets::remove_unreferenced_assets(&snapshot, &ShowAssets::at(&draft_dir))
+        {
+            tracing::warn!("Failed to remove unused assets from the draft: {error}");
         }
         nightfall::set_active_show_data_dir(draft_dir);
         return Ok(snapshot);
@@ -242,9 +223,9 @@ pub(super) fn prepare_showfile_session(
     if let Some((storage, manifest, id)) = checkout {
         let owns_draft = paths_refer_to_same_file(source_dir, &saved_dir)
             || source_dir.starts_with(saved_dir.join(REVISIONS));
-        std::fs::create_dir_all(&saved_dir).map_err(|error| error.to_string())?;
+        create_show_folder(&saved_dir)?;
         let temp = temporary_showfile_dir(&saved_dir, super::paths::SHOWFILE_DRAFT_DIR);
-        super::revisions::checkout(&storage, &manifest, owns_draft, &temp)
+        super::revisions::checkout(&storage, &manifest, owns_draft, &temp, &saved_dir)
             .map_err(|error| format!("Cannot prepare the working draft: {error}"))?;
         write_showfile_snapshot_with_manifest_to_dir(
             &snapshot,
@@ -289,37 +270,7 @@ fn replace_working_draft_from_source(
             source_dir.display()
         ));
     }
-    let draft_parent = draft_dir
-        .parent()
-        .ok_or_else(|| format!("invalid showfile draft path {}", draft_dir.display()))?;
-    std::fs::create_dir_all(draft_parent).map_err(|error| {
-        format!(
-            "failed to create showfile directory {}: {}",
-            draft_parent.display(),
-            error
-        )
-    })?;
-
-    let temp_dir = temporary_showfile_dir(draft_parent, &showfile_folder_name(showfile_name)?);
-    if temp_dir.exists() {
-        std::fs::remove_dir_all(&temp_dir).map_err(|error| {
-            format!(
-                "failed to remove stale draft temp directory {}: {}",
-                temp_dir.display(),
-                error
-            )
-        })?;
-    }
-    copy_directory_recursive_excluding_names(
-        source_dir,
-        &temp_dir,
-        &[
-            LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME,
-            SHOWFILE_MANIFEST_FILENAME,
-            EARLIER_SHOWFILE_MANIFEST_FILENAME,
-        ],
-    )?;
-    super::assets::materialize(source_dir, &temp_dir)?;
+    let temp_dir = prepare_draft_copy(source_dir, &draft_dir, showfile_name)?;
     write_showfile_snapshot_with_manifest_to_dir(
         source_snapshot,
         &temp_dir,
@@ -388,13 +339,7 @@ impl DraftSaveJob {
                 return Ok((DraftSaveOutcome::SkippedClean, clean));
             }
             snapshot.metadata = clean.metadata.clone();
-            save_draft_showfile_snapshot(
-                &mut snapshot,
-                showfile_name,
-                clean_hash,
-                clean_hash,
-                DraftAssetSource::ActiveShowDataDir,
-            )?;
+            save_draft_showfile_snapshot(&mut snapshot, showfile_name, clean_hash, clean_hash)?;
             return Ok((DraftSaveOutcome::NormalizedCleanDraft, clean));
         }
 
@@ -404,26 +349,68 @@ impl DraftSaveJob {
             showfile_name,
             clean.hash.unwrap_or(current_hash),
             current_hash,
-            DraftAssetSource::ActiveShowDataDir,
         )?;
         Ok((DraftSaveOutcome::SavedDirtyDraft, clean))
     }
 }
 
-/// Save a freshly constructed showfile snapshot as the initial working draft.
+/// Save a freshly constructed showfile snapshot as the working draft of a new show.
+///
+/// The show folder is built beside the other shows, so it appears only once it is complete.
 pub(super) fn save_initial_draft_showfile_snapshot(
     showfile_snapshot: &mut ShowfileSnapshot,
     showfile_name: Option<&str>,
     snapshot_hash: u64,
     initial_assets: &[InitialShowfileAsset],
 ) -> Result<(), String> {
-    save_draft_showfile_snapshot(
+    super::paths::validate_new_showfile_name(showfile_name)?;
+    let show_dir = super::paths::showfile_dir_path(showfile_name)?;
+    let shows_root = show_dir
+        .parent()
+        .ok_or_else(|| format!("invalid showfile path {}", show_dir.display()))?;
+    std::fs::create_dir_all(shows_root)
+        .map_err(|error| format!("failed to create {}: {error}", shows_root.display()))?;
+    // Dropping the folder deletes what is left of a show that could not be created.
+    let staging = tempfile::Builder::new()
+        .prefix(&format!(".{}.tmp-", showfile_folder_name(showfile_name)?))
+        .tempdir_in(shows_root)
+        .map_err(|error| format!("Cannot create new show: {error}"))?;
+    let staged_draft = super::paths::draft_dir_in_show(staging.path());
+    nightfall_showfile_storage::ShowStorageWriter::open(staging.path())
+        .map(drop)
+        .map_err(|error| format!("Cannot create new show: {error}"))?;
+    let assets = ShowAssets::at(&staged_draft);
+    assets
+        .change(|writer| {
+            initial_assets
+                .iter()
+                .try_for_each(|asset| writer.add_file(asset.relative_path, &asset.source_path))
+        })
+        .map_err(|error| format!("failed to install the bundled show assets: {error}"))?;
+    normalize_scene_object_model_paths_for_showfile(&mut showfile_snapshot.scene_objects, &assets);
+    write_showfile_snapshot_with_manifest_to_dir(
         showfile_snapshot,
-        showfile_name,
+        &staged_draft,
         snapshot_hash,
-        snapshot_hash,
-        DraftAssetSource::InitialAssets(initial_assets),
-    )
+        Some(snapshot_hash),
+    )?;
+
+    // Reserve the destination exclusively; never replace another show's directory.
+    super::paths::validate_new_showfile_name(showfile_name)?;
+    std::fs::create_dir(&show_dir).map_err(|error| format!("Cannot create new show: {error}"))?;
+    for part in std::fs::read_dir(staging.path())
+        .map_err(|error| format!("Cannot install new show: {error}"))?
+        .flatten()
+    {
+        if let Err(error) = std::fs::rename(part.path(), show_dir.join(part.file_name())) {
+            let _ = std::fs::remove_dir_all(&show_dir);
+            return Err(format!("Cannot install new show: {error}"));
+        }
+    }
+    let draft_dir = super::paths::draft_dir_in_show(&show_dir);
+    tracing::debug!("Wrote draft showfile to {}", draft_dir.display());
+    nightfall::set_active_show_data_dir(draft_dir);
+    Ok(())
 }
 
 /// Write the already normalized snapshot without changing any hashed paths.
@@ -462,20 +449,13 @@ fn save_draft_showfile_snapshot(
     showfile_name: Option<&str>,
     based_on_snapshot_hash: u64,
     draft_snapshot_hash: u64,
-    asset_source: DraftAssetSource<'_>,
 ) -> Result<(), String> {
-    if matches!(asset_source, DraftAssetSource::InitialAssets(_)) {
-        super::paths::validate_new_showfile_name(showfile_name)?;
-    }
     let draft_dir = showfile_draft_dir_path(showfile_name)?;
-    // Assets already live here. Replacing the entire tree rewrites every audio
-    // file and risks losing uploads and files that undo can still reference.
-    if matches!(asset_source, DraftAssetSource::ActiveShowDataDir)
-        && paths_refer_to_same_file(&show_data_dir_path()?, &draft_dir)
-    {
+    let active_dir = show_data_dir_path()?;
+    if paths_refer_to_same_file(&active_dir, &draft_dir) {
         normalize_scene_object_model_paths_for_showfile(
             &mut showfile_snapshot.scene_objects,
-            &draft_dir,
+            &ShowAssets::at(&draft_dir),
         );
         return write_showfile_snapshot_with_manifest_to_dir(
             showfile_snapshot,
@@ -484,145 +464,21 @@ fn save_draft_showfile_snapshot(
             Some(based_on_snapshot_hash),
         );
     }
-    let show_dir = draft_dir
-        .parent()
-        .ok_or_else(|| format!("invalid showfile draft path {}", draft_dir.display()))?;
-    // A new show is staged beside the other shows, so its folder appears only once it is complete.
-    let draft_parent = if matches!(asset_source, DraftAssetSource::InitialAssets(_)) {
-        show_dir
-            .parent()
-            .ok_or_else(|| format!("invalid showfile path {}", show_dir.display()))?
-    } else {
-        show_dir
-    };
-    std::fs::create_dir_all(draft_parent).map_err(|error| {
-        format!(
-            "failed to create showfile directory {}: {}",
-            draft_parent.display(),
-            error
-        )
-    })?;
 
-    let temp_dir = draft_parent.join(format!(
-        ".{}.tmp-{}-{}",
-        showfile_folder_name(showfile_name)?,
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|duration| duration.as_nanos())
-            .unwrap_or(0)
-    ));
-    if temp_dir.exists() {
-        std::fs::remove_dir_all(&temp_dir).map_err(|error| {
-            format!(
-                "failed to remove stale draft temp directory {}: {}",
-                temp_dir.display(),
-                error
-            )
-        })?;
-    }
-    match asset_source {
-        DraftAssetSource::ActiveShowDataDir => {
-            let active_dir = show_data_dir_path()?;
-            if active_dir.exists() {
-                copy_directory_recursive_excluding_names(
-                    &active_dir,
-                    &temp_dir,
-                    &[
-                        LEGACY_SHOWFILE_DRAFT_METADATA_FILENAME,
-                        SHOWFILE_MANIFEST_FILENAME,
-                        EARLIER_SHOWFILE_MANIFEST_FILENAME,
-                    ],
-                )?;
-                super::assets::materialize(&active_dir, &temp_dir)?;
-            } else {
-                std::fs::create_dir_all(&temp_dir).map_err(|error| {
-                    format!(
-                        "failed to create showfile draft directory {}: {}",
-                        temp_dir.display(),
-                        error
-                    )
-                })?;
-            }
-        }
-        DraftAssetSource::InitialAssets(_) => {
-            std::fs::create_dir_all(&temp_dir).map_err(|error| {
-                format!(
-                    "failed to create initial showfile draft directory {}: {}",
-                    temp_dir.display(),
-                    error
-                )
-            })?;
-        }
-    }
-    if let DraftAssetSource::InitialAssets(initial_assets) = asset_source {
-        for asset in initial_assets {
-            let relative_path = std::path::Path::new(asset.relative_path);
-            if relative_path.as_os_str().is_empty()
-                || !relative_path
-                    .components()
-                    .all(|component| matches!(component, std::path::Component::Normal(_)))
-            {
-                return Err(format!(
-                    "invalid bundled show asset path: {}",
-                    asset.relative_path
-                ));
-            }
-            let destination = temp_dir.join(relative_path);
-            std::fs::create_dir_all(destination.parent().expect("asset has a staging parent"))
-                .and_then(|()| std::fs::copy(&asset.source_path, &destination))
-                .map_err(|error| {
-                    format!(
-                        "failed to install bundled show asset {}: {error}",
-                        destination.display()
-                    )
-                })?;
-        }
-    }
-    normalize_scene_object_model_paths_for_showfile(
-        &mut showfile_snapshot.scene_objects,
-        &temp_dir,
-    );
-
+    let temp_dir = prepare_draft_copy(&active_dir, &draft_dir, showfile_name)?;
+    let show_dir = super::paths::showfile_dir_path(showfile_name)?;
+    let assets = ShowAssets::preparing(&temp_dir, &show_dir);
+    normalize_scene_object_model_paths_for_showfile(&mut showfile_snapshot.scene_objects, &assets);
     write_showfile_snapshot_with_manifest_to_dir(
         showfile_snapshot,
         &temp_dir,
         draft_snapshot_hash,
         Some(based_on_snapshot_hash),
     )?;
-
-    if let Err(error) =
-        remove_unreferenced_assets(showfile_snapshot, &temp_dir, Unreferenced::AudioAndObjects)
-    {
-        tracing::warn!("Failed to remove unreferenced assets from the draft: {error}");
+    if let Err(error) = super::assets::remove_unreferenced_assets(showfile_snapshot, &assets) {
+        tracing::warn!("Kept unused files in the draft: {error}");
     }
-
-    if matches!(asset_source, DraftAssetSource::InitialAssets(_)) {
-        // Reserve the destination exclusively; never remove another show's directory.
-        let mut reserved_destination = false;
-        let publish = (|| -> Result<(), String> {
-            super::paths::validate_new_showfile_name(showfile_name)?;
-            std::fs::create_dir(show_dir)
-                .map_err(|error| format!("Cannot create new show: {error}"))?;
-            reserved_destination = true;
-            for part in [
-                nightfall_showfile_storage::ASSETS,
-                nightfall_showfile_storage::REVISIONS,
-            ] {
-                std::fs::create_dir(show_dir.join(part))
-                    .map_err(|error| format!("Cannot create new show: {error}"))?;
-            }
-            std::fs::rename(&temp_dir, &draft_dir)
-                .map_err(|error| format!("Cannot install new show: {error}"))
-        })();
-        let _ = std::fs::remove_dir_all(&temp_dir);
-        if publish.is_err() && reserved_destination {
-            let _ = std::fs::remove_dir_all(show_dir);
-        }
-        publish?;
-    } else {
-        replace_showfile_dir_with_temp(&temp_dir, &draft_dir)?;
-    }
+    replace_showfile_dir_with_temp(&temp_dir, &draft_dir)?;
     nightfall::set_active_show_data_dir(draft_dir.clone());
 
     tracing::debug!("Wrote draft showfile to {}", draft_dir.display());
@@ -673,4 +529,38 @@ pub(super) fn remove_draft_showfile(showfile_name: Option<&str>) -> Result<(), S
         })?;
     }
     Ok(())
+}
+
+/// Prepare a draft of the show folder `show` in the new folder `draft` with the show data and
+/// files of the plain show folder or draft at `source`. A source that does not exist gives an
+/// empty draft.
+///
+/// A file whose name cannot be stored keeps its place in the folder, so the next save reports it.
+pub(super) fn copy_into_draft(source: &Path, draft: &Path, show: &Path) -> Result<(), String> {
+    let copy = || -> io::Result<()> {
+        fs::create_dir(draft)?;
+        if !source.exists() {
+            return Ok(());
+        }
+        let snapshot = showfile_snapshot_path_in_dir(source);
+        if let Some(name) = snapshot.file_name().filter(|_| snapshot.is_file()) {
+            fs::copy(&snapshot, draft.join(name))?;
+        }
+        let left_out = ShowAssets::preparing(draft, show)
+            .change(|writer| writer.add_all(&ShowAssets::at(source)))?;
+        let mut unstorable = loose_files(source)?;
+        unstorable.retain(|name| !storable_name(name));
+        for name in &unstorable {
+            let target = draft.join(name);
+            target.parent().map_or(Ok(()), fs::create_dir_all)?;
+            fs::copy(source.join(name), target)?;
+        }
+        for file in left_out {
+            if !unstorable.iter().any(|name| file.starts_with(name)) {
+                tracing::warn!("Copied the show without {file}");
+            }
+        }
+        Ok(())
+    };
+    copy().map_err(|error| format!("Cannot copy the show at {}: {error}", source.display()))
 }

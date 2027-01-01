@@ -6,19 +6,18 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-//! A show's `assets` folder: asset names, digests, and storing, reading and removing assets.
+//! Asset names and digests, and the assets that a show's saves use.
 
 use std::{
     collections::BTreeSet,
     fs::{self, File},
     io::{self, Read, Write},
-    path::{Path, PathBuf},
+    path::Path,
 };
 
 use sha2::{Digest, Sha256};
-use tempfile::NamedTempFile;
 
-use crate::{disk::*, manifest::*, revisions::*};
+use crate::{disk::*, manifest::*, revisions::*, store::*};
 
 /// Folder of assets, named by original name and digest.
 pub const ASSETS: &str = "assets";
@@ -76,6 +75,13 @@ pub(crate) fn valid_asset_component(part: &str) -> bool {
         && Path::new(part).file_name().and_then(|name| name.to_str()) == Some(part)
 }
 
+/// Return whether the show can use a file under this name: a relative path that every platform can
+/// write and that never leads outside the folder it is extracted into.
+pub fn storable_name(name: &str) -> bool {
+    !name.contains(['\\', ':', '\0'])
+        && !name.split('/').any(|part| matches!(part, "" | "." | ".."))
+}
+
 /// Accept only names of files inside the assets folder or inside one folder below it, so a
 /// manifest can never name a path outside it or a file the writer keeps for itself.
 pub fn valid_asset_file(file: &str) -> bool {
@@ -131,41 +137,10 @@ pub(crate) fn asset_base_name(name: &str, sha256: &str) -> String {
     }
 }
 
-/// Delete the stored file at `path`, which manifests call `file`, unless `pinned` names it.
-pub(crate) fn remove_unused_asset(
-    path: &Path,
-    file: &str,
-    pinned: &BTreeSet<String>,
-) -> io::Result<()> {
-    if !pinned.contains(file) && regular(path).is_ok() {
-        fs::remove_file(path)?;
-    }
-    Ok(())
-}
-
 impl ShowStorage {
-    /// Resolve a stored asset that is present, without checking its contents.
-    pub fn asset_path(&self, asset: &Asset) -> io::Result<PathBuf> {
-        if !valid_asset_file(&asset.file) {
-            return Err(invalid("invalid stored asset"));
-        }
-        let parent = self.root.join(ASSETS);
-        directory(&parent)?;
-        let path = parent.join(&asset.file);
-        let folder = path.parent().unwrap_or(&parent);
-        if folder != parent {
-            directory(folder)?;
-        }
-        regular(&path)?;
-        Ok(path)
-    }
-
-    /// Read a whole stored asset and check it against its digest.
-    pub fn verify_asset(&self, asset: &Asset) -> io::Result<()> {
-        if file_digest(&self.asset_path(asset)?)? != asset.sha256 {
-            return Err(invalid("asset checksum mismatch"));
-        }
-        Ok(())
+    /// The show's stored assets.
+    pub fn assets(&self) -> &AssetStore {
+        &self.assets
     }
 
     /// Expand a revision's assets into a fresh directory under the names the show uses.
@@ -184,62 +159,18 @@ impl ShowStorage {
         check_names(&manifest.assets)?;
         fs::create_dir(destination)?;
         for (name, asset) in manifest.assets.iter().filter(|(name, _)| wanted(name)) {
-            let source = File::open(self.asset_path(asset)?)?;
             let path = destination.join(name);
             fs::create_dir_all(path.parent().unwrap())?;
-            if fingerprint(source, File::create_new(path)?)? != asset.sha256 {
-                return Err(invalid("asset checksum mismatch"));
-            }
+            self.assets.extract(asset, &path)?;
         }
         Ok(())
     }
 }
 
 impl ShowStorageWriter {
-    /// Store a stream as the asset the show calls `name`, and return where it is kept.
-    pub fn import(&mut self, name: &str, input: impl Read) -> io::Result<Asset> {
-        let parent = self.root.join(ASSETS);
-        directory(&parent)?;
-        let mut file = NamedTempFile::new_in(&parent)?;
-        let sha256 = fingerprint(input, &mut file)?;
-        let asset = Asset {
-            file: asset_file_name(name, &sha256),
-            sha256,
-            library_copy: false,
-        };
-        if self.verify_asset(&asset).is_err() {
-            let path = parent.join(&asset.file);
-            let folder = path.parent().unwrap_or(&parent);
-            if folder != parent {
-                // A link in place of the folder would lead the file out of the show.
-                match fs::create_dir(folder) {
-                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                        directory(folder)?;
-                    }
-                    result => result?,
-                }
-            }
-            publish_file(file, &path)?;
-            sync_directory(folder);
-            sync_directory(&parent);
-        }
-        Ok(asset)
-    }
-
-    /// Store a file as the asset the show calls `name`, writing nothing when the show
-    /// already holds its contents under that name.
-    pub fn intern_file(&mut self, name: &str, path: &Path) -> io::Result<Asset> {
-        regular(path)?;
-        let sha256 = file_digest(path)?;
-        let asset = Asset {
-            file: asset_file_name(name, &sha256),
-            sha256,
-            library_copy: false,
-        };
-        if self.verify_asset(&asset).is_ok() {
-            return Ok(asset);
-        }
-        self.import(name, File::open(path)?)
+    /// The show's stored assets, which this writer can add to.
+    pub fn assets(&self) -> &LockedStore {
+        &self.assets
     }
 
     /// Delete stored assets that no kept revision and no file name in `pinned` uses, along with
@@ -254,26 +185,7 @@ impl ShowStorageWriter {
         for (_, manifest) in &self.revisions {
             pinned.extend(manifest.assets.values().map(|asset| asset.file.clone()));
         }
-        let parent = self.root.join(ASSETS);
-        directory(&parent)?;
-        for item in fs::read_dir(parent)? {
-            let item = item?;
-            let Some(name) = item.file_name().to_str().map(str::to_owned) else {
-                continue;
-            };
-            if directory(&item.path()).is_err() {
-                remove_unused_asset(&item.path(), &name, &pinned)?;
-                continue;
-            }
-            for stored in fs::read_dir(item.path())? {
-                let stored = stored?;
-                if let Some(file) = stored.file_name().to_str() {
-                    remove_unused_asset(&stored.path(), &format!("{name}/{file}"), &pinned)?;
-                }
-            }
-            // Fails while the folder still holds files, which is when it has to stay.
-            let _ = fs::remove_dir(item.path());
-        }
+        self.assets.remove_unused(&pinned)?;
         let revisions = self.root.join(REVISIONS);
         for item in fs::read_dir(revisions)? {
             let item = item?;

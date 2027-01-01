@@ -26,6 +26,7 @@ use nightfall_instances::{
 };
 use nightfall_selection::filter_existing_selection;
 use nightfall_selection_runtime::SpatialSelectionResolver;
+use nightfall_show_assets::prelude::*;
 use tracing::warn;
 use uuid::Uuid;
 
@@ -1063,27 +1064,14 @@ pub fn fx_module_path_in(
         format!("{module_name}.wasm")
     };
     if let Some(root) = show_root {
-        let local = root.join("fx-modules").join(&file_name);
-        if local.exists() {
-            let canonical_root = root
-                .canonicalize()
-                .map_err(|error| FxModuleRuntimeError::Validation(error.to_string()))?;
-            let canonical = local
-                .canonicalize()
-                .map_err(|error| FxModuleRuntimeError::Validation(error.to_string()))?;
-            if !canonical.starts_with(canonical_root) {
-                return Err(FxModuleRuntimeError::Validation(
-                    "FX module escapes the show directory".to_string(),
-                ));
+        match ShowAssets::at(root).path(&format!("fx-modules/{file_name}")) {
+            Ok(path) => return Ok(path),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(FxModuleRuntimeError::Validation(format!(
+                    "cannot use the show's copy of {file_name}: {error}"
+                )));
             }
-            return Ok(canonical);
-        }
-        // A working draft can list a module that its show's saves store without holding a copy.
-        let name = format!("fx-modules/{file_name}");
-        if let Ok((folder, stored)) = nightfall_showfile_storage::draft::resolve(root, &name)
-            && folder != root
-        {
-            return Ok(stored);
         }
     }
     Ok(data_dir.join("fx-modules").join(file_name))
@@ -2639,26 +2627,20 @@ mod tests {
 
 #[cfg(test)]
 mod showfile_path_tests {
+    use nightfall_show_assets::prelude::*;
+
     use super::fx_module_path_in;
 
-    /// A module that the show's saves store resolves without a copy in the working draft, and a
-    /// copy in the draft takes precedence over it.
+    /// A module that the show stores resolves by its name and is listed, and a file put into the
+    /// draft by hand takes precedence over it.
     #[test]
     fn stored_modules_resolve_through_the_draft() {
-        use nightfall_showfile_storage::{Asset, draft::write_shared_assets};
         let directory = tempfile::tempdir().unwrap();
         let draft = directory.path().join("draft");
-        let assets = directory.path().join("assets");
         let data = directory.path().join("data");
-        std::fs::create_dir_all(draft.join("fx-modules")).unwrap();
-        std::fs::create_dir_all(&assets).unwrap();
-        std::fs::write(assets.join("sparkle-0a1b2c3d.wasm"), b"stored").unwrap();
-        let shared = Asset {
-            file: "sparkle-0a1b2c3d.wasm".into(),
-            sha256: "0".repeat(64),
-            library_copy: false,
-        };
-        write_shared_assets(&draft, &[("fx-modules/sparkle.wasm".into(), shared)].into()).unwrap();
+        ShowAssets::at(&draft)
+            .add("fx-modules/sparkle.wasm", &b"stored"[..])
+            .unwrap();
 
         let resolved = fx_module_path_in("sparkle", Some(&draft), &data).unwrap();
         assert_eq!(std::fs::read(resolved).unwrap(), b"stored");
@@ -2666,6 +2648,7 @@ mod showfile_path_tests {
         assert_eq!(listed.modules.len(), 1);
         assert_eq!(listed.modules[0].filename, "sparkle.wasm");
 
+        std::fs::create_dir_all(draft.join("fx-modules")).unwrap();
         std::fs::write(draft.join("fx-modules/sparkle.wasm"), b"replaced").unwrap();
         let resolved = fx_module_path_in("sparkle", Some(&draft), &data).unwrap();
         assert_eq!(std::fs::read(resolved).unwrap(), b"replaced");

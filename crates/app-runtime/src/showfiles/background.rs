@@ -8,10 +8,12 @@
 
 //! Runs draft and showfile writes on their own thread, so slow storage never holds up a frame.
 //!
-//! The engine thread takes the snapshot and later records the result. The write only reads the
-//! draft's assets, because systems can add and delete those files while it runs. Only one write
+//! The engine thread takes the snapshot and later records the result. Systems can add and remove
+//! the show's files while a write runs, because [`ShowAssets`] makes them take turns. Only one write
 //! runs at a time. Anything that reads or replaces the same folders, or that moves the active show
 //! folder, first waits for that write with [`ShowfileSaver::finish`].
+//!
+//! [`ShowAssets`]: nightfall_show_assets::prelude::ShowAssets
 
 use std::thread::JoinHandle;
 
@@ -19,7 +21,7 @@ use bevy_ecs::{prelude::*, system::SystemParam};
 use nightfall_engine::prelude::*;
 
 use super::{
-    DraftSaveOutcome, DraftSaveStatus, ShowfileCleanSnapshotHash, assets,
+    DraftSaveOutcome, DraftSaveStatus, ShowfileCleanSnapshotHash,
     draft::{DraftSaveJob, DraftSaveResult},
     draft_status::{clear_draft_save_failure, record_draft_save_result},
     feedback::{
@@ -92,8 +94,7 @@ impl ShowfileSaveJob {
 /// Starts showfile saves and records their results: the clean baseline, the draft save status,
 /// and the answer to the command that asked.
 #[derive(SystemParam)]
-pub(crate) struct ShowfileSaver<'w, 's> {
-    commands: Commands<'w, 's>,
+pub(crate) struct ShowfileSaver<'w> {
     background: ResMut<'w, BackgroundShowfileWrite>,
     pub(super) clean_snapshot_hash: ResMut<'w, ShowfileCleanSnapshotHash>,
     draft_save_status: ResMut<'w, DraftSaveStatus>,
@@ -101,7 +102,7 @@ pub(crate) struct ShowfileSaver<'w, 's> {
     pub(super) ui_notifications: MessageWriter<'w, UiNotification>,
 }
 
-impl ShowfileSaver<'_, '_> {
+impl ShowfileSaver<'_> {
     /// Returns whether a write is still running or waiting to be recorded.
     pub(super) fn is_active(&self) -> bool {
         self.background.is_active()
@@ -188,8 +189,8 @@ impl ShowfileSaver<'_, '_> {
         result
     }
 
-    /// Makes a saved show the clean baseline and points the draft at the files the save stored.
-    /// The save also rewrote the draft, so an earlier draft save failure no longer applies.
+    /// Makes a saved show the clean baseline. The save also rewrote the draft, so an earlier draft
+    /// save failure no longer applies.
     ///
     /// Returns the names of the files that the save left out.
     pub(super) fn record_saved_show(
@@ -200,10 +201,6 @@ impl ShowfileSaver<'_, '_> {
             result.inspect_err(|error| tracing::error!("Failed to save showfile: {error}"))?;
         *self.clean_snapshot_hash = saved.baseline;
         clear_draft_save_failure(&mut self.draft_save_status);
-        match assets::share_saved_assets(&saved.draft_dir, saved.stored_assets) {
-            Ok(removed) => refresh_fixture_files(&mut self.commands, &removed),
-            Err(error) => tracing::warn!("Show saved with local draft assets: {error}"),
-        }
         Ok(saved.left_out)
     }
 
@@ -243,23 +240,6 @@ impl ShowfileSaver<'_, '_> {
             Err(error) => fail_showfile_command(&mut self.responder, command_id, error),
         }
     }
-}
-
-/// Has the fixture library look up the show's fixture files again after a save moved them out
-/// of the draft, since it remembers the path of each file it loaded.
-fn refresh_fixture_files(commands: &mut Commands, removed: &[String]) {
-    #[cfg(feature = "fixture-library")]
-    if let Some(name) = removed.iter().find(|name| name.starts_with("fixtures/")) {
-        use nightfall_fixture_library::watcher::FixtureLibraryEvent;
-        let path = std::path::PathBuf::from(name);
-        commands.queue(move |world: &mut World| {
-            if let Some(mut events) = world.get_resource_mut::<Messages<FixtureLibraryEvent>>() {
-                events.write(FixtureLibraryEvent::FileRemoved { path });
-            }
-        });
-    }
-    #[cfg(not(feature = "fixture-library"))]
-    let _ = (commands, removed);
 }
 
 /// Records the result of a showfile write in the first frame after it ends.

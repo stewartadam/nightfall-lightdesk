@@ -400,12 +400,7 @@ fn available_fixture_info(profile: &FixtureProfile) -> AvailableFixtureInfo {
             FixtureSource::Gdtf(metadata) => metadata.data_version.clone(),
             FixtureSource::Ofl(_) | FixtureSource::BuiltIn { .. } => None,
         },
-        file_name: profile.package_file.clone().or_else(|| {
-            profile
-                .file_path
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-        }),
+        file_name: profile.file.file_name(),
         missing_3d_model: matches!(&profile.source, FixtureSource::Gdtf(metadata) if !metadata.has_models),
     }
 }

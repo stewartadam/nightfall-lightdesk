@@ -276,6 +276,7 @@ fn conversion_problems(draft: &FixtureDraft) -> Vec<DraftProblem> {
         }
     };
     let metadata = super::save::metadata(draft);
+    let file = super::save::source_file(draft);
     let mut problems = Vec::new();
     for (index, mode) in draft.fixture_type().dmx_modes.iter().enumerate() {
         let Some(name) = mode
@@ -287,7 +288,7 @@ fn conversion_problems(draft: &FixtureDraft) -> Vec<DraftProblem> {
             continue;
         };
         let index = Some(index as u32);
-        match convert_gdtf_mode(&mut gdtf, &metadata.source(), &name, 0) {
+        match convert_gdtf_mode(&mut gdtf, &metadata.source(&file), &name, 0) {
             Ok(converted) => problems.extend(converted.diagnostics.iter().map(|diagnostic| {
                 problem(
                     ProblemSeverity::Warning,

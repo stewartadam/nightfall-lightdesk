@@ -81,12 +81,10 @@ pub enum ObjectLibraryError {
     #[error("JSON error: {0}")]
     Json(#[from] serde_json::Error),
 
-    /// Filesystem error while managing a showfile's object bundles
-    #[error("failed to {action} {}: {source}", path.display())]
-    ShowfileBundle {
-        /// What was being attempted, such as "copy object bundle to"
-        action: &'static str,
-        /// Path the operation failed on
+    /// A library bundle could not be copied into the show
+    #[error("failed to copy {} into the show: {source}", path.display())]
+    ShowfileCopy {
+        /// Library bundle that was being copied
         path: std::path::PathBuf,
         /// Underlying IO error
         source: std::io::Error,

@@ -271,6 +271,7 @@ dependencies = [
  "nightfall-scene-objects",
  "nightfall-selection-runtime",
  "nightfall-service-host",
+ "nightfall-show-assets",
  "nightfall-showfile",
  "nightfall-showfile-storage",
  "nightfall-tempo",
@@ -5051,7 +5052,7 @@ dependencies = [
  "nightfall-fixture-model",
  "nightfall-fixtures",
  "nightfall-gdtf-import",
- "nightfall-showfile-storage",
+ "nightfall-show-assets",
  "nightfall-websocket",
  "nightfall-workspace-hack",
  "notify",
@@ -5226,7 +5227,7 @@ dependencies = [
  "nightfall-playback-planner",
  "nightfall-selection",
  "nightfall-selection-runtime",
- "nightfall-showfile-storage",
+ "nightfall-show-assets",
  "nightfall-undo",
  "nightfall-workspace-hack",
  "serde",
@@ -5516,6 +5517,7 @@ dependencies = [
  "nightfall-programming",
  "nightfall-scene-objects",
  "nightfall-selection-runtime",
+ "nightfall-show-assets",
  "nightfall-websocket",
  "nightfall-workspace-hack",
  "serde",
@@ -5541,7 +5543,7 @@ dependencies = [
  "nightfall",
  "nightfall-engine",
  "nightfall-scene-objects",
- "nightfall-showfile-storage",
+ "nightfall-show-assets",
  "nightfall-websocket",
  "nightfall-workspace-hack",
  "notify",
@@ -5758,6 +5760,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "nightfall-show-assets"
+version = "0.1.0-beta.2"
+dependencies = [
+ "nightfall",
+ "nightfall-showfile-storage",
+ "nightfall-workspace-hack",
+ "serde_json",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "nightfall-showfile"
 version = "0.1.0-beta.2"
 dependencies = [
@@ -5872,13 +5886,14 @@ dependencies = [
  "nightfall-playback-planner",
  "nightfall-selection",
  "nightfall-selection-runtime",
- "nightfall-showfile-storage",
+ "nightfall-show-assets",
  "nightfall-timecode",
  "nightfall-undo",
  "nightfall-websocket",
  "nightfall-workspace-hack",
  "serde",
  "serde_json",
+ "tokio",
  "tracing",
  "typeshare",
  "uuid",

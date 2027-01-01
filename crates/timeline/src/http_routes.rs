@@ -6,8 +6,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-use std::fs;
-
 use axum::{
     Json,
     body::Body,
@@ -15,10 +13,11 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
+use nightfall_show_assets::prelude::*;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::storage::{timeline_audio_relative_path, timeline_audio_upload_path};
+use crate::storage::timeline_audio_relative_path;
 
 const TIMELINE_AUDIO_UPLOAD_LIMIT_BYTES: usize = 512 * 1024 * 1024;
 
@@ -90,52 +89,17 @@ pub async fn upload_timeline_audio(
         Ok(path) => path,
         Err(error) => return error_response(StatusCode::BAD_REQUEST, error),
     };
-    let absolute_audio_path = match timeline_audio_upload_path(&relative_audio_path) {
-        Ok(path) => path,
-        Err(error) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, error),
-    };
-    let Some(audio_directory) = absolute_audio_path.parent() else {
+    // A running save can hold up the upload for a moment, so it must not block the server's thread.
+    let stored = tokio::task::spawn_blocking({
+        let name = relative_audio_path.clone();
+        move || ShowAssets::open_show()?.add(&name, audio_bytes.as_ref())
+    })
+    .await
+    .unwrap_or_else(|error| Err(std::io::Error::other(error)));
+    if let Err(error) = stored {
         return error_response(
             StatusCode::INTERNAL_SERVER_ERROR,
-            format!(
-                "failed to resolve timeline audio directory for {}",
-                relative_audio_path
-            ),
-        );
-    };
-
-    if audio_directory.exists() {
-        if let Err(error) = fs::remove_dir_all(audio_directory) {
-            return error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!(
-                    "failed to clear existing timeline audio directory {}: {}",
-                    audio_directory.display(),
-                    error
-                ),
-            );
-        }
-    }
-
-    if let Err(error) = fs::create_dir_all(audio_directory) {
-        return error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!(
-                "failed to create timeline audio directory {}: {}",
-                audio_directory.display(),
-                error
-            ),
-        );
-    }
-
-    if let Err(error) = fs::write(&absolute_audio_path, &audio_bytes) {
-        return error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!(
-                "failed to write uploaded audio file {}: {}",
-                absolute_audio_path.display(),
-                error
-            ),
+            format!("failed to store uploaded audio file {relative_audio_path}: {error}"),
         );
     }
 

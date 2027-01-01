@@ -18,6 +18,7 @@ use nightfall_fixtures::prelude::{Fixture, FixtureGeometry};
 use nightfall_gdtf_import::{GdtfSource, convert_gdtf_mode};
 use serde::{Deserialize, Serialize};
 
+use crate::definition_file::DefinitionFile;
 use crate::gdtf_repair::{open_gdtf, open_gdtf_description};
 use crate::{FixtureLibraryError, Result};
 
@@ -53,8 +54,6 @@ pub struct GdtfMetadata {
     /// define none.
     #[serde(default = "has_models_by_default")]
     pub has_models: bool,
-    /// File path for on-demand re-parsing
-    pub file_path: std::path::PathBuf,
 }
 
 impl GdtfMetadata {
@@ -79,35 +78,28 @@ impl GdtfMetadata {
             data_version: Some(gdtf_file.description.data_version.to_string()),
             revision_notes: extract_revision_notes(&gdtf_file),
             has_models: has_model_meshes(&gdtf_file, path),
-            file_path: path.to_path_buf(),
         })
     }
 
-    /// Re-parse the GDTF file for conversion
-    pub fn reparse(&self) -> Result<gdtf::GdtfFile> {
-        open_gdtf(&self.file_path)
-            .map(|(gdtf_file, _)| gdtf_file)
-            .map_err(|e| FixtureLibraryError::Gdtf(format!("Failed to re-parse GDTF file: {}", e)))
-    }
-
-    /// Names the fixture type and the file it is stored in, for conversion.
-    pub fn source(&self) -> GdtfSource {
+    /// Names the fixture type and the file it is read from, for conversion.
+    pub fn source(&self, file: &DefinitionFile) -> GdtfSource {
         GdtfSource {
             manufacturer: self.manufacturer.clone(),
             model: self.model.clone(),
-            file_path: Some(self.file_path.clone()),
+            file_path: file.reference().map(Into::into),
         }
     }
 
-    /// Re-reads the file, repairing it where needed, and converts one of its modes, logging
+    /// Re-reads `file`, repairing it where needed, and converts one of its modes, logging
     /// the diagnostics resolving the mode produced.
     pub fn convert_mode(
         &self,
+        file: &DefinitionFile,
         mode_name: &str,
         id: u32,
     ) -> Result<(Fixture, Option<FixtureGeometry>)> {
-        let mut gdtf = self.reparse()?;
-        let converted = convert_gdtf_mode(&mut gdtf, &self.source(), mode_name, id)?;
+        let mut gdtf = reparse(file)?;
+        let converted = convert_gdtf_mode(&mut gdtf, &self.source(file), mode_name, id)?;
         for diagnostic in &converted.diagnostics {
             tracing::warn!(
                 make = %self.manufacturer,
@@ -119,6 +111,14 @@ impl GdtfMetadata {
         }
         Ok((converted.fixture, converted.geometry))
     }
+}
+
+/// Parses a GDTF file again for conversion.
+pub fn reparse(file: &DefinitionFile) -> Result<gdtf::GdtfFile> {
+    let path = file.path()?;
+    open_gdtf(&path)
+        .map(|(gdtf_file, _)| gdtf_file)
+        .map_err(|e| FixtureLibraryError::Gdtf(format!("Failed to re-parse GDTF file: {}", e)))
 }
 
 /// Extract manufacturer and model from GDTF file

@@ -13,7 +13,7 @@ use std::{
 };
 
 use nightfall_showfile_storage::{
-    Asset, Assets, NewRevision, ShowStorage, ShowStorageWriter, asset_file_name, reader_digest,
+    Asset, Assets, NewRevision, ShowStorage, ShowStorageWriter, reader_digest,
 };
 
 /// Name one stored file as the show's only track.
@@ -50,7 +50,9 @@ fn cue_edits_preserve_one_asset_and_reopen() -> io::Result<()> {
     let show = dir.path().join("Tour.nightfall-show");
     let mut storage = ShowStorageWriter::open(&show)?;
     let size = 16 * 1024 * 1024;
-    let track = storage.import("timeline-audio/t1/music.wav", io::repeat(42).take(size))?;
+    let track = storage
+        .assets()
+        .put("timeline-audio/t1/music.wav", io::repeat(42).take(size))?;
     let path = show.join("assets").join(&track.file);
     let before = fs::metadata(&path)?;
     for n in 1..=10 {
@@ -69,67 +71,35 @@ fn cue_edits_preserve_one_asset_and_reopen() -> io::Result<()> {
     Ok(())
 }
 
-/// A stored file is named after the digest of its contents and keeps its extension, so files
-/// with the same contents share one stored file whatever the show calls them.
-#[test]
-fn assets_are_named_after_their_contents() -> io::Result<()> {
-    let dir = tempfile::tempdir()?;
-    let root = dir.path().join("show");
-    let mut h = ShowStorageWriter::open(&root)?;
-    let track = h.import("timeline-audio/t1/Opening Track.MP3", &b"audio"[..])?;
-    assert_eq!(track.file, format!("audio/{}.mp3", track.sha256));
-    assert!(root.join("assets").join(&track.file).is_file());
-    let same = h.import("timeline-audio/t2/Closing Track.mp3", &b"audio"[..])?;
-    assert_eq!(same, track);
-    assert_eq!(fs::read_dir(root.join("assets/audio"))?.count(), 1);
-    let other = h.import("timeline-audio/t2/Opening Track.MP3", &b"other audio"[..])?;
-    assert_ne!(other.file, track.file);
-    let image = h.import("board-images/0123abcd", &b"image"[..])?;
-    assert_eq!(image.file, format!("images/{}", image.sha256));
-    assert_eq!(
-        asset_file_name("fixtures/a/b:c?.gdtf", &track.sha256),
-        format!("fixtures/{}.gdtf", track.sha256)
-    );
-    assert_eq!(
-        asset_file_name("modules/...", &track.sha256),
-        format!("modules/{}", track.sha256)
-    );
-    Ok(())
-}
-
 /// Audio stays while a kept revision or a pinned file uses it, and only then. A category folder
 /// goes with its last file, and a stored file is never more than one folder deep.
 #[test]
 fn old_audio_survives_retention_and_pins() -> io::Result<()> {
     let dir = tempfile::tempdir()?;
     let mut h = ShowStorageWriter::open(&dir.path().join("show"))?;
-    let a = h.import("timeline-audio/t1/music.wav", &b"first"[..])?;
+    let a = h
+        .assets()
+        .put("timeline-audio/t1/music.wav", &b"first"[..])?;
     save(&mut h, b"one", audio(&a), 1)?;
-    let b = h.import("timeline-audio/t1/music.wav", &b"second"[..])?;
+    let b = h
+        .assets()
+        .put("timeline-audio/t1/music.wav", &b"second"[..])?;
     save(&mut h, b"two", audio(&b), 1)?;
     h.collect(Default::default())?;
-    assert!(h.asset_path(&a).is_ok());
+    assert!(h.assets().path(&a).is_ok());
     save(&mut h, b"three", audio(&b), 1)?;
     assert_eq!(h.saved().len(), 2);
     h.collect(BTreeSet::from([a.file.clone()]))?;
-    assert!(h.asset_path(&a).is_ok());
+    assert!(h.assets().path(&a).is_ok());
     h.collect(Default::default())?;
-    assert!(h.asset_path(&a).is_err());
-    assert!(h.asset_path(&b).is_ok());
+    assert!(h.assets().path(&a).is_err());
+    assert!(h.assets().path(&b).is_ok());
 
-    let image = h.import("board-images/0123abcd", &b"image"[..])?;
-    let images = h.asset_path(&image)?.parent().unwrap().to_owned();
+    let image = h.assets().put("board-images/0123abcd", &b"image"[..])?;
+    let images = h.assets().path(&image)?.parent().unwrap().to_owned();
     assert!(images.ends_with("assets/images"));
     h.collect(Default::default())?;
     assert!(!images.exists());
-    for file in ["a/b/c.wav", "a/../c.wav", "/c.wav", "a/", ".writer"] {
-        let nested = Asset {
-            file: file.into(),
-            sha256: image.sha256.clone(),
-            library_copy: false,
-        };
-        assert!(h.asset_path(&nested).is_err(), "{file}");
-    }
     Ok(())
 }
 
@@ -157,7 +127,9 @@ fn corrupt_manifest_blocks_all_cleanup() -> io::Result<()> {
     let root = dir.path().join("show");
     let mut h = ShowStorageWriter::open(&root)?;
     let first = save(&mut h, b"old", Assets::new(), 1)?;
-    let unused = h.import("timeline-audio/t1/pending.wav", &b"pending"[..])?;
+    let unused = h
+        .assets()
+        .put("timeline-audio/t1/pending.wav", &b"pending"[..])?;
     let escape = Asset {
         file: "../escape".into(),
         sha256: unused.sha256.clone(),
@@ -171,14 +143,14 @@ fn corrupt_manifest_blocks_all_cleanup() -> io::Result<()> {
         b"{}",
     )?;
     let mut h = ShowStorageWriter::open(&root)?;
-    assert_eq!(h.damaged(), [first.clone()]);
+    assert_eq!(h.damaged(), std::slice::from_ref(&first));
     assert_eq!(h.saved().len(), 0);
     for n in [b"two", b"six", b"ten"] {
         save(&mut h, n, Assets::new(), 1)?;
     }
     assert_eq!(h.saved().len(), 3);
     assert!(h.collect(Default::default()).is_err());
-    assert!(h.asset_path(&unused).is_ok());
+    assert!(h.assets().path(&unused).is_ok());
     assert!(root.join("revisions").join(&first).is_dir());
     Ok(())
 }
@@ -278,7 +250,9 @@ fn unknown_manifest_fields_are_ignored() -> io::Result<()> {
     let dir = tempfile::tempdir()?;
     let root = dir.path().join("show");
     let mut h = ShowStorageWriter::open(&root)?;
-    let track = h.import("timeline-audio/t1/music.wav", &b"track"[..])?;
+    let track = h
+        .assets()
+        .put("timeline-audio/t1/music.wav", &b"track"[..])?;
     let id = save(&mut h, b"one", audio(&track), 1)?;
     drop(h);
     let id = rewrite_manifest(&root, &id, |manifest| {
@@ -295,39 +269,6 @@ fn unknown_manifest_fields_are_ignored() -> io::Result<()> {
     Ok(())
 }
 
-/// A folder of the assets folder that is a link to somewhere else is refused, so a stored file is
-/// never written or read outside the show.
-#[cfg(unix)]
-#[test]
-fn linked_asset_folder_is_refused() -> io::Result<()> {
-    let dir = tempfile::tempdir()?;
-    let outside = dir.path().join("outside");
-    fs::create_dir(&outside)?;
-    let root = dir.path().join("show");
-    let mut writer = ShowStorageWriter::open(&root)?;
-    std::os::unix::fs::symlink(&outside, root.join("assets/audio"))?;
-
-    assert!(
-        writer
-            .import("timeline-audio/track.mp3", &b"audio"[..])
-            .is_err()
-    );
-    assert_eq!(fs::read_dir(&outside)?.count(), 0);
-
-    let sha256 = reader_digest(&b"audio"[..])?;
-    let asset = Asset {
-        file: asset_file_name("timeline-audio/track.mp3", &sha256),
-        sha256,
-        library_copy: false,
-    };
-    fs::write(
-        outside.join(asset.file.trim_start_matches("audio/")),
-        b"audio",
-    )?;
-    assert!(writer.asset_path(&asset).is_err());
-    Ok(())
-}
-
 /// A reader takes a stored file's path from the manifest alone: a save opens when its file is
 /// in a folder that this build never writes to.
 #[test]
@@ -335,7 +276,9 @@ fn stored_files_are_found_through_the_manifest() -> io::Result<()> {
     let dir = tempfile::tempdir()?;
     let root = dir.path().join("show");
     let mut h = ShowStorageWriter::open(&root)?;
-    let track = h.import("timeline-audio/t1/music.wav", &b"track"[..])?;
+    let track = h
+        .assets()
+        .put("timeline-audio/t1/music.wav", &b"track"[..])?;
     let elsewhere = Asset {
         file: "some-later-folder/music.wav".into(),
         sha256: track.sha256.clone(),
@@ -349,15 +292,16 @@ fn stored_files_are_found_through_the_manifest() -> io::Result<()> {
 
     let h = ShowStorage::open(&root)?;
     let manifest = h.manifest(&id)?;
-    h.verify_asset(&manifest.assets["timeline-audio/t1/music.wav"])?;
+    h.assets()
+        .verify(&manifest.assets["timeline-audio/t1/music.wav"])?;
     let out = dir.path().join("out");
     h.extract(manifest, &out)?;
     assert_eq!(fs::read(out.join("timeline-audio/t1/music.wav"))?, b"track");
     Ok(())
 }
 
-/// Listing a show's revisions works while another thread saves it, and a second writer fails
-/// instead of waiting.
+/// Listing a show's revisions works while another thread saves it, and a second writer waits
+/// until the first one is done.
 #[test]
 fn readers_do_not_need_the_writer_lock() -> io::Result<()> {
     let dir = tempfile::tempdir()?;
@@ -365,9 +309,13 @@ fn readers_do_not_need_the_writer_lock() -> io::Result<()> {
     let mut writer = ShowStorageWriter::open(&root)?;
     save(&mut writer, b"one", Assets::new(), 0)?;
     assert_eq!(ShowStorage::open(&root)?.saved().len(), 1);
-    assert!(ShowStorageWriter::open(&root).is_err());
+    let other = std::thread::spawn({
+        let root = root.clone();
+        move || ShowStorageWriter::open(&root).map(|writer| writer.saved().len())
+    });
+    save(&mut writer, b"two", Assets::new(), 0)?;
     drop(writer);
-    ShowStorageWriter::open(&root)?;
+    assert_eq!(other.join().unwrap()?, 2);
     Ok(())
 }
 
@@ -378,20 +326,23 @@ fn importing_again_repairs_a_damaged_track() -> io::Result<()> {
     let dir = tempfile::tempdir()?;
     let root = dir.path().join("show");
     let mut h = ShowStorageWriter::open(&root)?;
-    let track = h.import("timeline-audio/t1/music.wav", &b"track"[..])?;
+    let track = h
+        .assets()
+        .put("timeline-audio/t1/music.wav", &b"track"[..])?;
     let id = save(&mut h, b"one", audio(&track), 0)?;
     fs::write(root.join("assets").join(&track.file), b"trash")?;
-    assert!(h.verify_asset(&track).is_err());
+    assert!(h.assets().verify(&track).is_err());
     assert!(
         h.extract(h.manifest(&id)?, &dir.path().join("out"))
             .is_err()
     );
     assert_eq!(h.snapshot(&id)?, b"one");
     assert_eq!(
-        h.import("timeline-audio/t1/music.wav", &b"track"[..])?,
+        h.assets()
+            .put("timeline-audio/t1/music.wav", &b"track"[..])?,
         track
     );
-    assert!(h.verify_asset(&track).is_ok());
+    assert!(h.assets().verify(&track).is_ok());
     Ok(())
 }
 

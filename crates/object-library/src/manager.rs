@@ -15,7 +15,6 @@ use std::path::{Path, PathBuf};
 use bevy_ecs::prelude::*;
 
 use crate::metadata::ObjectMetadata;
-use crate::showfile::SHOWFILE_OBJECT_SNAPSHOTS_DIR;
 use crate::{ObjectLibraryError, Result};
 
 const OBJECT_PATH_SCOPE_LIBRARY: &str = "lib";
@@ -317,31 +316,6 @@ pub fn extract_model_from_bundle(bundle_path: &Path) -> Result<Vec<u8>> {
     model_file.read_to_end(&mut data)?;
 
     Ok(data)
-}
-
-/// Resolve showfile object snapshot directory under nightfall data dir.
-pub fn showfile_object_snapshot_dir() -> Result<PathBuf> {
-    let show_data_dir = nightfall::active_show_data_dir().ok_or_else(|| {
-        ObjectLibraryError::InvalidDataDirectory(
-            "Could not determine active show data directory".to_string(),
-        )
-    })?;
-
-    Ok(show_data_dir.join(SHOWFILE_OBJECT_SNAPSHOTS_DIR))
-}
-
-/// Returns where the open show keeps the object bundle `bundle_filename`.
-///
-/// A working draft lists a bundle that its show's saves store without holding a copy, so the
-/// path can point into the show's stored files. A bundle the show doesn't list resolves to its
-/// place in the draft, where it doesn't exist.
-pub fn showfile_object_bundle_path(bundle_filename: &str) -> Result<PathBuf> {
-    let folder = showfile_object_snapshot_dir()?;
-    let held = folder.parent().and_then(|draft| {
-        let name = format!("{SHOWFILE_OBJECT_SNAPSHOTS_DIR}/{bundle_filename}");
-        nightfall_showfile_storage::draft::resolve(draft, &name).ok()
-    });
-    Ok(held.map_or_else(|| folder.join(bundle_filename), |(_, path)| path))
 }
 
 /// Encode a library object path for use in URLs (base64url encoding).

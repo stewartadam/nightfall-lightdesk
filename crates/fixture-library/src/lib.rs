@@ -19,6 +19,7 @@
 
 pub mod commands;
 pub mod converters;
+pub mod definition_file;
 pub mod editor;
 pub mod gdtf_metadata;
 pub mod gdtf_repair;
@@ -32,6 +33,7 @@ pub mod watcher;
 pub mod websocket;
 pub mod wheel_media;
 
+pub use definition_file::DefinitionFile;
 pub use gdtf_metadata::GdtfMetadata;
 pub use manager::{FixtureLibraryManager, FixtureProfile, FixtureSource};
 pub use plugin::FixtureLibraryPlugin;
@@ -107,6 +109,7 @@ pub type Result<T> = std::result::Result<T, FixtureLibraryError>;
 pub mod prelude {
     pub use crate::FixtureLibraryError;
     pub use crate::commands::FixtureLibraryCommand;
+    pub use crate::definition_file::DefinitionFile;
     pub use crate::gdtf_metadata::GdtfMetadata;
     pub use crate::manager::{FixtureLibraryManager, FixtureProfile, FixtureSource};
     pub use crate::plugin::FixtureLibraryPlugin;

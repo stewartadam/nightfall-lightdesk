@@ -10,7 +10,8 @@
 //!
 //! A draft, an export and a show folder from outside each hold `showfile.json` and a
 //! `manifest.json` beside it. The manifest uses the field names of a save's manifest. A draft's
-//! manifest also lists the stored files the draft uses, which the `draft` module of the `nightfall-showfile-storage` crate owns.
+//! manifest also lists the stored files the draft uses, which
+//! [`ShowAssets`](nightfall_show_assets::prelude::ShowAssets) owns.
 
 use std::{
     path::Path,

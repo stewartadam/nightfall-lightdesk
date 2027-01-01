@@ -41,14 +41,12 @@ Every show is a folder whose name ends in `.nightfall-show`. The show called `de
     <showfile-name>.nightfall-show/         one show
       draft/                                working draft
         showfile.json.gz                    gzip-compressed snapshot
-        manifest.json                       the draft's hash, the save it is based on, and the files it reads from assets/
-        .nightfall-library-copies.json      which files are copies from the libraries
-        timeline-audio/<timeline-uid>/...   files added since the last save
+        manifest.json                       the draft's hash, the save it is based on, and its files in assets/
       revisions/<UTC time>-<hash>/          one save, such as 20261224T100947Z-24f06e24
         showfile.json.gz                    gzip-compressed snapshot
         manifest.json                       the files the save uses, its version, and its time
-      assets/<kind>/<SHA-256>.<ext>         a file that one or more saves use
-      .writer                               lock held by the process that saves
+      assets/<kind>/<SHA-256>.<ext>         a file that the draft or a save uses
+      .writer                               lock held while files or saves change
     trash/<entry>/                          deleted shows, kept for 7 days
   failover/
     <showfile-name>.nightfall-show/         a failover pair's show
@@ -59,7 +57,18 @@ Every show is a folder whose name ends in `.nightfall-show`. The show called `de
 
 A show folder holds everything that belongs to the show: its saves, the files they use, and the working draft. A new show gets its folder when it is created, with a draft and no saves yet.
 
-Each save is one folder under `revisions/`. Its manifest lists every file the save uses by the name the show refers to it, such as `timeline-audio/<timeline-uid>/track.wav`, together with the stored file under `assets/` and its SHA-256 hash. A stored file is named after its full hash and keeps its extension, such as `audio/<SHA-256>.wav`. Two files with the same contents share one stored file whatever the show calls them, and two different files never get the same name. To find a file by hand, look up its name in the manifest. Stored files are grouped in one folder per kind of file: `audio/`, `images/`, `objects/`, `fixtures/`, and `fx-modules/`. The folder says what a file is, and the name in the manifest says what the show uses it for, so a stored image can later serve more than board buttons. Every save that uses the same audio track or 3D object shares one stored copy, so saving a small edit writes only a new snapshot. Timeline audio, board images, 3D object bundles, packaged fixture profiles, and packaged FX modules are all stored this way.
+Each save is one folder under `revisions/`. Its manifest lists every file the save uses by the name the show refers to it, such as `timeline-audio/<timeline-uid>/track.wav`, together with the stored file under `assets/` and its SHA-256 hash. A stored file is named after its full hash and keeps its extension, such as `audio/<SHA-256>.wav`. Two files with the same contents share one stored file whatever the show calls them, and two different files never get the same name. To find a file by hand, look up its name in the manifest. Stored files are grouped in one folder per kind of file: `audio/`, `images/`, `objects/`, `fixtures/`, and `fx-modules/`. The folder says what a file is, and the name in the manifest says what the show uses it for, so a stored image can later serve more than board buttons. Every save and draft that uses the same audio track or 3D object shares one stored copy, so saving a small edit writes only a new snapshot. Timeline audio, board images, 3D object bundles, packaged fixture profiles, and packaged FX modules are all stored this way.
+
+### Reading and changing a show's files
+
+Code never builds a path to a show's file. It asks `ShowAssets`, in the `nightfall-show-assets` crate, for the file by the name the show uses. `ShowAssets` can add, read, list, and remove files, so no other feature needs to know about `assets/`, checksums, or the lock. The `nightfall-showfile-storage` crate below it defines how a show folder is laid out on disk.
+
+- **New files go straight into `assets/`.** An uploaded audio file, an imported object, or a copied fixture profile is stored under its final name right away, and the `assets` entry of the draft's `manifest.json` maps the show's name for it to the stored file. A save doesn't move or copy any files.
+- **Changes wait for a running save.** Every change to `assets/` holds the show's `.writer` lock, and so does a save. A file that you add during a save waits until the save ends, and isn't part of it. A save therefore never deletes a file that was just added. A change that can't get the lock within 10 seconds fails with an error.
+- **Look a file up each time you open it.** A name can get other contents, and saving under a new name moves the show to another folder. Keep the name, not the path. The fixture library does this for the show's own profiles. It keeps the path of profiles from the shared library.
+- **Files nobody uses are removed by the next save.** Discarding a draft can leave files in `assets/` that no save uses. The show's next save deletes them.
+
+A file that you put into the draft folder by hand is found under its path in the folder, and wins over a stored file with that name. The next save stores it, unless its name has a colon or a backslash, which Windows can't hold. The save then leaves the file out and tells the user. An exported show has no `assets/` folder and holds its files under their own names, and `ShowAssets` reads those the same way.
 
 ### What the format guarantees
 
@@ -87,11 +96,11 @@ A folder with a snapshot and no `revisions/` folder is a plain show folder: the 
 
 Fixture profiles and FX modules come from libraries that all shows share. A save copies each one that the show uses into the show, unless the show already holds it. A fixture profile is copied as `fixtures/<file name>-<revision>.gdtf`, and an FX module keeps its file name under `fx-modules/`. The engine reads a show's own copy before the library, so installing, changing or deleting a library file doesn't change a saved show. Deleting a profile in the Fixture Library removes the installed file and leaves the open show's copy, which stays listed as the show's. [ADR 9](https://github.com/stewartadam/nightfall-lightdesk/blob/develop/docs/adr/0009-shows-keep-their-own-copies-of-library-files.md) records the reasons.
 
-The engine thread lists the library files when it captures the snapshot and copies them into the draft before the write starts, because the `showfile-write` thread only reads the draft's assets. A file that is missing from the library is skipped, and the show reports it when it loads.
+The engine thread copies the library files into the show when it captures the snapshot, before the write starts. A library file that you replace or delete during the write therefore doesn't change the save. Only a file that the show doesn't hold yet is copied, so most saves copy nothing. A file that is missing from the library is skipped, and the show reports it when it loads.
 
 When the show stops using a copy, the next save leaves it out. The draft keeps it so that undo can bring it back, and opening the show again drops it. Earlier saves keep their copies, and the stored file is deleted with the last save that lists it.
 
-A show can also hold profiles and modules that Nightfall didn't copy from a library, such as profiles from an MVR import and files you placed in the show folder. The show can have the only copy of such a file, so a save never leaves it out. To tell the two apart, the manifest of a save sets `library_copy` on each copy, and the draft lists them with their hashes in `.nightfall-library-copies.json`. A file with other contents under a listed name counts as yours. Exports don't carry the list, so every file in an exported show counts as the show's own.
+A show can also hold profiles and modules that Nightfall didn't copy from a library, such as profiles from an MVR import and files you placed in the show folder. The show can have the only copy of such a file, so a save never leaves it out. To tell the two apart, the manifests of saves and drafts set `library_copy` on each copy. A file with other contents under the same name counts as yours. Exports don't carry the mark, so every file in an exported show counts as the show's own.
 
 Only the fixture library can tell which profile a fixture uses, and the engine reads a resumed draft before the library does. A resumed draft therefore drops unused modules right away and keeps unused profiles until the show is opened from a save.
 
@@ -113,6 +122,8 @@ A computer that follows a primary as its failover backup stores the primary's sh
 The engine writes the snapshot gzip-compressed. It also reads a plain `showfile.json`, which is what a zip export contains, and prefers the compressed file when both exist. A snapshot can be at most 1 GiB uncompressed.
 
 Files that a show refers to live inside its folder, and the snapshot refers to them by relative path. A timeline stores the path of its audio file, such as `timeline-audio/<timeline-uid>/<timestamp>-track.wav`. A save lists only the audio files, scene object copies, and board images that its snapshot refers to, plus any other files in the draft. The draft keeps unused ones so that undo can bring them back, until the next load of that draft starts a new undo history and removes them.
+
+The crate that owns an object type says which files an object uses, and which files in a show only that type uses. Saves, imports, and validation ask it, so none of them reads an object's file paths itself. When you add a file to an object, add both answers to the owning crate and include them where a show's used files are collected. Otherwise the file never counts as missing or unused, and an import leaves it behind.
 
 A show can refer to a file that is missing, for example after an import without its assets. The engine still saves the show. [Validating a show before it opens](#validating-a-show-before-it-opens) describes what the operator sees when such a show opens.
 
@@ -184,7 +195,7 @@ The engine keeps a hash of the clean show: the snapshot as it was last loaded or
 
 ## Drafts: the working copy
 
-While a show is open, the engine works in the `draft/` folder inside the show folder, never in its saves. When you load a show, the engine prepares the draft from the chosen save and points the process's active show folder at the draft. The show's files stay where they are: the `assets` entry of the draft's `manifest.json` maps their names to the stored files under `assets/`, and code that reads show files resolves names through it. That includes the fixture library and the FX module loader, which list packaged profiles and modules through the same map. Uploads, such as a new audio file for a timeline, go into the draft as real files, and a real file in the draft wins over a mapped one. The saves change only when you save.
+While a show is open, the engine works in the `draft/` folder inside the show folder, never in its saves. When you load a show, the engine prepares the draft from the chosen save and points the process's active show folder at the draft. The show's files stay where they are, because the draft and the saves [share them](#reading-and-changing-a-shows-files). The saves change only when you save.
 
 The engine saves the draft when the show has changed since the last load or save. The following events trigger a draft save:
 
@@ -210,23 +221,21 @@ An explicit save adds the working draft to the show as its newest save. The foll
 ```mermaid
 flowchart TB
   accTitle: Saving a show
-  accDescr: The engine snapshots the world and writes it into the working draft. It stores any new files in the show's assets folder, writes the snapshot and manifest into a temporary folder, reads them back, and renames that folder into the revisions folder. It then removes the saves beyond the number to keep and the files that no remaining save uses, and points the draft at the stored files.
+  accDescr: The engine snapshots the world and writes it into the working draft. It writes the snapshot and manifest into a temporary folder, reads them back, and renames that folder into the revisions folder. It then removes the saves beyond the number to keep and the files that neither the draft nor a remaining save uses.
   snap[Snapshot the world] --> draft[Write the snapshot into the working draft]
-  draft --> store[Store new files under assets]
-  store --> stage[Write the snapshot and manifest into a temporary folder]
+  draft --> stage[Write the snapshot and manifest into a temporary folder]
   stage --> check[Sync, read back, and check]
   check --> publish[Rename the folder into revisions]
   publish --> clean[Remove old saves and files that no save uses]
-  clean --> bind[Point the draft at the stored files]
 ```
 
-Save As works the same way with a new name. The engine first copies the current draft into the new name's show folder and points the active show folder at it, so the show's files follow it to the new name.
+Save As works the same way with a new name. The engine first copies the current draft and its files into the new name's show folder and points the active show folder at it. The fixture library follows without reading its profiles again.
 
 The number of earlier saves to keep is the `backup_retention` field of the show's `showfile` settings section, 20 by default, and 0 keeps all of them. You can load an earlier save: the engine loads it into the show's working draft and adds nothing to the saves until you save.
 
 Old saves and unused files are deleted only after the new save has been read back from disk. While a save's manifest can't be read, the engine deletes no files, because it can't tell which files that save uses.
 
-Only one process can write to a show's saves at a time, which a lock on the show's `.writer` file ensures. Reading needs no lock.
+Only one writer can change a show's saves and files at a time, which a lock on the show's `.writer` file ensures. Others wait for it. Reading needs no lock.
 
 To recover files from a show without starting Nightfall, run the `recover` example of the `nightfall-showfile-storage` crate.
 
@@ -234,15 +243,17 @@ Deleting a show moves its whole folder into one entry under `trash/`. You can re
 
 ### Writing in the background
 
-The engine thread only copies the show's state into a snapshot. A thread named `showfile-write` hashes, compresses, and writes it. In the first frame after the write ends, the engine records the result: the new clean baseline, `DraftSaveStatus`, and the answer to the save command. After a save, it also points the draft at the stored files and removes the draft's copies of them.
+The engine thread only copies the show's state into a snapshot, and the library files that the show doesn't hold yet into the show. A thread named `showfile-write` hashes, compresses, and writes it. In the first frame after the write ends, the engine records the result: the new clean baseline, `DraftSaveStatus`, and the answer to the save command.
 
-Edits that you make during a save aren't part of it, and still count as unsaved changes afterwards. The same goes for the show's files: one that you add or replace during a save stays in the draft until the next save stores it, and one that you delete stays deleted.
+Edits that you make during a save aren't part of it, and still count as unsaved changes afterwards. The same goes for the show's files: one that you add, replace, or delete during a save changes when the save ends, and the next save records the change.
 
 Only one write runs at a time. An autosave that comes due during a write is skipped, because that write just captured the show. Some work has to wait for a running write:
 
 | Work | How it waits |
 |------|--------------|
 | Another save, an import, or discarding or deleting a show | The engine thread waits, so the look holds still until the write ends. |
+| Uploading a file to the show | The upload finishes after the write. Frames keep running. |
+| Another change to the show's files, such as installing fixture types from a rig file or deleting a show's profile | The engine thread waits. |
 | Opening or creating a show | Frames keep running, and the world swap starts after the write is recorded. |
 | Quitting | The engine finishes the write, saves the draft, and then exits. |
 
@@ -398,17 +409,19 @@ A migration upgrades a showfile by one schema version, working on the raw JSON b
 | Folder names and paths | `crates/app-runtime/src/showfiles/paths.rs` |
 | Reading and writing snapshots and manifests | `crates/app-runtime/src/showfiles/snapshot.rs`, `crates/app-runtime/src/showfiles/manifest.rs` |
 | Saving to and opening from revisions | `crates/app-runtime/src/showfiles/revisions.rs` |
-| Assets of a show folder: references, removal, sharing with saves, import and export copies | `crates/app-runtime/src/showfiles/assets.rs` |
+| A show's files by name, and the draft's list of them | `crates/show-assets/src/assets.rs` |
+| Which files an object uses | `crates/timeline/src/storage.rs`, `crates/common/src/board.rs`, `crates/object-library/src/showfile.rs` |
+| Which files a show uses, removing the others, and import copies | `crates/app-runtime/src/showfiles/assets.rs` |
 | Copying, staging and replacing whole folders | `crates/app-runtime/src/showfiles/folders.rs` |
-| Saves and the writer lock | `crates/showfile-storage/src/revisions.rs` |
-| Stored assets, their names and digests | `crates/showfile-storage/src/assets.rs` |
+| Saves | `crates/showfile-storage/src/revisions.rs` |
+| Names and digests of stored files | `crates/showfile-storage/src/assets.rs` |
+| Stored files and the writer lock | `crates/showfile-storage/src/store.rs` |
 | Manifests of saves and of plain show folders | `crates/showfile-storage/src/manifest.rs` |
-| The assets a draft shares with the saves, and finding a draft's files | `crates/showfile-storage/src/draft.rs` |
 | Converting shows from earlier versions | `crates/app-runtime/src/showfiles/conversion.rs` |
 | Validating a show before it opens | `crates/app-runtime/src/showfiles/validation.rs`, `webui/features/showfile/dialogs/open-validation.tsx` |
 | Saving, drafts, and trash | `crates/app-runtime/src/showfiles/save.rs`, `revisions.rs`, `draft.rs`, `trash.rs` in the same folder |
 | Writing in the background and recording the result | `crates/app-runtime/src/showfiles/background.rs` |
-| Board image uploads, import copies, and cleanup | `crates/app-runtime/src/showfiles/board_images.rs` |
+| Board image uploads | `crates/app-runtime/src/showfiles/board_images.rs` |
 | Periodic and last-client draft saves | `crates/app-runtime/src/composition.rs` |
 | Draft save status sent to clients | `crates/app-runtime/src/showfiles/draft_status.rs` |
 | Snapshot hashing for unsaved-change checks | `crates/app-runtime/src/showfiles/snapshot.rs` |

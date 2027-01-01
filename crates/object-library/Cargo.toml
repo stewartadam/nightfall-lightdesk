@@ -9,11 +9,11 @@ axum.workspace = true
 bevy_app.workspace = true
 bevy_ecs.workspace = true
 base64.workspace = true
-nightfall-showfile-storage = { path = "../showfile-storage" }
 notify.workspace = true
 nightfall = { path = "../common" }
 nightfall-engine = { path = "../engine" }
 nightfall-scene-objects = { path = "../scene-objects" }
+nightfall-show-assets = { path = "../show-assets" }
 nightfall-websocket = { path = "../websocket" }
 serde.workspace = true
 serde_json.workspace = true

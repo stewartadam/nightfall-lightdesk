@@ -22,8 +22,9 @@ use std::{
     path::Path,
 };
 
+use nightfall_show_assets::prelude::*;
 use nightfall_showfile::CURRENT_SHOWFILE_VERSION;
-use nightfall_showfile_storage::{Asset, ShowStorage, draft::shared_assets, reader_digest};
+use nightfall_showfile_storage::{Asset, AssetStore, ShowStorage, reader_digest};
 use serde::Serialize;
 
 use super::paths::{draft_dir_in_show, showfile_snapshot_path_in_dir};
@@ -138,15 +139,15 @@ const STOPPED: &str = "The validation was stopped";
 /// the bytes to read in all, and returns `Break` to stop the validation, which then returns
 /// `None`.
 fn validate_assets<'a>(
-    storage: &ShowStorage,
-    assets: impl Iterator<Item = (&'a String, Asset)>,
+    store: &AssetStore,
+    assets: impl Iterator<Item = (&'a String, &'a Asset)>,
     mut progress: impl FnMut(u64, u64) -> ControlFlow<()>,
 ) -> Option<Vec<AssetProblem>> {
     let mut problems = vec![];
     let mut present = vec![];
     let mut total = 0;
     for (name, asset) in assets {
-        match storage.asset_path(&asset).and_then(|path| {
+        match store.path(asset).and_then(|path| {
             let size = path.metadata()?.len();
             Ok((path, size))
         }) {
@@ -231,22 +232,28 @@ pub(super) fn validate_show(
     }
     let storage = super::revisions::open(show_dir)?;
     if *target == ValidationTarget::Draft {
-        let shared = shared_assets(&draft_dir)
-            .map_err(|error| format!("Cannot read the draft's list of shared assets: {error}"))?;
+        let read_error =
+            |error: io::Error| format!("Cannot read the draft's list of stored assets: {error}");
+        let stored = ShowAssets::at(&draft_dir).stored().map_err(read_error)?;
+        // A file that someone put into the draft folder is read instead of the stored one.
+        let loose = if draft_dir.is_dir() {
+            loose_files(&draft_dir).map_err(read_error)?
+        } else {
+            vec![]
+        };
         // A draft keeps the assets of replaced tracks and images so that undo can bring them
         // back. The draft that opens does not use them, so their state is not its problem. A
         // draft that cannot be read is validated in full, and opening it reports why.
         let unused = super::snapshot::read_showfile_snapshot_from_path(
             &showfile_snapshot_path_in_dir(&draft_dir),
         )
-        .map(|snapshot| super::assets::unused_shared_assets(&snapshot, &draft_dir, &shared))
+        .map(|snapshot| super::assets::unused_assets(&snapshot, &stored))
         .unwrap_or_default();
-        let validated = shared
+        let assets = stored
             .iter()
-            .filter(|(name, _)| !unused.contains(name) && !draft_dir.join(name.as_str()).is_file());
-        let assets = validated.map(|(name, asset)| (name, asset.clone()));
+            .filter(|(name, _)| !unused.contains(name) && !loose.contains(name));
         return Ok(ShowValidation {
-            asset_problems: validate_assets(&storage, assets, progress).ok_or(STOPPED)?,
+            asset_problems: validate_assets(storage.assets(), assets, progress).ok_or(STOPPED)?,
             ..ShowValidation::nothing_to_validate(has_draft)
         });
     }
@@ -311,15 +318,11 @@ pub(super) fn validate_show(
     };
     let asset_problems = match save {
         SaveState::Ok => {
-            let assets = manifest
-                .assets
-                .iter()
-                .map(|(name, asset)| (name, asset.clone()));
-            let mut problems = validate_assets(&storage, assets, progress).ok_or(STOPPED)?;
+            let mut problems = validate_assets(storage.assets(), manifest.assets.iter(), progress)
+                .ok_or(STOPPED)?;
             // A save leaves out an asset whose file was already gone, and the show still uses it.
             if let Ok((snapshot, _)) = super::revisions::decode(&storage, &id) {
-                let left_out =
-                    super::assets::assets_without_a_stored_file(&snapshot, &manifest.assets);
+                let left_out = super::assets::missing_assets(&snapshot, &manifest.assets);
                 problems.extend(left_out.into_iter().map(|name| AssetProblem {
                     name,
                     problem: AssetProblemKind::Missing,

@@ -20,6 +20,7 @@ use super::draft::{DraftState, FixtureDraft};
 use super::problems::has_errors;
 use crate::GdtfMetadata;
 use crate::commands::{AvailableFixtureInfo, FixtureLibraryEntry, GetFixtureProfileResponse};
+use crate::definition_file::DefinitionFile;
 use crate::gdtf_repair::repair_description;
 use crate::gdtf_write::{DESCRIPTION_ENTRY, lost_content, rebuild_archive};
 use crate::manager::{FixtureLibraryManager, FixtureSource};
@@ -33,8 +34,8 @@ pub(super) struct OpenedSource {
     pub state: DraftState,
     /// Archive that parses, with load-time repairs applied when the file needed them.
     pub archive: Vec<u8>,
-    /// Path of the library file.
-    pub path: PathBuf,
+    /// The library file.
+    pub file: DefinitionFile,
     /// Parts of the description a save drops.
     pub lost_content: Vec<String>,
 }
@@ -72,12 +73,19 @@ pub(super) fn open_library_fixture(
             ),
         ));
     }
-    let bytes = std::fs::read(&profile.file_path).map_err(|error| {
-        editor_error(
-            "read_failed",
-            format!("Failed to read {}: {error}", profile.file_path.display()),
-        )
-    })?;
+    let bytes = profile
+        .file
+        .path()
+        .and_then(std::fs::read)
+        .map_err(|error| {
+            editor_error(
+                "read_failed",
+                format!(
+                    "Failed to read {}: {error}",
+                    profile.file.reference().unwrap_or_default()
+                ),
+            )
+        })?;
     let (archive, description, xml) = parseable_archive(bytes).map_err(|error| {
         editor_error(
             "read_failed",
@@ -96,7 +104,7 @@ pub(super) fn open_library_fixture(
             body: None,
         },
         archive,
-        path: profile.file_path.clone(),
+        file: profile.file.clone(),
         lost_content: lost_content(&xml).unwrap_or_default(),
     })
 }
@@ -162,9 +170,6 @@ pub(super) fn gdtf_file(
 }
 
 /// Library metadata describing the draft, as the converter expects.
-///
-/// Mesh URLs in converted geometry point at the source file, which the
-/// library already serves.
 pub(super) fn metadata(draft: &FixtureDraft) -> GdtfMetadata {
     let fixture_type = draft.fixture_type();
     let revision_notes: Vec<GdtfRevisionNote> = fixture_type
@@ -198,11 +203,15 @@ pub(super) fn metadata(draft: &FixtureDraft) -> GdtfMetadata {
         revision_notes,
         // A preview is never listed as missing a model, so it is not flagged while editing.
         has_models: true,
-        file_path: draft
-            .source_path
-            .clone()
-            .unwrap_or_else(|| PathBuf::from(default_file_name(fixture_type))),
     }
+}
+
+/// Returns the library file a draft was opened from. A new draft has none, so this names the file
+/// it would be saved to.
+pub(super) fn source_file(draft: &FixtureDraft) -> DefinitionFile {
+    draft.source_file.clone().unwrap_or_else(|| {
+        DefinitionFile::Library(PathBuf::from(default_file_name(draft.fixture_type())))
+    })
 }
 
 /// Model name the library lists a fixture type under: its long name, or its name when that is empty.
@@ -219,6 +228,9 @@ fn model_name(fixture_type: &gdtf::fixture_type::FixtureType) -> String {
 }
 
 /// Converts one mode of a draft into a preview fixture and geometry.
+///
+/// Mesh URLs in converted geometry point at the source file, which the
+/// library already serves.
 pub(super) fn preview(
     draft: &FixtureDraft,
     mode: Option<&str>,
@@ -232,9 +244,10 @@ pub(super) fn preview(
             .cloned()
             .ok_or_else(|| editor_error("no_modes", "The draft has no modes to preview"))?,
     };
+    let file = source_file(draft);
     let mut gdtf = gdtf_file(draft, true).map_err(|error| editor_error("preview_failed", error))?;
     let converted =
-        convert_gdtf_mode(&mut gdtf, &metadata.source(), &mode, 0).map_err(|error| {
+        convert_gdtf_mode(&mut gdtf, &metadata.source(&file), &mode, 0).map_err(|error| {
             editor_error(
                 "preview_failed",
                 format!("Failed to preview {mode}: {error}"),
@@ -253,10 +266,7 @@ pub(super) fn preview(
                 gdtf_revision: metadata.revision.clone(),
                 gdtf_revision_date: metadata.revision_date.clone(),
                 gdtf_data_version: metadata.data_version.clone(),
-                file_name: metadata
-                    .file_path
-                    .file_name()
-                    .map(|name| name.to_string_lossy().into_owned()),
+                file_name: file.file_name(),
                 missing_3d_model: false,
             },
             requested_mode: Some(mode),

@@ -45,7 +45,8 @@ pub mod prelude {
     };
     pub use crate::board::{
         BOARD_IMAGE_DIR, BOARD_TARGET_TYPES, Board, BoardCell, BoardElement, BoardElementKind,
-        BoardPlacementError, MAX_BOARD_DIMENSION, board_image_path, is_board_image_id,
+        BoardPlacementError, MAX_BOARD_DIMENSION, board_image_path, is_board_image_asset,
+        is_board_image_id,
     };
     pub use crate::color_path::{
         ColorAttributeTiming, ColorInterpolationSpace, ColorPath, ColorPathDefault, ColorPathId,

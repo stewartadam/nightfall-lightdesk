@@ -9,18 +9,20 @@
 //! Engine commands that preview, import and discard a read rig.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use bevy_ecs::prelude::*;
 use bevy_ecs::system::SystemParam;
 use nightfall::prelude::{FixtureRef, Group, Identifiers, SelectionExpr, SpatialSelection};
 use nightfall_engine::prelude::*;
 use nightfall_fixture_library::FixtureLibraryManager;
+use nightfall_fixture_library::definition_file::SHOW_FIXTURES_DIR;
 use nightfall_fixtures::prelude::*;
 use nightfall_fixtures::{FixtureCommand, PatchRoute, RigFixtureUpdate, RouteEndpoint};
-use nightfall_object_library::manager::showfile_object_snapshot_dir;
+use nightfall_object_library::showfile::SHOWFILE_OBJECT_SNAPSHOTS_DIR;
 use nightfall_programming::prelude::GroupCommand;
 use nightfall_scene_objects::prelude::*;
+use nightfall_show_assets::prelude::*;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -698,8 +700,7 @@ fn build_import(
     }
     let mut scenery_stores: Vec<DynEnginePayload> = Vec::new();
     if !plan.scenery.objects.is_empty() {
-        let folder = write_scenery_bundles(rig, &plan.scenery.objects)?;
-        tracing::debug!(folder = %folder.display(), "rig_import_scenery_written");
+        add_scenery_bundles(rig, &plan.scenery.objects)?;
         for planned in &plan.scenery.objects {
             let scenery = &rig.scenery[planned.index];
             let existing = scenery_object(show, scenery.uid, planned.existing);
@@ -774,41 +775,32 @@ fn scene_object_for(
     object
 }
 
-/// Copies the model bundle of every planned scene object into the show's scene object
-/// folder, skipping bundles already there, and returns the folder.
-fn write_scenery_bundles(
-    rig: &RigFile,
-    planned: &[PlannedScenery],
-) -> Result<PathBuf, CommandError> {
-    let failed = |error: String| {
-        CommandError::new(
-            "rig_import.scenery_failed",
-            format!("Could not add the scenery models to the show: {error}"),
-        )
-    };
-    let folder = showfile_object_snapshot_dir().map_err(|error| failed(error.to_string()))?;
-    std::fs::create_dir_all(&folder).map_err(|error| failed(error.to_string()))?;
-    for planned in planned {
-        let destination = folder.join(&planned.bundle);
-        if destination.exists() {
-            continue;
+/// Adds the model bundle of every planned scene object to the show, skipping bundles the show
+/// already has.
+fn add_scenery_bundles(rig: &RigFile, planned: &[PlannedScenery]) -> Result<(), CommandError> {
+    let add = |writer: &mut AssetWriter<'_>| {
+        for planned in planned {
+            let name = format!("{SHOWFILE_OBJECT_SNAPSHOTS_DIR}/{}", planned.bundle);
+            if writer.contains(&name) {
+                continue;
+            }
+            let scenery = &rig.scenery[planned.index];
+            let model = scenery
+                .model
+                .as_ref()
+                .ok_or_else(|| std::io::Error::other(format!("{} has no model", scenery.name)))?;
+            writer.add_file(&name, &model.path)?;
         }
-        let scenery = &rig.scenery[planned.index];
-        let model = scenery
-            .model
-            .as_ref()
-            .ok_or_else(|| failed(format!("{} has no model", scenery.name)))?;
-        // Copied under a temporary name and renamed, so a half-written bundle never carries
-        // the final name the existence check above trusts.
-        let partial = folder.join(format!("{}.partial", planned.bundle));
-        std::fs::copy(&model.path, &partial)
-            .and_then(|_| std::fs::rename(&partial, &destination))
-            .map_err(|error| {
-                let _ = std::fs::remove_file(&partial);
-                failed(error.to_string())
-            })?;
-    }
-    Ok(folder)
+        Ok(())
+    };
+    ShowAssets::open_show()
+        .and_then(|assets| assets.change(add))
+        .map_err(|error| {
+            CommandError::new(
+                "rig_import.scenery_failed",
+                format!("Could not add the scenery models to the show: {error}"),
+            )
+        })
 }
 
 /// Builds the route patching one break of a fixture to its console address.
@@ -858,31 +850,47 @@ fn install_fixture_types(
             format!("Could not add the fixture types to the show: {error}"),
         )
     };
-    let show_dir = library
-        .showfile_directory()
-        .map(Path::to_path_buf)
-        .or_else(nightfall::active_show_data_dir)
-        .ok_or_else(|| {
-            CommandError::new(
-                "rig_import.no_show_folder",
-                "The show has no folder to add fixture types to",
-            )
-        })?;
-    let package_fixtures = show_dir.join("fixtures");
-    for file in &files {
-        copy_unique(file, &package_fixtures).map_err(install_failed)?;
-        if add_to_user_library {
-            copy_unique(file, library.library_path()).map_err(install_failed)?;
+    let selected = library.show().cloned();
+    let no_show_folder = |_| {
+        CommandError::new(
+            "rig_import.no_show_folder",
+            "The show has no folder to add fixture types to",
+        )
+    };
+    let assets = match &selected {
+        Some(assets) => assets.clone(),
+        None => ShowAssets::open_show().map_err(no_show_folder)?,
+    };
+    // Extracted files are named by their content fingerprint, so a file of the same name is the
+    // same fixture type revision.
+    assets
+        .change(|writer| {
+            for file in &files {
+                let name = format!("{SHOW_FIXTURES_DIR}/{}", file_name(file)?);
+                if !writer.contains(&name) {
+                    writer.add_file(&name, file)?;
+                }
+            }
+            Ok(())
+        })
+        .map_err(install_failed)?;
+    if add_to_user_library {
+        std::fs::create_dir_all(library.library_path()).map_err(install_failed)?;
+        for file in &files {
+            let target = library
+                .library_path()
+                .join(file_name(file).map_err(install_failed)?);
+            if !target.exists() {
+                std::fs::copy(file, &target).map_err(install_failed)?;
+            }
         }
     }
-    // One full scan picks up the package and the user library. Selecting a package folder
-    // when another is selected already does that scan; selecting the first one only
-    // overlays the package, so the user library needs its own scan.
-    let reload = match library.showfile_directory() {
-        Some(current) if current == show_dir => library.scan(),
-        Some(_) => library.set_showfile_directory(Some(show_dir)),
+    // One full scan picks up the show and the user library. Selecting a first show only overlays
+    // its files, so the user library needs its own scan.
+    let reload = match selected {
+        Some(_) => library.scan(),
         None => library
-            .set_showfile_directory(Some(show_dir))
+            .set_showfile_directory(nightfall::active_show_data_dir())
             .and_then(|()| {
                 if add_to_user_library {
                     library.scan()
@@ -899,18 +907,9 @@ fn install_fixture_types(
     })
 }
 
-/// Copies a file into `dir` under its own name unless an identical file is already there.
-///
-/// Extracted GDTF files are named by their content fingerprint, so a file of the same name
-/// is the same fixture type revision.
-fn copy_unique(file: &Path, dir: &Path) -> std::io::Result<PathBuf> {
-    std::fs::create_dir_all(dir)?;
-    let name = file
-        .file_name()
-        .ok_or_else(|| std::io::Error::other("fixture type file has no name"))?;
-    let target = dir.join(name);
-    if !target.exists() {
-        std::fs::copy(file, &target)?;
-    }
-    Ok(target)
+/// Returns the name of an extracted fixture type file.
+fn file_name(file: &Path) -> std::io::Result<&str> {
+    file.file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| std::io::Error::other("fixture type file has no usable name"))
 }

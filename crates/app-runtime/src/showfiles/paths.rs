@@ -8,9 +8,8 @@
 
 use std::path::{Component, Path, PathBuf};
 
-pub(super) const SHOWFILE_TIMELINE_AUDIO_DIR: &str = "timeline-audio";
 /// Working draft folder inside a show folder.
-pub(super) const SHOWFILE_DRAFT_DIR: &str = nightfall_showfile_storage::draft::DRAFT_DIR;
+pub(super) const SHOWFILE_DRAFT_DIR: &str = nightfall_showfile_storage::DRAFT_DIR;
 pub(super) const SHOWFILE_TRASH_DIR: &str = "trash";
 pub(super) const SHOWFILE_FOLDER_EXTENSION: &str = "nightfall-show";
 pub(super) const SHOWFILE_SNAPSHOT_FILENAME: &str = "showfile.json";

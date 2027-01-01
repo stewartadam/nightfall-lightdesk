@@ -160,12 +160,12 @@ impl nightfall_fixtures::prelude::GeometryProvider for LibraryGeometryProvider {
 /// failing later during GDTF parsing.
 fn servable_archives(
     library: &FixtureLibraryManager,
-) -> impl Iterator<Item = std::path::PathBuf> + '_ {
+) -> impl Iterator<Item = crate::DefinitionFile> + '_ {
     library
         .list_fixtures()
         .into_iter()
         .filter(|profile| matches!(profile.source, crate::manager::FixtureSource::Gdtf(_)))
-        .map(|profile| profile.file_path.clone())
+        .map(|profile| profile.file.clone())
 }
 
 /// Refreshes fixture geometry lookup and the servable archive set when the library or selected showfile package changes.
@@ -233,13 +233,13 @@ mod tests {
             library
                 .list_fixtures()
                 .iter()
-                .any(|profile| profile.file_path == ofl),
+                .any(|profile| profile.file == crate::DefinitionFile::Library(ofl.clone())),
             "the OFL definition should be indexed"
         );
 
         let archives = crate::http_routes::IndexedArchives::default();
         archives.replace(servable_archives(&library));
-        assert!(archives.contains(&archive.to_string_lossy()));
-        assert!(!archives.contains(&ofl.to_string_lossy()));
+        assert!(archives.get(&archive.to_string_lossy()).is_some());
+        assert!(archives.get(&ofl.to_string_lossy()).is_none());
     }
 }

@@ -16,7 +16,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::{assets::*, disk::*, manifest::*};
+use crate::{assets::*, disk::*, manifest::*, store::*};
 
 /// Folder of revisions, each a folder named by save time and digest.
 pub const REVISIONS: &str = "revisions";
@@ -24,12 +24,11 @@ pub const REVISIONS: &str = "revisions";
 /// Compressed snapshot inside a revision folder.
 pub const SNAPSHOT: &str = "showfile.json.gz";
 
-/// Empty file that carries the writer lock.
-pub(crate) const LOCK: &str = ".writer";
-
 /// Read access to a show's revisions as they were when it was opened.
 pub struct ShowStorage {
     pub(crate) root: PathBuf,
+    /// The show's stored assets.
+    pub(crate) assets: AssetStore,
     /// Readable revisions, oldest first.
     pub(crate) revisions: Vec<(String, Manifest)>,
     pub(crate) skipped: Vec<String>,
@@ -41,7 +40,8 @@ pub struct ShowStorage {
 /// Exclusive write access to a show's revisions.
 pub struct ShowStorageWriter {
     pub(crate) storage: ShowStorage,
-    pub(crate) _lock: File,
+    /// Holds the show's writer lock.
+    pub(crate) assets: LockedStore,
 }
 
 impl Deref for ShowStorageWriter {
@@ -134,6 +134,7 @@ impl ShowStorage {
         damaged.sort();
         Ok(Self {
             root: root.to_owned(),
+            assets: AssetStore::new(root),
             revisions,
             skipped,
             damaged,
@@ -207,31 +208,17 @@ impl ShowStorage {
 }
 
 impl ShowStorageWriter {
-    /// Take the show's writer lock, then read its current revisions. Creates the show folder and
-    /// its parts when they are missing. Fails without waiting when another writer holds the lock.
+    /// Take the show's writer lock, waiting for a writer that holds it, then read the show's
+    /// current revisions. Creates the show folder and its parts when they are missing.
+    ///
+    /// Adding a file to the show takes the same lock, so a thread must not do that while it has a
+    /// writer.
     pub fn open(root: &Path) -> io::Result<Self> {
-        fs::create_dir_all(root)?;
-        directory(root)?;
-        for name in [ASSETS, REVISIONS] {
-            let path = root.join(name);
-            if !path.try_exists()? {
-                fs::create_dir(&path)?;
-            }
-            directory(&path)?;
-        }
-        let path = root.join(LOCK);
-        if path.try_exists()? {
-            regular(&path)?;
-        }
-        let lock = File::options()
-            .read(true)
-            .append(true)
-            .create(true)
-            .open(path)?;
-        lock.try_lock()?;
+        let assets = AssetStore::new(root).lock()?;
+        fs::create_dir_all(root.join(REVISIONS))?;
         Ok(Self {
             storage: ShowStorage::open(root)?,
-            _lock: lock,
+            assets,
         })
     }
 
@@ -249,7 +236,7 @@ impl ShowStorageWriter {
     ) -> io::Result<String> {
         check_names(&revision.assets)?;
         for asset in revision.assets.values() {
-            self.asset_path(asset)?;
+            self.assets.path(asset)?;
         }
         let sequence = self
             .revisions

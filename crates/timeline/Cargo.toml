@@ -26,12 +26,13 @@ nightfall-playback-planner = { path = "../playback-planner" }
 nightfall-instances = { path = "../instances" }
 nightfall-selection = { path = "../selection" }
 nightfall-selection-runtime = { path = "../selection-runtime" }
-nightfall-showfile-storage = { path = "../showfile-storage" }
+nightfall-show-assets = { path = "../show-assets" }
 nightfall-timecode = { path = "../timecode" }
 nightfall-undo = { path = "../undo" }
 nightfall-websocket = { path = "../websocket", optional = true }
 serde.workspace = true
 serde_json.workspace = true
+tokio = { workspace = true, optional = true }
 tracing.workspace = true
 typeshare.workspace = true
 uuid.workspace = true
@@ -39,7 +40,7 @@ web-time.workspace = true
 
 [features]
 audio = ["dep:nightfall-audio"]
-http = ["dep:axum", "dep:nightfall-websocket"]
+http = ["dep:axum", "dep:nightfall-websocket", "dep:tokio"]
 
 [dev-dependencies]
 async-channel.workspace = true

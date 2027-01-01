@@ -143,6 +143,7 @@ struct CorpusReport {
 
 /// Imports every mode of one archive and checks invariants.
 fn check_archive(path: &Path) -> ArchiveOutcome {
+    let file = crate::DefinitionFile::Library(path.to_path_buf());
     let metadata = match GdtfMetadata::from_file(path) {
         Ok(metadata) => metadata,
         Err(error) => {
@@ -154,7 +155,7 @@ fn check_archive(path: &Path) -> ArchiveOutcome {
     let mut accepted = 0;
     let mut rejected = BTreeMap::new();
     let mut violations = BTreeMap::new();
-    let mut gdtf = match metadata.reparse() {
+    let mut gdtf = match crate::gdtf_metadata::reparse(&file) {
         Ok(gdtf) => gdtf,
         Err(error) => {
             return ArchiveOutcome::RejectedArchive {
@@ -168,7 +169,7 @@ fn check_archive(path: &Path) -> ArchiveOutcome {
             ..Default::default()
         });
     for mode in &metadata.modes {
-        match convert_gdtf_mode(&mut gdtf, &metadata.source(), mode, 1) {
+        match convert_gdtf_mode(&mut gdtf, &metadata.source(&file), mode, 1) {
             Ok(converted) => {
                 let found = check_invariants(&converted.fixture, converted.geometry.as_ref());
                 if found.is_empty() {

@@ -45,7 +45,6 @@ fn read_export(prepared: &PreparedShowfileExport) -> ShowfileSnapshot {
 #[test]
 fn zip_exports_preserve_named_show_contents_and_warning_details() {
     let source = tempfile::tempdir().unwrap();
-    std::fs::create_dir(source.path().join("empty")).unwrap();
     std::fs::write(source.path().join("asset.bin"), b"asset contents").unwrap();
     write_showfile_snapshot_with_manifest_to_dir(&snapshot(), source.path(), 1, None).unwrap();
     let mut prepared = prepare_showfile_export(
@@ -78,7 +77,6 @@ fn zip_exports_preserve_named_show_contents_and_warning_details() {
         std::fs::read(show.join("asset.bin")).unwrap(),
         b"asset contents"
     );
-    assert!(show.join("empty").is_dir());
     assert!(show.join("manifest.json").is_file());
     let warnings: Vec<String> = serde_json::from_slice(
         &std::fs::read(destination.path().join("export-warnings.json")).unwrap(),
@@ -158,7 +156,7 @@ fn publication_rejects_existing_destinations_and_invalid_paths() {
 fn policies_preserve_live_state_and_directory_contents_without_saving() {
     let directory = tempfile::tempdir().unwrap();
     let source = directory.path().join("source");
-    std::fs::create_dir_all(source.join("unknown/empty")).unwrap();
+    std::fs::create_dir_all(source.join("unknown")).unwrap();
     std::fs::write(source.join("unknown/extra.bin"), b"unreferenced asset").unwrap();
     std::fs::write(source.join("showfile.json"), b"stored state").unwrap();
     std::fs::write(source.join("manifest.json"), b"stored manifest").unwrap();
@@ -175,10 +173,6 @@ fn policies_preserve_live_state_and_directory_contents_without_saving() {
             Some(UNSAVED_MARKER)
         );
         super::super::manifest::read_current_showfile_manifest_from_dir(&prepared.path()).unwrap();
-        assert_eq!(
-            prepared.path().join("unknown/empty").is_dir(),
-            policy != ShowfileExportPolicy::ShowfileOnly
-        );
         assert_eq!(
             prepared.path().join("unknown/extra.bin").exists(),
             policy != ShowfileExportPolicy::ShowfileOnly
@@ -452,7 +446,14 @@ fn all_references_reload_without_the_original_libraries() {
     let geometry = library
         .geometry_for_fixture(&export_fixture_ref())
         .expect("packaged GDTF geometry");
-    assert!(Path::new(geometry.gdtf_path.as_ref().unwrap()).starts_with(prepared.path()));
+    assert!(
+        geometry
+            .gdtf_path
+            .as_deref()
+            .is_some_and(|reference| reference.starts_with("fixtures/")),
+        "a show's profile is referred to by name: {:?}",
+        geometry.gdtf_path
+    );
     library.set_showfile_directory(None).unwrap();
     assert!(
         library
@@ -467,7 +468,9 @@ fn all_references_reload_without_the_original_libraries() {
         library
             .find_fixture("Export Test", "Export Fixture")
             .unwrap()
-            .file_path
+            .file
+            .path()
+            .unwrap()
             .starts_with(prepared.path())
     );
     library.set_showfile_directory(None).unwrap();
@@ -475,7 +478,9 @@ fn all_references_reload_without_the_original_libraries() {
         library
             .find_fixture("Export Test", "Export Fixture")
             .unwrap()
-            .file_path
+            .file
+            .path()
+            .unwrap()
             .starts_with(empty.path())
     );
     let exported_again = prepare_showfile_export(
@@ -648,7 +653,7 @@ fn exports_package_each_revision_of_one_mode() {
             let profile = library
                 .profile_for_fixture(fixture)
                 .expect("packaged revision");
-            assert!(profile.file_path.starts_with(prepared.path()));
+            assert!(profile.file.path().unwrap().starts_with(prepared.path()));
             assert_eq!(Some(&profile.revision), fixture.library_asset_etag.as_ref());
             profile.revision.clone()
         })

@@ -44,8 +44,9 @@ pub struct GdtfSource {
     pub manufacturer: String,
     /// Fixture model name.
     pub model: String,
-    /// Where the archive is stored, recorded on the geometry so meshes can be read from it
-    /// later; `None` for archives compiled into the program.
+    /// Where the archive is stored, or its name in the show that holds it. Recorded on the
+    /// geometry so meshes can be read from the archive later; `None` for archives compiled into
+    /// the program.
     pub file_path: Option<PathBuf>,
 }
 

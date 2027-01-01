@@ -13,7 +13,6 @@ mod scenery;
 use std::{
     collections::{BTreeMap, HashSet, VecDeque},
     io::{self, Cursor},
-    path::PathBuf,
     sync::{Arc, Mutex},
 };
 
@@ -25,7 +24,9 @@ use axum::{
 };
 use bevy_app::{App, Update};
 use bevy_ecs::prelude::*;
-use nightfall_fixture_library::{FixtureLibraryManager, FixtureSource, editor::generate_profile};
+use nightfall_fixture_library::{
+    DefinitionFile, FixtureLibraryManager, FixtureSource, editor::generate_profile,
+};
 use nightfall_fixture_model::prelude::fixture_asset_etag;
 use nightfall_fixtures::prelude::Fixture;
 use nightfall_mvr::{
@@ -48,7 +49,7 @@ struct Requests(mpsc::Receiver<oneshot::Sender<Snapshot>>);
 struct Snapshot {
     groups: Vec<Group>,
     patch: BTreeMap<Uuid, Patch>,
-    fixtures: Vec<(Fixture, Option<(PathBuf, String)>)>,
+    fixtures: Vec<(Fixture, Option<(DefinitionFile, String)>)>,
     scenery: Vec<SceneObject>,
 }
 
@@ -112,7 +113,7 @@ struct Options {
 }
 
 enum Asset {
-    Original(PathBuf, String),
+    Original(DefinitionFile, String),
     Generated(Vec<u8>),
 }
 
@@ -172,7 +173,7 @@ fn snapshot(
                         matches!(p.source, FixtureSource::Gdtf(_))
                             && p.mode_names().contains(&f.mode)
                     })
-                    .map(|p| (p.file_path.clone(), p.revision.clone()));
+                    .map(|p| (p.file.clone(), p.revision.clone()));
                 (f.clone(), source)
             })
             .collect();
@@ -325,10 +326,10 @@ impl Plan {
             };
             let stem = format!("{}@{}", safe_name(&f.make), safe_name(&f.model));
             let original = source.is_some();
-            let (revision, asset, error) = if let Some((path, revision)) = source {
+            let (revision, asset, error) = if let Some((file, revision)) = source {
                 (
                     revision.clone(),
-                    Some(Asset::Original(path, revision)),
+                    Some(Asset::Original(file, revision)),
                     None,
                 )
             } else {
@@ -455,8 +456,8 @@ impl Plan {
                 }
                 match self.assets.get(name) {
                     Some(Asset::Generated(bytes)) => sink.write_all(bytes),
-                    Some(Asset::Original(path, revision)) => {
-                        let bytes = std::fs::read(path)?;
+                    Some(Asset::Original(file, revision)) => {
+                        let bytes = std::fs::read(file.path()?)?;
                         if fixture_asset_etag(&bytes) != *revision {
                             return Err(io::Error::other(
                                 "Fixture definition changed. Reopen the export dialog.",
