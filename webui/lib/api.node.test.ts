@@ -9,7 +9,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { HttpProblemCode, PairingProblemCode } from "../types";
 import {
+  apiUrl,
+  decodeApiProblem,
   getBackendUrl,
   getEngineProtocol,
   getWebSocketUrl,
@@ -19,6 +22,64 @@ import {
   resolveWebSocketUrl,
   scopedWebsocketUrl,
 } from "./api";
+
+/** Only a matching typed response can identify a missing resource. */
+test("problem decoding checks the media type, body and HTTP status", async () => {
+  const problem = {
+    status: 404,
+    title: "Not Found",
+    code: HttpProblemCode.RouteNotFound,
+    detail: "No such item",
+  };
+  const headers = { "Content-Type": "application/problem+json; charset=utf-8" };
+  const body = JSON.stringify(problem);
+  assert.deepEqual(
+    await decodeApiProblem(new Response(body, { status: 404, headers })),
+    problem,
+  );
+  for (const response of [
+    new Response(JSON.stringify({ ...problem, code: "unknown" }), {
+      status: 404,
+      headers,
+    }),
+    new Response(body, { status: 404 }),
+    new Response(body, { status: 500, headers }),
+    new Response("{", { status: 404, headers }),
+    new Response("{}", { status: 404, headers }),
+    new Response("<html>", { status: 404 }),
+  ]) {
+    assert.equal(await decodeApiProblem(response), undefined);
+  }
+});
+
+/** Only an explicit pairing refusal should prompt for the device PIN. */
+test("a generic 401 and a pairing refusal have distinct codes", async () => {
+  for (const code of [
+    HttpProblemCode.Unauthorized,
+    PairingProblemCode.Required,
+  ]) {
+    const response = new Response(
+      JSON.stringify({ status: 401, title: "Unauthorized", code }),
+      {
+        status: 401,
+        headers: { "Content-Type": "application/problem+json" },
+      },
+    );
+    assert.equal((await decodeApiProblem(response))?.code, code);
+  }
+});
+
+/** Success payloads stay available to download, stream and empty-response callers. */
+test("problem decoding leaves successful bodies alone", async () => {
+  for (const response of [
+    new Response(null, { status: 204 }),
+    new Response(new Uint8Array([0, 255])),
+    new Response('{"done":true}\n'),
+  ]) {
+    assert.equal(await decodeApiProblem(response), undefined);
+    assert.equal(response.bodyUsed, false);
+  }
+});
 
 /** Built frontend HTTP and worker websocket settings share the desktop-injected port. */
 test("desktop runtime port reaches public URL helpers without Vite env", () => {
@@ -33,6 +94,10 @@ test("desktop runtime port reaches public URL helpers without Vite env", () => {
   });
   try {
     assert.equal(getBackendUrl(), "http://localhost:3891");
+    assert.equal(
+      apiUrl("/items/a%20b"),
+      "http://localhost:3891/api/v1/items/a%20b",
+    );
     assert.equal(getWebSocketUrl(), "ws://localhost:3891/ws");
     assert.equal(getEngineProtocol(), "nightfall.engine.a1b2");
   } finally {

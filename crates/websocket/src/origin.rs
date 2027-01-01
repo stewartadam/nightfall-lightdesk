@@ -42,6 +42,23 @@ const FORWARDED_HOST: HeaderName = HeaderName::from_static("x-forwarded-host");
 /// Name suffixes that only resolve on the local network, never through public DNS.
 const LOCAL_NAME_SUFFIXES: &[&str] = &[".local", ".localhost", ".lan", ".home.arpa", ".internal"];
 
+/// Browser origin failures reported before routing.
+#[typeshare::typeshare]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum OriginProblemCode {
+    #[serde(rename = "origin_forbidden")]
+    Forbidden,
+}
+
+impl crate::problem::ProblemCode for OriginProblemCode {
+    /// Pair each public code with its only valid HTTP status.
+    fn status(&self) -> StatusCode {
+        match self {
+            Self::Forbidden => StatusCode::FORBIDDEN,
+        }
+    }
+}
+
 /// Rejects requests from foreign browser pages or addressed through public names before
 /// they reach a route.
 ///
@@ -65,6 +82,10 @@ pub(crate) async fn reject_foreign_origins(request: Request, next: Next) -> Resp
         return next.run(request).await;
     }
     tracing::debug!(?origin, host, "websocket_foreign_origin_rejected");
+    if crate::problem::version(request.uri().path()).is_some() {
+        return crate::problem::ApiProblem::new(OriginProblemCode::Forbidden, "Origin not allowed")
+            .into_response();
+    }
     (StatusCode::FORBIDDEN, "Origin not allowed").into_response()
 }
 

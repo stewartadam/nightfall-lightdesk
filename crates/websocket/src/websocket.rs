@@ -792,15 +792,27 @@ fn websocket_router(state: AxumAppState, routes: SwappableRoutes) -> Router {
 
     core_routes
         .layer(axum::middleware::from_fn_with_state(state, require_pairing))
+        .layer(axum::middleware::from_fn(crate::problem::normalize_errors))
         .layer(
             CorsLayer::new()
                 .allow_origin(AllowOrigin::mirror_request())
-                .allow_methods([Method::GET, Method::HEAD, Method::POST, Method::OPTIONS])
+                .allow_methods([
+                    Method::GET,
+                    Method::HEAD,
+                    Method::POST,
+                    Method::OPTIONS,
+                    Method::PUT,
+                    Method::PATCH,
+                    Method::DELETE,
+                ])
                 .allow_headers([header::CONTENT_TYPE, header::RANGE])
                 .expose_headers([
                     header::ACCEPT_RANGES,
                     header::CONTENT_LENGTH,
                     header::CONTENT_RANGE,
+                    header::LOCATION,
+                    header::ALLOW,
+                    header::RETRY_AFTER,
                     axum::http::HeaderName::from_static("x-showfile-export-warnings"),
                     axum::http::HeaderName::from_static("x-diagnostic-export-warnings"),
                 ]),
@@ -1480,16 +1492,20 @@ mod tests {
             engine_protocol: None,
         };
         let pin = state.pairing.pin();
+        let mut registry = crate::routes::HttpRouteRegistry::new();
+        registry.register_api("/marker", get(|| async { "paired" }));
         let routes = SwappableRoutes::new(
             state.clone(),
             None,
-            Router::new().route("/api/marker", get(|| async { "marker" })),
+            registry
+                .take_router()
+                .route("/api/marker", get(|| async { "marker" })),
             Router::new(),
         );
         let mut app = websocket_router(state, routes);
         let mut send = |peer: [u8; 4],
                         method: Method,
-                        path: &'static str,
+                        path: &str,
                         cookie: Option<String>,
                         body: Option<String>| {
             let mut request = Request::builder().method(method).uri(path).header(
@@ -1530,6 +1546,17 @@ mod tests {
         };
         let phone = [192, 168, 1, 50];
         let local = [127, 0, 0, 1];
+        let marker = crate::routes::api_path("/marker");
+        let (status, _, body) = send(phone, Method::GET, &marker, None, None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&body).unwrap()["code"],
+            "pairing_required"
+        );
+        assert_eq!(
+            send(phone, Method::GET, "/ws", None, None).await.0,
+            StatusCode::UNAUTHORIZED
+        );
 
         assert_eq!(
             send(phone, Method::GET, "/api/marker", None, None).await.0,
@@ -1553,6 +1580,24 @@ mod tests {
             send(phone, Method::POST, "/api/pairing", None, attempt(&pin)).await;
         assert_eq!(status, StatusCode::NO_CONTENT);
         let cookie = set_cookie.unwrap().split(';').next().unwrap().to_string();
+        assert_eq!(
+            send(phone, Method::GET, &marker, Some(cookie.clone()), None)
+                .await
+                .2,
+            "paired"
+        );
+        assert_eq!(
+            send(
+                phone,
+                Method::GET,
+                &crate::routes::api_path("/devices/pairing/pin"),
+                Some(cookie.clone()),
+                None
+            )
+            .await
+            .0,
+            StatusCode::FORBIDDEN
+        );
         assert_eq!(
             send(
                 phone,

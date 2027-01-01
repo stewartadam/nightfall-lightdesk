@@ -10,10 +10,73 @@
  * API URL helpers for backend HTTP endpoints.
  */
 
+import {
+  HttpProblemCode,
+  OriginProblemCode,
+  PairingProblemCode,
+} from "../types";
+import { API_BASE } from "./api-path";
 import { isTauriRuntime } from "./tauri";
 import { isE2eBuild } from "./test-mode";
 
 const DEFAULT_BACKEND_PORT = 3030;
+
+/** Resolve a feature path against the same backend as native media and downloads. */
+export function apiUrl(path: `/${string}`): string {
+  return `${getBackendUrl()}${API_BASE}${path}`;
+}
+
+/** The engine owns the wire values. Only recognize codes exported through Typeshare. */
+const problemCodes = [
+  ...Object.values(HttpProblemCode),
+  ...Object.values(OriginProblemCode),
+  ...Object.values(PairingProblemCode),
+];
+
+/** Clients branch on code and status. Detail is safe to show to the operator. */
+export type ApiProblem = {
+  status: number;
+  code: (typeof problemCodes)[number];
+  title: string;
+  detail?: string;
+};
+
+/** Decode only typed failures. A proxy error or missing route cannot prove availability. */
+export async function decodeApiProblem(
+  response: Response,
+): Promise<ApiProblem | undefined> {
+  const media = response.headers.get("content-type")?.split(";")[0];
+  if (
+    response.status < 400 ||
+    media?.trim().toLowerCase() !== "application/problem+json"
+  ) {
+    return undefined;
+  }
+  const value: unknown = await response.json().catch(() => undefined);
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("status" in value) ||
+    value.status !== response.status ||
+    !("code" in value) ||
+    typeof value.code !== "string" ||
+    !value.code ||
+    !("title" in value) ||
+    typeof value.title !== "string"
+  ) {
+    return undefined;
+  }
+  const code = problemCodes.find((candidate) => candidate === value.code);
+  if (!code) return undefined;
+  const detail = "detail" in value ? value.detail : undefined;
+  if (detail !== undefined && typeof detail !== "string") return undefined;
+  return {
+    status: response.status,
+    code,
+    title: value.title,
+    detail,
+  };
+}
 
 declare global {
   interface Window {
