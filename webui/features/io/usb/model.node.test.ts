@@ -92,8 +92,8 @@ test("USB target status view offers a fix for moved and ambiguous adapters", () 
       target,
       { type: "Moved", data: { device: DEVICE.id } },
       deviceById,
-    ).fix,
-    { label: "Update port", device: DEVICE.id },
+    ).choices,
+    [{ label: "Update port", device: DEVICE.id }],
   );
   const choice = usbTargetStatusView(
     target,
@@ -102,9 +102,11 @@ test("USB target status view offers a fix for moved and ambiguous adapters", () 
   );
   assert.equal(choice.kind, "warning");
   assert.match(choice.detail ?? "", /port 1:2/);
-  assert.deepEqual(choice.fix, { label: "Use adapter", device: DEVICE.id });
+  assert.deepEqual(choice.choices, [
+    { label: "Use adapter", device: DEVICE.id },
+  ]);
   assert.equal(
-    usbTargetStatusView(target, { type: "Missing" }, deviceById).fix,
+    usbTargetStatusView(target, { type: "Missing" }, deviceById).choices,
     undefined,
   );
   assert.deepEqual(

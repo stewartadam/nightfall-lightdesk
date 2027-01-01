@@ -34,6 +34,7 @@ mod usb_pro;
 
 pub use command::UsbDmxCommand;
 pub use device_list::AvailableUsbDmxDevices;
+pub use service::UsbDmxOutputClient;
 pub use targets::{
     UsbDmxDeviceAssignment, UsbDmxTargetState, UsbDmxTargetStates, UsbDmxTargetStatus,
 };
@@ -42,17 +43,35 @@ pub use targets::{
 pub mod prelude {
     pub use crate::{
         AvailableUsbDmxDevices, OutputUsbDmxPlugin, UsbDmxCommand, UsbDmxDeviceAssignment,
-        UsbDmxTargetState, UsbDmxTargetStates, UsbDmxTargetStatus,
+        UsbDmxTargetState, UsbDmxTargetStates, UsbDmxTargetStatus, activate_usb_output,
     };
 }
 
 /// Plugin for adding USB DMX output to the app
 pub struct OutputUsbDmxPlugin;
 
-/// Retimes the USB DMX output worker whenever IO settings change, including a showfile load
-/// replacing them, so USB devices are written on the same ticks as network DMX output.
-fn sync_usb_dmx_output_rate(settings: Res<IoRuntimeSettings>) {
-    service::process_usb_dmx_output_service().sync_with_settings(&settings);
+/// Gives this world exclusive use of the USB worker at startup or a committed show swap.
+/// Building or warming a staged world must leave the current publisher in control.
+pub fn activate_usb_output(world: &World) {
+    if let Some(client) = world.get_resource::<service::UsbDmxOutputClient>() {
+        client.activate();
+    }
+}
+
+/// Start and retime the process worker only from the active world's settings. A staged
+/// update may already have consumed the settings change before activation.
+fn configure_usb_dmx_worker(
+    client: Res<service::UsbDmxOutputClient>,
+    settings: Res<IoRuntimeSettings>,
+    mut applied_interval: Local<Option<std::time::Duration>>,
+) {
+    let interval = settings.dmx_output_interval();
+    if *applied_interval != Some(interval) && client.is_active() {
+        let service = service::process_usb_dmx_output_service();
+        service.set_output_interval(interval);
+        let _ = service.ensure_started();
+        *applied_interval = Some(interval);
+    }
 }
 
 impl Plugin for OutputUsbDmxPlugin {
@@ -63,7 +82,6 @@ impl Plugin for OutputUsbDmxPlugin {
         tracing::debug!("Registering OutputUsbDmxPlugin");
         app.init_resource::<TransportRuntimePolicy>();
         let usb_service = service::process_usb_dmx_output_service();
-        let _ = usb_service.ensure_started();
         app.init_resource::<AvailableUsbDmxDevices>();
         app.insert_resource(usb_service.subscribe_inventory());
         app.insert_resource(usb_service.client());
@@ -89,12 +107,8 @@ impl Plugin for OutputUsbDmxPlugin {
                 .chain()
                 .after(refresh_available_usb_dmx_devices),
         );
-        app.add_systems(
-            Update,
-            sync_usb_dmx_output_rate
-                .after(CommandApplication)
-                .run_if(resource_exists_and_changed::<IoRuntimeSettings>),
-        );
+        app.add_systems(Update, configure_usb_dmx_worker.after(CommandApplication));
+        app.add_systems(PostUpdate, output::suspend_disabled_output);
         app.add_resource_feed::<AvailableUsbDmxDevices>();
         app.add_resource_feed::<UsbDmxTargetStates>();
         app.add_systems(

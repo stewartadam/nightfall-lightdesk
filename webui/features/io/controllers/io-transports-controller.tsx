@@ -670,9 +670,9 @@ export function IoTransportsController() {
               >
                 Adapters on{" "}
                 {joinPorts(group.devices.map(usbDevicePortChoiceSummary))}{" "}
-                report the same serial number ({group.serial}). Nightfall tells
-                them apart by the USB port they are plugged into, so keep each
-                one in the port its output is assigned to.
+                report the same serial number ({group.serial}). If more than one
+                assignment is possible, output waits for you to choose an
+                adapter.
               </Alert>
             )}
           </For>

@@ -14,6 +14,7 @@ use nightfall_dmx::prelude::MAX_CHANNELS_PER_UNIVERSE;
 use nusb::MaybeFuture;
 
 use crate::driver::{Universe, WriteOutcome};
+use crate::service::UsbDmxFrame;
 
 /// `bRequest` of the uDMX "set channel range" vendor request.
 const UDMX_SET_CHANNEL_RANGE: u8 = 2;
@@ -66,9 +67,12 @@ impl UdmxInterface {
     /// The uDMX firmware needs roughly 66 ms to take all 512 channels, so writing whole
     /// universes would cap output near 15 Hz; a chase or strobe usually changes a few channels,
     /// which transfer within one tick.
-    pub(crate) fn write(&mut self, written: Option<&Universe>, next: &Universe) -> WriteOutcome {
-        for (start, end) in changed_runs(written, next) {
-            let outcome = self.write_range(start, &next[start..end]);
+    pub(crate) fn write(&mut self, written: Option<&Universe>, next: &UsbDmxFrame) -> WriteOutcome {
+        for (start, end) in changed_runs(written, &next.data) {
+            if !next.binding.is_live() {
+                return WriteOutcome::Failed;
+            }
+            let outcome = self.write_range(start, &next.data[start..end]);
             if outcome != WriteOutcome::Written {
                 return outcome;
             }

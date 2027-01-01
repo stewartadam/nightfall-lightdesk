@@ -26,8 +26,9 @@ use std::time::{Duration, Instant};
 use nightfall_dmx::prelude::MAX_CHANNELS_PER_UNIVERSE;
 use serialport::{DataBits, FlowControl, Parity, SerialPort, StopBits};
 
-use crate::driver::{OpenError, Universe, WriteOutcome};
+use crate::driver::{OpenError, WriteOutcome};
 use crate::serial_port::{SerialPortIdentity, find_serial_port};
+use crate::service::UsbDmxFrame;
 
 /// DMX512 line rate.
 const DMX_BAUD_RATE: u32 = 250_000;
@@ -56,15 +57,15 @@ const NULL_START_CODE: u8 = 0;
 
 /// Open DMX port and the writer thread that keeps refreshing its output.
 pub(crate) struct OpenDmxPort {
-    frame: Arc<Mutex<Universe>>,
+    frame: Arc<Mutex<Option<UsbDmxFrame>>>,
     alive: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     frames_sent: Arc<AtomicU64>,
 }
 
 impl OpenDmxPort {
-    /// Finds the serial port of an FTDI device, configures it for DMX512, and starts refreshing
-    /// an all-zero frame.
+    /// Finds the serial port of an FTDI device, configures it for DMX512, and waits for the
+    /// first authorized frame before transmitting.
     ///
     /// Fails as unavailable when no matching serial port exists or it cannot be opened, for
     /// example while the OS driver is still binding to a freshly attached device.
@@ -87,7 +88,7 @@ impl OpenDmxPort {
             }
         };
 
-        let frame = Arc::new(Mutex::new([0u8; MAX_CHANNELS_PER_UNIVERSE]));
+        let frame = Arc::new(Mutex::new(None));
         let alive = Arc::new(AtomicBool::new(true));
         let stop = Arc::new(AtomicBool::new(false));
         let frames_sent = Arc::new(AtomicU64::new(0));
@@ -118,13 +119,13 @@ impl OpenDmxPort {
 
     /// Makes `next` the universe the writer thread refreshes, or reports the device gone once
     /// that thread has stopped on a write failure.
-    pub(crate) fn write(&mut self, next: &Universe) -> WriteOutcome {
+    pub(crate) fn write(&mut self, next: &UsbDmxFrame) -> WriteOutcome {
         if !self.alive.load(Ordering::Acquire) {
             return WriteOutcome::Disconnected;
         }
         match self.frame.lock() {
             Ok(mut frame) => {
-                *frame = *next;
+                *frame = Some(next.clone());
                 WriteOutcome::Written
             }
             Err(_) => WriteOutcome::Disconnected,
@@ -162,7 +163,7 @@ impl Drop for OpenDmxPort {
 fn refresh_frames(
     mut port: Box<dyn SerialPort>,
     port_name: &str,
-    frame: &Mutex<Universe>,
+    frame: &Mutex<Option<UsbDmxFrame>>,
     stop: &AtomicBool,
     frames_sent: &AtomicU64,
 ) {
@@ -172,13 +173,19 @@ fn refresh_frames(
 
     while !stop.load(Ordering::Acquire) {
         let frame_start = Instant::now();
-        match frame.lock() {
-            Ok(frame) => packet[1..].copy_from_slice(&*frame),
+        let current = match frame.lock() {
+            Ok(frame) => frame.clone(),
             Err(_) => break,
-        }
+        };
+        let Some(current) = current.filter(|frame| frame.binding.is_live()) else {
+            thread::sleep(MIN_FRAME_PERIOD);
+            continue;
+        };
+        packet[1..].copy_from_slice(&current.data);
 
-        let written_at = match write_frame(port.as_mut(), &packet) {
-            Ok(written_at) => written_at,
+        let written_at = match write_frame(port.as_mut(), &packet, &current) {
+            Ok(Some(written_at)) => written_at,
+            Ok(None) => continue,
             Err(error) => {
                 tracing::warn!(port_name, %error, "Open DMX write failed; closing port");
                 break;
@@ -196,16 +203,23 @@ fn refresh_frames(
 
 /// Sends one break, mark-after-break, and packet, returning once the OS has drained it.
 ///
-/// Returns when the packet write began, which is when it starts going out on the wire.
-fn write_frame(port: &mut dyn SerialPort, packet: &[u8]) -> std::io::Result<Instant> {
+/// Returns the packet start time, or None if cutover happened during the break.
+fn write_frame(
+    port: &mut dyn SerialPort,
+    packet: &[u8],
+    frame: &UsbDmxFrame,
+) -> std::io::Result<Option<Instant>> {
     port.set_break()?;
     thread::sleep(BREAK_TIME);
     port.clear_break()?;
     thread::sleep(MARK_AFTER_BREAK_TIME);
+    if !frame.binding.is_live() {
+        return Ok(None);
+    }
     let written_at = Instant::now();
     port.write_all(packet)?;
     port.flush()?;
-    Ok(written_at)
+    Ok(Some(written_at))
 }
 
 #[cfg(test)]
@@ -215,7 +229,7 @@ mod tests {
     /// Builds a port with no writer thread whose liveness flag is `alive`.
     fn detached_port(alive: bool) -> OpenDmxPort {
         OpenDmxPort {
-            frame: Arc::new(Mutex::new([7u8; MAX_CHANNELS_PER_UNIVERSE])),
+            frame: Arc::new(Mutex::new(None)),
             alive: Arc::new(AtomicBool::new(alive)),
             stop: Arc::new(AtomicBool::new(false)),
             frames_sent: Arc::new(AtomicU64::new(0)),
@@ -229,8 +243,8 @@ mod tests {
         let mut next = [0u8; MAX_CHANNELS_PER_UNIVERSE];
         next[..3].copy_from_slice(&[1, 2, 3]);
 
-        assert_eq!(port.write(&next), WriteOutcome::Written);
-        assert_eq!(*port.frame.lock().unwrap(), next);
+        assert_eq!(port.write(&UsbDmxFrame::test(next)), WriteOutcome::Written);
+        assert_eq!(port.frame.lock().unwrap().as_ref().unwrap().data, next);
     }
 
     /// Verifies a port whose writer thread stopped reports the device gone.
@@ -239,7 +253,7 @@ mod tests {
         let mut port = detached_port(false);
 
         assert_eq!(
-            port.write(&[0; MAX_CHANNELS_PER_UNIVERSE]),
+            port.write(&UsbDmxFrame::test([0; MAX_CHANNELS_PER_UNIVERSE])),
             WriteOutcome::Disconnected
         );
     }
@@ -288,7 +302,7 @@ mod tests {
             let level = ((start.elapsed().as_millis() / 10) % 256) as u8;
             for port in &mut ports {
                 assert_eq!(
-                    port.write(&[level; MAX_CHANNELS_PER_UNIVERSE]),
+                    port.write(&UsbDmxFrame::test([level; MAX_CHANNELS_PER_UNIVERSE])),
                     WriteOutcome::Written,
                     "writer thread should still be running"
                 );
@@ -296,7 +310,7 @@ mod tests {
             thread::sleep(Duration::from_millis(25));
         }
         for port in &mut ports {
-            port.write(&[0; MAX_CHANNELS_PER_UNIVERSE]);
+            port.write(&UsbDmxFrame::test([0; MAX_CHANNELS_PER_UNIVERSE]));
         }
         thread::sleep(Duration::from_millis(100));
 

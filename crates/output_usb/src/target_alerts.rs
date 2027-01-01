@@ -8,9 +8,8 @@
 
 //! Tells operators when a USB DMX output needs them to confirm which adapter it drives.
 //!
-//! Adapters that report the same serial number can only be told apart by the USB port they are
-//! plugged into. These toasts point at the I/O Transports panel and offer one-click fixes that
-//! save the port an adapter is on now.
+//! A single remaining match can resume output automatically. When choices remain,
+//! the toast lets the operator assign one adapter or opens I/O Transports.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -43,7 +42,7 @@ pub(crate) struct AnnouncedUsbDmxProblems {
 /// at that moment.
 pub(crate) fn announce_usb_dmx_target_changes(
     states: Res<UsbDmxTargetStates>,
-    inventory: Res<AvailableUsbDmxDevices>,
+    available: Res<AvailableUsbDmxDevices>,
     targets: Res<UsbDmxOutputTargets>,
     io_settings: Res<IoRuntimeSettings>,
     transport_policy: Option<Res<TransportRuntimePolicy>>,
@@ -61,13 +60,8 @@ pub(crate) fn announce_usb_dmx_target_changes(
         *announced = AnnouncedUsbDmxProblems::default();
         return;
     }
-    let current = UsbDmxProblems::new(&states, &inventory.devices);
-    ui_notifications.write_batch(usb_dmx_toasts(
-        &announced,
-        &current,
-        &targets,
-        &inventory.devices,
-    ));
+    let current = UsbDmxProblems::new(&states, &available.devices);
+    ui_notifications.write_batch(usb_dmx_toasts(&announced, &current, &targets));
     *announced = current.into_announced();
 }
 
@@ -123,7 +117,6 @@ fn usb_dmx_toasts(
     announced: &AnnouncedUsbDmxProblems,
     current: &UsbDmxProblems,
     targets: &UsbDmxOutputTargets,
-    devices: &[UsbDmxDeviceInfo],
 ) -> Vec<UiNotification> {
     let saved_port = |target: &str| {
         targets
@@ -141,7 +134,6 @@ fn usb_dmx_toasts(
         .collect::<Vec<_>>();
 
     let mut toasts = Vec::new();
-    let mut covered_serials = BTreeSet::new();
     let mut choice_devices = BTreeSet::<&str>::new();
     for (target, status) in &new_statuses {
         match status {
@@ -156,20 +148,6 @@ fn usb_dmx_toasts(
                     ),
                     vec![update_port(target, device)],
                 ))
-            }
-            UsbDmxTargetStatus::OtherPort { device } => {
-                covered_serials.extend(device_serial(devices, device));
-                toasts.push(UiNotification::toast_with_actions(
-                    ToastLevel::Warning,
-                    format!(
-                        "USB output \"{target}\" has no adapter on {}. A matching adapter is on \
-                         {}, but adapters that share a serial number are told apart by \
-                         port, so output stays off until you confirm it.",
-                        saved_port(target),
-                        device_port(device)
-                    ),
-                    vec![update_port(target, device), ToastAction::OpenUsbDmxOutputs],
-                ));
             }
             UsbDmxTargetStatus::NeedsChoice { device } => {
                 choice_devices.insert(device);
@@ -204,8 +182,7 @@ fn usb_dmx_toasts(
         ));
     }
     for (serial, group) in &current.unassigned_shared_serials {
-        if announced.unassigned_shared_serials.contains(serial) || covered_serials.contains(serial)
-        {
+        if announced.unassigned_shared_serials.contains(serial) {
             continue;
         }
         let ports = group
@@ -216,8 +193,7 @@ fn usb_dmx_toasts(
         toasts.push(UiNotification::toast_with_actions(
             ToastLevel::Warning,
             format!(
-                "USB DMX adapters on {} report the same serial number, so Nightfall tells them \
-                 apart by port. Assign each one to an output and keep it plugged into that port.",
+                "USB DMX adapters on {} report the same serial number. Choose which adapter drives each unassigned output.",
                 plain_list(&port_refs, "and")
             ),
             vec![ToastAction::OpenUsbDmxOutputs],
@@ -258,14 +234,6 @@ fn serial_key(device: &UsbDmxDeviceInfo) -> Option<String> {
         device.product_id,
         device.serial_number.as_deref(),
     )
-}
-
-/// Returns the serial key of the attached adapter with the given selector.
-fn device_serial(devices: &[UsbDmxDeviceInfo], device: &str) -> Option<String> {
-    devices
-        .iter()
-        .find(|candidate| candidate.id == device)
-        .and_then(serial_key)
 }
 
 /// Joins quoted names as `"a"`, `"a" or "b"`, or `"a", "b" or "c"`.
@@ -342,9 +310,7 @@ mod tests {
 
     /// Attaches `devices`, runs one update and returns the toasts it produced.
     fn attach(app: &mut App, devices: Vec<UsbDmxDeviceInfo>) -> Vec<(String, Vec<ToastAction>)> {
-        app.world_mut()
-            .resource_mut::<AvailableUsbDmxDevices>()
-            .devices = devices;
+        app.insert_resource(AvailableUsbDmxDevices::fake(&devices));
         app.update();
         app.world_mut()
             .resource_mut::<Messages<UiNotification>>()
@@ -382,7 +348,7 @@ mod tests {
             ]
         );
         let states = app.world().resource::<UsbDmxTargetStates>();
-        assert_eq!(states.output_selector(&target("left", "1").device), None);
+        assert_eq!(states.output_attachment(&target("left", "1").device), None);
 
         app.world_mut()
             .resource_mut::<AvailableUsbDmxDevices>()
@@ -396,29 +362,24 @@ mod tests {
         );
     }
 
-    /// Verifies a twin plugged into a port no output names offers to update the port of the
-    /// output waiting for it.
+    /// With both twins disconnected the operator must choose even on the original ports.
     #[test]
-    fn twin_on_other_port_offers_update_port() {
-        let mut app = app(vec![target("left", "1"), target("right", "2")]);
-        let moved = twin("3");
-
-        let toasts = attach(&mut app, vec![twin("2"), moved.clone()]);
-
-        assert_eq!(toasts.len(), 1, "{toasts:?}");
-        assert!(toasts[0].0.contains("port 20:1"), "{}", toasts[0].0);
-        assert!(toasts[0].0.contains("port 20:3"), "{}", toasts[0].0);
-        assert_eq!(
-            toasts[0].1,
-            vec![
-                update_port("left", &moved.id),
-                ToastAction::OpenUsbDmxOutputs,
-            ]
+    fn both_twins_wait_for_confirmation() {
+        let mut app = app_with_twins_assigned();
+        let toasts = attach(&mut app, vec![twin("1"), twin("2")]);
+        assert_eq!(toasts.len(), 1);
+        assert_eq!(toasts[0].1, vec![ToastAction::OpenUsbDmxOutputs]);
+        let states = app.world().resource::<UsbDmxTargetStates>();
+        assert!(
+            states
+                .states
+                .iter()
+                .all(|state| matches!(state.status, UsbDmxTargetStatus::ChoosePort { .. }))
         );
     }
 
     /// Verifies a second adapter with an assigned adapter's serial warns until it is assigned,
-    /// and twins on their own saved ports raise nothing.
+    /// and the panel offers the operator a way to assign it.
     #[test]
     fn shared_serial_warns_only_while_an_adapter_is_unassigned() {
         let mut app = app(vec![target("left", "1")]);
@@ -431,9 +392,6 @@ mod tests {
             toasts[0].0
         );
         assert_eq!(toasts[0].1, vec![ToastAction::OpenUsbDmxOutputs]);
-
-        let mut paired = app_with_twins_assigned();
-        assert!(attach(&mut paired, vec![twin("1"), twin("2")]).is_empty());
     }
 
     /// Builds an app whose two outputs are saved for twins on ports 1 and 2.
@@ -453,7 +411,7 @@ mod tests {
         assert_eq!(toasts[0].1, vec![update_port("left", &moved.id)]);
         let states = app.world().resource::<UsbDmxTargetStates>();
         assert_eq!(
-            states.output_selector(&target("left", "1").device),
+            states.status("left").unwrap().output_device(),
             Some(moved.id.as_str())
         );
     }

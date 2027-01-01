@@ -24,6 +24,7 @@ use serialport::{ClearBuffer, DataBits, FlowControl, Parity, SerialPort, StopBit
 
 use crate::driver::{OpenError, Universe, WriteOutcome};
 use crate::serial_port::{SerialPortIdentity, find_serial_port};
+use crate::service::{OutputBinding, UsbDmxFrame};
 
 /// First byte of every message.
 const START_OF_MESSAGE: u8 = 0x7E;
@@ -104,6 +105,7 @@ pub(crate) struct UsbProPort {
     port_name: String,
     /// Bytes of the current DMX packet not yet written to the port.
     unsent: Vec<u8>,
+    pending_binding: Option<std::sync::Arc<OutputBinding>>,
 }
 
 impl UsbProPort {
@@ -145,6 +147,7 @@ impl UsbProPort {
                 Ok(Self {
                     port,
                     port_name,
+                    pending_binding: None,
                     unsent: Vec::with_capacity(MAX_CHANNELS_PER_UNIVERSE + 1 + MESSAGE_OVERHEAD),
                 })
             }
@@ -169,7 +172,7 @@ impl UsbProPort {
     /// time, so the widget never sees a cut-off frame followed by a new one. Data the widget
     /// sent back unasked, such as DMX it received while in input mode, is discarded first so it
     /// cannot fill the OS buffer.
-    pub(crate) fn write(&mut self, next: &Universe) -> WriteOutcome {
+    pub(crate) fn write(&mut self, next: &UsbDmxFrame) -> WriteOutcome {
         // Discarding input before the write rather than after leaves the packet just written
         // alone: on macOS pseudo-terminals, flushing one direction can drop data still in
         // transit.
@@ -177,11 +180,20 @@ impl UsbProPort {
             tracing::debug!(port_name = self.port_name, %error, "could not discard USB Pro input");
         }
         // A cut-off packet is finished first, and `next` goes out on a later tick.
+        // Never complete a previous world's partial packet for a new binding.
+        if self
+            .pending_binding
+            .as_ref()
+            .is_some_and(|binding| !binding.is_live())
+        {
+            self.unsent.clear();
+        }
+        self.pending_binding = Some(next.binding.clone());
         let finishing_earlier_packet = !self.unsent.is_empty();
         if !finishing_earlier_packet {
-            encode_dmx_packet(next, &mut self.unsent);
+            encode_dmx_packet(&next.data, &mut self.unsent);
         }
-        match write_some(self.port.as_mut(), &mut self.unsent) {
+        match write_some(self.port.as_mut(), &mut self.unsent, &next.binding) {
             Ok(()) if self.unsent.is_empty() && !finishing_earlier_packet => WriteOutcome::Written,
             Ok(()) => WriteOutcome::Failed,
             Err(error) => {
@@ -197,10 +209,14 @@ impl UsbProPort {
 ///
 /// Returns an error only for failures other than the port being temporarily unable to take
 /// more, which usually mean the device is gone.
-fn write_some(port: &mut dyn SerialPort, pending: &mut Vec<u8>) -> io::Result<()> {
+fn write_some(
+    port: &mut dyn SerialPort,
+    pending: &mut Vec<u8>,
+    binding: &OutputBinding,
+) -> io::Result<()> {
     let mut written = 0;
     let result = loop {
-        if written == pending.len() {
+        if written == pending.len() || !binding.is_live() {
             break Ok(());
         }
         match port.write(&pending[written..]) {
@@ -420,8 +436,16 @@ mod tests {
         host.set_timeout(PORT_TIMEOUT).unwrap();
         let mut port = UsbProPort::connect(Box::new(host), "pty".to_string())
             .unwrap_or_else(|_| panic!("the fake widget should be accepted"));
+        // A retired world's partial packet must not prefix the new universe.
+        let previous = UsbDmxFrame::test([1; MAX_CHANNELS_PER_UNIVERSE]);
+        previous.binding.revoke();
+        port.pending_binding = Some(previous.binding);
+        port.unsent.extend_from_slice(&[1, 2, END_OF_MESSAGE]);
         let universe = [42u8; MAX_CHANNELS_PER_UNIVERSE];
-        assert_eq!(port.write(&universe), WriteOutcome::Written);
+        assert_eq!(
+            port.write(&UsbDmxFrame::test(universe)),
+            WriteOutcome::Written
+        );
 
         let packet = fake_widget.join().expect("fake widget should not panic");
         assert_eq!(&packet[..5], &[0x7E, 6, 0x01, 0x02, 0]);
