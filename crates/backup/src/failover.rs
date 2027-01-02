@@ -33,7 +33,7 @@ use serde::{Deserialize, Serialize};
 use crate::{BackupPeer, BackupPeerState, preferences};
 
 /// Public route every host answers with its [`HostStatus`].
-pub const HOST_STATUS_PATH: &str = "/api/public/backup/status";
+pub const HOST_STATUS_PATH: &str = "/failover/status";
 
 /// Request header in which a backup names the port its own server listens on, so its primary
 /// can tell clients and its own recovery where the backup is.
@@ -58,7 +58,7 @@ pub(crate) const PEER_CHECK_INTERVAL: Duration = Duration::from_secs(2);
 /// would misread, what this build sends. That includes renaming a field of a forwarded command or
 /// of a crate's live state. Hosts with different numbers refuse to pair. The showfile schema
 /// travels beside it in [`PairProtocol`], so a schema change needs no new number.
-pub const PAIR_PROTOCOL_VERSION: u32 = 3;
+pub const PAIR_PROTOCOL_VERSION: u32 = 4;
 
 /// What two hosts must have in common to work as a pair.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -274,7 +274,7 @@ static BACKUP_PEER: Mutex<Option<String>> = Mutex::new(None);
 ///
 /// It skips pairing, since a primary forgets its paired devices when it restarts, which is
 /// exactly when it needs to hear this. Only the remembered backup peer is listened to.
-pub const STEP_DOWN_PATH: &str = "/api/public/backup/step-down";
+pub const STEP_DOWN_PATH: &str = "/failover/step-down";
 
 /// Asks a primary to step down because the host sending it took over with a newer epoch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -291,7 +291,7 @@ pub struct StepDownRequest {
 ///
 /// It skips pairing like [`STEP_DOWN_PATH`]; only the remembered backup peer with the pair key
 /// is listened to.
-pub const LEAVE_PATH: &str = "/api/public/backup/leave";
+pub const LEAVE_PATH: &str = "/failover/unpair";
 
 /// Tells a primary that its backup left the pair.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -418,7 +418,7 @@ pub(crate) fn set_backup_peer(peer: Option<String>) {
 }
 
 /// Route on which a backup asks its primary for the key the two will share.
-pub const PAIR_KEY_PATH: &str = "/api/backup/pair-key";
+pub const PAIR_KEY_PATH: &str = "/failover/pair";
 
 /// Makes `key` the one this host shares with its primary or backup, or forgets it with `None`.
 /// The server accepts it like a pairing token, so the other host stays paired after a restart.
@@ -436,25 +436,60 @@ fn is_pair_key(key: &str) -> bool {
     pair_key().as_deref() == Some(key)
 }
 
-/// Issues a new key for the backup that just paired with this host, stores it, and returns it.
-/// It replaces any earlier key, so a backup that followed this host before loses its access.
-///
-/// A host that follows a primary itself refuses, since a backup cannot have a backup.
-pub fn issue_pair_key() -> Result<String, String> {
-    if host_status().following {
-        return Err("This computer is a backup itself.".to_string());
+/// Serializes key rotation with peer identification and remote departure.
+static PEER_CHANGE: Mutex<()> = Mutex::new(());
+
+/// Hold across a credential or role change until both disk and live state agree.
+pub(crate) fn lock_peer() -> std::sync::MutexGuard<'static, ()> {
+    PEER_CHANGE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Reasons a primary declined a change to its durable trust.
+#[derive(Debug, PartialEq, Eq)]
+pub enum PairError {
+    /// A backup cannot have a backup of its own.
+    Following,
+    /// Only this computer or its established peer can rotate an active key.
+    Forbidden,
+    /// The departing peer did not prove its identity.
+    UnknownPeer,
+    /// No change was published because it could not be stored.
+    Storage,
+}
+
+/// Issue one fresh key per explicit request. Before the first authenticated checkpoint a
+/// lost response can be recovered by pairing again, without retrieving an existing key.
+pub fn issue_pair_key(
+    local: bool,
+    headers: &reqwest::header::HeaderMap,
+) -> Result<String, PairError> {
+    issue_key_at(preferences::preferences_path().as_deref(), local, headers)
+}
+
+/// Check the current peer and commit the new key before exposing it to either computer.
+fn issue_key_at(
+    path: Option<&std::path::Path>,
+    local: bool,
+    headers: &reqwest::header::HeaderMap,
+) -> Result<String, PairError> {
+    let _guard = lock_peer();
+    if host_status().following || preferences::current(path).0.primary_address.is_some() {
+        return Err(PairError::Following);
+    }
+    if backup_peer().is_some() && !local && !presents_key(headers) {
+        return Err(PairError::Forbidden);
     }
     let key = format!(
         "{}{}",
         uuid::Uuid::new_v4().simple(),
         uuid::Uuid::new_v4().simple()
     );
-    let (_, error) = preferences::update(preferences::preferences_path().as_deref(), |stored| {
+    preferences::persist(path, |stored| {
         stored.pair_key = Some(key.clone());
-    });
-    if let Some(error) = error {
-        tracing::warn!(%error, "Could not save the backup pair key");
-    }
+    })
+    .map_err(|_| PairError::Storage)?;
     share_pair_key(Some(key.clone()));
     LEFT_PAIR.store(false, Ordering::Relaxed);
     tracing::info!("Issued a pair key to a new backup");
@@ -469,6 +504,7 @@ pub fn issue_pair_key() -> Result<String, String> {
 /// The route skips pairing, since it must work whatever the pairing state; the address and the
 /// key together prove the sender is the backup this host trusts to take its place.
 pub fn request_step_down(ip: IpAddr, request: &StepDownRequest) -> bool {
+    let _guard = lock_peer();
     let address = peer_address(ip, request.port);
     if backup_peer().as_deref() != Some(address.as_str()) || !is_pair_key(&request.key) {
         tracing::warn!(%address, "Ignored a step-down request that is not from this host's backup");
@@ -484,20 +520,19 @@ pub fn request_step_down(ip: IpAddr, request: &StepDownRequest) -> bool {
 
 /// Answers a leave notice from the host at `ip`: when it comes from this host's remembered backup
 /// with the key the two share, this host forgets that backup and the key, so it runs without a
-/// backup until another one pairs. Returns whether the notice was accepted.
-pub fn request_leave(ip: IpAddr, request: &LeaveRequest) -> bool {
+/// backup until another one pairs. Returns an error if the sender is unknown or persistence fails.
+pub fn request_leave(ip: IpAddr, request: &LeaveRequest) -> Result<(), PairError> {
+    let _guard = lock_peer();
     let address = peer_address(ip, request.port);
     if backup_peer().as_deref() != Some(address.as_str()) || !is_pair_key(&request.key) {
         tracing::warn!(%address, "Ignored a leave notice that is not from this host's backup");
-        return false;
+        return Err(PairError::UnknownPeer);
     }
-    let (_, error) = preferences::update(preferences::preferences_path().as_deref(), |stored| {
+    preferences::persist(preferences::preferences_path().as_deref(), |stored| {
         stored.backup_peer = None;
         stored.pair_key = None;
-    });
-    if let Some(error) = error {
-        tracing::warn!(%error, "Could not forget the backup that left the pair");
-    }
+    })
+    .map_err(|_| PairError::Storage)?;
     // The key goes first, so a checkpoint request still in flight cannot record the backup again.
     share_pair_key(None);
     set_backup_peer(None);
@@ -505,7 +540,7 @@ pub fn request_leave(ip: IpAddr, request: &LeaveRequest) -> bool {
     *BACKUP_LEFT
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(address);
-    true
+    Ok(())
 }
 
 /// Takes the address of a backup that left the pair since the last call, if any.
@@ -536,8 +571,9 @@ pub fn note_backup_peer(ip: IpAddr, headers: &reqwest::header::HeaderMap) {
     let Some(port) = backup_port(headers) else {
         return;
     };
-    // A host that left its pair holds no key, and does not take a backup back that way.
-    if pair_key().is_none() {
+    let _guard = lock_peer();
+    // A request authenticated before a rotation cannot claim the new peer's address.
+    if !presents_key(headers) {
         return;
     }
     let address = peer_address(ip, port);
@@ -633,8 +669,20 @@ pub fn check_backup_request(headers: &reqwest::header::HeaderMap) -> Result<(), 
     if !speaks_own_protocol(headers).unwrap_or(false) {
         return Err(BackupRefusal::Incompatible);
     }
-    let Some(port) = own_port() else {
+    if own_port().is_none() {
         return Ok(());
+    }
+    if presents_key(headers) {
+        Ok(())
+    } else {
+        Err(BackupRefusal::NotPaired)
+    }
+}
+
+/// Check the durable cookie for this listener independently of temporary PIN sessions.
+fn presents_key(headers: &reqwest::header::HeaderMap) -> bool {
+    let Some(port) = own_port() else {
+        return false;
     };
     let name = format!("nightfall_pairing_{port}");
     let presented = headers
@@ -645,10 +693,7 @@ pub fn check_backup_request(headers: &reqwest::header::HeaderMap) -> Result<(), 
         .filter_map(|cookie| cookie.trim().split_once('='))
         .find(|(cookie, _)| *cookie == name)
         .map(|(_, value)| value);
-    match presented {
-        Some(key) if is_pair_key(key) => Ok(()),
-        _ => Err(BackupRefusal::NotPaired),
-    }
+    presented.is_some_and(is_pair_key)
 }
 
 /// Returns how this host's backup at `address` is doing, from the last check of it and the last
@@ -720,6 +765,49 @@ mod tests {
     use std::net::{Ipv4Addr, Ipv6Addr};
 
     use super::*;
+
+    // These tests share the process-wide peer address, key and role.
+    static TEST_PEER: Mutex<()> = Mutex::new(());
+
+    /// A lost first reply allows explicit reissue. Once identified, only the peer or local
+    /// operator may rotate the key, and write failures leave the old key usable.
+    #[test]
+    fn stores_keys_before_publishing_them() {
+        let _guard = TEST_PEER.lock().unwrap();
+        use reqwest::header::{COOKIE, HeaderMap};
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join("pair.json");
+        let path = Some(file.as_path());
+        set_own_port(3000);
+        set_backup_peer(None);
+        let browser = HeaderMap::new();
+        let lost = issue_key_at(path, false, &browser).unwrap();
+        let key = issue_key_at(path, false, &browser).unwrap();
+        assert_ne!(key, lost);
+        assert!(!is_pair_key(&lost));
+        assert_eq!(preferences::current(path).0.pair_key.as_ref(), Some(&key));
+        set_backup_peer(Some("192.0.2.11:3000".into()));
+        assert_eq!(
+            issue_key_at(path, false, &browser),
+            Err(PairError::Forbidden)
+        );
+        assert_eq!(
+            issue_key_at(Some(temp.path()), true, &browser),
+            Err(PairError::Storage)
+        );
+        assert!(is_pair_key(&key));
+        let mut peer = HeaderMap::new();
+        peer.insert(
+            COOKIE,
+            format!("nightfall_pairing_3000={key}").parse().unwrap(),
+        );
+        let rotated = issue_key_at(path, false, &peer).unwrap();
+        assert_ne!(key, rotated);
+        assert_eq!(issue_key_at(path, false, &peer), Err(PairError::Forbidden));
+        assert_ne!(issue_key_at(path, true, &browser).unwrap(), rotated);
+        set_backup_peer(None);
+        share_pair_key(None);
+    }
 
     /// A takeover's epoch is newer than both the host's own and its primary's.
     #[test]
@@ -910,6 +998,7 @@ mod tests {
     /// checkpoints are served only with that key, and not after this host left the pair.
     #[test]
     fn steps_down_only_for_a_newer_takeover() {
+        let _guard = TEST_PEER.lock().unwrap();
         let host = |following, epoch| HostStatus {
             following,
             epoch,
@@ -945,12 +1034,12 @@ mod tests {
             port: 3000,
             key: "pair-key".into(),
         };
-        assert!(!request_leave("192.0.2.12".parse().unwrap(), &leave));
+        assert!(request_leave("192.0.2.12".parse().unwrap(), &leave).is_err());
         let stale_leave = LeaveRequest {
             key: "not-the-pair-key".into(),
             ..leave
         };
-        assert!(!request_leave("192.0.2.11".parse().unwrap(), &stale_leave));
+        assert!(request_leave("192.0.2.11".parse().unwrap(), &stale_leave).is_err());
         assert_eq!(backup_peer().as_deref(), Some("192.0.2.11:3000"));
         assert_eq!(take_backup_left(), None);
 

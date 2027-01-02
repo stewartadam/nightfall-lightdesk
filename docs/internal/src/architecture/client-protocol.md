@@ -51,12 +51,12 @@ The server answers these routes:
 | `/api/v1/devices/pairing/...` | `websocket` crate | Pairing status, PIN entry, and PIN management for devices on the network. |
 | `/api/v1/showfiles`, `/api/v1/showfile-library/...` and `/api/v1/current-showfile/export` | `app-runtime` | [Show discovery, validation, draft metadata, conversion, restore and export](showfiles.md). |
 | `/api/v1/current-showfile/assets` and `/api/v1/current-showfile/assets/{asset_id}` | `app-runtime` | Upload media and read referenced board images and timeline audio. |
-| `/api/showfiles/current/revision` | `app-runtime` | Live replication fingerprint. |
+| `/api/v1/failover/replication/revision` | `app-runtime` | Live replication fingerprint. |
 | `/api/v1/gdtf/{revision}/{*path}` | `fixture-library` | Declared meshes, wheel images and PNG thumbnails. The renderer uses the URLs in fixture geometry and tries each supplied mesh format in order. |
 | `/api/v1/object-models/{revision}/{*path}` | `object-library` | Only `model.glb` from an indexed object bundle. The ObjectModels feed maps saved references to URLs, including the actual library revision used when a show copy is missing. |
 | `/api/v1/mvr/import`, `/api/v1/mvr/export/preview` and `/api/v1/mvr/export` | `mvr-import` | POST a multipart file with its original name for import. POST for an export preview, then download the reviewed selection by session. |
 | `/api/v1/gdtf-share/...` | `gdtf-share` | Read account status with GET. Only the local operator can POST to account/sign-in and account/sign-out. GET fixtures/updates checks the active library and show alongside fixture search, matching and installs. |
-| `/api/backup/...` and `/api/public/backup/...` | `app-runtime` | Primary and backup pairing, live state, forwarded commands, host status, and step-down and leave requests. |
+| `/api/v1/failover/...` | `app-runtime` | Primary and backup pairing, live state, forwarded commands, host status, and step-down and leave requests. |
 | `/api/v1/diagnostics/export`, `/api/v1/telemetry/errors/report`, `/api/v1/content/beat-detection` | `app-runtime` | Local diagnostic ZIPs and consent-controlled client error reports. For beat detection, GET status, POST download or cancel, and DELETE the content to remove installed files. |
 | Any other path | Host | The built web UI, when the host supplies it. Release desktop builds do, so a phone can load the UI from the backend port. |
 
@@ -120,15 +120,15 @@ Paths below start at `/api/v1`. Paired access also accepts local clients. Local 
 | POST | `/devices/pairing/authorize` | Public | Exchange a PIN for a temporary session cookie. |
 | GET | `/devices/pairing/pin` | Local | Display the PIN. |
 | POST | `/devices/pairing/pin/regenerate` | Local | Rotate the PIN and disconnect temporary sessions. |
+| GET | `/failover/status` | Public | Discover the host role, epoch and protocol. |
+| POST | `/failover/pair` | Paired | Issue a durable key. Only the local operator or current peer can replace an established key. |
+| POST | `/failover/unpair` | Peer | Forget a departing backup and revoke its key. |
+| POST | `/failover/step-down` | Peer | Ask a primary to follow its successor after a newer takeover. |
+| GET | `/failover/replication/revision` | Paired | Read the running show fingerprint to decide when to copy a full ZIP. |
+| GET | `/failover/replication/checkpoint` | Paired | Capture live state with a command cursor and capture delay. Backup requests require the durable key and matching protocol. |
+| GET | `/failover/replication/commands` | Paired | Read the latest cursor or long-poll with `session` and `after` for up to two seconds. |
 
-### Unversioned routes
-
-These routes use the `/api` prefix until their callers move to v1.
-
-| Feature | Method and path | Consumers |
-|---|---|---|
-| Failover | GET `/public/backup/status`, POST `/public/backup/step-down`, `/public/backup/leave`, `/backup/pair-key` | Host discovery, takeover and pairing |
-| Replication | GET `/showfiles/current/revision`, `/backup/live-state`, `/backup/commands` | Backup fingerprint, checkpoints and command replay |
+The original 41 operations became 39. Board and timeline uploads share one endpoint. Meshes and wheel images share one archive route. The mounted file wildcard is gone. The fader persistence test reads the saved draft from disk. A live fingerprint, a draft and a saved revision represent different states.
 
 ## Messages the UI sends
 
@@ -408,7 +408,7 @@ During the fade, the programmer keeps intensity at 50%, so the intensity slot's 
 Two checks run before any route, including `/ws`:
 
 - The **origin check** turns away browser pages from other sites. A request that carries an `Origin` header is admitted only from the desktop shell's own origins, or from a page served by the same host name the browser used to reach the backend, on any port. That host name must be a local name, such as `localhost`, an IP address, a single-label name, or a name under `.local`, `.localhost`, `.lan`, `.home.arpa`, or `.internal`. A request without `Origin` must also address the backend by a local name. Without this check, any website open in a browser on the operator's computer could open the websocket and drive the show.
-- **PIN pairing** protects the backend from other devices on the network. A client counts as local only when it connects from a loopback address and addressed the backend by a loopback name. Every other client, including a phone relayed through the Vite dev server, must pair before it may use `/ws` or any `/api` route other than GET pairing status, POST pairing authorization and the routes under `/api/public/`. Other Nightfall hosts use those without pairing, such as a backup checking its primary's status. The routes that change a host, such as asking a primary to step down, accept only the remembered backup with the key the two hosts share. The web UI files stay public so a new device can load the page that asks for the PIN.
+- **PIN pairing** protects the backend from other devices on the network. A client counts as local only when it connects from a loopback address and addressed the backend by a loopback name. Every other client, including a phone relayed through the Vite dev server, must pair before it may use `/ws` or any `/api` route other than GET pairing status, POST pairing authorization and GET failover status and the two peer operations. Other Nightfall hosts use those without pairing, such as a backup checking its primary's status. The routes that change a host, such as asking a primary to step down, accept only the remembered backup with the key the two hosts share. The web UI files stay public so a new device can load the page that asks for the PIN.
 
 The engine picks a six-digit PIN when it starts and keeps it for the whole app session. A correct PIN earns the browser a random token in an `HttpOnly`, `SameSite=Strict` cookie named after the backend port, and the browser sends it with every request and websocket upgrade. Tokens live only in memory, so restarting the app signs every device out. Regenerating the PIN on the operator's computer also signs every device out and closes their websocket sessions. After five wrong PINs from one address, the address must wait before each further attempt, starting at one second and doubling up to five minutes.
 
