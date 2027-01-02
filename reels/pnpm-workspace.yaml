@@ -6,5 +6,10 @@ allowBuilds:
   esbuild: true
 # Security fix the dependent's exact pin doesn't reach: @remotion/cli pins
 # semver 7.5.3 (ReDoS fixed in 7.8.6). Drop once Remotion ships a fixed pin.
+#
+# Security fix the dependent's exact pin doesn't reach: @remotion/renderer pins
+# ws 8.23.0 (denial-of-service fixes in 8.23.2 and 8.23.4). Drop once Remotion
+# ships a fixed pin.
 overrides:
   semver@>=7.0.0 <7.8.6: ^7.8.6
+  ws@>=8.0.0 <8.23.4: ^8.23.4

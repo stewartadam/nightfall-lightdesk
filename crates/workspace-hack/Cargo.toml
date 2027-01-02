@@ -25,12 +25,13 @@ allocator-api2 = { version = "0.2.22", default-features = false, features = ["al
 anyhow = { version = "1.0.105" }
 arrayvec = { version = "0.7.9" }
 axum = { version = "0.8.9", features = ["multipart", "ws"] }
+base64 = { version = "0.23.1" }
 bevy_ecs = { version = "0.20.1", features = ["debug"] }
 bevy_reflect = { version = "0.20.1" }
 bevy_tasks = { version = "0.20.1" }
 bevy_time = { version = "0.20.1" }
 bevy_utils = { version = "0.20.1", features = ["debug", "std"] }
-bitflags = { version = "2.13.2", default-features = false, features = ["serde", "std"] }
+bitflags = { version = "2.13.3", default-features = false, features = ["serde", "std"] }
 bumpalo = { version = "3.20.4", features = ["allocator-api2"] }
 bytemuck = { version = "1.25.2", default-features = false, features = ["extern_crate_alloc"] }
 byteorder = { version = "1.5.1" }
@@ -46,7 +47,7 @@ disqualified = { version = "1.1.0" }
 either = { version = "1.19.0", default-features = false, features = ["use_std"] }
 erased-serde = { version = "0.4.12", default-features = false, features = ["std"] }
 fastrand = { version = "2.5.0" }
-flate2 = { version = "1.1.11", features = ["zlib-rs"] }
+flate2 = { version = "1.2.0", features = ["zlib-rs"] }
 fnv = { version = "1.0.7" }
 foldhash = { version = "0.2.0" }
 form_urlencoded = { version = "1.2.3" }
@@ -64,16 +65,13 @@ num-traits = { version = "0.2.19", features = ["i128"] }
 once_cell = { version = "1.21.4" }
 percent-encoding = { version = "2.3.2" }
 phf_shared = { version = "0.14.0" }
-proc-macro2 = { version = "1.0.107", features = ["span-locations"] }
 pulley-interpreter = { version = "52.0.1", default-features = false, features = ["disas", "interp", "std"] }
 quick-xml = { version = "0.43.0", features = ["overlapped-lists", "serialize"] }
-quote = { version = "1.0.47" }
 rand = { version = "0.10.5" }
 regex = { version = "1.13.2" }
 regex-automata = { version = "0.4.19" }
 regex-syntax = { version = "0.8.12" }
-reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "stream"] }
-schemars = { version = "0.8.22", features = ["preserve_order", "url", "uuid1"] }
+reqwest = { version = "0.13.6", default-features = false, features = ["json", "rustls", "stream"] }
 scopeguard = { version = "1.2.0" }
 semver = { version = "1.0.28", features = ["serde"] }
 serde = { version = "1.0.230", features = ["alloc", "derive", "rc"] }
@@ -85,9 +83,9 @@ slab = { version = "0.4.12" }
 smallvec = { version = "1.16.7", default-features = false, features = ["const_new", "serde", "union"] }
 stable_deref_trait = { version = "1.2.1" }
 sync_wrapper = { version = "1.0.3", default-features = false, features = ["futures"] }
-thiserror = { version = "2.0.24" }
+thiserror = { version = "2.0.27" }
 time = { version = "0.3.55", features = ["formatting", "local-offset", "macros", "parsing"] }
-tokio = { version = "1.55.0", features = ["fs", "io-std", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { version = "1.55.1", features = ["fs", "io-std", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-util = { version = "0.7.20", features = ["codec", "io"] }
 toml_datetime = { version = "1.1.3", features = ["serde"] }
 toml_parser = { version = "1.1.7" }
@@ -110,8 +108,9 @@ zlib-rs = { version = "0.6.10", default-features = false, features = ["std"] }
 aho-corasick = { version = "1.1.5" }
 allocator-api2 = { version = "0.2.22", default-features = false, features = ["alloc"] }
 anyhow = { version = "1.0.105" }
+base64 = { version = "0.23.1" }
 bevy_reflect_derive = { version = "0.20.1", features = ["auto_register_inventory"] }
-bitflags = { version = "2.13.2", default-features = false, features = ["serde", "std"] }
+bitflags = { version = "2.13.3", default-features = false, features = ["serde", "std"] }
 bumpalo = { version = "3.20.4", features = ["allocator-api2"] }
 byteorder = { version = "1.5.1" }
 cranelift-bitset = { version = "0.139.1", default-features = false, features = ["enable-serde"] }
@@ -120,7 +119,7 @@ derive_more = { version = "2.1.1", features = ["add", "add_assign", "as_ref", "d
 derive_more-impl = { version = "2.1.1", features = ["add", "add_assign", "as_ref", "deref", "deref_mut", "display", "from", "into", "is_variant"] }
 erased-serde = { version = "0.4.12", default-features = false, features = ["std"] }
 fastrand = { version = "2.5.0" }
-flate2 = { version = "1.1.11", features = ["zlib-rs"] }
+flate2 = { version = "1.2.0", features = ["zlib-rs"] }
 fnv = { version = "1.0.7" }
 foldhash = { version = "0.2.0" }
 form_urlencoded = { version = "1.2.3" }
@@ -132,13 +131,13 @@ memchr = { version = "2.8.4" }
 once_cell = { version = "1.21.4" }
 percent-encoding = { version = "2.3.2" }
 phf_shared = { version = "0.14.0" }
-proc-macro2 = { version = "1.0.107", features = ["span-locations"] }
+proc-macro2 = { version = "1.0.113", features = ["span-locations"] }
 pulley-interpreter = { version = "52.0.1", default-features = false, features = ["disas", "interp", "std"] }
+quick-xml = { version = "0.43.0", features = ["overlapped-lists", "serialize"] }
 quote = { version = "1.0.47" }
 regex = { version = "1.13.2" }
 regex-automata = { version = "0.4.19" }
 regex-syntax = { version = "0.8.12" }
-schemars = { version = "0.8.22", features = ["preserve_order", "url", "uuid1"] }
 scopeguard = { version = "1.2.0" }
 semver = { version = "1.0.28", features = ["serde"] }
 serde = { version = "1.0.230", features = ["alloc", "derive", "rc"] }
@@ -148,9 +147,9 @@ serde_with = { version = "3.25.0", features = ["json"] }
 simd-adler32 = { version = "0.3.10" }
 smallvec = { version = "1.16.7", default-features = false, features = ["const_new", "serde", "union"] }
 stable_deref_trait = { version = "1.2.1" }
-syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3.0.10", features = ["extra-traits", "fold", "full", "visit", "visit-mut"] }
+syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3.0.12", features = ["extra-traits", "fold", "full", "visit", "visit-mut"] }
 syn-f595c2ba2a3f28df = { package = "syn", version = "2.0.119", features = ["extra-traits", "full", "visit", "visit-mut"] }
-thiserror = { version = "2.0.24" }
+thiserror = { version = "2.0.27" }
 time = { version = "0.3.55", features = ["formatting", "local-offset", "macros", "parsing"] }
 toml_datetime = { version = "1.1.3", features = ["serde"] }
 toml_parser = { version = "1.1.7" }
@@ -172,7 +171,7 @@ futures-channel = { version = "0.3.34" }
 futures-task = { version = "0.3.34", default-features = false, features = ["std"] }
 getrandom = { version = "0.4.4", default-features = false, features = ["std", "sys_rng"] }
 hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
-hyper-util = { version = "0.1.22", features = ["client-legacy", "client-proxy", "http1", "server", "service"] }
+hyper-util = { version = "0.1.23", features = ["client-legacy", "client-proxy", "http1", "server", "service"] }
 libc = { version = "0.2.192", features = ["extra_traits"] }
 mio = { version = "1.2.6", features = ["net", "os-ext"] }
 nix = { version = "0.32.0", features = ["fs", "signal"] }
@@ -182,11 +181,12 @@ objc2-foundation = { version = "0.3.2" }
 object = { version = "0.40.0", default-features = false, features = ["archive", "read_core", "unaligned", "write"] }
 rustix = { version = "1.1.7", features = ["event", "fs", "mm", "param", "process", "stdio", "termios"] }
 tower = { version = "0.5.3", default-features = false, features = ["log", "make", "retry", "timeout"] }
+tower-http = { version = "0.7.1", default-features = false, features = ["follow-redirect"] }
 zeroize = { version = "1.9.2", features = ["derive"] }
 
 [target.aarch64-apple-darwin.build-dependencies]
 block2 = { version = "0.6.2" }
-cc = { version = "1.15.0", default-features = false, features = ["parallel"] }
+cc = { version = "1.16.0", default-features = false, features = ["parallel"] }
 dispatch2 = { version = "0.3.1" }
 getrandom = { version = "0.4.4", default-features = false, features = ["std", "sys_rng"] }
 libc = { version = "0.2.192", features = ["extra_traits"] }
@@ -199,8 +199,9 @@ futures-channel = { version = "0.3.34" }
 futures-task = { version = "0.3.34", default-features = false, features = ["std"] }
 getrandom = { version = "0.4.4", default-features = false, features = ["std", "sys_rng"] }
 hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
-hyper-util = { version = "0.1.22", features = ["client-legacy", "client-proxy", "http1", "server", "service"] }
+hyper-util = { version = "0.1.23", features = ["client-legacy", "client-proxy", "http1", "server", "service"] }
 tower = { version = "0.5.3", default-features = false, features = ["log", "make", "retry", "timeout"] }
+tower-http = { version = "0.7.1", default-features = false, features = ["follow-redirect"] }
 winapi = { version = "0.3.9", default-features = false, features = ["cfg", "consoleapi", "evntrace", "handleapi", "impl-default", "in6addr", "inaddr", "libloaderapi", "memoryapi", "minwinbase", "ntsecapi", "processenv", "processthreadsapi", "psapi", "synchapi", "sysinfoapi", "winbase", "windef", "winerror", "winioctl", "winuser"] }
 windows = { version = "0.62.2", features = ["Wdk_System_SystemInformation", "Wdk_System_SystemServices", "Wdk_System_Threading", "Win32_Devices_HumanInterfaceDevice", "Win32_Devices_Properties", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Media_Audio", "Win32_Media_KernelStreaming", "Win32_Media_Multimedia", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Com_StructuredStorage", "Win32_System_DataExchange", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Ole", "Win32_System_Performance", "Win32_System_Power", "Win32_System_ProcessStatus", "Win32_System_Registry", "Win32_System_RemoteDesktop", "Win32_System_SystemInformation", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_System_Variant", "Win32_System_WinRT", "Win32_System_WindowsProgramming", "Win32_UI_Accessibility", "Win32_UI_Controls", "Win32_UI_HiDpi", "Win32_UI_Input_Ime", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Input_Pointer", "Win32_UI_Input_Touch", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_TextServices", "Win32_UI_WindowsAndMessaging"] }
 windows-core = { version = "0.62.2" }
@@ -210,7 +211,7 @@ windows-sys-d4189bed749088b6 = { package = "windows-sys", version = "0.61.2", fe
 zeroize = { version = "1.9.2", features = ["derive"] }
 
 [target.x86_64-pc-windows-msvc.build-dependencies]
-cc = { version = "1.15.0", default-features = false, features = ["parallel"] }
+cc = { version = "1.16.0", default-features = false, features = ["parallel"] }
 getrandom = { version = "0.4.4", default-features = false, features = ["std", "sys_rng"] }
 windows-sys-26f2e2773eea2a46 = { package = "windows-sys", version = "0.101.0", features = ["Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Properties", "Win32_Devices_Usb", "Win32_Globalization", "Win32_Media", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Console", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_System_WindowsProgramming", "Win32_UI_Shell"] }
 windows-sys-b21d60becc0929df = { package = "windows-sys", version = "0.52.0", features = ["Win32_Devices_Communication", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Foundation", "Win32_Globalization", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Diagnostics_Debug", "Win32_System_IO", "Win32_System_Registry", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_UI_Shell"] }
@@ -226,7 +227,7 @@ futures-lite = { version = "2.7.0" }
 futures-task = { version = "0.3.34", default-features = false, features = ["std"] }
 getrandom = { version = "0.4.4", default-features = false, features = ["std", "sys_rng"] }
 hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
-hyper-util = { version = "0.1.22", features = ["client-legacy", "client-proxy", "http1", "server", "service"] }
+hyper-util = { version = "0.1.23", features = ["client-legacy", "client-proxy", "http1", "server", "service"] }
 libc = { version = "0.2.192", features = ["extra_traits"] }
 linux-raw-sys = { version = "0.12.1", features = ["auxvec", "elf", "if_ether", "ioctl", "net", "netlink", "no_std", "prctl", "xdp"] }
 mio = { version = "1.2.6", features = ["net", "os-ext"] }
@@ -234,17 +235,20 @@ nix = { version = "0.32.0", features = ["signal"] }
 num-complex = { version = "0.4.6" }
 num-rational = { version = "0.4.2", features = ["num-bigint-std"] }
 object = { version = "0.40.0", default-features = false, features = ["archive", "read_core", "unaligned", "write"] }
+proc-macro2 = { version = "1.0.113", features = ["span-locations"] }
+quote = { version = "1.0.47" }
 rustix = { version = "1.1.7", features = ["event", "fs", "mm", "net", "param", "pipe", "process", "stdio", "termios", "time"] }
-syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3.0.10", features = ["extra-traits", "fold", "full", "visit", "visit-mut"] }
+syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3.0.12", features = ["extra-traits", "fold", "full", "visit", "visit-mut"] }
 tower = { version = "0.5.3", default-features = false, features = ["log", "make", "retry", "timeout"] }
-zbus_utils = { version = "6.2.0" }
+tower-http = { version = "0.7.1", default-features = false, features = ["follow-redirect"] }
+zbus_utils = { version = "6.2.2" }
 zeroize = { version = "1.9.2", features = ["derive"] }
 
 [target.x86_64-unknown-linux-gnu.build-dependencies]
-cc = { version = "1.15.0", default-features = false, features = ["parallel"] }
+cc = { version = "1.16.0", default-features = false, features = ["parallel"] }
 digest-a6292c17cd707f01 = { package = "digest", version = "0.11.3", features = ["alloc", "mac", "oid"] }
 getrandom = { version = "0.4.4", default-features = false, features = ["std", "sys_rng"] }
 libc = { version = "0.2.192", features = ["extra_traits"] }
-zbus_utils = { version = "6.2.0" }
+zbus_utils = { version = "6.2.2" }
 
 ### END HAKARI SECTION

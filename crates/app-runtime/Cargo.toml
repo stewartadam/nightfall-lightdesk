@@ -30,7 +30,7 @@ jiff.workspace = true
 clonetree = "0.0.2"
 fs4.workspace = true
 futures-util.workspace = true
-flate2 = "1.1"
+flate2 = "1.2"
 moonshine-kind.workspace = true
 nightfall = { path = "../common" }
 nightfall-config = { path = "../config" }

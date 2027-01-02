@@ -133,6 +133,20 @@ path = "LICENSE.md"
 license = "MIT"
 checksum = "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
 
+[objc2-core-graphics.clarify]
+license = "Zlib OR Apache-2.0 OR MIT"
+[[objc2-core-graphics.clarify.git]]
+path = "LICENSE.md"
+license = "MIT"
+checksum = "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+
+[objc2-core-video.clarify]
+license = "Zlib OR Apache-2.0 OR MIT"
+[[objc2-core-video.clarify.git]]
+path = "LICENSE.md"
+license = "MIT"
+checksum = "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+
 [objc2-core-services.clarify]
 license = "Zlib OR Apache-2.0 OR MIT"
 [[objc2-core-services.clarify.git]]

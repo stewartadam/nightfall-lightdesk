@@ -7,7 +7,7 @@ edition.workspace = true
 [dependencies]
 axum.workspace = true
 futures-util.workspace = true
-keyring-core = "1.1.0"
+keyring-core = "1.1.1"
 nightfall-fixture-model = { path = "../fixture-model" }
 nightfall-websocket = { path = "../websocket" }
 quick-xml = "0.43"
