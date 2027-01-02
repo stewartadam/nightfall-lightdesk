@@ -713,7 +713,7 @@ async function startEarlierBuildHost(): Promise<{
   };
 }
 
-/** A relay in front of a real host, which can make that host look like another build. */
+/** A relay in front of a real host that can change its reported build or interrupt traffic. */
 type HostRelay = {
   /** Port the relay listens on, which the other host uses as this host's address. */
   port: number;
@@ -729,6 +729,8 @@ type HostRelay = {
   machineName?: string;
   /** Whether the relay drops every request, as when the host stops. */
   silent: boolean;
+  /** Stop serving checkpoints once the backup has started polling for commands. */
+  checkpoints: "pass" | "pause" | "paused";
   /** Port to name in a backup's requests instead of its own, so its primary checks it here. */
   backupPort?: number;
   close: () => Promise<void>;
@@ -745,11 +747,26 @@ async function startHostRelay(targetPort: number): Promise<HostRelay> {
     port: 0,
     build: "same",
     silent: false,
+    checkpoints: "pass",
     close: () => new Promise((resolve) => server.close(() => resolve())),
   };
+  let pollingCommands = false;
   const server = createServer((incoming, outgoing) => {
     if (relay.silent) {
       incoming.socket.destroy();
+      return;
+    }
+    // The backup can only poll for commands once a checkpoint has given it a starting sequence.
+    if (incoming.url?.startsWith("/api/backup/commands?")) {
+      pollingCommands = true;
+    }
+    if (
+      incoming.url === "/api/backup/live-state" &&
+      pollingCommands &&
+      relay.checkpoints !== "pass"
+    ) {
+      relay.checkpoints = "paused";
+      outgoing.writeHead(503).end();
       return;
     }
     const headers: IncomingHttpHeaders = {
@@ -1326,6 +1343,7 @@ test("session history lines up the primary's commands with the backup's replay",
 }, testInfo) => {
   test.setTimeout(300_000);
   const primary = await startPrimary(backendSlot);
+  const toPrimary = await startHostRelay(primary.backend.backendPort);
   try {
     const primaryPage = await openBackendPage(
       browser,
@@ -1333,15 +1351,17 @@ test("session history lines up the primary's commands with the backup's replay",
       primary.backend.backendPort,
     );
     await page.setViewportSize({ width: 1600, height: 1000 });
-    await followPrimary(page, primary.backend.backendPort);
+    await followPrimary(page, toPrimary.port);
     await openSessionHistory(page);
     await expect(
       page
         .getByTestId("session-history-entry")
         .filter({ hasText: "Copied the primary's show" }),
     ).toHaveCount(1, { timeout: 30_000 });
-    // Give the world the copied show loaded into a checkpoint to start replaying from.
-    await page.waitForTimeout(1_500);
+    // A checkpoint that already includes StartClip lets the backup skip replay. Wait for
+    // the next request to fail so no checkpoint in flight can include the command.
+    toPrimary.checkpoints = "pause";
+    await expect.poll(() => toPrimary.checkpoints).toBe("paused");
 
     await sendCommand(primaryPage, "ClipCommand", {
       type: "StartClip",
@@ -1366,6 +1386,7 @@ test("session history lines up the primary's commands with the backup's replay",
     await expect(replayed).toHaveAttribute("data-source", "Primary");
     await expect(replayed).toContainText("StartClip");
     await expect(replayed).toContainText("done");
+    toPrimary.checkpoints = "pass";
     await expect(
       page
         .getByTestId("session-history-entry")
@@ -1394,6 +1415,7 @@ test("session history lines up the primary's commands with the backup's replay",
       data: { type: "Single", data: 1 },
     });
   } finally {
+    await toPrimary.close();
     await stopPlaywrightTestBackend(primary.backend);
     stopPlaywrightWorkerSlot(primary.workerSlot);
   }
