@@ -713,6 +713,7 @@ test("Cargo tool pins validate what the changed tools affect", () => {
     dashboard: false,
   };
   assert.deepEqual(select(["mdbook"]), { ...quiet, docs: true });
+  assert.deepEqual(select(["worktrunk"]), quiet);
   assert.deepEqual(select(["cargo-nextest"]), {
     ...quiet,
     rust: true,

@@ -25,6 +25,7 @@ const versionCommands = {
   bd: ["bd", ["version"]],
   mdbook: ["mdbook", ["--version"]],
   "typeshare-cli": ["typeshare", ["--version"]],
+  worktrunk: ["wt", ["--version"]],
 };
 
 // Crate features a source build needs to produce the tool's binary. cargo-about gates its CLI

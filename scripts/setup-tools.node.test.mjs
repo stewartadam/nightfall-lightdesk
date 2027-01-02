@@ -22,6 +22,7 @@ test("the manifest pins every Cargo tool with an exact version", () => {
     "mdbook",
     "typeshare-cli",
     "wasm-pack",
+    "worktrunk",
   ]);
   assert.throws(() => readCargoTools('{"mdbook": "0.5"}'), /exact version/);
 });
@@ -32,12 +33,14 @@ test("installed versions come from the tool's own --version output", () => {
   const run = (command, args) =>
     ({
       "mdbook --version": { status: 0, stdout: "mdbook v0.5.4\n" },
+      "wt --version": { status: 0, stdout: "wt v0.86.0\n" },
       "cargo nextest --version": {
         status: 0,
         stdout: "cargo-nextest 0.9.146 (abc 2026-01-01)\nrelease: 0.9.146\n",
       },
     })[`${command} ${args.join(" ")}`] ?? { status: 1, stdout: "" };
   assert.equal(probeVersion("mdbook", run), "0.5.4");
+  assert.equal(probeVersion("worktrunk", run), "0.86.0");
   assert.equal(probeVersion("cargo-nextest", run), "0.9.146");
   assert.equal(probeVersion("typeshare-cli", run), undefined);
 });
