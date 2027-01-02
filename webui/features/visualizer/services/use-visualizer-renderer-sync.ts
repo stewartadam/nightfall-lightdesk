@@ -18,6 +18,7 @@ import { getLogger } from "../../../lib/logger";
 import type { SelectionTarget } from "../../../lib/selection-targets";
 import { createEffect } from "../../../lib/solid-compat";
 import { useWorkspaceActivity } from "../../../lib/workspace-activity";
+import { buildGeometrySignature } from "../model/geometry-signature";
 import type { RenderableFixture, RenderableSceneObject } from "../model/types";
 import type {
   IVisualizerRenderer,
@@ -60,18 +61,6 @@ interface FixtureSyncSnapshot {
 
 function buildElementSignature(fixture: RenderableFixture): string {
   return fixture.elements.map((element) => element.label).join("|");
-}
-
-function buildGeometrySignature(fixture: RenderableFixture): string {
-  const geometry = fixture.geometry;
-  if (!geometry) {
-    return "";
-  }
-
-  const meshResourceCount = geometry.mesh_resources
-    ? Object.keys(geometry.mesh_resources).length
-    : 0;
-  return `${geometry.gdtf_path ?? ""}|v:${geometry.gdtf_revision ?? ""}|n:${geometry.nodes.length}|r:${geometry.roots.length}|m:${meshResourceCount}`;
 }
 
 function toFixtureSyncSnapshot(

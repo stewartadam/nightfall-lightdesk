@@ -11,6 +11,7 @@
  */
 
 import {
+  ArchiveProblemCode,
   AssetProblemCode,
   HttpProblemCode,
   OriginProblemCode,
@@ -32,6 +33,7 @@ export function apiUrl(path: `/${string}`): string {
 const problemCodes = [
   ...Object.values(ShowfileProblemCode),
   ...Object.values(AssetProblemCode),
+  ...Object.values(ArchiveProblemCode),
   ...Object.values(HttpProblemCode),
   ...Object.values(OriginProblemCode),
   ...Object.values(PairingProblemCode),

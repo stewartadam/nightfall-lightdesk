@@ -118,9 +118,10 @@ function head(label: string, parameters: ParameterMetadata[]): FixtureElement {
 
 /** Records every image an optical state requests and hands out ready atlas slots. */
 function atlas() {
-  const requests: [string, string, string | undefined][] = [];
-  const load = (path: string, media: string, revision?: string) => {
-    requests.push([path, media, revision]);
+  const requests: string[] = [];
+  /** Record the requested image and assign it the next ready atlas slot. */
+  const load = (url: string) => {
+    requests.push(url);
     return { index: requests.length, status: "ready" } as GoboAtlasSlot;
   };
   return { requests, load };
@@ -132,8 +133,7 @@ function emitter(elements: FixtureElement[]): EmitterData {
     mesh: new Mesh(),
     controlledElement: elements[0].label,
     opticalParameters: bindElementOpticalParameters(elements),
-    gdtfPath: "fixture.gdtf",
-    gdtfRevision: "rev-1",
+    wheelUrls: { dots: "/first", stars: "/second", swatch: "/unused" },
   };
 }
 
@@ -261,10 +261,7 @@ test("gobo wheels stack with separate selection and rotation", () => {
   ]);
   const { requests, load } = atlas();
   const state = new EmitterOpticalState(emitter([optics]), load);
-  assert.deepEqual(requests, [
-    ["fixture.gdtf", "dots", "rev-1"],
-    ["fixture.gdtf", "stars", "rev-1"],
-  ]);
+  assert.deepEqual(requests, ["/first", "/second"]);
   assert.equal(state.gobos.length, 2);
   const [first, second] = state.gobos;
   state.update(

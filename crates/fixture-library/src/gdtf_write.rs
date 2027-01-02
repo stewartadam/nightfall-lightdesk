@@ -26,13 +26,25 @@ pub(crate) const DESCRIPTION_ENTRY: &str = "description.xml";
 pub fn read_description_xml(path: &Path) -> Result<String, String> {
     let mut archive = zip::ZipArchive::new(File::open(path).map_err(|error| error.to_string())?)
         .map_err(|error| error.to_string())?;
-    let mut description = String::new();
-    archive
+    checked_description(&mut archive)
+}
+
+/// Refuse repeated metadata names and bound actual inflation before handing a ZIP to the parser.
+pub(crate) fn checked_description<R: Read + Seek>(
+    archive: &mut zip::ZipArchive<R>,
+) -> Result<String, String> {
+    const LIMIT: u64 = 32 << 20;
+    if archive.has_duplicate_names() {
+        return Err("Duplicate GDTF archive names".into());
+    }
+    let entry = archive
         .by_name(DESCRIPTION_ENTRY)
-        .map_err(|error| error.to_string())?
-        .read_to_string(&mut description)
-        .map_err(|error| error.to_string())?;
-    Ok(description)
+        .map_err(|e| e.to_string())?;
+    if entry.size() > LIMIT {
+        return Err("GDTF description is too large".into());
+    }
+    let bytes = nightfall_archive_delivery::bounded(entry, LIMIT).map_err(|e| e.to_string())?;
+    String::from_utf8(bytes).map_err(|e| e.to_string())
 }
 
 /// Builds a GDTF archive holding `description` and every other entry of the archive at `source`.

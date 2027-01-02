@@ -22,7 +22,7 @@ flowchart TB
   hosts["<b>Hosts</b><br/>app-runtime · app-tauri · browser-runtime · cli · composition"]
   crossPlugin["<b>Cross-plugin</b><br/>agent-mcp · boards · macros · mvr-import · park · references · showfile · wasm-bridge"]
   plugins["<b>Plugins</b><br/>audio · backup · controls · cues · fixture-library · flow · fx · fx-module · gdtf-share · object-library <br/> programming · scene-objects · timeline · input-artnet · input-ltc · input-midi · input-osc <br /> input-sacn · output-artnet · output-sacn · output-usb"]
-  engineCore["<b>Engine core</b><br/>actions · clips · compositor · engine · fixtures · framepace · io · lookahead <br /> selection-runtime · service-host · tempo · timecode · undo · websocket"]
+  engineCore["<b>Engine core</b><br/>actions · archive-delivery · clips · compositor · engine · fixtures · framepace · io · lookahead <br /> selection-runtime · service-host · tempo · timecode · undo · websocket"]
   base["<b>Base</b><br/>nightfall · open-fixture-library · beat-detection · cmd-parse · config <br /> coremidi-hotplug · dmx · engine-derive · fixture-model · instances <br /> lookahead-projection · mcp-stdio · mvr · playback-planner · selection · show-assets · showfile-storage · waveform · workspace-hack"]
   hosts --> crossPlugin --> plugins --> engineCore --> base
 ```
@@ -83,6 +83,7 @@ Engine core crates build the engine's runtime that every plugin plugs into.
 | `engine` | Demo | Core of the Bevy app: app states, schedules and their ordering, the `Render` schedule, the command and update protocol, the client bridge, object stores, runtime capabilities, the settings registry, runtime log filters, the UI preference and panel layout settings sections, and the metrics feed. |
 | `undo` | Demo | Undo and redo: captures undoable commands and stores their inverses. |
 | `actions` | Demo | Registry of bindable actions and how each one turns into a command or an update, plus the eval action that runs a line of the command language. |
+| `archive-delivery` | No | Indexes approved ZIP entries by SHA-256 and serves them on demand after verifying the archive bytes. |
 | `clips` | Demo | Clip model, clip commands, lookups by identifier, and clip playback: routing clip starts and stops to the plugin registered for each clip source, launch quantize, the lifecycle and clocks of running playbacks, the running playbacks feed, and the bindable clip actions. |
 | `compositor` | Demo | Layer compositing pipeline: builds the layer stack and merges layers by priority and merge rule. |
 | `fixtures` | Demo | Fixtures, parameters, universes, DMX routes and their validation mode, the fixture and patch commands, DMX input and the release of stale input values, virtual dimmers and virtual relations, the composition of output DMX frames, lookahead assertions, and the layer stack feed. |
