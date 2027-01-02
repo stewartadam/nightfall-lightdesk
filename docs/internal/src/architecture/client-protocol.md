@@ -53,7 +53,7 @@ The server answers these routes:
 | `/api/v1/current-showfile/assets` and `/api/v1/current-showfile/assets/{asset_id}` | `app-runtime` | Upload media and read referenced board images and timeline audio. |
 | `/api/showfiles/current/revision` | `app-runtime` | Live replication fingerprint. |
 | `/api/v1/gdtf/{revision}/{*path}` | `fixture-library` | Declared meshes, wheel images and PNG thumbnails. The renderer uses the URLs in fixture geometry and tries each supplied mesh format in order. |
-| `/api/object-model/{object_path}` | `object-library` | 3D models for scene objects. |
+| `/api/v1/object-models/{revision}/{*path}` | `object-library` | Only `model.glb` from an indexed object bundle. The ObjectModels feed maps saved references to URLs, including the actual library revision used when a show copy is missing. |
 | `/api/mvr-import`, `/api/mvr-export/review` and `/api/mvr-export` | `mvr-import` | Upload, review and download of MVR files. |
 | `/api/gdtf-share/...` | `gdtf-share` | GDTF Share sign-in, fixture search, installs, and updates. |
 | `/api/backup/...` and `/api/public/backup/...` | `app-runtime` | Primary and backup pairing, live state, forwarded commands, host status, and step-down and leave requests. |

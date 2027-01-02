@@ -41,13 +41,20 @@ impl Plugin for ObjectLibraryPlugin {
         }
         app.add_message::<crate::websocket::ObjectLibraryCommandResult>();
 
-        // Register HTTP routes for model serving
-        app.world_mut()
-            .resource_mut::<nightfall_websocket::prelude::HttpRouteRegistry>()
-            .register(
-                "/api/object-model/{object_path}",
-                axum::routing::get(crate::http_routes::serve_object_model),
-            );
+        let index = crate::http_routes::ModelIndex::default();
+        index.delivery.register(
+            &mut app
+                .world_mut()
+                .resource_mut::<nightfall_websocket::prelude::HttpRouteRegistry>(),
+            "object-models",
+        );
+        app.insert_resource(index);
+        app.init_resource::<crate::http_routes::ModelUrls>();
+        app.add_resource_feed::<crate::http_routes::ModelUrls>();
+        app.add_systems(
+            PostUpdate,
+            crate::http_routes::refresh.before(ClientFeedback),
+        );
 
         // Try to initialize the file watcher
         if let Ok(manager) = ObjectLibraryManager::new() {

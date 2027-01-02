@@ -89,7 +89,7 @@ pub struct AvailableObjectInfo {
     /// Tags for searching
     #[serde(default)]
     pub tags: Vec<String>,
-    /// Encoded object bundle token for `/api/object-model/{object_path}`
+    /// Opaque bundle reference in the ObjectModels feed.
     pub model_path: String,
     /// Deterministic content fingerprint of the object bundle
     pub asset_version: String,

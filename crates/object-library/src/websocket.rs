@@ -27,6 +27,8 @@ use crate::watcher::ObjectLibraryEvent;
 #[serde(tag = "type", content = "data")]
 #[typeshare::typeshare]
 pub enum ObjectLibraryWsMessage<'a> {
+    /// Verified model URLs keyed by the bundle references used in scene objects and previews.
+    ObjectModels(&'a std::collections::HashMap<String, String>),
     /// List of available objects.
     ListAvailableObjectsResponse(&'a ListAvailableObjectsResponse),
     /// Object profile information.
