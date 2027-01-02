@@ -6,7 +6,84 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+use super::mounted::MountedAssets;
 use super::*;
+
+/// Replacing one alias preserves the other name's policy and the previous generation.
+#[test]
+fn mounted_aliases_keep_separate_cleanup_rules() {
+    let (show, assets) = draft();
+    let source = show.path().join("library.png");
+    fs::write(&source, b"shared").unwrap();
+    let a = "board-images/a.png";
+    let b = "board-images/b.png";
+    assets
+        .change(|writer| writer.add_library_copy(a, &source))
+        .unwrap();
+    assets.add(b, &b"shared"[..]).unwrap();
+    let mut mount = MountedAssets::new(assets.clone(), &[a.into(), b.into()].into()).unwrap();
+    let before = mount.index();
+    let digest = &before.binding(a).unwrap().digest;
+    assert_eq!(before.aliases(digest).collect::<Vec<_>>(), [a, b]);
+    assert!(before.binding(a).unwrap().library_copy);
+    assert!(!before.binding(b).unwrap().library_copy);
+    let pending = mount.stage(&b"replacement"[..]).unwrap();
+    mount.attach(b, pending).unwrap();
+    assert_eq!(mount.index().aliases(digest).collect::<Vec<_>>(), [a]);
+    assert_eq!(before.binding(b).unwrap().digest, *digest);
+    assert!(mount.index().binding(a).unwrap().library_copy);
+    assert_eq!(read(&assets, b), b"replacement");
+    mount.refresh(&[b.into()].into()).unwrap();
+    assert!(mount.open(digest).is_err());
+    assert_eq!(read(&assets, a), b"shared");
+}
+
+/// Staging leaves the draft unchanged and remounting the same directory invalidates uploads.
+#[test]
+fn pending_uploads_belong_to_one_mount() {
+    let (_show, assets) = draft();
+    let name = "timeline-audio/t1/sample.wav";
+    let approved = [name.into()].into();
+    let mount = MountedAssets::new(assets.clone(), &approved).unwrap();
+    let stale = mount.stage(&b"stale"[..]).unwrap();
+    drop(mount.stage(&b"abandoned"[..]).unwrap());
+    assert!(assets.names().unwrap().is_empty());
+    let mut next = MountedAssets::new(assets.clone(), &approved).unwrap();
+    assert!(next.attach(name, stale).is_err());
+    for reserved in [MANIFEST, "showfile.json", ".tmp123", "../escaped"] {
+        let pending = next.stage(&b"bad"[..]).unwrap();
+        assert!(next.attach(reserved, pending).is_err());
+    }
+    assert_eq!(fs::read_dir(&assets.folder).unwrap().count(), 0);
+    let pending = next.stage(&b"new"[..]).unwrap();
+    let digest = pending.digest().to_owned();
+    assert!(next.open(&digest).is_err());
+    next.attach(name, pending).unwrap();
+    next.open(&digest).unwrap();
+}
+
+/// A loose replacement cannot serve new bytes under the old digest, even before refresh.
+#[test]
+fn mounted_overrides_follow_the_current_file() {
+    let (_show, assets) = draft();
+    let name = "sample.wav";
+    assets.add(name, &b"original"[..]).unwrap();
+    let approved = [name.into()].into();
+    let mut mount = MountedAssets::new(assets.clone(), &approved).unwrap();
+    let original = mount.index().binding(name).unwrap().digest.clone();
+    fs::write(assets.folder.join(name), b"override").unwrap();
+    assert!(mount.open(&original).is_err());
+    mount.refresh(&approved).unwrap();
+    let changed = mount.index().binding(name).unwrap().digest.clone();
+    assert_ne!(changed, original);
+    mount.open(&changed).unwrap();
+    let pending = mount.stage(&b"bad"[..]).unwrap();
+    fs::write(assets.folder.join(MANIFEST), b"{").unwrap();
+    assert!(mount.attach(name, pending).is_err());
+    assert_eq!(mount.index().binding(name).unwrap().digest, changed);
+    assert!(mount.refresh(&approved).is_err());
+    assert!(mount.open(&changed).is_err());
+}
 
 /// Create a show folder and return it with the files of its working draft.
 fn draft() -> (tempfile::TempDir, ShowAssets) {
