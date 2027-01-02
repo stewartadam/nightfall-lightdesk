@@ -54,6 +54,49 @@ impl Default for PeriodicDraftAutosaveTimer {
     }
 }
 
+/// Match the browser's former projection after installs, show switches and rescans.
+#[cfg(all(test, feature = "gdtf-share"))]
+#[test]
+fn share_inventory_follows_the_active_library() {
+    use nightfall_fixture_library::FixtureLibraryManager;
+    use nightfall_gdtf_import::testing::{GdtfBuilder, GeometrySpec};
+    use nightfall_show_assets::prelude::*;
+    let dir = tempfile::tempdir().unwrap();
+    let installed = dir.path().join("installed");
+    let mut manager = FixtureLibraryManager::with_path(installed.clone()).unwrap();
+    let profile = |revision: &str| {
+        GdtfBuilder::new("Maker", "Wash")
+            .geometry(GeometrySpec::generic("Base"))
+            .fixture_type_id("4a3b1e36-0000-4000-8000-000000000001")
+            .revision(revision)
+    };
+    assert!(share_entries(&manager).is_empty());
+    profile("Unlisted")
+        .fixture_type_id("00000000-0000-0000-0000-000000000000")
+        .write_to(&installed.join("no-id.gdtf"));
+    profile("New").write_to(&installed.join("new.gdtf"));
+    manager.scan().unwrap();
+    let first = share_entries(&manager);
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].revision.as_deref(), Some("New"));
+    let draft = dir.path().join("Tour").join(DRAFT_DIR);
+    let source = dir.path().join("previous.gdtf");
+    profile("Old").write_to(&source);
+    ShowAssets::at(&draft)
+        .change(|writer| writer.add_file("fixtures/wash.gdtf", &source))
+        .unwrap();
+    manager.set_showfile_directory(Some(draft)).unwrap();
+    let both = share_entries(&manager);
+    assert_eq!(both.len(), 2);
+    assert!(
+        both.iter()
+            .any(|entry| entry.revision.as_deref() == Some("Old")
+                && entry.asset_etag != first[0].asset_etag)
+    );
+    manager.set_showfile_directory(None).unwrap();
+    assert_eq!(share_entries(&manager), first);
+}
+
 impl PeriodicDraftAutosaveTimer {
     /// Advance the timer and return whether a draft autosave check is due.
     pub(super) fn tick(&mut self, delta: Duration) -> bool {
@@ -205,12 +248,7 @@ pub(super) fn init_bevy_with_transport_policy(
             .resource_mut::<nightfall_websocket::prelude::HttpRouteRegistry>(),
     );
     #[cfg(feature = "gdtf-share")]
-    register_gdtf_share_routes(
-        &mut app
-            .world_mut()
-            .resource_mut::<nightfall_websocket::prelude::HttpRouteRegistry>(),
-        runtime_config.system_keychain_enabled,
-    );
+    register_gdtf_share_routes(&mut app, runtime_config.system_keychain_enabled);
     crate::diagnostic_http::register_routes(
         &mut app
             .world_mut()
@@ -357,10 +395,7 @@ fn engine_frame_interval(settings: &IoRuntimeSettings) -> Duration {
 /// Without a library folder GDTF Share stays off and the UI reports it unavailable. The sign-in
 /// is kept in the system keychain only when `system_keychain` is set.
 #[cfg(feature = "gdtf-share")]
-fn register_gdtf_share_routes(
-    registry: &mut nightfall_websocket::prelude::HttpRouteRegistry,
-    system_keychain: bool,
-) {
+fn register_gdtf_share_routes(app: &mut App, system_keychain: bool) {
     let library_dir = match nightfall_fixture_library::FixtureLibraryManager::get_library_path() {
         Ok(library_dir) => library_dir,
         Err(error) => {
@@ -368,15 +403,53 @@ fn register_gdtf_share_routes(
             return;
         }
     };
+    let inventory = nightfall_gdtf_share::updates::Inventory::default();
+    let publisher = inventory.clone();
+    app.add_systems(
+        PostUpdate,
+        (move |library: Res<nightfall_fixture_library::FixtureLibraryManager>| {
+            if library.is_changed() {
+                publisher.replace(share_entries(&library));
+            }
+        })
+        .before(ClientFeedback),
+    );
     nightfall_gdtf_share::register_routes(
-        registry,
+        &mut app
+            .world_mut()
+            .resource_mut::<nightfall_websocket::prelude::HttpRouteRegistry>(),
         nightfall_gdtf_share::GdtfShareFolders {
             catalog_file: library_dir
                 .with_file_name(nightfall_gdtf_share::catalog::CATALOG_FILE_NAME),
             library_dir,
         },
         system_keychain,
+        inventory,
     );
+}
+
+/// Use the same revision set as fixture discovery, including profiles stored in the open show.
+#[cfg(feature = "gdtf-share")]
+fn share_entries(
+    library: &nightfall_fixture_library::FixtureLibraryManager,
+) -> Vec<nightfall_gdtf_share::updates::GdtfShareLibraryFixture> {
+    library
+        .list_fixtures()
+        .into_iter()
+        .filter_map(|profile| {
+            let nightfall_fixture_library::FixtureSource::Gdtf(metadata) = &profile.source else {
+                return None;
+            };
+            Some(nightfall_gdtf_share::updates::GdtfShareLibraryFixture {
+                asset_etag: profile.revision.clone(),
+                fixture_type_id: metadata
+                    .fixture_type_id
+                    .clone()
+                    .filter(|id| !id.is_empty())?,
+                revision: metadata.revision.clone(),
+            })
+        })
+        .collect()
 }
 
 /// Derive the client-visible native capability snapshot from build features and host policy.
