@@ -74,7 +74,22 @@ pub struct HttpRouteRegistry {
 impl HttpRouteRegistry {
     /// Register a feature path under the current HTTP contract.
     pub fn register_api(&mut self, path: &str, handler: axum::routing::MethodRouter) {
-        self.register(api_path(path), handler);
+        self.mount(&api_path(path), handler);
+    }
+
+    /// Mount a separate protocol such as MCP without introducing unversioned engine routes.
+    pub fn register(&mut self, path: &str, handler: axum::routing::MethodRouter) {
+        assert!(
+            path != "/api" && !path.starts_with("/api/"),
+            "Use register_api for engine routes"
+        );
+        self.mount(path, handler);
+    }
+
+    /// Add a stateless route to this world's router.
+    fn mount(&mut self, path: &str, handler: axum::routing::MethodRouter) {
+        tracing::debug!(%path, "Registering HTTP route");
+        self.router = std::mem::take(&mut self.router).route(path, handler);
     }
 
     /// Register a versioned operation that needs the engine command channel.
@@ -83,7 +98,9 @@ impl HttpRouteRegistry {
         path: &str,
         handler: axum::routing::MethodRouter<AxumAppState>,
     ) {
-        self.register_stateful(api_path(path), handler);
+        let path = api_path(path);
+        tracing::debug!(%path, "Registering stateful HTTP route");
+        self.stateful_router = std::mem::take(&mut self.stateful_router).route(&path, handler);
     }
 
     /// Create a new empty registry.
@@ -92,41 +109,6 @@ impl HttpRouteRegistry {
             router: Router::new(),
             stateful_router: Router::new(),
         }
-    }
-
-    /// Register a route with a path and method router.
-    ///
-    /// The `path` should be an Axum-style path pattern (e.g., "/api/mesh/{id}").
-    /// The `handler` is a `MethodRouter` created with Axum's routing methods
-    /// like `get()`, `post()`, etc.
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// use axum::routing::get;
-    ///
-    /// registry.register("/api/health", get(health_handler));
-    /// registry.register("/api/items/{id}", get(get_item).post(create_item));
-    /// ```
-    pub fn register(&mut self, path: impl AsRef<str>, handler: axum::routing::MethodRouter) {
-        let path = path.as_ref();
-        tracing::debug!("Registering HTTP route: {}", path);
-        self.router = std::mem::take(&mut self.router).route(path, handler);
-    }
-
-    /// Register a route that needs access to the Axum application state.
-    ///
-    /// Most plugin-owned routes should remain stateless. Use this only for
-    /// lifecycle-sensitive RPCs that need to enqueue work into the Bevy command
-    /// pipeline through the websocket command channel.
-    pub fn register_stateful(
-        &mut self,
-        path: impl AsRef<str>,
-        handler: axum::routing::MethodRouter<AxumAppState>,
-    ) {
-        let path = path.as_ref();
-        tracing::debug!("Registering stateful HTTP route: {}", path);
-        self.stateful_router = std::mem::take(&mut self.stateful_router).route(path, handler);
     }
 
     /// Take the built router, consuming the routes from the registry.
