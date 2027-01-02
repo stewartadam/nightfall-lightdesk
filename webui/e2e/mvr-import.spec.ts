@@ -99,9 +99,19 @@ test("exports a partial MVR rig", async ({ backendSlot, page }) => {
   });
   await expect(submit).toBeDisabled();
   await dialog.getByLabel("Fixtures", { exact: true }).check();
+  const result = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === `${API_BASE}/mvr/export` &&
+      response.request().method() === "POST",
+  );
   const pending = page.waitForEvent("download");
   await submit.click();
   const download = await pending;
+  const headers = (await result).headers();
+  expect(headers["content-type"]).toBe("application/octet-stream");
+  expect(headers["content-disposition"]).toContain(
+    "attachment; filename=rig.mvr",
+  );
   expect(download.suggestedFilename()).toMatch(/\.mvr$/);
   await download.saveAs(test.info().outputPath("partial.mvr"));
   await expect(dialog).toBeHidden();
