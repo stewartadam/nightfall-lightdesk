@@ -46,11 +46,9 @@ export class BeamUpdater {
    * Entries for removed or rebuilt emitters are retired at the next sync, releasing their gobos.
    */
   private readonly apertures = new Map<EmitterData, Aperture>();
-  private readonly releaseGobo = (
-    path: string,
-    media: string,
-    revision?: string,
-  ) => this.beamManager.releaseGobo(path, media, revision);
+  /** Return an emitter’s image reference to the atlas when its aperture retires. */
+  private readonly releaseGobo = (url: string) =>
+    this.beamManager.releaseGobo(url);
 
   /** Counts illuminated emitters whose current prism split exceeds the prepared rendering budget. */
   get reducedPrismEmitters(): number {
@@ -112,8 +110,8 @@ export class BeamUpdater {
     if (!aperture) {
       aperture = {
         id: apertureId(uid, name),
-        controls: new EmitterOpticalState(emitter, (path, media, revision) =>
-          this.beamManager.loadGobo(path, media, revision),
+        controls: new EmitterOpticalState(emitter, (url) =>
+          this.beamManager.loadGobo(url),
         ),
       };
       this.apertures.set(emitter, aperture);

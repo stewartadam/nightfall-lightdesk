@@ -251,6 +251,18 @@ impl FixtureLibraryManager {
         Ok(())
     }
 
+    /// Keep every source of a revision available if its highest-ranked copy disappears.
+    pub(crate) fn definition_copies(&self, profile: &FixtureProfile) -> Vec<DefinitionFile> {
+        self.copies
+            .get(&(
+                profile.make.clone(),
+                profile.model.clone(),
+                profile.revision.clone(),
+            ))
+            .cloned()
+            .unwrap_or_default()
+    }
+
     /// List all available fixtures
     pub fn list_fixtures(&self) -> Vec<&FixtureProfile> {
         self.fixtures.values().collect()
@@ -867,6 +879,9 @@ fn same_element_structure(left: &Fixture, right: &Fixture) -> bool {
 
 /// Tags geometry with the profile revision it was built from, versioning its resource URLs.
 fn with_revision(mut geometry: FixtureGeometry, profile: &FixtureProfile) -> FixtureGeometry {
+    if let FixtureSource::Gdtf(metadata) = &profile.source {
+        geometry.media = metadata.media.urls.get().cloned();
+    }
     geometry.gdtf_revision = Some(profile.revision.clone());
     geometry
 }

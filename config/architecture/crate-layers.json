@@ -24,6 +24,7 @@
     ],
     "engine-core": [
       "nightfall-actions",
+      "nightfall-archive-delivery",
       "nightfall-builtin-fixtures",
       "nightfall-compositor",
       "nightfall-engine",

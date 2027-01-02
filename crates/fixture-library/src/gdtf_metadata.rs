@@ -25,6 +25,8 @@ use crate::{FixtureLibraryError, Result};
 /// Metadata extracted from a GDTF file
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GdtfMetadata {
+    #[serde(skip)]
+    pub(crate) media: crate::http_routes::DeclaredMedia,
     /// Manufacturer name
     pub manufacturer: String,
     /// Fixture model name
@@ -77,6 +79,7 @@ impl GdtfMetadata {
             revision_date: extract_revision_date(&gdtf_file),
             data_version: Some(gdtf_file.description.data_version.to_string()),
             revision_notes: extract_revision_notes(&gdtf_file),
+            media: crate::http_routes::DeclaredMedia::from_description(&gdtf_file),
             has_models: has_model_meshes(&gdtf_file, path),
         })
     }

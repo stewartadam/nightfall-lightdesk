@@ -25,6 +25,7 @@ import {
 } from "three/webgpu";
 import { getBackendUrl } from "../../../lib/api";
 import { getLogger } from "../../../lib/logger";
+import type { MeshCandidate } from "../../../types";
 
 const log = getLogger(import.meta.url);
 
@@ -32,7 +33,7 @@ const log = getLogger(import.meta.url);
 const gltfLoader = new GLTFLoader();
 const tdsLoader = new TDSLoader();
 
-// Mesh cache: gdtfPath:modelName -> Promise<Group>
+// Each candidate list and set of declared dimensions shares one decoded model.
 const meshCache = new Map<string, Promise<Group>>();
 
 /** Declared size of a GDTF model in metres, used to detect the unit a mesh was authored in. */
@@ -163,109 +164,56 @@ function applyFixtureMaterial(group: Group): void {
   });
 }
 
-/**
- * Encode a file path to base64url format for safe URL usage.
- */
-function encodeGdtfPath(path: string): string {
-  const base64 = btoa(path);
-  return base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-/** Returns a query string versioning archive resource URLs by content revision. */
-function revisionQuery(revision?: string): string {
-  return revision ? `?v=${encodeURIComponent(revision)}` : "";
-}
-
-/** Returns the backend URL serving a wheel slot image (e.g. a gobo) from a GDTF archive revision. */
-export function gdtfWheelMediaUrl(
-  gdtfPath: string,
-  mediaName: string,
-  revision?: string,
-): string {
-  return `${getBackendUrl()}/api/gdtf-wheel/${encodeGdtfPath(gdtfPath)}/${encodeURIComponent(mediaName)}${revisionQuery(revision)}`;
-}
-
-/**
- * Load a fixture mesh from the backend GDTF archive.
- * Tries GLB first, then falls back to 3DS if available.
- *
- * @param gdtfPath - Path to the GDTF file on the server
- * @param modelName - Name of the model/mesh to load (without extension)
- * @param revision - Library revision of the archive; versions the request URL
- *   and cache key so a replaced archive is not served from a stale cache
- * @param dimensions - Declared model size in metres, used to detect glTF
- *   meshes authored in millimetres; part of the cache key because models of
- *   different sizes may share one mesh file
- * @returns A cloned Group containing the mesh, or null if loading failed
- */
-export async function loadMesh(
-  gdtfPath: string,
-  modelName: string,
-  revision?: string,
+/** Try only the formats supplied by the importer. A decoder failure advances to the next URL. */
+async function decodeMesh(
+  candidates: MeshCandidate[],
   dimensions?: ModelDimensions,
-): Promise<Group | null> {
-  const dimensionKey = dimensions
-    ? `${dimensions.length}x${dimensions.width}x${dimensions.height}`
-    : "";
-  const cacheKey = `${gdtfPath}:${revision ?? ""}:${modelName}:${dimensionKey}`;
-
-  if (meshCache.has(cacheKey)) {
+): Promise<Group> {
+  for (const candidate of candidates) {
     try {
-      const cached = await meshCache.get(cacheKey);
-      return cached?.clone() ?? null;
-    } catch {
-      // Cache entry failed, will retry below
-      meshCache.delete(cacheKey);
+      const url = new URL(candidate.url, getBackendUrl()).href;
+      if (candidate.format === "glb") {
+        const { scene } = await gltfLoader.loadAsync(url);
+        applyFixtureMaterial(scene);
+        return normalizeGdtfGltfScene(scene, dimensions, "Fixture model");
+      }
+      const group = await tdsLoader.loadAsync(url);
+      applyFixtureMaterial(group);
+      return group;
+    } catch (error) {
+      log.debug("Mesh candidate unavailable, trying the next format", {
+        error,
+      });
     }
   }
+  throw new Error("No fixture model decoded");
+}
 
-  const encodedPath = encodeGdtfPath(gdtfPath);
-  const url = `${getBackendUrl()}/api/mesh/${encodedPath}/${encodeURIComponent(modelName)}${revisionQuery(revision)}`;
-
-  const loadPromise = new Promise<Group>((resolve, reject) => {
-    // Try loading as GLB/GLTF first
-    gltfLoader.load(
-      url,
-      (gltf) => {
-        applyFixtureMaterial(gltf.scene);
-        resolve(
-          normalizeGdtfGltfScene(
-            gltf.scene,
-            dimensions,
-            `Mesh ${modelName} from ${gdtfPath}`,
-          ),
-        );
-      },
-      undefined,
-      () => {
-        // GLB failed, try 3DS as fallback
-        tdsLoader.load(
-          url,
-          (object: Group) => {
-            // 3DS files in GDTF are authored in Z-up coordinate system.
-            // TDSLoader loads the raw vertex data without coordinate conversion,
-            // so the mesh is already in Z-up space (matching GDTF transforms).
-            // The final group rotation (-90° X) converts everything to Y-up.
-            applyFixtureMaterial(object);
-            resolve(object);
-          },
-          undefined,
-          () => {
-            log.warn(`Failed to load mesh ${modelName} from ${gdtfPath}`);
-            reject(new Error("Failed to load mesh"));
-          },
-        );
-      },
-    );
-  });
-
-  meshCache.set(cacheKey, loadPromise);
-
+/** Reuse successful loads and leave primitive geometry in place when all candidates fail. */
+export async function loadMesh(
+  candidates: MeshCandidate[],
+  dimensions?: ModelDimensions,
+): Promise<Group | null> {
+  const key = JSON.stringify([
+    candidates,
+    dimensions?.length,
+    dimensions?.width,
+    dimensions?.height,
+  ]);
+  let pending = meshCache.get(key);
+  if (!pending) {
+    pending = decodeMesh(candidates, dimensions);
+    meshCache.set(key, pending);
+  }
   try {
-    const loaded = await loadPromise;
-    return loaded.clone();
-  } catch {
-    meshCache.delete(cacheKey);
+    return (await pending).clone();
+  } catch (error) {
+    if (meshCache.get(key) === pending) {
+      meshCache.delete(key);
+      log.warn("Could not load fixture model, keeping its primitive shape", {
+        error,
+      });
+    }
     return null;
   }
 }

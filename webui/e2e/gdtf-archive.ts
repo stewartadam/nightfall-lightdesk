@@ -6,52 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-/** Table for the CRC-32 checksum zip entries carry. */
-const CRC_TABLE = Array.from({ length: 256 }, (_, index) => {
-  let value = index;
-  for (let bit = 0; bit < 8; bit++) {
-    value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
-  }
-  return value >>> 0;
-});
-
-/** Computes the CRC-32 of `bytes`, as zip archives record it. */
-function crc32(bytes: Uint8Array): number {
-  let crc = 0xffffffff;
-  for (const byte of bytes) {
-    crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
-/** Packs one uncompressed file into a zip archive, which is all a GDTF file needs. */
-function storedZip(name: string, content: Uint8Array): Buffer {
-  const fileName = Buffer.from(name, "utf8");
-  const crc = crc32(content);
-  const local = Buffer.alloc(30);
-  local.writeUInt32LE(0x04034b50, 0);
-  local.writeUInt16LE(20, 4);
-  local.writeUInt32LE(crc, 14);
-  local.writeUInt32LE(content.length, 18);
-  local.writeUInt32LE(content.length, 22);
-  local.writeUInt16LE(fileName.length, 26);
-  const central = Buffer.alloc(46);
-  central.writeUInt32LE(0x02014b50, 0);
-  central.writeUInt16LE(20, 4);
-  central.writeUInt16LE(20, 6);
-  central.writeUInt32LE(crc, 16);
-  central.writeUInt32LE(content.length, 20);
-  central.writeUInt32LE(content.length, 24);
-  central.writeUInt16LE(fileName.length, 28);
-  const centralOffset = local.length + fileName.length + content.length;
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(1, 8);
-  end.writeUInt16LE(1, 10);
-  end.writeUInt32LE(central.length + fileName.length, 12);
-  end.writeUInt32LE(centralOffset, 16);
-  return Buffer.concat([local, fileName, content, central, fileName, end]);
-}
+import { storedZip } from "./archive-fixture";
 
 /** What the generated GDTF fixture is called and which fixture type it is. */
 export interface TestGdtfFixture {
@@ -64,6 +19,8 @@ export interface TestGdtfFixture {
   history?: string[];
   /** Makes the dimmer 16-bit, so the "Standard" mode takes two channels instead of one. */
   wideDimmer?: boolean;
+  /** Optional mesh entries for the body model. */
+  resources?: Record<string, Buffer>;
 }
 
 /** Escapes `text` for use inside a double-quoted XML attribute. */
@@ -125,7 +82,7 @@ export function testGdtfArchive(fixture: TestGdtfFixture): Buffer {
 <Wheels/>
 <PhysicalDescriptions><Emitters/><DMXProfiles/></PhysicalDescriptions>
 <Models>
-<Model Name="Body" Length="0.3" Width="0.3" Height="0.3" PrimitiveType="Cube"/>
+<Model Name="Body" Length="0.3" Width="0.3" Height="0.3" PrimitiveType="Cube"${fixture.resources ? ' File="Body"' : ""}/>
 </Models>
 <Geometries>
 <Geometry Name="Body" Model="Body" Position="${identityMatrix}">
@@ -148,5 +105,5 @@ export function testGdtfArchive(fixture: TestGdtfFixture): Buffer {
 ${revisionsXml}</FixtureType>
 </GDTF>
 `;
-  return storedZip("description.xml", Buffer.from(xml, "utf8"));
+  return storedZip({ "description.xml": xml, ...fixture.resources });
 }
