@@ -8,7 +8,6 @@
 
 //! File system scanner for object files
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use crate::Result;
@@ -91,14 +90,17 @@ impl ObjectScanner {
 
         // Read object.json in a block to release the borrow
         let metadata: ObjectMetadata = {
-            let mut metadata_file = archive.by_name("object.json").map_err(|_| {
+            let metadata_file = archive.by_name("object.json").map_err(|_| {
                 crate::ObjectLibraryError::Metadata("Missing object.json in bundle".to_string())
             })?;
 
-            let mut metadata_json = String::new();
-            metadata_file.read_to_string(&mut metadata_json)?;
-
-            serde_json::from_str(&metadata_json)?
+            const LIMIT: u64 = 1 << 20;
+            if metadata_file.size() > LIMIT {
+                return Err(crate::ObjectLibraryError::Metadata(
+                    "Object metadata is too large".into(),
+                ));
+            }
+            serde_json::from_slice(&nightfall_archive_delivery::bounded(metadata_file, LIMIT)?)?
         };
 
         // Verify model.glb exists
