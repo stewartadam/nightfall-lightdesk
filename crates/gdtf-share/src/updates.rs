@@ -20,9 +20,10 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, RwLock};
 
 use nightfall_fixture_model::prelude::fixture_asset_etag;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tokio::sync::Mutex;
 
 use crate::catalog::{Catalog, GdtfShareFixture};
@@ -30,25 +31,31 @@ use crate::catalog::{Catalog, GdtfShareFixture};
 /// Name of the saved install record, in the Nightfall data folder next to the list.
 pub const INSTALLS_FILE_NAME: &str = "gdtf-share-installs.json";
 
-/// A GDTF file in the fixture library, as a client describes it for an update check.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[typeshare::typeshare]
+/// A GDTF file in the fixture library, projected from the active engine inventory.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GdtfShareLibraryFixture {
     /// The library's fingerprint of the file.
     pub asset_etag: String,
     /// Lowercase `FixtureTypeID` the file declares.
     pub fixture_type_id: String,
     /// Text of the file's latest revision, if it has one.
-    #[serde(default)]
     pub revision: Option<String>,
 }
 
-/// The library files a client asks about.
-#[derive(Debug, Clone, Deserialize)]
-#[typeshare::typeshare]
-pub struct GdtfShareUpdateCheck {
-    /// Library GDTF files that declare a fixture type id.
-    pub fixtures: Vec<GdtfShareLibraryFixture>,
+/// Each HTTP check holds a stable generation without holding a lock during network I/O.
+#[derive(Clone, Default)]
+pub struct Inventory(Arc<RwLock<Arc<[GdtfShareLibraryFixture]>>>);
+
+impl Inventory {
+    /// Publish the complete library and mounted profiles together after a scan.
+    pub fn replace(&self, entries: Vec<GdtfShareLibraryFixture>) {
+        *self.0.write().expect("fixture inventory") = entries.into();
+    }
+
+    /// Capture one read-only generation, independent of subsequent rescans.
+    pub fn snapshot(&self) -> Arc<[GdtfShareLibraryFixture]> {
+        self.0.read().expect("fixture inventory").clone()
+    }
 }
 
 /// A newer GDTF Share revision of one library file.

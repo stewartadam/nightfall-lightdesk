@@ -24,7 +24,7 @@ import {
 } from "./request";
 
 /** Path of the fixture search on the backend. */
-const FIXTURES_PATH = "/api/gdtf-share/fixtures";
+const FIXTURES_PATH = "/gdtf-share/fixtures";
 
 /**
  * Looks fixture types up on GDTF Share by manufacturer and fixture name, resolving with the

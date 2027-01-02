@@ -10,7 +10,9 @@ import { existsSync } from "node:fs";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Locator, Page, Route } from "@playwright/test";
+import { API_BASE } from "../lib/api-path";
 import type { GdtfShareFixture } from "../types";
+import { GdtfShareProblemCode } from "../types";
 import { libraryAssetEtag, testGdtfArchive } from "./gdtf-archive";
 import { expect, test } from "./playwright-fixtures";
 import { waitForDockviewApp } from "./showfile-startup";
@@ -90,7 +92,7 @@ async function standInForGdtfShare(
   },
 ) {
   const installs: number[] = [];
-  await page.route("**/api/gdtf-share/account", (route) =>
+  await page.route(`**${API_BASE}/gdtf-share/account`, (route) =>
     route.fulfill({
       json: {
         user: options.user,
@@ -100,12 +102,18 @@ async function standInForGdtfShare(
     }),
   );
   await page.route(
-    (url) => url.pathname === "/api/gdtf-share/fixtures",
+    (url) => url.pathname === `${API_BASE}/gdtf-share/fixtures`,
     (route: Route) => {
       if (!options.user) {
         return route.fulfill({
           status: 428,
-          body: "Sign in to GDTF Share in Settings first.",
+          contentType: "application/problem+json",
+          json: {
+            status: 428,
+            code: GdtfShareProblemCode.SignedOut,
+            title: "Precondition Required",
+            detail: "Sign in to GDTF Share in Settings first.",
+          },
         });
       }
       const url = new URL(route.request().url());
@@ -130,7 +138,11 @@ async function standInForGdtfShare(
     },
   );
   await page.route(
-    (url) => /^\/api\/gdtf-share\/fixtures\/\d+\/install$/.test(url.pathname),
+    (url) =>
+      url.pathname.startsWith(API_BASE) &&
+      /^\/gdtf-share\/fixtures\/\d+\/install$/.test(
+        url.pathname.slice(API_BASE.length),
+      ),
     async (route) => {
       const rid = Number(
         new URL(route.request().url()).pathname.split("/").at(-2),
@@ -527,7 +539,7 @@ function updateArchive(): Buffer {
 interface WashUpdate {
   installedEtag: string;
   updateEtag: string;
-  /** Every library file the panel asked the update check about. */
+  /** Requests made to the engine inventory endpoint. */
   checked: unknown[];
 }
 
@@ -550,27 +562,24 @@ async function standInForWashUpdate(
 
   await standInForGdtfShare(page, { user: "lighting@example.com", libraryDir });
   const checked: unknown[] = [];
-  await page.route("**/api/gdtf-share/updates", (route) => {
-    const body = route.request().postDataJSON() as {
-      fixtures: { asset_etag: string; revision?: string }[];
-    };
-    checked.push(...body.fixtures);
-    const hasOld = body.fixtures.some((f) => f.asset_etag === installedEtag);
-    const hasNew = body.fixtures.some((f) => f.asset_etag === updateEtag);
+  let hasNew = false;
+  await page.route(`**${API_BASE}/gdtf-share/fixtures/updates`, (route) => {
+    checked.push({
+      method: route.request().method(),
+      body: route.request().postData(),
+    });
     return route.fulfill({
       json: {
-        updates: hasOld
-          ? [
-              {
-                asset_etag: installedEtag,
-                installed: WASH,
-                latest: WASH_UPDATE,
-                library_copy: hasNew ? updateEtag : undefined,
-              },
-            ]
-          : [],
+        updates: [
+          {
+            asset_etag: installedEtag,
+            installed: WASH,
+            latest: WASH_UPDATE,
+            library_copy: hasNew ? updateEtag : undefined,
+          },
+        ],
         listed: [
-          ...(hasOld ? [{ asset_etag: installedEtag, fixture: WASH }] : []),
+          { asset_etag: installedEtag, fixture: WASH },
           ...(hasNew ? [{ asset_etag: updateEtag, fixture: WASH_UPDATE }] : []),
         ],
       },
@@ -578,11 +587,13 @@ async function standInForWashUpdate(
   });
   await page.route(
     (url) =>
-      url.pathname === `/api/gdtf-share/fixtures/${WASH_UPDATE.rid}/install`,
+      url.pathname ===
+      `${API_BASE}/gdtf-share/fixtures/${WASH_UPDATE.rid}/install`,
     async (route) => {
       const partial = join(libraryDir, ".update.partial");
       await writeFile(partial, update);
       await rename(partial, join(libraryDir, installFileName(WASH_UPDATE)));
+      hasNew = true;
       return route.fulfill({
         contentType: "application/x-ndjson",
         body: `${JSON.stringify({
@@ -667,21 +678,14 @@ test("offers newer GDTF Share revisions of library fixtures", async ({
   backendSlot,
 }, testInfo) => {
   test.setTimeout(180_000);
-  const { installedEtag, checked } = await standInForWashUpdate(
-    page,
-    backendSlot.dataDir,
-  );
+  const { checked } = await standInForWashUpdate(page, backendSlot.dataDir);
   const library = await openLibraryWithProperties(page);
   const rows = library.getByRole("row").filter({ hasText: "E2E Wash" });
   await expect(rows).toHaveCount(1, { timeout: 30_000 });
   await expect(rows.first()).toContainText("Update available", {
     timeout: 20_000,
   });
-  expect(checked).toContainEqual({
-    asset_etag: installedEtag,
-    fixture_type_id: WASH.fixture_type_id,
-    revision: "Release 1.0",
-  });
+  expect(checked).toContainEqual({ method: "GET", body: null });
   await page.screenshot({
     path: testInfo.outputPath("10-update-available.png"),
   });

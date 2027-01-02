@@ -26,23 +26,32 @@ const PHONE: &str = "192.168.1.20:5000";
 /// Builds the routes around an account on the mock API, an in-memory keychain and a
 /// temporary data folder, which lives as long as the returned guard.
 fn router(share: &MockShare) -> (axum::Router, tempfile::TempDir) {
+    router_with_inventory(share, Inventory::default())
+}
+
+/// Inject the same inventory handle that a rescanning engine publishes into.
+fn router_with_inventory(
+    share: &MockShare,
+    inventory: Inventory,
+) -> (axum::Router, tempfile::TempDir) {
     let store = keyring_core::mock::Store::new().unwrap();
     let keychain: VaultOpener = Arc::new(move || CredentialVault::with_store(store.clone()));
     let data = tempfile::tempdir().unwrap();
-    let router = test_router(GdtfShare::new(
+    let mut state = GdtfShare::new(
         GdtfShareAccount::with_parts(share.client(), keychain, None),
         GdtfShareFolders {
             catalog_file: data.path().join("catalog.json"),
             library_dir: data.path().join("fixtures"),
         },
-    ));
-    (router, data)
+    );
+    state.inventory = inventory;
+    (test_router(state), data)
 }
 
 /// Builds the routes and signs in from the computer running Nightfall.
 async fn signed_in_router(share: &MockShare) -> (axum::Router, tempfile::TempDir) {
     let (router, data) = router(share);
-    let (status, body) = Call::new(Method::POST, ACCOUNT_PATH, LOCAL)
+    let (status, body) = Call::new(Method::POST, SIGN_IN_PATH, LOCAL)
         .body(credentials_body())
         .send(&router)
         .await;
@@ -87,7 +96,7 @@ impl<'a> Call<'a> {
     async fn send(self, router: &axum::Router) -> (StatusCode, String) {
         let mut builder = Request::builder()
             .method(self.method)
-            .uri(self.path)
+            .uri(nightfall_websocket::prelude::api_path(self.path))
             .header("content-type", "application/json");
         if let Some(host) = self.forwarded_host {
             builder = builder.header("x-forwarded-host", host);
@@ -119,7 +128,7 @@ async fn local_sign_in_status_and_sign_out() {
     let share = MockShare::start().await;
     let (router, _data) = router(&share);
 
-    let (status, body) = Call::new(Method::POST, ACCOUNT_PATH, LOCAL)
+    let (status, body) = Call::new(Method::POST, SIGN_IN_PATH, LOCAL)
         .body(credentials_body())
         .send(&router)
         .await;
@@ -152,9 +161,9 @@ async fn local_sign_in_status_and_sign_out() {
 async fn remote_changes_are_forbidden() {
     let share = MockShare::start().await;
     let (router, _data) = router(&share);
-    let direct = Call::new(Method::POST, ACCOUNT_PATH, PHONE).body(credentials_body());
+    let direct = Call::new(Method::POST, SIGN_IN_PATH, PHONE).body(credentials_body());
     assert_eq!(direct.send(&router).await.0, StatusCode::FORBIDDEN);
-    let proxied = Call::new(Method::POST, ACCOUNT_PATH, LOCAL)
+    let proxied = Call::new(Method::POST, SIGN_IN_PATH, LOCAL)
         .forwarded_for("192.168.1.10:5173")
         .body(credentials_body());
     assert_eq!(proxied.send(&router).await.0, StatusCode::FORBIDDEN);
@@ -168,14 +177,14 @@ async fn remote_changes_are_forbidden() {
 async fn rejected_credentials_answer_unprocessable() {
     let share = MockShare::start().await;
     let (router, _data) = router(&share);
-    let (status, body) = Call::new(Method::POST, ACCOUNT_PATH, LOCAL)
+    let (status, body) = Call::new(Method::POST, SIGN_IN_PATH, LOCAL)
         .body(json!({ "user": USER, "password": "wrong" }))
         .send(&router)
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(body.contains("Wrong username or password."), "{body}");
 
-    let (status, _) = Call::new(Method::POST, ACCOUNT_PATH, LOCAL)
+    let (status, _) = Call::new(Method::POST, SIGN_IN_PATH, LOCAL)
         .body(json!({ "user": " ", "password": PASSWORD }))
         .send(&router)
         .await;
@@ -218,7 +227,7 @@ async fn search_fetches_the_list_once_and_returns_every_match() {
     list_fixtures(&share);
     let (router, _data) = signed_in_router(&share).await;
 
-    let (status, body) = Call::new(Method::GET, "/api/gdtf-share/fixtures?query=spi", PHONE)
+    let (status, body) = Call::new(Method::GET, "/gdtf-share/fixtures?query=spi", PHONE)
         .send(&router)
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -264,7 +273,7 @@ async fn match_answers_from_the_saved_list_even_when_signed_out() {
     );
     assert_eq!(share.list_count(), 0);
 
-    Call::new(Method::POST, ACCOUNT_PATH, LOCAL)
+    Call::new(Method::POST, SIGN_IN_PATH, LOCAL)
         .body(credentials_body())
         .send(&router)
         .await;
@@ -350,7 +359,7 @@ async fn install_saves_the_archive_after_logging_in_again() {
         .await;
     share.expire_sessions();
 
-    let (status, body) = Call::new(Method::POST, "/api/gdtf-share/fixtures/20/install", PHONE)
+    let (status, body) = Call::new(Method::POST, "/gdtf-share/fixtures/20/install", PHONE)
         .send(&router)
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -380,7 +389,7 @@ async fn install_of_an_unlisted_revision_is_not_found() {
     Call::new(Method::GET, FIXTURES_PATH, LOCAL)
         .send(&router)
         .await;
-    let (status, _) = Call::new(Method::POST, "/api/gdtf-share/fixtures/99/install", LOCAL)
+    let (status, _) = Call::new(Method::POST, "/gdtf-share/fixtures/99/install", LOCAL)
         .send(&router)
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -396,7 +405,7 @@ async fn install_failure_ends_the_stream() {
     Call::new(Method::GET, FIXTURES_PATH, LOCAL)
         .send(&router)
         .await;
-    let (status, body) = Call::new(Method::POST, "/api/gdtf-share/fixtures/20/install", LOCAL)
+    let (status, body) = Call::new(Method::POST, "/gdtf-share/fixtures/20/install", LOCAL)
         .send(&router)
         .await;
     assert_eq!(status, StatusCode::OK);
@@ -408,5 +417,56 @@ async fn install_failure_ends_the_stream() {
             .path()
             .join("fixtures/Martin@MAC_Aura@1.0@20.gdtf")
             .exists()
+    );
+}
+
+/// GET reads the active inventory, including multiple revisions, and never trusts a request body.
+#[tokio::test]
+async fn updates_follow_library_publications() {
+    use crate::updates::GdtfShareLibraryFixture;
+    let share = MockShare::start().await;
+    list_fixtures(&share);
+    let inventory = Inventory::default();
+    let (router, _data) = router_with_inventory(&share, inventory.clone());
+    let old = GdtfShareLibraryFixture {
+        asset_etag: "packaged".into(),
+        fixture_type_id: TYPE_A.to_lowercase(),
+        revision: Some("Old".into()),
+    };
+    let new = GdtfShareLibraryFixture {
+        asset_etag: "library".into(),
+        revision: Some("New".into()),
+        ..old.clone()
+    };
+    inventory.replace(vec![old.clone()]);
+    let read = || async {
+        let (status, body) = Call::new(Method::GET, UPDATES_PATH, PHONE)
+            .send(&router)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        serde_json::from_str::<Value>(&body).unwrap()
+    };
+    assert_eq!(read().await, json!({"updates":[],"listed":[]}));
+    Call::new(Method::POST, SIGN_IN_PATH, LOCAL)
+        .body(credentials_body())
+        .send(&router)
+        .await;
+    let first = read().await;
+    assert_eq!(first["updates"][0]["latest"]["rid"], 11);
+    assert_eq!(first["listed"][0]["fixture"]["rid"], 10);
+    let running = inventory.snapshot();
+    inventory.replace(vec![old, new.clone()]);
+    let both = read().await;
+    assert_eq!(both["listed"].as_array().unwrap().len(), 2);
+    assert_eq!(both["updates"][0]["library_copy"], "library");
+    assert_eq!(running.len(), 1);
+    inventory.replace(vec![new]);
+    assert_eq!(read().await["updates"], json!([]));
+    assert_eq!(
+        Call::new(Method::POST, UPDATES_PATH, PHONE)
+            .send(&router)
+            .await
+            .0,
+        StatusCode::METHOD_NOT_ALLOWED
     );
 }

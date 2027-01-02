@@ -8,19 +8,19 @@
 
 //! HTTP routes for the GDTF Share account, fixture search and installs.
 //!
-//! `GET /api/gdtf-share/account` reads the status, `POST` to it signs in with a JSON
-//! `{ user, password }` body, and `POST /api/gdtf-share/account/sign-out` signs out. Both
+//! `GET /gdtf-share/account` reads the status, `POST /gdtf-share/account/sign-in` signs in with a JSON
+//! `{ user, password }` body, and `POST /gdtf-share/account/sign-out` signs out. Both
 //! changes use `POST` so they pass the backend's CORS method list from the desktop shell.
 //! Account changes are limited to the computer running Nightfall: the password never
 //! crosses the network to the engine, and another device cannot remove an account it
 //! cannot restore.
 //!
-//! `GET /api/gdtf-share/fixtures?query=` searches the saved fixture list,
-//! `POST /api/gdtf-share/fixtures/refresh` fetches it again,
-//! `POST /api/gdtf-share/fixtures/match` looks fixture types up by name, and
-//! `POST /api/gdtf-share/fixtures/{rid}/install` downloads a revision into the fixture
-//! library, streaming its progress. `POST /api/gdtf-share/updates` lists newer revisions
-//! of the library files a client names. Any paired device may search, install and check
+//! `GET /gdtf-share/fixtures?query=` searches the saved fixture list,
+//! `POST /gdtf-share/fixtures/refresh` fetches it again,
+//! `POST /gdtf-share/fixtures/match` looks fixture types up by name, and
+//! `POST /gdtf-share/fixtures/{rid}/install` downloads a revision into the fixture
+//! library, streaming its progress. `GET /gdtf-share/fixtures/updates` lists newer revisions
+//! from the engine inventory. Any paired device may search, install and check
 //! for updates, as it may upload fixtures.
 
 use std::{
@@ -41,7 +41,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use nightfall_websocket::prelude::{HttpRouteRegistry, is_local_client};
+use nightfall_websocket::prelude::{ApiProblem, HttpRouteRegistry, is_local_client};
 use serde::Deserialize;
 use tokio::sync::mpsc;
 
@@ -56,26 +56,66 @@ use crate::install::{
     GdtfShareDownloadProgress, GdtfShareInstallEvent, GdtfShareInstallFailure, install,
 };
 use crate::updates::{
-    GdtfShareUpdateCheck, GdtfShareUpdates, INSTALLS_FILE_NAME, InstalledRevisions, find_updates,
+    GdtfShareUpdates, INSTALLS_FILE_NAME, InstalledRevisions, Inventory, find_updates,
 };
 
-/// Path of the account resource; `GET` reads it and `POST` signs in.
-const ACCOUNT_PATH: &str = "/api/gdtf-share/account";
+/// Account and catalog errors from the host's GDTF Share integration.
+#[typeshare::typeshare]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum GdtfShareProblemCode {
+    #[serde(rename = "gdtf_share.signed_out")]
+    SignedOut,
+    #[serde(rename = "gdtf_share.managed")]
+    Managed,
+    #[serde(rename = "gdtf_share.upstream")]
+    Upstream,
+    #[serde(rename = "gdtf_share.storage")]
+    Storage,
+    #[serde(rename = "gdtf_share.local_only")]
+    LocalOnly,
+    #[serde(rename = "gdtf_share.credentials")]
+    Credentials,
+    #[serde(rename = "gdtf_share.worker")]
+    Worker,
+    #[serde(rename = "gdtf_share.fixture_missing")]
+    FixtureMissing,
+}
+
+impl nightfall_websocket::prelude::ProblemCode for GdtfShareProblemCode {
+    /// Pair each public code with its only valid HTTP status.
+    fn status(&self) -> StatusCode {
+        match self {
+            Self::SignedOut => StatusCode::PRECONDITION_REQUIRED,
+            Self::Managed => StatusCode::CONFLICT,
+            Self::Upstream => StatusCode::BAD_GATEWAY,
+            Self::Storage | Self::Worker => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::LocalOnly => StatusCode::FORBIDDEN,
+            Self::Credentials => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::FixtureMissing => StatusCode::NOT_FOUND,
+        }
+    }
+}
+
+/// Account status without credentials.
+const ACCOUNT_PATH: &str = "/gdtf-share/account";
 /// Path that signs the account out.
-const SIGN_OUT_PATH: &str = "/api/gdtf-share/account/sign-out";
+const SIGN_OUT_PATH: &str = "/gdtf-share/account/sign-out";
 /// Path that searches the fixture list.
-const FIXTURES_PATH: &str = "/api/gdtf-share/fixtures";
+const FIXTURES_PATH: &str = "/gdtf-share/fixtures";
 /// Path that fetches the fixture list again.
-const REFRESH_PATH: &str = "/api/gdtf-share/fixtures/refresh";
+const REFRESH_PATH: &str = "/gdtf-share/fixtures/refresh";
 /// Path that looks fixture types up by manufacturer and fixture name.
-const MATCH_PATH: &str = "/api/gdtf-share/fixtures/match";
+const MATCH_PATH: &str = "/gdtf-share/fixtures/match";
 /// Path that installs one revision into the fixture library.
-const INSTALL_PATH: &str = "/api/gdtf-share/fixtures/{rid}/install";
+const INSTALL_PATH: &str = "/gdtf-share/fixtures/{rid}/install";
 /// Path that lists newer revisions of library files.
-const UPDATES_PATH: &str = "/api/gdtf-share/updates";
+const UPDATES_PATH: &str = "/gdtf-share/fixtures/updates";
 
 /// A failed request: its status code and a message the UI shows as is.
-type RouteError = (StatusCode, String);
+type RouteError = ApiProblem<GdtfShareProblemCode>;
+
+/// Local sign-in action.
+const SIGN_IN_PATH: &str = "/gdtf-share/account/sign-in";
 
 /// Where GDTF Share data lives on the computer running Nightfall.
 pub struct GdtfShareFolders {
@@ -88,6 +128,7 @@ pub struct GdtfShareFolders {
 /// Everything the routes share.
 #[derive(Clone)]
 pub(crate) struct GdtfShare {
+    inventory: Inventory,
     pub(crate) account: Arc<GdtfShareAccount>,
     pub(crate) catalog: Arc<GdtfShareCatalog>,
     pub(crate) library_dir: Arc<PathBuf>,
@@ -101,6 +142,7 @@ impl GdtfShare {
     pub(crate) fn new(account: GdtfShareAccount, folders: GdtfShareFolders) -> Self {
         let installs_file = folders.catalog_file.with_file_name(INSTALLS_FILE_NAME);
         Self {
+            inventory: Inventory::default(),
             account: Arc::new(account),
             installs: Arc::new(InstalledRevisions::new(
                 installs_file,
@@ -118,11 +160,14 @@ pub fn register_routes(
     registry: &mut HttpRouteRegistry,
     folders: GdtfShareFolders,
     system_keychain: bool,
+    inventory: Inventory,
 ) {
     match GdtfShareAccount::new(system_keychain) {
         Ok(account) => {
-            for (path, routes) in routes(GdtfShare::new(account, folders)) {
-                registry.register(path, routes);
+            let mut share = GdtfShare::new(account, folders);
+            share.inventory = inventory;
+            for (path, routes) in routes(share) {
+                registry.register_api(path, routes);
             }
         }
         Err(error) => tracing::error!(%error, "GDTF Share is unavailable"),
@@ -130,12 +175,10 @@ pub fn register_routes(
 }
 
 /// Builds every route around `share`, keyed by path.
-fn routes(share: GdtfShare) -> [(&'static str, axum::routing::MethodRouter); 7] {
+fn routes(share: GdtfShare) -> [(&'static str, axum::routing::MethodRouter); 8] {
     [
-        (
-            ACCOUNT_PATH,
-            get(status).post(sign_in).with_state(share.clone()),
-        ),
+        (ACCOUNT_PATH, get(status).with_state(share.clone())),
+        (SIGN_IN_PATH, post(sign_in).with_state(share.clone())),
         (SIGN_OUT_PATH, post(sign_out).with_state(share.clone())),
         (FIXTURES_PATH, get(search).with_state(share.clone())),
         (REFRESH_PATH, post(refresh).with_state(share.clone())),
@@ -144,20 +187,37 @@ fn routes(share: GdtfShare) -> [(&'static str, axum::routing::MethodRouter); 7] 
             INSTALL_PATH,
             post(install_fixture).with_state(share.clone()),
         ),
-        (UPDATES_PATH, post(check_updates).with_state(share)),
+        (UPDATES_PATH, get(check_updates).with_state(share)),
     ]
 }
 
-/// Maps an account failure to the status code and message clients receive.
-fn route_error(error: AccountError) -> RouteError {
-    let status = match &error {
-        AccountError::Share(ShareError::Rejected(_)) => StatusCode::UNPROCESSABLE_ENTITY,
-        AccountError::Share(_) => StatusCode::BAD_GATEWAY,
-        AccountError::ManagedByEnvironment => StatusCode::CONFLICT,
-        AccountError::SignedOut => StatusCode::PRECONDITION_REQUIRED,
-        AccountError::Keychain(_) | AccountError::Storage(_) => StatusCode::INTERNAL_SERVER_ERROR,
+/// Maps an account failure to the problem code and message clients receive.
+fn account_failure(error: AccountError) -> (GdtfShareProblemCode, String) {
+    let code = match &error {
+        AccountError::Share(ShareError::Rejected(_)) => GdtfShareProblemCode::Credentials,
+        AccountError::Share(_) => GdtfShareProblemCode::Upstream,
+        AccountError::ManagedByEnvironment => GdtfShareProblemCode::Managed,
+        AccountError::SignedOut => GdtfShareProblemCode::SignedOut,
+        AccountError::Keychain(_) | AccountError::Storage(_) => GdtfShareProblemCode::Storage,
     };
-    (status, error.to_string())
+    let message = match error {
+        AccountError::Keychain(_) => "Could not update the system keychain.".to_owned(),
+        AccountError::Storage(_) => {
+            "Could not save the GDTF Share data on this computer.".to_owned()
+        }
+        AccountError::Share(ShareError::Network(_)) => "Could not reach GDTF Share.".to_owned(),
+        AccountError::Share(ShareError::Protocol(_)) => {
+            "GDTF Share sent an unexpected response.".to_owned()
+        }
+        _ => error.to_string(),
+    };
+    (code, message)
+}
+
+/// Keep account actions and streamed install failures consistent.
+fn route_error(error: AccountError) -> RouteError {
+    let (code, message) = account_failure(error);
+    ApiProblem::new(code, message)
 }
 
 /// Refuses account changes from other devices, including ones relayed by a local proxy.
@@ -165,8 +225,8 @@ fn require_local(peer: SocketAddr, headers: &HeaderMap, uri: &Uri) -> Result<(),
     if is_local_client(Some(peer), headers, uri) {
         return Ok(());
     }
-    Err((
-        StatusCode::FORBIDDEN,
+    Err(ApiProblem::new(
+        GdtfShareProblemCode::LocalOnly,
         "Change the GDTF Share account on the computer running Nightfall.".to_string(),
     ))
 }
@@ -190,8 +250,8 @@ async fn sign_in(
         password: credentials.password,
     };
     if credentials.user.is_empty() || credentials.password.is_empty() {
-        return Err((
-            StatusCode::UNPROCESSABLE_ENTITY,
+        return Err(ApiProblem::new(
+            GdtfShareProblemCode::Credentials,
             "Enter your GDTF Share username and password.".to_string(),
         ));
     }
@@ -249,7 +309,12 @@ async fn search(
     }
     let results = tokio::task::spawn_blocking(move || catalog.search(&params.query))
         .await
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+        .map_err(|_| {
+            ApiProblem::new(
+                GdtfShareProblemCode::Worker,
+                "Could not check GDTF Share fixtures.",
+            )
+        })?;
     Ok(Json(results))
 }
 
@@ -328,8 +393,8 @@ async fn install_fixture(
         .await
         .and_then(|catalog| catalog.revision(rid).cloned())
         .ok_or_else(|| {
-            (
-                StatusCode::NOT_FOUND,
+            ApiProblem::new(
+                GdtfShareProblemCode::FixtureMissing,
                 "This fixture is not in the GDTF Share list; search again to refresh it."
                     .to_string(),
             )
@@ -354,11 +419,15 @@ async fn install_fixture(
                 GdtfShareInstallEvent::Installed(installed)
             }
             Err(error) => {
-                let (status, message) = route_error(error);
-                tracing::warn!(rid, message, "GDTF Share install failed");
+                let (code, message) = account_failure(error);
+                tracing::warn!(
+                    rid,
+                    message,
+                    "GDTF Share install failed, sending a failure event"
+                );
                 GdtfShareInstallEvent::Failed(GdtfShareInstallFailure {
                     message,
-                    signed_out: status == StatusCode::PRECONDITION_REQUIRED,
+                    signed_out: code == GdtfShareProblemCode::SignedOut,
                 })
             }
         };
@@ -378,15 +447,15 @@ async fn install_fixture(
         .into_response())
 }
 
-/// Lists newer GDTF Share revisions of the posted library files.
+/// Lists newer GDTF Share revisions of the active library files.
 ///
 /// Checks against the saved list, fetching it first when there is none, and fetches a
 /// stale one again in the background, as searches do. Without a signed-in account there is
 /// nothing to install updates with, so none are listed.
 async fn check_updates(
     State(share): State<GdtfShare>,
-    Json(check): Json<GdtfShareUpdateCheck>,
 ) -> Result<Json<GdtfShareUpdates>, RouteError> {
+    let fixtures = share.inventory.snapshot();
     if !share.account.is_signed_in().await {
         return Ok(Json(GdtfShareUpdates {
             updates: Vec::new(),
@@ -404,10 +473,14 @@ async fn check_updates(
             .refresh_in_background(share.account.clone(), catalog.fetched_at());
     }
     let installs = share.installs.rids().await;
-    let updates =
-        tokio::task::spawn_blocking(move || find_updates(&catalog, &installs, &check.fixtures))
-            .await
-            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+    let updates = tokio::task::spawn_blocking(move || find_updates(&catalog, &installs, &fixtures))
+        .await
+        .map_err(|_| {
+            ApiProblem::new(
+                GdtfShareProblemCode::Worker,
+                "Could not check GDTF Share fixtures.",
+            )
+        })?;
     Ok(Json(updates))
 }
 
@@ -417,7 +490,7 @@ pub(crate) fn test_router(share: GdtfShare) -> axum::Router {
     routes(share)
         .into_iter()
         .fold(axum::Router::new(), |router, (path, routes)| {
-            router.route(path, routes)
+            router.route(&nightfall_websocket::prelude::api_path(path), routes)
         })
 }
 
