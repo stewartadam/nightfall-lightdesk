@@ -172,12 +172,14 @@ fn store_raw_test_revision(show_dir: &std::path::Path, bytes: &[u8], state_hash:
         nightfall_showfile_storage::ShowStorageWriter::open(show_dir).expect("open test show");
     storage
         .publish(
-            nightfall_showfile_storage::NewRevision {
+            nightfall_showfile_storage::RevisionContents {
                 snapshot: bytes,
+                assets: Default::default(),
+            },
+            nightfall_showfile_storage::SaveParams {
                 showfile_version: nightfall_showfile::CURRENT_SHOWFILE_VERSION,
                 nightfall_version: "test",
                 state_hash,
-                assets: Default::default(),
                 saved_at_ms: None,
                 based_on: None,
             },

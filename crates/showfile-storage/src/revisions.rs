@@ -230,12 +230,13 @@ impl ShowStorageWriter {
     /// the show is readable. A `retention` of zero keeps all saves.
     pub fn publish(
         &mut self,
-        revision: NewRevision<'_>,
+        contents: RevisionContents<impl AsRef<[u8]>>,
+        params: SaveParams<'_>,
         retention: u32,
         check: impl FnOnce(&[u8]) -> io::Result<()>,
     ) -> io::Result<String> {
-        check_names(&revision.assets)?;
-        for asset in revision.assets.values() {
+        check_names(&contents.assets)?;
+        for asset in contents.assets.values() {
             self.assets.path(asset)?;
         }
         let sequence = self
@@ -246,20 +247,20 @@ impl ShowStorageWriter {
             .ok_or_else(|| invalid("revision overflow"))?;
         let manifest = Manifest {
             container_version: VERSION,
-            showfile_version: revision.showfile_version,
-            nightfall_version: revision.nightfall_version.into(),
-            timestamp_ms: revision.saved_at_ms.unwrap_or_else(|| {
+            showfile_version: params.showfile_version,
+            nightfall_version: params.nightfall_version.into(),
+            timestamp_ms: params.saved_at_ms.unwrap_or_else(|| {
                 jiff::Timestamp::now()
                     .as_millisecond()
                     .try_into()
                     .unwrap_or_default()
             }),
             sequence,
-            state_hash: revision.state_hash.into(),
-            snapshot_sha256: digest(revision.snapshot),
-            snapshot_size: revision.snapshot.len() as u64,
-            assets: revision.assets,
-            based_on: revision.based_on,
+            state_hash: params.state_hash.into(),
+            snapshot_sha256: digest(contents.snapshot.as_ref()),
+            snapshot_size: contents.snapshot.as_ref().len() as u64,
+            assets: contents.assets,
+            based_on: params.based_on,
         };
         let bytes = serde_json::to_vec_pretty(&manifest)?;
         let id = revision_id(manifest.timestamp_ms, &bytes)?;
@@ -269,7 +270,7 @@ impl ShowStorageWriter {
         let folder = tempfile::Builder::new()
             .prefix(".tmp")
             .tempdir_in(&parent)?;
-        write_file(&folder.path().join(SNAPSHOT), revision.snapshot)?;
+        write_file(&folder.path().join(SNAPSHOT), contents.snapshot.as_ref())?;
         write_file(&folder.path().join(MANIFEST), &bytes)?;
         sync_directory(folder.path());
         let written = fs::read(folder.path().join(SNAPSHOT))?;

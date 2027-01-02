@@ -21,7 +21,8 @@ use std::{
 use nightfall_show_assets::prelude::*;
 use nightfall_showfile::ShowfileRevisionSelection;
 use nightfall_showfile_storage::{
-    Assets, BasedOn, Manifest, NewRevision, REVISIONS, ShowStorage, ShowStorageWriter,
+    Assets, BasedOn, Manifest, REVISIONS, RevisionContents, SaveParams, ShowStorage,
+    ShowStorageWriter,
 };
 
 use super::{
@@ -86,12 +87,14 @@ pub(super) fn publish_snapshot(
     validate_showfile_asset_versions(snapshot)?;
     storage
         .publish(
-            NewRevision {
+            RevisionContents {
                 snapshot: encoded.bytes(),
+                assets,
+            },
+            SaveParams {
                 showfile_version: snapshot.metadata.showfile_version,
                 nightfall_version: &snapshot.metadata.nightfall_version,
                 state_hash,
-                assets,
                 saved_at_ms: None,
                 based_on,
             },

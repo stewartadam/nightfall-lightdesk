@@ -31,7 +31,7 @@ use std::{
 use nightfall_show_assets::prelude::*;
 use nightfall_showfile::ShowfileMetadata;
 use nightfall_showfile_storage::{
-    Assets, NewRevision, ShowStorage, ShowStorageWriter, storable_name,
+    Assets, RevisionContents, SaveParams, ShowStorage, ShowStorageWriter, storable_name,
 };
 use serde::{Deserialize, Serialize};
 
@@ -449,12 +449,14 @@ fn store_old_save(writer: &mut ShowStorageWriter, folder: &Path) -> Result<(), S
         .map_or(UNKNOWN_STATE_HASH, |sidecar| sidecar.state_hash());
     writer
         .publish(
-            NewRevision {
+            RevisionContents {
                 snapshot: &snapshot,
+                assets,
+            },
+            SaveParams {
                 showfile_version: metadata.showfile_version,
                 nightfall_version: &metadata.nightfall_version,
                 state_hash,
-                assets,
                 saved_at_ms,
                 based_on: None,
             },

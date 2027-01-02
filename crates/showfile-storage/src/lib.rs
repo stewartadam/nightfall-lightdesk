@@ -37,8 +37,9 @@ mod store;
 
 pub use assets::{ASSETS, asset_file_name, file_digest, reader_digest, storable_name};
 pub use manifest::{
-    ASSETS_KEY, Asset, Assets, BasedOn, MANIFEST, Manifest, ManifestFields, NewRevision, NewerSave,
-    VERSION, check_names, read_folder_manifest, update_folder_manifest,
+    ASSETS_KEY, Asset, Assets, BasedOn, MANIFEST, Manifest, ManifestFields, NewerSave,
+    RevisionContents, SaveParams, VERSION, check_names, read_folder_manifest,
+    update_folder_manifest,
 };
 pub use revisions::{REVISIONS, SNAPSHOT, ShowStorage, ShowStorageWriter, valid_revision_id};
 pub use store::{AssetStore, LockedStore, Staged};

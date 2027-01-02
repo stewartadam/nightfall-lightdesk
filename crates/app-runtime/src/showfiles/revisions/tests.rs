@@ -10,7 +10,7 @@ use std::io::Write;
 
 use flate2::{Compression, write::GzEncoder};
 use nightfall_showfile::{CURRENT_SHOWFILE_VERSION, current_showfile_metadata};
-use nightfall_showfile_storage::{Assets, NewRevision, ShowStorageWriter};
+use nightfall_showfile_storage::{Assets, RevisionContents, SaveParams, ShowStorageWriter};
 
 use super::{decode, publish_snapshot};
 use crate::showfiles::{assets::missing_assets, snapshot::EncodedSnapshot};
@@ -19,12 +19,14 @@ use crate::showfiles::{assets::missing_assets, snapshot::EncodedSnapshot};
 fn save_raw(storage: &mut ShowStorageWriter, bytes: &[u8], schema: u32, assets: Assets) -> String {
     storage
         .publish(
-            NewRevision {
+            RevisionContents {
                 snapshot: bytes,
+                assets,
+            },
+            SaveParams {
                 showfile_version: schema,
                 nightfall_version: "0.1.0-alpha.2",
                 state_hash: "state",
-                assets,
                 saved_at_ms: None,
                 based_on: None,
             },

@@ -9,7 +9,7 @@
 use std::{ops::ControlFlow, path::PathBuf};
 
 use nightfall_showfile_storage::{
-    Assets, MANIFEST, NewRevision, REVISIONS, SNAPSHOT, ShowStorageWriter,
+    Assets, MANIFEST, REVISIONS, RevisionContents, SNAPSHOT, SaveParams, ShowStorageWriter,
 };
 
 use super::*;
@@ -27,12 +27,14 @@ fn store_save(show_dir: &Path, files: &[(&str, &[u8])], showfile_version: u32) -
     }
     writer
         .publish(
-            NewRevision {
+            RevisionContents {
                 snapshot: b"show data",
+                assets,
+            },
+            SaveParams {
                 showfile_version,
                 nightfall_version: "9.9.9",
                 state_hash: "state",
-                assets,
                 saved_at_ms: None,
                 based_on: None,
             },
