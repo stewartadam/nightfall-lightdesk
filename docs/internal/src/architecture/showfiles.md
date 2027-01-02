@@ -115,7 +115,15 @@ A conversion copies. The earlier saves become the show's first saves, the saved 
 
 The converted show is built in a staging folder beside the shows and gets its final name last. A conversion that was interrupted is offered again and finished by the next one. Entries that were already in the earlier layout's `trash/` move to `shows/trash/` unchanged, and restoring one of them converts it the same way.
 
-A conversion copies and hashes every file of every show, so it doesn't run as a command on the engine thread. The web UI starts it with `POST /api/showfiles/convert` and restores deleted shows with `POST /api/showfiles/trash/restore`, and both run on a blocking thread while the engine keeps running.
+A conversion copies and hashes every file of every show. The web UI starts it with `POST /api/v1/showfile-library/convert` and restores deleted shows with `POST /api/v1/showfile-library/deleted/{id}/restore`. Both run on a blocking thread. The ID selects one deletion. Send `{}` for its original name or `{"restore_as":"Tour"}` for another free name. A collision returns 409.
+
+### Show identity
+
+A name identifies a show within one library. The engine compares names without regard to case and preserves their spelling for display and export. Saving under another name makes a separate copy. The original keeps its history. A restored folder brings its own draft and revisions. The failover mirror lives in a separate folder and follows the running show's fingerprint, so a local show with the same name stays separate.
+
+UUID folders would keep links stable through renames. They would also require migrating existing folders, updating a separate display name safely across interrupted writes, and deciding which copy keeps the ID after a manual copy or import. No current client needs a permanent link through a rename. Keep existing folders and immutable revision manifests. Refresh the list after a name changes.
+
+Use `GET /api/v1/showfiles` for discovery and `GET /api/v1/showfiles/{name}` for the actual spelling of a single name. Only a 404 with code `showfile_not_found` means the name is available. The engine checks again on creation. Read recoverable draft metadata at `GET /api/v1/showfiles/{name}/revisions/draft`. A missing draft returns `{"draft":null}`. The draft never counts as the latest save.
 
 A computer that follows a primary as its failover backup stores the primary's show under `failover/`, so it never adds to or overwrites its own showfiles. Its draft, autosaves, and saves stay there while it runs that show, including after a takeover. Saving under a new name makes it one of the computer's own showfiles again. The show list, trash, imports, and saves always use the computer's own showfiles. [ADR 4](https://github.com/stewartadam/nightfall-lightdesk/blob/develop/docs/adr/0004-failover-primary-and-backup.md) records the failover design.
 
@@ -263,7 +271,9 @@ While the engine thread waits, DMX output continues with the latest frames.
 
 ## Validating a show before it opens
 
-Listing shows never reads their data, so the list is fast and damage is found when a show is about to open. Before the web UI sends a load command, it asks the engine to validate the show through `GET /api/showfiles/validate`. The validation runs on a blocking thread, not on the engine thread, so the show that is open keeps running. It answers with one JSON value per line: progress while it reads, then the result. The UI shows the progress once the validation has taken a moment.
+Listing shows never reads their data. Before sending a load command, the web UI calls `POST /api/v1/showfiles/{name}/validate`. Send `{}` for the latest save, `{"revision":"…"}` for one save or `{"draft":true}` for the working draft. Selecting both returns 422. Validation runs on a blocking thread while the open show keeps running. The response streams one JSON value per line with progress followed by a result or failure. The UI shows progress once validation has taken a moment.
+
+The browser and the backup both request a ZIP from `POST /api/v1/current-showfile/export`. The backup accepts only a live capture that includes all references.
 
 The validation compares the chosen save's snapshot and every file the save uses with the hashes in its manifest. For a draft, it validates the files the draft maps to `assets/`. It reports four kinds of findings, and the UI asks the operator what to do about each:
 

@@ -12,6 +12,8 @@ import {
   showfileRevisionsSync,
   writeShowfileRevisionSync,
 } from "../../scripts/showfile-storage.mjs";
+import { API_BASE } from "../lib/api-path";
+import { ShowfileProblemCode } from "../types";
 import { prepareFreshBackendShowfile } from "./backend-showfile";
 import { expect, type Page, test } from "./playwright-fixtures";
 import { waitForDockviewApp } from "./showfile-startup";
@@ -21,6 +23,54 @@ const SHOWFILE_FIXTURE_PATH =
 const OPEN_SHOW_NAME = "Main Stage";
 
 test.setTimeout(90_000);
+
+/** Collection operations must never shadow a real show, including a case variant. */
+test("show names and revision selectors dispatch independently", async ({
+  backendSlot,
+  request,
+}) => {
+  const base = `http://127.0.0.1:${backendSlot.backendPort}${API_BASE}/showfiles`;
+  const snapshot = readFileSync(SHOWFILE_FIXTURE_PATH, "utf8");
+  for (const name of [
+    "current",
+    "convert",
+    "trash",
+    "deleted",
+    "validate",
+    "Été #1 %?",
+  ]) {
+    writeShowfileRevisionSync(showDir(backendSlot.dataDir, name), snapshot);
+    const url = `${base}/${encodeURIComponent(name.toUpperCase())}`;
+    const metadata = await request.get(url);
+    expect(metadata.status()).toBe(200);
+    expect(await metadata.json()).toEqual({ name });
+    const draft = await request.get(`${url}/revisions/draft`);
+    expect(draft.headers()["cache-control"]).toBe("no-store");
+    expect(await draft.json()).toEqual({ draft: null });
+    const validation = await request.post(`${url}/validate`, { data: {} });
+    expect(validation.headers()["content-type"]).toBe("application/x-ndjson");
+    expect(
+      (await validation.text())
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line))
+        .at(-1).type,
+    ).toBe("result");
+  }
+  const conflict = await request.post(`${base}/current/validate`, {
+    data: { revision: "old", draft: true },
+  });
+  expect(conflict.status()).toBe(422);
+  expect((await conflict.json()).code).toBe("conflicting_selectors");
+  const absent = await request.get(`${base}/unused-name`);
+  expect(absent.status()).toBe(404);
+  expect((await absent.json()).code).toBe(ShowfileProblemCode.ShowfileNotFound);
+  const invalid = await request.get(`${base}/bad%2Fname`);
+  expect(invalid.status()).toBe(400);
+  expect((await invalid.json()).code).toBe(
+    ShowfileProblemCode.InvalidShowfileName,
+  );
+});
 
 /** Returns the folder of a show under the backend data root. */
 function showDir(dataRoot: string, name: string): string {
@@ -178,7 +228,12 @@ test("a missing file is listed and the show can open anyway", async ({
   const picker = await openPickerOnShow(page, "Club");
   let validations = 0;
   page.on("request", (request) => {
-    if (request.url().includes("/api/showfiles/validate")) validations += 1;
+    if (
+      request.method() === "POST" &&
+      request.url().includes(`${API_BASE}/showfiles/`) &&
+      request.url().endsWith("/validate")
+    )
+      validations += 1;
   });
   // A double click must not start a second validation next to the first.
   await picker

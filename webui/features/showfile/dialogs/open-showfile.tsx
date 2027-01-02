@@ -35,7 +35,7 @@ import { SearchPickerOption } from "../../../components/ui/search-picker";
 import Tooltip from "../../../components/ui/tooltip";
 import { Button } from "../../../components/ui/visual-language/button";
 import DeleteConfirmModal from "../../../components/widgets/delete-confirm-dialog";
-import { getBackendUrl } from "../../../lib/api";
+import { apiUrl } from "../../../lib/api";
 import { writeClipboardText } from "../../../lib/clipboard";
 import { CommandFailedError } from "../../../lib/command-result";
 import { getLogger } from "../../../lib/logger";
@@ -164,7 +164,7 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
     setError(undefined);
 
     try {
-      const response = await fetch(`${getBackendUrl()}/api/showfiles`, {
+      const response = await fetch(apiUrl("/showfiles"), {
         signal: controller.signal,
       });
       if (!response.ok) {

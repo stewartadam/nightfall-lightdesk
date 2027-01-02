@@ -7,6 +7,7 @@
  */
 
 import { expect, type Page, type Route } from "@playwright/test";
+import { API_BASE } from "../lib/api-path";
 import { disconnectEngine, escapeRegExp, waitForTestHooks } from "./app-hooks";
 
 export interface StartupShowfileOptions {
@@ -30,8 +31,8 @@ export async function routeShowfileDiscovery(
   draft: AvailableDraftFixture | null = null,
 ): Promise<void> {
   await Promise.all([
-    page.route("**/api/showfiles", handler),
-    page.route("**/api/showfiles/*/draft", async (route) => {
+    page.route(`**${API_BASE}/showfiles`, handler),
+    page.route(`**${API_BASE}/showfiles/*/revisions/draft`, async (route) => {
       await route.fulfill({
         contentType: "application/json",
         body: JSON.stringify({ draft }),

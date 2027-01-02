@@ -22,8 +22,8 @@ use jiff::ZonedDateTime;
 use serde::{Deserialize, Serialize};
 
 use super::paths::{
-    SHOWFILE_TRASH_DIR, free_showfile_name_in_root, showfile_folder_name, showfile_name_stem,
-    validate_new_showfile_name_in_root,
+    SHOWFILE_TRASH_DIR, existing_show_name, free_showfile_name_in_root, showfile_folder_name,
+    showfile_name_stem,
 };
 
 /// How long a deleted show stays recoverable before it is purged.
@@ -264,14 +264,21 @@ pub(super) fn trash_show_before_conversion(
 }
 
 /// Resolve an existing trash entry folder from an id supplied by a client.
-fn trash_entry_dir(root: &Path, entry_id: &str) -> Result<PathBuf, String> {
+fn trash_entry_dir(root: &Path, entry_id: &str) -> Result<PathBuf, RestoreError> {
     let mut components = Path::new(entry_id).components();
     let is_single_name = matches!(components.next(), Some(Component::Normal(_)))
         && components.next().is_none()
         && !entry_id.contains(['/', '\\']);
     let entry_dir = trash_root_dir(root).join(entry_id);
-    if !is_single_name || !entry_dir.join(SHOWFILE_TRASH_ENTRY_FILENAME).is_file() {
-        return Err(format!("deleted showfile not found: {entry_id}"));
+    if !is_single_name || entry_id.contains('\0') {
+        return Err(RestoreError::InvalidEntry);
+    }
+    if !entry_dir
+        .join(SHOWFILE_TRASH_ENTRY_FILENAME)
+        .try_exists()
+        .map_err(|error| error.to_string())?
+    {
+        return Err(RestoreError::MissingEntry);
     }
     Ok(entry_dir)
 }
@@ -288,8 +295,13 @@ fn read_trash_entry_metadata(entry_dir: &Path) -> Result<ShowfileTrashEntryMetad
 /// Why a deleted show could not be restored.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum RestoreError {
+    InvalidEntry,
+    MissingEntry,
     /// A show with the entry's name exists. `free_name` is the first numbered name nothing uses.
-    NameTaken { name: String, free_name: String },
+    NameTaken {
+        name: String,
+        free_name: String,
+    },
     /// Anything else, described for the operator.
     Other(String),
 }
@@ -304,6 +316,8 @@ impl std::fmt::Display for RestoreError {
                  this one as \"{free_name}\"."
             ),
             Self::Other(message) => formatter.write_str(message),
+            Self::InvalidEntry => formatter.write_str("Invalid deleted show identifier"),
+            Self::MissingEntry => formatter.write_str("Deleted show not found"),
         }
     }
 }
@@ -332,7 +346,7 @@ pub(super) fn restore_trashed_showfile_in_root(
     let metadata = read_trash_entry_metadata(&entry_dir)?;
     let original_name = showfile_name_stem(Some(&metadata.showfile_name))?;
     let showfile_name = showfile_name_stem(Some(restore_as.unwrap_or(&original_name)))?;
-    if validate_new_showfile_name_in_root(root, Some(&showfile_name)).is_err() {
+    if existing_show_name(root, Some(&showfile_name))?.is_some() {
         return Err(RestoreError::NameTaken {
             free_name: free_showfile_name_in_root(root, &original_name)?,
             name: showfile_name,

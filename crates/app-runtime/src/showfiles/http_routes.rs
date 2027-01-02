@@ -13,14 +13,14 @@ use std::ops::ControlFlow;
 use axum::{
     Json,
     body::Body,
-    extract::{Path as AxumPath, Query, Request},
+    extract::{Path as AxumPath, Request},
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
 use nightfall::prelude::is_board_image_asset;
 use nightfall_show_assets::prelude::*;
-use nightfall_websocket::prelude::HttpRouteRegistry;
+use nightfall_websocket::prelude::*;
 use tower_http::services::ServeFile;
 
 use super::{
@@ -34,18 +34,60 @@ use super::{
     validation::{ValidationTarget, validate_show},
 };
 
+/// Show library, revision and live export failures.
+#[typeshare::typeshare]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum ShowfileProblemCode {
+    #[serde(rename = "showfile_name_taken")]
+    ShowfileNameTaken,
+    #[serde(rename = "invalid_entry_id")]
+    InvalidEntryId,
+    #[serde(rename = "deleted_showfile_not_found")]
+    DeletedShowfileNotFound,
+    #[serde(rename = "conflicting_selectors")]
+    ConflictingSelectors,
+    #[serde(rename = "revision_not_found")]
+    RevisionNotFound,
+    #[serde(rename = "showfile_library_error")]
+    ShowfileLibraryError,
+    #[serde(rename = "invalid_showfile_name")]
+    InvalidShowfileName,
+    #[serde(rename = "showfile_not_found")]
+    ShowfileNotFound,
+    #[serde(rename = "capture_unavailable")]
+    CaptureUnavailable,
+    #[serde(rename = "data_unavailable")]
+    DataUnavailable,
+}
+
+impl nightfall_websocket::prelude::ProblemCode for ShowfileProblemCode {
+    /// Pair each public code with its only valid HTTP status.
+    fn status(&self) -> StatusCode {
+        match self {
+            Self::ShowfileNameTaken => StatusCode::CONFLICT,
+            Self::InvalidEntryId | Self::InvalidShowfileName => StatusCode::BAD_REQUEST,
+            Self::DeletedShowfileNotFound | Self::RevisionNotFound | Self::ShowfileNotFound => {
+                StatusCode::NOT_FOUND
+            }
+            Self::ConflictingSelectors => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::ShowfileLibraryError => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::CaptureUnavailable | Self::DataUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+        }
+    }
+}
+
 /// Register showfile-owned HTTP endpoints with the shared route registry.
 pub(crate) fn register_showfile_http_routes(registry: &mut HttpRouteRegistry) {
-    registry.register("/api/showfiles", get(list_available_showfiles));
-    registry.register("/api/showfiles/validate-new-name", get(validate_new_name));
-    registry.register("/api/showfiles/validate", get(validate_showfile));
-    registry.register("/api/showfiles/convert", post(convert_old_showfiles));
-    registry.register(
-        "/api/showfiles/trash/restore",
+    registry.register_api("/showfiles", get(list_available_showfiles));
+    registry.register_api("/showfiles/{name}", get(showfile_metadata));
+    registry.register_api("/showfiles/{name}/validate", post(validate_showfile));
+    registry.register_api("/showfile-library/convert", post(convert_old_showfiles));
+    registry.register_api(
+        "/showfile-library/deleted/{id}/restore",
         post(restore_deleted_showfile),
     );
-    registry.register(
-        "/api/showfiles/current/export",
+    registry.register_api(
+        nightfall_backup::SHOWFILE_EXPORT_PATH,
         post(export_current_showfile),
     );
     registry.register(
@@ -57,8 +99,8 @@ pub(crate) fn register_showfile_http_routes(registry: &mut HttpRouteRegistry) {
         "/api/showfiles/current/{*resource_path}",
         get(serve_current_showfile_resource),
     );
-    registry.register(
-        "/api/showfiles/{showfile_name}/draft",
+    registry.register_api(
+        "/showfiles/{name}/revisions/draft",
         get(get_available_showfile_draft),
     );
 }
@@ -76,12 +118,16 @@ async fn convert_old_showfiles() -> Response {
             }
             without_showfile_resource_cache(Json(report.outcome()).into_response())
         }
-        Ok(Err(error)) => showfile_resource_error(StatusCode::INTERNAL_SERVER_ERROR, error),
-        Err(error) => {
-            tracing::warn!(%error, "Showfile conversion task failed");
-            showfile_resource_error(StatusCode::INTERNAL_SERVER_ERROR, "Conversion failed")
-        }
+        Ok(Err(error)) => library_error(error).into_response(),
+        Err(error) => library_error(error).into_response(),
     }
+}
+
+/// Optional replacement name for the deleted entry selected by the URL.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RestoreOptions {
+    restore_as: Option<String>,
 }
 
 /// Restores a deleted show from its trash entry, under another name when one is given.
@@ -90,37 +136,49 @@ async fn convert_old_showfiles() -> Response {
 /// hashes its files, so this runs on a blocking thread and the engine keeps running. A name
 /// that another show uses answers with a conflict.
 async fn restore_deleted_showfile(
-    Json(restore): Json<nightfall_showfile::DeletedShowfileRestore>,
+    AxumPath(entry_id): AxumPath<String>,
+    Json(restore): Json<RestoreOptions>,
 ) -> Response {
+    use super::trash::RestoreError;
+    if let Some(name) = restore.restore_as.as_deref()
+        && let Err(problem) = check_name(name)
+    {
+        return problem.into_response();
+    }
     let result = tokio::task::spawn_blocking(move || {
         let root = showfile_library_root_path()?;
         super::trash::restore_trashed_showfile_in_root(
             &root,
-            &restore.entry_id,
+            &entry_id,
             restore.restore_as.as_deref(),
         )
     })
     .await;
     match result {
         Ok(Ok(_)) => without_showfile_resource_cache(StatusCode::NO_CONTENT.into_response()),
-        Ok(Err(error @ super::trash::RestoreError::NameTaken { .. })) => {
-            showfile_resource_error(StatusCode::CONFLICT, error.to_string())
+        Ok(Err(error @ RestoreError::NameTaken { .. })) => {
+            ApiProblem::new(ShowfileProblemCode::ShowfileNameTaken, error.to_string())
+                .into_response()
         }
-        Ok(Err(error)) => {
-            showfile_resource_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
-        }
-        Err(error) => {
-            tracing::warn!(%error, "Showfile restore task failed");
-            showfile_resource_error(StatusCode::INTERNAL_SERVER_ERROR, "Restore failed")
-        }
+        Ok(Err(RestoreError::InvalidEntry)) => ApiProblem::new(
+            ShowfileProblemCode::InvalidEntryId,
+            "Invalid deleted show identifier",
+        )
+        .into_response(),
+        Ok(Err(RestoreError::MissingEntry)) => ApiProblem::new(
+            ShowfileProblemCode::DeletedShowfileNotFound,
+            "Deleted show not found",
+        )
+        .into_response(),
+        Ok(Err(error)) => library_error(error).into_response(),
+        Err(error) => library_error(error).into_response(),
     }
 }
 
 /// What the client is about to open.
 #[derive(serde::Deserialize)]
-struct ShowfileValidationQuery {
-    /// Name of the show.
-    name: String,
+#[serde(deny_unknown_fields)]
+struct ValidationOptions {
     /// Name of one earlier save, as the list of shows gives it. The newest save is validated when
     /// this is left out.
     revision: Option<String>,
@@ -151,32 +209,50 @@ const VALIDATION_PROGRESS_STEP_BYTES: u64 = 4 * 1024 * 1024;
 ///
 /// The validation runs on a blocking thread, so the show that is open keeps running. It stops
 /// reading when the client ends the request.
-async fn validate_showfile(Query(query): Query<ShowfileValidationQuery>) -> Response {
-    let show_dir = match super::paths::library_showfile_dir_path(Some(&query.name)) {
-        Ok(show_dir) => show_dir,
-        Err(error) => return showfile_resource_error(StatusCode::BAD_REQUEST, error),
-    };
-    let target = match (query.draft, query.revision) {
-        (true, _) => ValidationTarget::Draft,
-        (false, Some(revision)) => {
-            let selection = nightfall_showfile::ShowfileRevisionSelection {
-                showfile_name: query.name.clone(),
-                revision_name: revision,
-            };
-            let id = super::revisions::resolve_showfile_revision_directory(&selection)
-                .ok()
-                .and_then(|path| Some(path.file_name()?.to_str()?.to_owned()));
-            match id {
-                Some(id) => ValidationTarget::Revision(id),
-                None => {
-                    return showfile_resource_error(
-                        StatusCode::NOT_FOUND,
-                        "This save is no longer available",
-                    );
+async fn validate_showfile(
+    AxumPath(name): AxumPath<String>,
+    Json(options): Json<ValidationOptions>,
+) -> Response {
+    if options.draft && options.revision.is_some() {
+        return ApiProblem::new(
+            ShowfileProblemCode::ConflictingSelectors,
+            "Choose a draft or a saved revision.",
+        )
+        .into_response();
+    }
+    let selection = tokio::task::spawn_blocking(move || {
+        let name = lookup_name(&name)?;
+        let show_dir =
+            super::paths::library_showfile_dir_path(Some(&name)).map_err(library_error)?;
+        let target = match (options.draft, options.revision) {
+            (true, _) => ValidationTarget::Draft,
+            (false, Some(revision)) => {
+                let selection = nightfall_showfile::ShowfileRevisionSelection {
+                    showfile_name: name,
+                    revision_name: revision,
+                };
+                let id = super::revisions::resolve_showfile_revision_directory(&selection)
+                    .ok()
+                    .and_then(|path| Some(path.file_name()?.to_str()?.to_owned()));
+                match id {
+                    Some(id) => ValidationTarget::Revision(id),
+                    None => {
+                        return Err(ApiProblem::new(
+                            ShowfileProblemCode::RevisionNotFound,
+                            "This save is no longer available",
+                        ));
+                    }
                 }
             }
-        }
-        (false, None) => ValidationTarget::Latest,
+            (false, None) => ValidationTarget::Latest,
+        };
+        Ok((show_dir, target))
+    })
+    .await;
+    let (show_dir, target) = match selection {
+        Ok(Ok(result)) => result,
+        Ok(Err(problem)) => return problem.into_response(),
+        Err(error) => return library_error(error).into_response(),
     };
     let (lines, receiver) = tokio::sync::mpsc::unbounded_channel::<ShowfileValidationLine>();
     tokio::task::spawn_blocking(move || {
@@ -215,18 +291,45 @@ async fn validate_showfile(Query(query): Query<ShowfileValidationQuery>) -> Resp
     )
 }
 
-/// Name proposed by the new-show dialog.
-#[derive(serde::Deserialize)]
-struct NewShowNameQuery {
-    name: String,
+/// Report library errors without exposing local paths to remote clients.
+fn library_error(error: impl std::fmt::Display) -> ApiProblem<ShowfileProblemCode> {
+    tracing::warn!(%error, "Showfile library operation failed, request refused");
+    ApiProblem::new(
+        ShowfileProblemCode::ShowfileLibraryError,
+        "Cannot access the show library.",
+    )
 }
 
-/// Report name conflicts before the dialog submits its independently validated creation command.
-async fn validate_new_name(Query(query): Query<NewShowNameQuery>) -> Response {
-    match super::paths::validate_new_showfile_name(Some(&query.name)) {
-        Ok(()) => without_showfile_resource_cache(StatusCode::NO_CONTENT.into_response()),
-        Err(error) => showfile_resource_error(StatusCode::CONFLICT, error),
+/// HTTP callers must select a name explicitly, including for the default show.
+fn check_name(name: &str) -> Result<(), ApiProblem<ShowfileProblemCode>> {
+    if name.trim().is_empty() || super::paths::showfile_name_stem(Some(name)).is_err() {
+        return Err(ApiProblem::new(
+            ShowfileProblemCode::InvalidShowfileName,
+            "Choose a valid show name.",
+        ));
     }
+    Ok(())
+}
+
+/// Resolve actual spelling on case-sensitive disks without opening any snapshots.
+fn lookup_name(name: &str) -> Result<String, ApiProblem<ShowfileProblemCode>> {
+    check_name(name)?;
+    let root = showfile_library_root_path().map_err(library_error)?;
+    super::paths::existing_show_name(&root, Some(name))
+        .map_err(library_error)?
+        .ok_or_else(|| ApiProblem::new(ShowfileProblemCode::ShowfileNotFound, "Show not found."))
+}
+
+/// A typed miss is the only positive indication that a new name is available.
+async fn showfile_metadata(
+    AxumPath(name): AxumPath<String>,
+) -> Result<Response, ApiProblem<ShowfileProblemCode>> {
+    let name = tokio::task::spawn_blocking(move || lookup_name(&name))
+        .await
+        .map_err(library_error)??;
+    Ok(without_showfile_resource_cache(
+        Json(serde_json::json!({"name":name})).into_response(),
+    ))
 }
 
 /// Requests a named live showfile copy without saving or changing the current show.
@@ -238,18 +341,26 @@ struct ShowfileExportRequest {
 
 /// Captures live engine state and streams a finalized ZIP with a separately loadable show directory.
 async fn export_current_showfile(Json(options): Json<ShowfileExportRequest>) -> Response {
-    if let Err(error) = super::paths::showfile_folder_name(Some(&options.name)) {
-        return showfile_resource_error(StatusCode::BAD_REQUEST, error);
+    if let Err(problem) = check_name(&options.name) {
+        return problem.into_response();
     }
     let capture = match crate::diagnostic_showfile::capture_showfile().await {
         Ok(capture) => capture,
-        Err(error) => return showfile_resource_error(StatusCode::SERVICE_UNAVAILABLE, error),
+        Err(error) => {
+            tracing::warn!(%error, "Cannot capture show, export unavailable");
+            return ApiProblem::new(
+                ShowfileProblemCode::CaptureUnavailable,
+                "No showfile is available to export.",
+            )
+            .into_response();
+        }
     };
     let Some(app_data) = nightfall::nightfall_data_dir() else {
-        return showfile_resource_error(
-            StatusCode::SERVICE_UNAVAILABLE,
+        return ApiProblem::new(
+            ShowfileProblemCode::DataUnavailable,
             "Application data directory unavailable",
-        );
+        )
+        .into_response();
     };
     let source = if capture.source == crate::diagnostic_showfile::LIVE_SOURCE {
         nightfall_backup::EXPORT_SOURCE_LIVE
@@ -289,11 +400,8 @@ async fn export_current_showfile(Json(options): Json<ShowfileExportRequest>) -> 
                     .expect("showfile export response should be valid"),
             )
         }
-        Ok(Err(error)) => showfile_resource_error(StatusCode::INTERNAL_SERVER_ERROR, error),
-        Err(error) => {
-            tracing::warn!(%error, "Showfile export task failed");
-            showfile_resource_error(StatusCode::INTERNAL_SERVER_ERROR, "Showfile export failed")
-        }
+        Ok(Err(error)) => library_error(error).into_response(),
+        Err(error) => library_error(error).into_response(),
     }
 }
 
@@ -430,42 +538,30 @@ async fn list_available_showfiles() -> Response {
     })
     .await
     {
-        Ok(Ok(response)) => Json(response).into_response(),
-        Ok(Err(error)) => {
-            tracing::warn!("Failed to list available showfiles: {}", error);
-            (StatusCode::INTERNAL_SERVER_ERROR, error).into_response()
-        }
-        Err(error) => {
-            tracing::warn!("Showfile listing task failed: {}", error);
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "showfile listing task failed",
-            )
-                .into_response()
-        }
+        Ok(Ok(response)) => without_showfile_resource_cache(Json(response).into_response()),
+        Ok(Err(error)) => library_error(error).into_response(),
+        Err(error) => library_error(error).into_response(),
     }
 }
 
 /// Return lightweight available-draft metadata for one requested showfile.
 async fn get_available_showfile_draft(AxumPath(showfile_name): AxumPath<String>) -> Response {
+    if let Err(problem) = check_name(&showfile_name) {
+        return problem.into_response();
+    }
     match tokio::task::spawn_blocking(move || {
-        showfile_library_root_path()
-            .and_then(|root| available_showfile_draft_for_name_in_root(&root, &showfile_name))
+        let root = showfile_library_root_path()?;
+        let Some(name) = super::paths::existing_show_name(&root, Some(&showfile_name))? else {
+            return Ok(None);
+        };
+        available_showfile_draft_for_name_in_root(&root, &name)
     })
     .await
     {
-        Ok(Ok(draft)) => Json(AvailableShowfileDraftResponse { draft }).into_response(),
-        Ok(Err(error)) => {
-            tracing::warn!("Failed to discover available showfile draft: {}", error);
-            (StatusCode::BAD_REQUEST, error).into_response()
-        }
-        Err(error) => {
-            tracing::warn!("Available showfile draft task failed: {}", error);
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "available showfile draft task failed",
-            )
-                .into_response()
-        }
+        Ok(Ok(draft)) => without_showfile_resource_cache(
+            Json(AvailableShowfileDraftResponse { draft }).into_response(),
+        ),
+        Ok(Err(error)) => library_error(error).into_response(),
+        Err(error) => library_error(error).into_response(),
     }
 }

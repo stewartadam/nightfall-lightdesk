@@ -14,6 +14,7 @@ import {
   HttpProblemCode,
   OriginProblemCode,
   PairingProblemCode,
+  ShowfileProblemCode,
 } from "../types";
 import { API_BASE } from "./api-path";
 import { isTauriRuntime } from "./tauri";
@@ -28,6 +29,7 @@ export function apiUrl(path: `/${string}`): string {
 
 /** The engine owns the wire values. Only recognize codes exported through Typeshare. */
 const problemCodes = [
+  ...Object.values(ShowfileProblemCode),
   ...Object.values(HttpProblemCode),
   ...Object.values(OriginProblemCode),
   ...Object.values(PairingProblemCode),

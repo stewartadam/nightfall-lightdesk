@@ -1428,7 +1428,10 @@ async fn download_show(
         "policy": "all_references",
     });
     let mut request = client
-        .post(format!("{base}{SHOWFILE_EXPORT_PATH}"))
+        .post(format!(
+            "{base}{}",
+            nightfall_websocket::routes::api_path(SHOWFILE_EXPORT_PATH)
+        ))
         .header(header::CONTENT_TYPE, "application/json")
         .body(body.to_string());
     if let Some(cookie) = cookie {
