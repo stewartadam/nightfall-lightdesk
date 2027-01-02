@@ -82,10 +82,22 @@ pub const EXPORT_SOURCE_STORED: &str = "stored";
 /// The live show a primary has open, identified by a hash of its contents.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShowfileRevision {
+    /// Stable source identity, even for identical snapshots or a rename.
+    pub showfile_id: nightfall::prelude::ShowfileId,
     /// Name of the open showfile, or `None` for the default showfile.
     pub showfile_name: Option<String>,
     /// Opaque content hash that changes whenever the show does.
     pub revision: String,
+}
+
+/// A peer must echo the captured show ID on a live export.
+pub const EXPORT_SHOW_ID_HEADER: &str = "x-showfile-id";
+
+impl ShowfileRevision {
+    /// A display name change alone does not require transferring the show again.
+    fn same_snapshot(&self, other: &Self) -> bool {
+        self.showfile_id == other.showfile_id && self.revision == other.revision
+    }
 }
 
 /// Where a backup's connection to its primary stands.
@@ -161,6 +173,8 @@ pub struct BackupState {
     pub link: BackupLinkStatus,
     /// Why the link is not synced, or why the role could not be stored.
     pub error: Option<String>,
+    /// Source identity confirmed by the last revision check.
+    pub showfile_id: Option<nightfall::prelude::ShowfileId>,
     /// Showfile the primary had open at the last sync.
     pub showfile_name: Option<String>,
     /// Unix time in milliseconds of the last show copied from the primary.
@@ -574,10 +588,7 @@ fn open_failover_show(state: &BackupState) -> Result<MirroredShowfileReady, Stri
 /// Records which show this host opened: the failover pair's show when it is stored in the
 /// failover folder, so continuing as the primary after a restart opens it again, or none for one
 /// of this computer's own showfiles.
-pub fn remember_open_show(name: Option<&str>, in_failover_folder: bool) {
-    let failover_show = in_failover_folder.then(|| FailoverShow {
-        name: name.map(str::to_string),
-    });
+pub fn remember_open_show(failover_show: Option<FailoverShow>) {
     let path = preferences::preferences_path();
     if preferences::current(path.as_deref()).0.failover_show == failover_show {
         return;
@@ -1102,6 +1113,7 @@ fn sync_backup_link(
         } else {
             None
         },
+        showfile_id: report.showfile_id,
         showfile_name: report.showfile_name,
         synced_at_ms: report.synced_at_ms,
         latency_ms: if state.is_backup() {

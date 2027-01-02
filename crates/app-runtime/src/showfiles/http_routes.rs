@@ -239,6 +239,8 @@ async fn validate_new_name(Query(query): Query<NewShowNameQuery>) -> Response {
 /// Requests a named live showfile copy without saving or changing the current show.
 #[derive(serde::Deserialize)]
 struct ShowfileExportRequest {
+    /// A peer must never install a different show under the requested revision.
+    expected_id: Option<nightfall::prelude::ShowfileId>,
     name: String,
     policy: super::export::ShowfileExportPolicy,
 }
@@ -252,6 +254,13 @@ async fn export_current_showfile(Json(options): Json<ShowfileExportRequest>) -> 
         Ok(capture) => capture,
         Err(error) => return showfile_resource_error(StatusCode::SERVICE_UNAVAILABLE, error),
     };
+    let captured_id = capture.showfile_id;
+    if options.expected_id.is_some() && options.expected_id != captured_id {
+        return showfile_resource_error(
+            StatusCode::CONFLICT,
+            "The live show changed before export.",
+        );
+    }
     let Some(app_data) = nightfall::nightfall_data_dir() else {
         return showfile_resource_error(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -283,8 +292,12 @@ async fn export_current_showfile(Json(options): Json<ShowfileExportRequest>) -> 
         Ok(Ok((file, warnings))) => {
             let file = tokio::fs::File::from_std(file.into_file());
             let stream = tokio_util::io::ReaderStream::new(file);
+            let mut response = Response::builder();
+            if let Some(id) = captured_id {
+                response = response.header(nightfall_backup::EXPORT_SHOW_ID_HEADER, id.to_string());
+            }
             without_showfile_resource_cache(
-                Response::builder()
+                response
                     .header(header::CONTENT_TYPE, "application/zip")
                     .header(
                         header::CONTENT_DISPOSITION,

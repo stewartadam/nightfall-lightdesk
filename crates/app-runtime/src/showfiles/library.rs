@@ -113,6 +113,29 @@ impl ShowManifest {
     }
 }
 
+/// Track the source identity in the isolated failover root. A name-only update
+/// must not replace the mirror or the draft made after a takeover.
+pub(crate) fn record_mirror(id: ShowfileId, name: Option<&str>) -> Result<PathBuf, String> {
+    let root = nightfall::failover_data_dir().ok_or("Missing failover directory.")?;
+    let path = root.join(folder(id));
+    let name = showfile_name_stem(name)?;
+    if let Some(existing) = ShowManifest::read(&path)? {
+        if existing.id != id {
+            return Err("The mirror has a different identity.".into());
+        }
+        if existing.name == name {
+            return Ok(path);
+        }
+    }
+    ShowManifest {
+        format_version: VERSION,
+        id,
+        name,
+    }
+    .write(&path)?;
+    Ok(path)
+}
+
 /// A physical folder, including copies which cannot be addressed by ID alone.
 pub(super) struct Entry {
     pub show: ShowManifest,

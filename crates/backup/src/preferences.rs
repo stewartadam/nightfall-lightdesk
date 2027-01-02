@@ -47,6 +47,8 @@ pub(crate) struct BackupPreferences {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[typeshare::typeshare]
 pub struct FailoverShow {
+    /// Stable identity shared with the primary.
+    pub id: nightfall::prelude::ShowfileId,
     /// Name the show is open under, or `None` for the default showfile.
     pub name: Option<String>,
 }
@@ -54,10 +56,7 @@ pub struct FailoverShow {
 impl FailoverShow {
     /// Returns the show's folder name, as the failover folder stores it.
     pub(crate) fn folder_name(&self) -> String {
-        format!(
-            "{}.nightfall-show",
-            self.name.as_deref().unwrap_or("default")
-        )
+        format!("{}.nightfall-show", self.id)
     }
 }
 
@@ -174,6 +173,7 @@ mod tests {
             backup_peer: Some("192.0.2.11:3000".into()),
             auto_take_over: false,
             failover_show: Some(FailoverShow {
+                id: nightfall::prelude::ShowfileId::allocate(),
                 name: Some("Tour".into()),
             }),
         };

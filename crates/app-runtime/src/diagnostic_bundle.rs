@@ -346,6 +346,7 @@ mod tests {
                 Some(DiagnosticShowfile {
                     snapshot,
                     showfile_name: None,
+                    showfile_id: None,
                     asset_root: source.clone(),
                     source: "current engine state",
                 }),
@@ -390,6 +391,7 @@ mod tests {
             Some(DiagnosticShowfile {
                 snapshot,
                 showfile_name: None,
+                showfile_id: None,
                 asset_root: source.to_owned(),
                 source: "current engine state",
             }),

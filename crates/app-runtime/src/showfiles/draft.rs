@@ -221,7 +221,17 @@ pub(super) fn prepare_showfile_session(
     };
     validate_showfile_asset_versions(&snapshot)?;
     super::paths::select_show_storage_for_source(source_dir);
-    let saved_dir = super::paths::session_folder(source_dir, showfile_name)?;
+    // An external snapshot always starts an independent show. Keep its checkout
+    // private until the last name check, even when the source has a manifest.
+    let (saved_dir, staging) = match super::paths::session_folder(source_dir, showfile_name)? {
+        Some(folder) => (folder, None),
+        None => {
+            super::paths::validate_new_showfile_name(showfile_name)?;
+            let root = super::paths::showfile_library_root_path()?;
+            let temp = tempfile::tempdir_in(&root).map_err(|error| error.to_string())?;
+            (temp.path().to_owned(), Some((root, temp)))
+        }
+    };
     let draft_dir = super::paths::draft_dir_in_show(&saved_dir);
     if paths_refer_to_same_file(source_dir, &draft_dir) {
         if let Err(error) =
@@ -251,20 +261,29 @@ pub(super) fn prepare_showfile_session(
             super::manifest::set_draft_base_revision(&temp, &id)?;
         }
         replace_showfile_dir_with_temp(&temp, &draft_dir)?;
-        nightfall::set_active_show_data_dir(draft_dir);
-        return Ok(snapshot);
+    } else {
+        let saved_hash = read_showfile_snapshot_from_path(&saved_dir)
+            .and_then(|saved| hash_showfile_snapshot_with_metadata(&saved, &saved.metadata))
+            .ok();
+        replace_working_draft_from_source(
+            showfile_name,
+            draft_dir,
+            source_dir,
+            &snapshot,
+            source_hash,
+            saved_hash,
+        )?;
     }
-    let saved_hash = read_showfile_snapshot_from_path(&saved_dir)
-        .and_then(|saved| hash_showfile_snapshot_with_metadata(&saved, &saved.metadata))
-        .ok();
-    replace_working_draft_from_source(
-        showfile_name,
-        draft_dir,
-        source_dir,
-        &snapshot,
-        source_hash,
-        saved_hash,
-    )?;
+    let folder = if let Some((root, temp)) = staging {
+        super::library::Library::open(&root)?.publish(
+            temp.path(),
+            &super::paths::showfile_name_stem(showfile_name)?,
+            None,
+        )?
+    } else {
+        saved_dir
+    };
+    nightfall::set_active_show_data_dir(super::paths::draft_dir_in_show(&folder));
     Ok(snapshot)
 }
 
@@ -291,10 +310,7 @@ fn replace_working_draft_from_source(
         source_hash,
         based_on_hash,
     )?;
-    replace_showfile_dir_with_temp(&temp_dir, &draft_dir)?;
-    nightfall::set_active_show_data_dir(draft_dir);
-
-    Ok(())
+    replace_showfile_dir_with_temp(&temp_dir, &draft_dir)
 }
 
 /// Save a draft for the target showfile if current state differs from the clean baseline.

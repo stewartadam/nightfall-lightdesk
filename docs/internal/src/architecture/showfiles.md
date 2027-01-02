@@ -51,7 +51,8 @@ Every local show has a UUID. Its root manifest holds the ID, the display name an
       .writer                               lock held while files or saves change
     trash/<entry>/                          deleted shows, kept for 7 days
   failover/
-    <showfile-name>.nightfall-show/         a failover pair's show
+    <uuid>.nightfall-show/                  a failover pair's show
+      manifest.json                         source identity and display name
       mirror/                               the primary's show as last received
       draft/                                working draft once this computer runs the show
   fixtures/  objects/  fx-modules/          installed libraries shared by all shows
@@ -64,6 +65,8 @@ The engine checks all IDs before repairing a folder name. If two folders claim o
 The picker sends the UUID when you select a draft, an earlier save or the latest save. The browser stores the ID from the engine's confirmation. If the show no longer exists, startup shows the picker even if another show has the same name. Save As creates a separate show with a new ID.
 
 For two shows with the same name, use Rename to give one a free name. For two folders with the same ID, choose Import as copy beside the copied folder. This gives that folder a new ID and name. The original keeps its identity. Neither operation changes the saved revisions.
+
+A backup compares both the primary's show ID and the live fingerprint. A name change updates the mirror's label without a new transfer. When either the identity or the contents change, the backup requests a live archive for the expected ID and verifies the ID returned with the capture. Save As gives the backup its own local show and leaves the mirror in place.
 
 A show folder holds everything that belongs to the show: its saves, the files they use, and the working draft. A new show gets its folder when it is created, with a draft and no saves yet.
 
