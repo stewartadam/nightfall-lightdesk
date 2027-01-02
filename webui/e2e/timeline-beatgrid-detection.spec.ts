@@ -7,6 +7,7 @@
  */
 
 import { createSampleWav } from "../../scripts/browser-demo-audio.mjs";
+import { API_BASE } from "../lib/api-path";
 
 import { prepareFreshBackendShowfile } from "./backend-showfile";
 import { expect, type Page, test } from "./playwright-fixtures";
@@ -510,7 +511,7 @@ test("beatgrid detection proposal can be rejected, applied, and used for ruler s
       exact: true,
     });
     await settings.getByRole("tab", { name: "Editors", exact: true }).click();
-    const modelUrl = `http://127.0.0.1:${backendSlot.backendPort}/api/beat-detection/model`;
+    const modelUrl = `http://127.0.0.1:${backendSlot.backendPort}${API_BASE}/content/beat-detection/status`;
     await expect
       .poll(async () => {
         const response = await page.request.get(modelUrl);

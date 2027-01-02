@@ -18,7 +18,7 @@ import {
   DialogFooter,
 } from "../../components/ui/dialog";
 import { Button } from "../../components/ui/visual-language/button";
-import { getBackendUrl } from "../../lib/api";
+import { apiUrl, decodeApiProblem } from "../../lib/api";
 import { createEffect } from "../../lib/solid-compat";
 
 interface ModelStatus {
@@ -73,22 +73,33 @@ export function createBeatModelDownload() {
 
   /** Read or update model installation state without allowing stale requests to reopen a dialog. */
   const refresh = async (
-    method = "GET",
+    action: "status" | "download" | "cancel" | "remove" = "status",
     requestGeneration = generation,
-    resource = "",
   ) => {
     clearTimeout(timer);
     setBusy(true);
     try {
       const response = await fetch(
-        `${getBackendUrl()}/api/beat-detection/model${resource}`,
-        { method, cache: "no-store" },
+        apiUrl(
+          action === "remove"
+            ? "/content/beat-detection"
+            : `/content/beat-detection/${action}`,
+        ),
+        {
+          method:
+            action === "remove"
+              ? "DELETE"
+              : action === "status"
+                ? "GET"
+                : "POST",
+          cache: "no-store",
+        },
       );
       if (!response.ok)
         throw new Error(
           response.status === 404
             ? "Beat detection downloads are unavailable on this backend."
-            : (await response.text()) ||
+            : (await decodeApiProblem(response))?.detail ||
                 "Could not contact the model download service.",
         );
       const next = (await response.json()) as ModelStatus;
@@ -116,7 +127,10 @@ export function createBeatModelDownload() {
           "deleting",
         ].includes(next.phase)
       ) {
-        timer = setTimeout(() => void refresh("GET", requestGeneration), 500);
+        timer = setTimeout(
+          () => void refresh("status", requestGeneration),
+          500,
+        );
       }
     } catch (failure) {
       if (requestGeneration === generation) {
@@ -144,7 +158,7 @@ export function createBeatModelDownload() {
     const phase = status()?.phase;
     if (busy() || !phase || !["missing", "failed", "cancelled"].includes(phase))
       return;
-    void refresh("POST");
+    void refresh("download");
   };
 
   /** Render availability, explicit consent, transfer controls, and the complete local license notice. */
@@ -257,7 +271,7 @@ export function createBeatModelDownload() {
       <DialogFooter>
         <DialogCancelButton>Close</DialogCancelButton>
         <Show when={status()?.phase === "downloading"}>
-          <Button disabled={busy()} onClick={() => void refresh("DELETE")}>
+          <Button disabled={busy()} onClick={() => void refresh("cancel")}>
             Cancel download
           </Button>
         </Show>
@@ -271,7 +285,7 @@ export function createBeatModelDownload() {
             ref={downloadButton}
             variant="primary"
             disabled={busy()}
-            onClick={() => void refresh("POST")}
+            onClick={() => void refresh("download")}
           >
             {status()?.phase === "missing" ? "Download" : "Retry download"}
           </Button>
@@ -300,6 +314,6 @@ export function createBeatModelDownload() {
     refresh,
     close,
     /** Remove cached weights independently of transfer cancellation. */
-    remove: () => refresh("DELETE", generation, "/cache"),
+    remove: () => refresh("remove"),
   };
 }

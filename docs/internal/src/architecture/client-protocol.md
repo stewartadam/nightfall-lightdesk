@@ -57,7 +57,7 @@ The server answers these routes:
 | `/api/v1/mvr/import`, `/api/v1/mvr/export/preview` and `/api/v1/mvr/export` | `mvr-import` | POST a multipart file with its original name for import. POST for an export preview, then download the reviewed selection by session. |
 | `/api/v1/gdtf-share/...` | `gdtf-share` | Read account status with GET. Only the local operator can POST to account/sign-in and account/sign-out. GET fixtures/updates checks the active library and show alongside fixture search, matching and installs. |
 | `/api/backup/...` and `/api/public/backup/...` | `app-runtime` | Primary and backup pairing, live state, forwarded commands, host status, and step-down and leave requests. |
-| `/api/diagnostics/export`, `/api/telemetry/client-error`, `/api/beat-detection/model...` | `app-runtime` | Diagnostics, client error reports, and the beat detection model. |
+| `/api/v1/diagnostics/export`, `/api/v1/telemetry/errors/report`, `/api/v1/content/beat-detection` | `app-runtime` | Local diagnostic ZIPs and consent-controlled client error reports. For beat detection, GET status, POST download or cancel, and DELETE the content to remove installed files. |
 | Any other path | Host | The built web UI, when the host supplies it. Release desktop builds do, so a phone can load the UI from the backend port. |
 
 Domain plugins register their HTTP routes in `HttpRouteRegistry` while the world builds. Routes capture state of their own world, so each new world replaces the previous world's routes. Large or file-shaped data, such as meshes, audio, and exports, goes over HTTP. Everything else goes over the websocket.
