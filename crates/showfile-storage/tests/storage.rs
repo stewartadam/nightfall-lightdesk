@@ -13,7 +13,7 @@ use std::{
 };
 
 use nightfall_showfile_storage::{
-    Asset, Assets, NewRevision, ShowStorage, ShowStorageWriter, reader_digest,
+    Asset, Assets, RevisionContents, SaveParams, ShowStorage, ShowStorageWriter, reader_digest,
 };
 
 /// Name one stored file as the show's only track.
@@ -29,12 +29,14 @@ fn save(
     keep: u32,
 ) -> io::Result<String> {
     storage.publish(
-        NewRevision {
+        RevisionContents {
             snapshot: bytes,
+            assets,
+        },
+        SaveParams {
             showfile_version: 32,
             nightfall_version: "current",
             state_hash: "state",
-            assets,
             saved_at_ms: None,
             based_on: None,
         },
@@ -164,12 +166,14 @@ fn a_save_that_fails_its_check_is_not_published() -> io::Result<()> {
     let kept = save(&mut h, b"one", Assets::new(), 1)?;
     let second = save(&mut h, b"two", Assets::new(), 1)?;
     let failed = h.publish(
-        NewRevision {
+        RevisionContents {
             snapshot: b"bad",
+            assets: Assets::new(),
+        },
+        SaveParams {
             showfile_version: 32,
             nightfall_version: "current",
             state_hash: "state",
-            assets: Assets::new(),
             saved_at_ms: None,
             based_on: None,
         },

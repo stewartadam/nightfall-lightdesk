@@ -83,18 +83,20 @@ pub struct BasedOn {
     pub revision: String,
 }
 
-/// What a new save consists of.
-pub struct NewRevision<'a> {
-    /// Compressed snapshot to store.
-    pub snapshot: &'a [u8],
+/// The state and file references a draft and a save can share.
+pub struct RevisionContents<T> {
+    pub snapshot: T,
+    pub assets: Assets,
+}
+
+/// Metadata supplied when publishing a save. Storage assigns its sequence and identity.
+pub struct SaveParams<'a> {
     /// Showfile schema version of the snapshot.
     pub showfile_version: u32,
     /// Nightfall version that is saving.
     pub nightfall_version: &'a str,
     /// Label of the show state the snapshot holds.
     pub state_hash: &'a str,
-    /// Stored assets the snapshot uses.
-    pub assets: Assets,
     /// The save this one is made from, if any.
     pub based_on: Option<BasedOn>,
     /// When the state was saved, in milliseconds since the Unix epoch, for a save that was made
