@@ -160,17 +160,22 @@ pub(super) fn list_available_showfiles_in_root(
 }
 
 /// Discover the recoverable draft for one exact identity, independent of the display name.
+#[cfg(test)]
 pub(super) fn available_showfile_draft_in_root(
     root: &Path,
     id: nightfall::prelude::ShowfileId,
 ) -> Result<Option<AvailableShowfileDraft>, String> {
     let library = super::library::Library::open(root)?;
     let entry = library.by_id(id)?;
-    available_showfile_draft_from_dir(
-        &entry.show.name,
-        &entry.path,
-        saved_show(&entry.path).as_ref(),
-    )
+    available_showfile_draft(&entry.show.name, &entry.path)
+}
+
+/// Read draft metadata for the folder already resolved by the HTTP handler.
+pub(super) fn available_showfile_draft(
+    name: &str,
+    path: &Path,
+) -> Result<Option<AvailableShowfileDraft>, String> {
+    available_showfile_draft_from_dir(name, path, saved_show(path).as_ref())
 }
 
 /// Return draft metadata for a show folder when its draft holds more than the newest save.

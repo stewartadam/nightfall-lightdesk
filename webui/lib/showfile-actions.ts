@@ -7,9 +7,10 @@
  */
 
 import type * as types from "../types";
-import { getBackendUrl } from "./api";
+import { apiUrl, decodeApiProblem } from "./api";
 import { requireCommandSuccess } from "./command-result";
 import { commandClient } from "./engine-commands";
+import { showfileSegment } from "./showfile-api";
 
 export { promptForNewShowfile } from "./new-showfile-name-prompt";
 
@@ -121,16 +122,18 @@ export async function repairShowfile(
  * instead of through a command, so the engine keeps running while it lasts.
  */
 async function postShowfileRequest(
-  path: string,
+  path: `/${string}`,
   body?: unknown,
 ): Promise<Response> {
-  const response = await fetch(`${getBackendUrl()}${path}`, {
+  const response = await fetch(apiUrl(path), {
     method: "POST",
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) {
-    throw new Error((await response.text()) || `HTTP ${response.status}`);
+    throw new Error(
+      (await decodeApiProblem(response))?.detail || `HTTP ${response.status}`,
+    );
   }
   return response;
 }
@@ -143,11 +146,12 @@ export async function restoreDeletedShowfileAndAwait(
   trashEntryId: string,
   restoreAs?: string,
 ): Promise<void> {
-  const restore: types.DeletedShowfileRestore = {
-    entry_id: trashEntryId,
-    restore_as: restoreAs,
-  };
-  await postShowfileRequest("/api/showfiles/trash/restore", restore);
+  await postShowfileRequest(
+    `/showfiles/deleted/${showfileSegment(trashEntryId)}/restore`,
+    {
+      restore_as: restoreAs,
+    },
+  );
 }
 
 /** What a conversion of the shows of an earlier version did. */
@@ -164,7 +168,7 @@ export interface ShowfileConversionOutcome {
  * conversion could not run at all.
  */
 export async function convertOldShowfilesAndAwait(): Promise<ShowfileConversionOutcome> {
-  const response = await postShowfileRequest("/api/showfiles/convert");
+  const response = await postShowfileRequest("/showfiles/convert");
   return (await response.json()) as ShowfileConversionOutcome;
 }
 

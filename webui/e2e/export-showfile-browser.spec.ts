@@ -13,6 +13,8 @@ import {
   libraryShowSync,
   readShowfileJsonSync,
 } from "../../scripts/showfile-storage.mjs";
+import { API_BASE } from "../lib/api-path";
+import { HttpProblemCode } from "../types";
 import { prepareFreshBackendShowfile } from "./backend-showfile";
 import { expect, test } from "./playwright-fixtures";
 import { waitForDockviewApp } from "./showfile-startup";
@@ -20,12 +22,17 @@ import { waitForDockviewApp } from "./showfile-startup";
 /** Browser downloads use the real headless backend, preserve unsaved state, and package selected assets. */
 test("downloads a live showfile ZIP from the browser footer menu", async ({
   page,
+  request,
   backendSlot,
 }, testInfo) => {
   const exportName = "Tour-20260906-010203";
   await prepareFreshBackendShowfile(backendSlot.backendPort);
   await page.goto("/?e2e=1");
   await waitForDockviewApp(page);
+  const previousId = await page.evaluate(() =>
+    localStorage.getItem("nightfall.currentShowfileId"),
+  );
+  expect(previousId).toBeTruthy();
   const created = await page.evaluate(() =>
     (window as any).appStores.sendAndAwait({
       module: "ShowfileCommand",
@@ -37,6 +44,19 @@ test("downloads a live showfile ZIP from the browser footer menu", async ({
   );
   expect(created.outcome.type).toBe("Succeeded");
   await waitForDockviewApp(page);
+  // The primary switched shows after a backup read its revision.
+  const stale = await request.post(
+    `http://127.0.0.1:${backendSlot.backendPort}${API_BASE}/showfiles/current/export`,
+    {
+      data: {
+        name: "Earlier",
+        expected_id: previousId,
+        policy: "all_references",
+      },
+    },
+  );
+  expect(stale.status()).toBe(409);
+  expect((await stale.json()).code).toBe("showfile_conflict");
   await page.clock.setFixedTime(
     await page.evaluate(() => new Date(2026, 8, 6, 1, 2, 3).getTime()),
   );
@@ -53,27 +73,31 @@ test("downloads a live showfile ZIP from the browser footer menu", async ({
     }),
   );
   expect(result.outcome.type).toBe("Succeeded");
-  await page.locator("button[title='Menu']").click();
-  const menuItems = await page.getByRole("button").allTextContents();
-  expect(menuItems.findIndex((text) => text.trim() === "Export Showfile")).toBe(
-    menuItems.findIndex((text) => text.includes("Save Showfile")) + 1,
-  );
-  await page
-    .getByRole("button", { name: "Export Showfile", exact: true })
-    .click();
   const dialog = page.getByRole("dialog", {
     name: "Export Showfile",
     exact: true,
   });
-  await dialog.getByLabel("Export name").fill("Tour.nightfall-show");
-  await expect(
-    dialog.getByText("Download a ZIP", { exact: false }),
-  ).toBeVisible();
+  /** Each successful download closes the dialog, so start a fresh export for each policy. */
+  async function openExport() {
+    await page.locator("button[title='Menu']").click();
+    const menuItems = await page.getByRole("button").allTextContents();
+    expect(
+      menuItems.findIndex((text) => text.trim() === "Export Showfile"),
+    ).toBe(menuItems.findIndex((text) => text.includes("Save Showfile")) + 1);
+    await page
+      .getByRole("button", { name: "Export Showfile", exact: true })
+      .click();
+    await dialog.getByLabel("Export name").fill("Tour.nightfall-show");
+    await expect(
+      dialog.getByText("Download a ZIP", { exact: false }),
+    ).toBeVisible();
+  }
   for (const [label, policy] of [
     ["Showfile only", "showfile_only"],
     ["Showfile references", "showfile_references"],
     ["All references", "all_references"],
   ]) {
+    await openExport();
     await dialog.getByRole("radio", { name: label, exact: true }).check();
     const downloaded = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download Showfile" }).click();
@@ -103,15 +127,14 @@ test("downloads a live showfile ZIP from the browser footer menu", async ({
       policy !== "showfile_only",
     );
     expect(entries).not.toContain("export-warnings.json");
-    await expect(dialog.getByRole("status")).toContainText(
-      `Download started: ${exportName}.nightfall-show.zip`,
-    );
+    await expect(dialog).toBeHidden();
     expect(readShowfileJsonSync(join(source, "showfile.json"))).toBe(before);
   }
   await page.screenshot({
     path: testInfo.outputPath("browser-export-complete.png"),
   });
   symlinkSync("missing-file", join(source, "omitted-link"));
+  await openExport();
   const warningDownload = page.waitForEvent("download");
   await dialog.getByRole("button", { name: "Download Showfile" }).click();
   const warningZip = testInfo.outputPath("warnings.zip");
@@ -123,13 +146,14 @@ test("downloads a live showfile ZIP from the browser footer menu", async ({
   );
   expect(warnings).toHaveLength(1);
   expect(warnings[0]).toContain("Symbolic link omitted:");
-  await expect(dialog.getByRole("status")).toContainText(
-    "1 export warning(s).",
-  );
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Showfile exported with warnings")).toBeVisible();
+  await expect(
+    page.getByText("1 export warning(s).", { exact: false }),
+  ).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath("browser-export-warnings.png"),
   });
-  await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Open command palette" }).click();
   await page
     .getByPlaceholder("Type a command or search...")
@@ -149,7 +173,7 @@ test("browser export reports backend failures and can retry", async ({
 }, testInfo) => {
   await prepareFreshBackendShowfile(backendSlot.backendPort);
   const invalid = await request.post(
-    `http://127.0.0.1:${backendSlot.backendPort}/api/showfiles/current/export`,
+    `http://127.0.0.1:${backendSlot.backendPort}${API_BASE}/showfiles/current/export`,
     {
       data: { name: "../outside", policy: "showfile_only" },
     },
@@ -165,8 +189,17 @@ test("browser export reports backend failures and can retry", async ({
     name: "Export Showfile",
     exact: true,
   });
-  await page.route("**/api/showfiles/current/export", (route) =>
-    route.fulfill({ status: 503, body: "No showfile is available to export" }),
+  await page.route(`**${API_BASE}/showfiles/current/export`, (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "application/problem+json",
+      json: {
+        status: 503,
+        title: "Service Unavailable",
+        code: HttpProblemCode.ServiceUnavailable,
+        detail: "No showfile is available to export",
+      },
+    }),
   );
   await dialog.getByRole("button", { name: "Download Showfile" }).click();
   await expect(dialog.getByRole("alert")).toContainText(
@@ -182,10 +215,10 @@ test("browser export reports backend failures and can retry", async ({
   await page.screenshot({
     path: testInfo.outputPath("browser-export-error.png"),
   });
-  await page.unroute("**/api/showfiles/current/export");
+  await page.unroute(`**${API_BASE}/showfiles/current/export`);
   const downloaded = page.waitForEvent("download");
   await dialog.getByRole("button", { name: "Download Showfile" }).click();
   await downloaded;
   await expect(dialog.getByRole("alert")).toHaveCount(0);
-  await expect(dialog.getByRole("status")).toContainText("Download started:");
+  await expect(dialog).toBeHidden();
 });

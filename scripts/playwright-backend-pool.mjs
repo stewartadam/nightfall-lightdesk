@@ -18,6 +18,7 @@ import {
 } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
+import { API_BASE } from "../webui/lib/api-path.ts";
 import { clonePlaywrightDataDir } from "./nightfall-test-data-dir.mjs";
 import { terminateRegisteredProcesses } from "./owned-process.mjs";
 
@@ -338,7 +339,7 @@ export async function startPlaywrightTestBackend({
       registryPath,
       scriptName: "run-playwright-backend.mjs",
       timeoutMs: 180_000,
-      url: `http://127.0.0.1:${workerSlot.backendPort}/api/showfiles`,
+      url: `http://127.0.0.1:${workerSlot.backendPort}${API_BASE}/showfiles`,
     });
     return {
       ...workerSlot,

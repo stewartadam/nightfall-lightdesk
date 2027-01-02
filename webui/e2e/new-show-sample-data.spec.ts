@@ -213,6 +213,8 @@ test("new show optionally includes standalone sample data", async ({
       // Keep the beatgrid controls visible outside the compact toolbar's overflow menu.
       api.getPanel(panelId)?.api.maximize();
       api.getPanel(panelId)?.focus();
+      // The narrow split moves BPM controls into the toolbar overflow.
+      api.getPanel(panelId)?.api.maximize();
     }, timeline.identifiers.uid);
     await expect(
       page.getByRole("switch", { name: "Use beatgrid" }),

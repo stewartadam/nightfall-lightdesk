@@ -6,7 +6,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { getBackendUrl } from "./api";
+import { decodeApiProblem } from "./api";
+import { showfileUrl } from "./showfile-api";
 
 /** One asset of a show that is missing or no longer has its saved contents. */
 export interface ShowfileAssetProblem {
@@ -75,15 +76,19 @@ export async function validateShowfile(
   onProgress: (progress: ShowfileValidationProgress) => void,
   signal?: AbortSignal,
 ): Promise<ShowfileValidation> {
-  const query = new URLSearchParams({ id: target.id });
-  if (target.revision) query.set("revision", target.revision);
-  if (target.draft) query.set("draft", "true");
-  const response = await fetch(
-    `${getBackendUrl()}/api/showfiles/validate?${query}`,
-    { signal },
-  );
+  const response = await fetch(showfileUrl(target.id, "/validate"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      revision: target.revision,
+      draft: target.draft || undefined,
+    }),
+    signal,
+  });
   if (!response.ok || !response.body) {
-    throw new Error((await response.text()) || `HTTP ${response.status}`);
+    throw new Error(
+      (await decodeApiProblem(response))?.detail || `HTTP ${response.status}`,
+    );
   }
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffered = "";

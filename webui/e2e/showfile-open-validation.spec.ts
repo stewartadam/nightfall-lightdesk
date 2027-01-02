@@ -6,6 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -13,6 +14,8 @@ import {
   showfileRevisionsSync,
   writeShowfileRevisionSync,
 } from "../../scripts/showfile-storage.mjs";
+import { API_BASE } from "../lib/api-path";
+import { ShowfileProblemCode } from "../types";
 import { prepareFreshBackendShowfile } from "./backend-showfile";
 import { expect, type Page, test } from "./playwright-fixtures";
 import { waitForDockviewApp } from "./showfile-startup";
@@ -22,6 +25,64 @@ const SHOWFILE_FIXTURE_PATH =
 const OPEN_SHOW_NAME = "Main Stage";
 
 test.setTimeout(90_000);
+
+/** Collection operations must never shadow a real show, including a case variant. */
+test("show names and revision selectors dispatch independently", async ({
+  backendSlot,
+  request,
+}) => {
+  const base = `http://127.0.0.1:${backendSlot.backendPort}${API_BASE}/showfiles`;
+  const snapshot = readFileSync(SHOWFILE_FIXTURE_PATH, "utf8");
+  let url = "";
+  for (const name of [
+    "current",
+    "convert",
+    "trash",
+    "deleted",
+    "validate",
+    "Été #1 %?",
+  ]) {
+    const folder = createLibraryShowSync(backendSlot.dataDir, name);
+    writeShowfileRevisionSync(folder, snapshot);
+    const { id } = JSON.parse(
+      readFileSync(join(folder, "manifest.json"), "utf8"),
+    );
+    url = `${base}/${id}`;
+    const taken = await request.post(`${base}/availability`, {
+      data: { name: name.toUpperCase() },
+    });
+    expect(await taken.json()).toMatchObject({ available: false });
+    const metadata = await request.get(url);
+    expect(metadata.status()).toBe(200);
+    expect(await metadata.json()).toEqual({ id, name });
+    const draft = await request.get(`${url}/revisions/draft`);
+    expect(draft.headers()["cache-control"]).toBe("no-store");
+    expect(await draft.json()).toEqual({ draft: null });
+    const validation = await request.post(`${url}/validate`, { data: {} });
+    expect(validation.headers()["content-type"]).toBe("application/x-ndjson");
+    expect(
+      (await validation.text())
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line))
+        .at(-1).type,
+    ).toBe("result");
+  }
+  const conflict = await request.post(`${url}/validate`, {
+    data: { revision: "old", draft: true },
+  });
+  expect(conflict.status()).toBe(422);
+  expect((await conflict.json()).code).toBe("conflicting_selectors");
+  const absent = await request.get(`${base}/${randomUUID()}`);
+  expect(absent.status()).toBe(404);
+  expect((await absent.json()).code).toBe(ShowfileProblemCode.ShowfileNotFound);
+  const invalid = await request.get(`${base}/bad-id`);
+  expect(invalid.status()).toBe(400);
+  const free = await request.post(`${base}/availability`, {
+    data: { name: "Unclaimed" },
+  });
+  expect(await free.json()).toMatchObject({ available: true });
+});
 
 /** Starts the app on a fresh show saved as "Main Stage", so messages can name the open show. */
 async function openAppOnMainStage(page: Page, backendPort: number) {
@@ -174,7 +235,12 @@ test("a missing file is listed and the show can open anyway", async ({
   const picker = await openPickerOnShow(page, "Club");
   let validations = 0;
   page.on("request", (request) => {
-    if (request.url().includes("/api/showfiles/validate")) validations += 1;
+    if (
+      request.method() === "POST" &&
+      request.url().includes(`${API_BASE}/showfiles/`) &&
+      request.url().endsWith("/validate")
+    )
+      validations += 1;
   });
   // A double click must not start a second validation next to the first.
   await picker

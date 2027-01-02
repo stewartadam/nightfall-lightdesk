@@ -258,14 +258,21 @@ pub(super) fn trash_show_before_conversion(
 }
 
 /// Resolve an existing trash entry folder from an id supplied by a client.
-fn trash_entry_dir(root: &Path, entry_id: &str) -> Result<PathBuf, String> {
+fn trash_entry_dir(root: &Path, entry_id: &str) -> Result<PathBuf, RestoreError> {
     let mut components = Path::new(entry_id).components();
     let is_single_name = matches!(components.next(), Some(Component::Normal(_)))
         && components.next().is_none()
         && !entry_id.contains(['/', '\\']);
     let entry_dir = trash_root_dir(root).join(entry_id);
-    if !is_single_name || !entry_dir.join(SHOWFILE_TRASH_ENTRY_FILENAME).is_file() {
-        return Err(format!("deleted showfile not found: {entry_id}"));
+    if !is_single_name || entry_id.contains('\0') {
+        return Err(RestoreError::InvalidEntry);
+    }
+    if !entry_dir
+        .join(SHOWFILE_TRASH_ENTRY_FILENAME)
+        .try_exists()
+        .map_err(|error| error.to_string())?
+    {
+        return Err(RestoreError::MissingEntry);
     }
     Ok(entry_dir)
 }
@@ -282,8 +289,13 @@ fn read_trash_entry_metadata(entry_dir: &Path) -> Result<ShowfileTrashEntryMetad
 /// Why a deleted show could not be restored.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum RestoreError {
+    InvalidEntry,
+    MissingEntry,
     /// A show with the entry's name exists. `free_name` is the first numbered name nothing uses.
-    NameTaken { name: String, free_name: String },
+    NameTaken {
+        name: String,
+        free_name: String,
+    },
     /// Anything else, described for the operator.
     Other(String),
 }
@@ -298,6 +310,8 @@ impl std::fmt::Display for RestoreError {
                  this one as \"{free_name}\"."
             ),
             Self::Other(message) => formatter.write_str(message),
+            Self::InvalidEntry => formatter.write_str("Invalid deleted show identifier"),
+            Self::MissingEntry => formatter.write_str("Deleted show not found"),
         }
     }
 }

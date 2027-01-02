@@ -6,6 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+import { API_BASE } from "../lib/api-path";
 import { expect, test } from "./playwright-fixtures";
 import { waitForDockviewApp } from "./showfile-startup";
 
@@ -50,7 +51,7 @@ test("desktop startup can access a backend on another origin", async ({
     };
   }, backendSlot.backendPort);
 
-  const discovery = page.waitForResponse(`${backendUrl}/api/showfiles`);
+  const discovery = page.waitForResponse(`${backendUrl}${API_BASE}/showfiles`);
   await page.goto("/?e2e=1");
   expect((await discovery).status()).toBe(200);
   const picker = page.getByRole("dialog", { name: "Open Showfile" });
@@ -63,31 +64,34 @@ test("desktop startup can access a backend on another origin", async ({
   await waitForDockviewApp(page, { createIfMissing: true });
   await expect(page.getByTestId("startup-splash")).toBeHidden();
 
-  const results = await page.evaluate(async (baseUrl) => {
-    const draft = await fetch(
-      `${baseUrl}/api/showfiles/${localStorage.getItem("nightfall.currentShowfileId")}/draft`,
-    );
-    const draftBody = await draft.json();
-    // The snapshot is decoded from gzip and always returned whole, so ranged
-    // reads target a plain file that every saved showfile carries.
-    const resource = await fetch(
-      `${baseUrl}/api/showfiles/current/manifest.json`,
-      {
-        headers: { Range: "bytes=0-31" },
-      },
-    );
-    const missing = await fetch(
-      `${baseUrl}/api/showfiles/current/missing-resource`,
-    );
-    return {
-      draftStatus: draft.status,
-      hasDraftMetadata: "draft" in draftBody,
-      resourceStatus: resource.status,
-      contentRange: resource.headers.get("Content-Range"),
-      resourceLength: (await resource.arrayBuffer()).byteLength,
-      missingStatus: missing.status,
-    };
-  }, backendUrl);
+  const results = await page.evaluate(
+    async ({ baseUrl, api }) => {
+      const draft = await fetch(
+        `${baseUrl}${api}/showfiles/${localStorage.getItem("nightfall.currentShowfileId")}/revisions/draft`,
+      );
+      const draftBody = await draft.json();
+      // The snapshot is decoded from gzip and always returned whole, so ranged
+      // reads target a plain file that every saved showfile carries.
+      const resource = await fetch(
+        `${baseUrl}/api/showfiles/current/manifest.json`,
+        {
+          headers: { Range: "bytes=0-31" },
+        },
+      );
+      const missing = await fetch(
+        `${baseUrl}/api/showfiles/current/missing-resource`,
+      );
+      return {
+        draftStatus: draft.status,
+        hasDraftMetadata: "draft" in draftBody,
+        resourceStatus: resource.status,
+        contentRange: resource.headers.get("Content-Range"),
+        resourceLength: (await resource.arrayBuffer()).byteLength,
+        missingStatus: missing.status,
+      };
+    },
+    { baseUrl: backendUrl, api: API_BASE },
+  );
   expect(results).toEqual({
     draftStatus: 200,
     hasDraftMetadata: true,
@@ -102,7 +106,7 @@ test("desktop startup can access a backend on another origin", async ({
     "tauri://localhost",
     "http://tauri.localhost",
   ]) {
-    const response = await request.get(`${backendUrl}/api/showfiles`, {
+    const response = await request.get(`${backendUrl}${API_BASE}/showfiles`, {
       headers: { Origin: origin },
     });
     expect(response.status()).toBe(200);
