@@ -35,7 +35,13 @@ Tables commonly offer search, filters, and a column-visibility menu. If an objec
 
 Use the application menu's **Save Showfile** action. **Open Showfile** opens the **Showfiles** dialog, which lists saved shows and their available revisions and drafts. Saving records the show; saving a layout alone does not save fixture programming.
 
-If startup offers to resume unsaved work, **Load Draft** restores the draft and **Keep Saved** discards it in favor of the saved show, and **Manage showfiles** opens the showfile picker to create or open a different show. Read the show name and timestamps before choosing. A backup revision can be opened from the showfile picker; use a named save such as `save recovered-show` if you want to preserve the current version too.
+When Nightfall asks **Resume your work?**, check the show name and timestamps before choosing.
+
+- **Load Draft** restores your unsaved edits and leaves the saved version unchanged.
+- **Keep Saved** opens the saved version. Once it opens, you lose any edits that were only in the draft. Cancelling validation leaves the draft untouched. If Nightfall detects a damaged save, choose **Open draft** in the warning. If the load fails and you return to the recovery prompt, choose **Load Draft**.
+- **Manage showfiles** opens the picker so you can create or open another show.
+
+To keep both versions, load the draft and save it under a new name, for example `save recovered-show`. You can also open earlier saves in the showfile picker.
 
 Before a show opens, Nightfall validates its saved files. For a large show this can take a while, and **Open anyway** opens the show without waiting. If the latest save is damaged, a message offers the save before it. If audio, images, or other files the show uses are missing or have changed, the message lists the files, and **Open anyway** opens the show so that you can replace them.
 

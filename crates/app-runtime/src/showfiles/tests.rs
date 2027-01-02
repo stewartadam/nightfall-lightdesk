@@ -822,6 +822,11 @@ fn saved_baseline_matches_draft_revision_and_discovery() {
     nightfall::set_nightfall_data_dir(None);
 }
 
+/// Open a session for storage tests that inspect its snapshot without building a world.
+fn prepare_showfile_session(source: &Path, name: Option<&str>) -> Result<ShowfileSnapshot, String> {
+    activate_showfile_session(source, name, Ok)
+}
+
 /// Mount an empty data folder for one test and return its lock and folder.
 fn managed_show_fixture() -> (std::sync::MutexGuard<'static, ()>, tempfile::TempDir) {
     let guard = crate::process_config_lock()
@@ -1327,6 +1332,65 @@ fn save_records_the_save_it_is_based_on() {
     assert_ne!(third, second);
     assert_eq!(based_on.as_deref(), Some(first.as_str()));
 
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// A failure after checkout must restore the draft and leave the previous show's assets mounted.
+#[test]
+fn failed_saved_show_activation_preserves_the_recovery_draft() {
+    let (_guard, root) = managed_show_fixture();
+    let mut snapshot = collect_snapshot(&mut setup_world());
+    let saved = save_managed_show("Tour", &snapshot);
+    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    snapshot.cues.push(Cue {
+        identifiers: identifiers(1, "Unsaved balcony lights"),
+        ..Default::default()
+    });
+    let hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata).unwrap();
+    write_showfile_snapshot_with_manifest_to_dir(&snapshot, &draft, hash, None).unwrap();
+    let asset = draft.join("lighting-notes.txt");
+    std::fs::write(&asset, "Balcony on cue 1").unwrap();
+    let active = root.path().join("other-show");
+    nightfall::set_active_show_data_dir(active.clone());
+
+    // The save is readable, but the staged world cannot run the load system.
+    let mut staged = setup_world();
+    staged.remove_resource::<PendingCommandBuffer>();
+    let error = load_showfile_into_world(&mut staged, Some("Tour"), saved.clone()).unwrap_err();
+    assert!(
+        error.contains("failed to run showfile load system"),
+        "{error}"
+    );
+    let recovered = read_showfile_snapshot_from_path(&draft).unwrap();
+    assert_eq!(recovered.cues, snapshot.cues);
+    assert_eq!(std::fs::read_to_string(&asset).unwrap(), "Balcony on cue 1");
+    assert_eq!(nightfall::active_show_data_dir(), Some(active));
+
+    load_showfile_into_world(&mut setup_world(), Some("Tour"), saved).unwrap();
+    assert!(!asset.exists());
+    assert!(
+        read_showfile_snapshot_from_path(&draft)
+            .unwrap()
+            .cues
+            .is_empty()
+    );
+    assert_eq!(nightfall::active_show_data_dir(), Some(draft));
+    nightfall::clear_active_show_data_dir();
+    nightfall::set_nightfall_data_dir(None);
+}
+
+/// A failed baseline calculation must not leave a new draft for a show that had none.
+#[test]
+fn failed_saved_show_baseline_removes_the_rejected_checkout() {
+    let (_guard, _root) = managed_show_fixture();
+    let saved = showfile_dir_path(Some("Tour")).unwrap();
+    store_test_revision(&saved, &collect_snapshot(&mut setup_world()));
+    let mut staged = setup_world();
+    staged.remove_resource::<ShowfileCleanSnapshotHash>();
+    let error = load_showfile_into_world(&mut staged, Some("Tour"), saved).unwrap_err();
+    assert!(error.contains("clean hash resource is missing"), "{error}");
+    assert!(!showfile_draft_dir_path(Some("Tour")).unwrap().exists());
     nightfall::clear_active_show_data_dir();
     nightfall::set_nightfall_data_dir(None);
 }

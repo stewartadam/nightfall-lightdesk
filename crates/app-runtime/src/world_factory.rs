@@ -174,12 +174,7 @@ impl WorldFactory {
                 crate::showfiles::load_showfile_into_world(
                     bevy_app.world_mut(),
                     name.as_deref(),
-                    source.clone(),
-                )?;
-                crate::showfiles::refresh_clean_snapshot_hash_after_showfile_bootstrap(
-                    bevy_app.world_mut(),
-                    name.as_deref(),
-                    &source,
+                    source,
                 )?;
                 bevy_app.insert_state(AppState::Ready);
                 Ok(())

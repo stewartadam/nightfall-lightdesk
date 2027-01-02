@@ -88,8 +88,13 @@ function askForConversion(
 }
 
 /** Fetches the shows the backend can open, with what waits in the trash or for conversion. */
-async function fetchAvailableShowfiles(): Promise<AvailableShowfilesResponse> {
-  const response = await fetch(`${getBackendUrl()}/api/showfiles`);
+export async function fetchAvailableShowfiles(
+  signal?: AbortSignal,
+): Promise<AvailableShowfilesResponse> {
+  const response = await fetch(`${getBackendUrl()}/api/showfiles`, {
+    cache: "no-store",
+    signal,
+  });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return (await response.json()) as AvailableShowfilesResponse;
 }

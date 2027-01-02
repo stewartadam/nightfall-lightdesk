@@ -8,7 +8,11 @@
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { writeShowfileRevisionSync } from "../../scripts/showfile-storage.mjs";
+import {
+  readDraftShowfileJsonSync,
+  showfileRevisionsSync,
+  writeShowfileRevisionSync,
+} from "../../scripts/showfile-storage.mjs";
 import { prepareFreshBackendShowfile } from "./backend-showfile";
 import { expect, type Page, test } from "./playwright-fixtures";
 
@@ -101,6 +105,154 @@ test("loads the app shell after choosing a real startup draft", async ({
   await dialog.getByRole("button", { name: "Load Draft" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.locator("button[title='Menu']")).toBeVisible();
+});
+
+/** Wait for the shell to finish loading and for the splash to uncover the show. */
+async function waitForShowToOpen(page: Page): Promise<void> {
+  await expect(page.getByTestId("startup-splash")).toHaveCount(0, {
+    timeout: 30_000,
+  });
+  await expect(page.locator("button[title='Menu']")).toBeVisible();
+}
+
+/** A damaged save must leave the original draft available to the same recovery prompt. */
+test("Keep Saved preserves draft-only edits when the saved show is corrupt", async ({
+  backendSlot,
+  page,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  const seed = seedStartupDraft(backendSlot.dataDir, "evening-show");
+  const draft = JSON.parse(readDraftShowfileJsonSync(seed.savedDir));
+  const group = draft.groups[0].identifiers;
+  group.label = "Unsaved balcony lights";
+  const original = JSON.stringify(draft);
+  writeFileSync(join(seed.draftDir, SHOWFILE_SNAPSHOT_FILENAME), original);
+  await setStartupShowfile(page, seed.name);
+  await page.goto("/?startup:draftRecovery=true");
+  const dialog = page.getByRole("dialog", {
+    name: `Resume your work on ${seed.name}?`,
+  });
+  await expect(dialog).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("recovery.png"),
+    animations: "disabled",
+  });
+
+  // Damage the save after the real validation passes so activation itself must fail.
+  const [save] = showfileRevisionsSync(seed.savedDir);
+  await page.route(
+    `**/api/showfiles/validate?name=${seed.name}`,
+    async (route) => {
+      const response = await route.fetch();
+      writeFileSync(join(save.dir, "showfile.json.gz"), "damaged save");
+      await route.fulfill({ response });
+    },
+  );
+  const [discovery] = await Promise.all([
+    page.waitForResponse("**/api/showfiles", { timeout: 20_000 }),
+    dialog.getByRole("button", { name: "Keep Saved" }).click(),
+  ]);
+  expect(discovery.ok()).toBe(true);
+  await expect(dialog.getByRole("document").getByRole("alert")).toContainText(
+    "Choose Load Draft to recover your edits.",
+  );
+  const loadDraft = dialog.getByRole("button", { name: "Load Draft" });
+  await expect(loadDraft).toBeEnabled();
+  await page.screenshot({
+    path: testInfo.outputPath("saved-load-failed.png"),
+    animations: "disabled",
+  });
+  expect(readDraftShowfileJsonSync(seed.savedDir)).toBe(original);
+  await loadDraft.click();
+  await waitForShowToOpen(page);
+  await expect(
+    page.getByText(group.label, { exact: true }).first(),
+  ).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("draft-loaded.png"),
+    animations: "disabled",
+  });
+});
+
+/** Cancel leaves the draft untouched. Only a completed Keep Saved replaces its edits. */
+test("cancelling Keep Saved preserves edits until a successful retry", async ({
+  backendSlot,
+  page,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  const seed = seedStartupDraft(backendSlot.dataDir, "encore");
+  const original = readDraftShowfileJsonSync(seed.savedDir);
+  // A missing file gives the operator a real choice to cancel before activation.
+  writeShowfileRevisionSync(
+    seed.savedDir,
+    readFileSync(SHOWFILE_FIXTURE_PATH, "utf8"),
+    {
+      "timeline-audio/intro.mp3": {
+        file: "intro-0a1b2c3d.mp3",
+        sha256: "0a1b2c3d".padEnd(64, "0"),
+      },
+    },
+  );
+  await setStartupShowfile(page, seed.name);
+  await page.goto("/?startup:draftRecovery=true");
+  const prompt = page.getByRole("dialog", {
+    name: `Resume your work on ${seed.name}?`,
+  });
+  const saved = prompt.getByRole("button", { name: "Keep Saved" });
+  const warning = page.getByRole("dialog", {
+    name: `A file of ${seed.name} is missing or damaged`,
+  });
+  await saved.click();
+  await expect(warning).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("cancel-warning.png"),
+    animations: "disabled",
+  });
+  await warning.getByRole("button", { name: "Cancel" }).click();
+  await expect(warning).toBeHidden();
+  await expect(
+    prompt.getByRole("button", { name: "Load Draft" }),
+  ).toBeEnabled();
+  expect(readDraftShowfileJsonSync(seed.savedDir)).toBe(original);
+
+  await saved.click();
+  await warning.getByRole("button", { name: "Open anyway" }).click();
+  await waitForShowToOpen(page);
+  const current = JSON.parse(readDraftShowfileJsonSync(seed.savedDir));
+  expect(current.settings.programming.auto_select).toBe(
+    !JSON.parse(original).settings.programming.auto_select,
+  );
+});
+
+/** Opening a saved version through the picker replaces the draft with the saved settings. */
+test("the startup picker replaces the draft on a successful saved load", async ({
+  backendSlot,
+  page,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  const seed = seedStartupDraft(backendSlot.dataDir, "matinee");
+  const original = JSON.parse(readDraftShowfileJsonSync(seed.savedDir));
+  await setStartupShowfile(page, seed.name);
+  await page.goto("/?startup:draftRecovery=true");
+  await page.getByRole("button", { name: "Manage showfiles" }).click();
+  const picker = page.getByRole("dialog", { name: "Open Showfile" });
+  await picker
+    .getByRole("button", { name: `Show revisions for ${seed.name}` })
+    .click();
+  const saved = picker.getByRole("button", {
+    name: `Revert to saved showfile ${seed.name}`,
+  });
+  await expect(saved).toContainText("Replaces draft on open");
+  await page.screenshot({
+    path: testInfo.outputPath("revert.png"),
+    animations: "disabled",
+  });
+  await saved.click();
+  await waitForShowToOpen(page);
+  const current = JSON.parse(readDraftShowfileJsonSync(seed.savedDir));
+  expect(current.settings.programming.auto_select).toBe(
+    !original.settings.programming.auto_select,
+  );
 });
 
 /** Verifies an already-Ready backend world cannot complete a newly requested swap or hide its failure prompt. */

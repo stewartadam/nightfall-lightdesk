@@ -72,7 +72,7 @@ pub(crate) use conversion::convert_library_unattended;
 use draft::normalize_clean_snapshot_hash_metadata;
 pub(crate) use draft::{DraftSaveOutcome, OpenShowDraft};
 use draft::{
-    prepare_showfile_session, prepare_working_draft_for_save, remove_draft_showfile,
+    activate_showfile_session, prepare_working_draft_for_save, remove_draft_showfile,
     replace_working_draft_with_saved_snapshot, save_initial_draft_showfile_snapshot,
 };
 pub use draft_status::DraftSaveStatus;

@@ -555,17 +555,21 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
                                     ? `Revert to saved showfile ${showfile.name}`
                                     : `Open saved showfile ${showfile.name}`
                                 }
+                                aria-description={
+                                  showfile.draft
+                                    ? "Replaces draft on open"
+                                    : undefined
+                                }
                                 disabled={Boolean(showfileLoadError(showfile))}
                                 onClick={() =>
                                   void openSelection({
                                     type: "showfile",
                                     name: showfile.name,
-                                    discardDraft: Boolean(showfile.draft),
                                   })
                                 }
                               >
                                 <div class="flex w-full min-w-0 flex-wrap items-center justify-between gap-1">
-                                  <span class="inline-flex shrink-0 items-center gap-2 text-xs text-gray-100">
+                                  <span class="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-100">
                                     <span>
                                       {formatModifiedTime(
                                         modifiedTimeMs(showfile),
@@ -574,6 +578,9 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
                                     <Badge tone="success" uppercase>
                                       Saved
                                     </Badge>
+                                    <Show when={showfile.draft}>
+                                      <span>Replaces draft on open</span>
+                                    </Show>
                                   </span>
                                   <span class="min-w-0 basis-48 grow truncate text-right font-mono text-[11px] text-gray-400">
                                     {savedShowfileRevisionName(showfile)}

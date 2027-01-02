@@ -13,16 +13,20 @@ import {
   confirmShowfileOpen,
   OpenShowfileModal,
 } from "../../../features/showfile";
+import { CommandFailedError } from "../../../lib/command-result";
 import { markResyncPending } from "../../../lib/engine-runtime";
 import { getLogger } from "../../../lib/logger";
 import {
-  discardDraftShowfileAndAwait,
   loadDraftShowfileAndAwait,
   loadShowfileNameAndAwait,
   loadShowfileRevisionAndAwait,
   newShowfileAndAwait,
   type OpenShowfileSelection,
 } from "../../../lib/showfile-actions";
+import {
+  type StartupDraftRecovery,
+  selectStartupDraftRecovery,
+} from "../../../lib/showfile-startup";
 import { createEffect } from "../../../lib/solid-compat";
 import { useStore } from "../../../lib/use-nanostore";
 import {
@@ -31,6 +35,7 @@ import {
 } from "../../../state/app-lifecycle";
 import {
   continueStartupAsPrimary,
+  fetchAvailableShowfiles,
   finishStartupConversion,
   startupConversion,
 } from "./controller";
@@ -51,6 +56,49 @@ import { StartupSplashTransition } from "./splash";
 export { StartupController } from "./controller";
 
 const log = getLogger(import.meta.url);
+
+/** Recheck the prompted show's versions after a load fails, keeping the original error. */
+async function restoreStartupPrompt(
+  previous: StartupDraftRecovery | null,
+  error: unknown,
+  savedShowName?: string,
+): Promise<void> {
+  log.warn("Could not open the show. Returning to the startup prompt.", error);
+  const loading = appLifecycle.get();
+  let recovery = previous;
+  if (previous) {
+    try {
+      const { showfiles } = await fetchAvailableShowfiles(
+        AbortSignal.timeout(RECOVERY_COMMAND_TIMEOUT_MS),
+      );
+      recovery = selectStartupDraftRecovery(showfiles, previous.showfileName);
+    } catch (discoveryError) {
+      log.warn(
+        "Could not refresh showfiles. Keeping the previous recovery choices.",
+        discoveryError,
+      );
+    }
+    // A new backend session may have taken over while discovery was running.
+    if (appLifecycle.get() !== loading) return;
+  }
+  const message =
+    error instanceof Error ? error.message : "Could not open the show.";
+  if (!recovery) {
+    transitionAppLifecycle({ type: "showfile-prompt", recoveryError: message });
+    return;
+  }
+  const canRecover =
+    recovery.hasDraft &&
+    recovery.showfileName === savedShowName &&
+    error instanceof CommandFailedError;
+  transitionAppLifecycle({
+    type: "draft-prompt",
+    draftRecovery: recovery,
+    recoveryError: canRecover
+      ? `The saved show could not open. Choose Load Draft to recover your edits. (${message})`
+      : message,
+  });
+}
 
 interface StartupOverlapsProps {
   /** Keeps the startup splash visible while the interactive shell finishes loading. */
@@ -119,52 +167,26 @@ export function StartupOverlaps(props: StartupOverlapsProps) {
       await waitForBackendReady(RECOVERY_COMMAND_TIMEOUT_MS);
       transitionAppLifecycle({ type: "interactive" });
     } catch (error) {
-      log.warn("failed to load startup draft showfile", error);
-      transitionAppLifecycle({
-        type: "draft-prompt",
-        draftRecovery: draft,
-        recoveryError:
-          error instanceof Error
-            ? error.message
-            : "Failed to load startup draft showfile",
-      });
+      await restoreStartupPrompt(draft, error);
     }
   };
 
-  /** Reloads canonical saved state after discarding the prompted draft. */
+  /** Let the engine replace the draft only when it can open the saved show. */
   const keepSaved = async () => {
     const draft = appLifecycle.get().draftRecovery;
     if (!draft?.hasSavedSnapshot) return;
-    const validated = await confirmValidatedStartupChoice({
+    const selection = {
       type: "showfile",
       name: draft.showfileName,
-      discardDraft: draft.hasDraft,
-    });
-    if (!validated) return;
+    } as const;
+    if (!(await confirmValidatedStartupChoice(selection))) return;
 
     transitionAppLifecycle({ type: "loading-saved" });
     try {
-      await waitForBackendConnection(RECOVERY_COMMAND_TIMEOUT_MS);
-      if (draft.hasDraft)
-        await discardDraftShowfileAndAwait(draft.showfileName);
-      await waitForBackendConnection(RECOVERY_COMMAND_TIMEOUT_MS);
-      markResyncPending();
-      await waitForStartupWorldSwapCommand(
-        loadShowfileNameAndAwait(draft.showfileName),
-        RECOVERY_COMMAND_TIMEOUT_MS,
-        draft.showfileName,
-      );
+      await loadStartupShowfileSelection(selection);
       transitionAppLifecycle({ type: "interactive" });
     } catch (error) {
-      log.warn("failed to keep saved startup showfile", error);
-      transitionAppLifecycle({
-        type: "draft-prompt",
-        draftRecovery: draft,
-        recoveryError:
-          error instanceof Error
-            ? error.message
-            : "Failed to keep saved startup showfile",
-      });
+      await restoreStartupPrompt(draft, error, selection.name);
     }
   };
 
@@ -216,10 +238,6 @@ export function StartupOverlaps(props: StartupOverlapsProps) {
       return;
     }
 
-    if (selection.discardDraft) {
-      await waitForBackendConnection(RECOVERY_COMMAND_TIMEOUT_MS);
-      await discardDraftShowfileAndAwait(selection.name);
-    }
     await waitForBackendConnection(RECOVERY_COMMAND_TIMEOUT_MS);
     markResyncPending();
     await waitForStartupWorldSwapCommand(
@@ -240,25 +258,11 @@ export function StartupOverlaps(props: StartupOverlapsProps) {
       await loadStartupShowfileSelection(selection);
       transitionAppLifecycle({ type: "interactive" });
     } catch (error) {
-      log.warn("failed to open startup showfile selection", error);
-      if (!draft) {
-        transitionAppLifecycle({
-          type: "showfile-prompt",
-          recoveryError:
-            error instanceof Error
-              ? error.message
-              : "Failed to open startup showfile selection",
-        });
-        throw error;
-      }
-      transitionAppLifecycle({
-        type: "draft-prompt",
-        draftRecovery: draft,
-        recoveryError:
-          error instanceof Error
-            ? error.message
-            : "Failed to open startup showfile selection",
-      });
+      await restoreStartupPrompt(
+        draft,
+        error,
+        selection.type === "showfile" ? selection.name : undefined,
+      );
       throw error;
     }
   };

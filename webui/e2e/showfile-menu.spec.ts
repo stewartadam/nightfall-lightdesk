@@ -215,6 +215,18 @@ async function captureWorkerSends(
   }, options);
 }
 
+/** Read the full command sequence so a separate draft deletion cannot go unnoticed. */
+async function showfileCommands(page: Page) {
+  return page.evaluate(() => {
+    const sends =
+      (window as Window & { __nightfallWorkerSends?: any[] })
+        .__nightfallWorkerSends ?? [];
+    return sends
+      .filter((send) => send.module === "ShowfileCommand")
+      .map((send) => send.command);
+  });
+}
+
 /** Answers the next app show-name prompt with the provided value. */
 async function answerShowNamePrompt(page: Page, name: string): Promise<void> {
   const dialog = page.getByRole("dialog", { name: "New Showfile" });
@@ -457,6 +469,9 @@ test("prompts to load a newer startup draft", async ({ page }) => {
     },
   );
   const draftLabel = dialog.locator("dt").filter({ hasText: /^Draft$/ });
+  await expect(dialog).toContainText(
+    "Keep Saved discards them only if the saved show opens.",
+  );
   const savedLabel = dialog
     .locator("dt")
     .filter({ hasText: /^Saved version$/ });
@@ -1081,8 +1096,8 @@ test("does not show connection overlay immediately after startup draft recovery"
   ).toBe(false);
 });
 
-/** Verifies keeping the saved startup showfile discards the draft and reloads saved data. */
-test("keeps saved startup showfile by discarding draft and loading saved copy", async ({
+/** Only the engine can replace the draft when it activates the saved copy. */
+test("keeps saved startup showfile with a single load command", async ({
   page,
 }) => {
   await disableE2eStartupAutoOpen(page);
@@ -1129,28 +1144,9 @@ test("keeps saved startup showfile by discarding draft and loading saved copy", 
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId("startup-splash")).toBeHidden();
   await expect(page.locator("button[title='Menu']")).toBeVisible();
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const sends =
-          (window as Window & { __nightfallWorkerSends?: any[] })
-            .__nightfallWorkerSends ?? [];
-        const discardIndex = sends.findIndex(
-          (send) =>
-            send?.module === "ShowfileCommand" &&
-            send?.command?.type === "DiscardDraftShowfile" &&
-            send?.command?.data === "tour",
-        );
-        const loadIndex = sends.findIndex(
-          (send) =>
-            send?.module === "ShowfileCommand" &&
-            send?.command?.type === "LoadNamedShowfile" &&
-            send?.command?.data === "tour",
-        );
-        return discardIndex >= 0 && loadIndex > discardIndex;
-      }),
-    )
-    .toBe(true);
+  expect(await showfileCommands(page)).toEqual([
+    { type: "LoadNamedShowfile", data: "tour" },
+  ]);
 });
 
 /** Shows the backend size-limit reason when a selected gzip snapshot cannot be loaded. */
@@ -1207,14 +1203,15 @@ test("explains the 1 GiB limit when opening an oversized showfile", async ({
 test("shows an error when keeping the saved startup showfile fails", async ({
   page,
 }) => {
+  let savedAvailable = true;
   await disableE2eStartupAutoOpen(page);
   await captureWorkerSends(page, {
     commandResults: {
-      DiscardDraftShowfile: {
+      LoadNamedShowfile: {
         type: "Failed",
         data: {
-          code: "showfile.discard_failed",
-          message: "failed to discard draft",
+          code: "showfile.world_swap_failed",
+          message: "The saved show is damaged.",
           details: null,
         },
       },
@@ -1230,6 +1227,7 @@ test("shows an error when keeping the saved startup showfile fails", async ({
             {
               name: "tour",
               path: "/tmp/tour.nightfall-show",
+              has_saved_snapshot: savedAvailable,
               modified_ms: 1_700_000_000_000,
               draft: {
                 showfile_name: "tour",
@@ -1258,27 +1256,33 @@ test("shows an error when keeping the saved startup showfile fails", async ({
   });
   await expect(dialog).toBeVisible();
 
-  await dialog.getByRole("button", { name: "Keep Saved" }).click();
-  await expect(dialog).toBeVisible();
+  const keepSaved = dialog.getByRole("button", { name: "Keep Saved" });
+  const loadDraft = dialog.getByRole("button", { name: "Load Draft" });
+  // A discovery outage must not hide the original error or take away Load Draft.
+  await page.route(
+    "**/api/showfiles",
+    (route) => route.fulfill({ status: 503 }),
+    { times: 1 },
+  );
+  await keepSaved.click();
   // The dialog's surface holds its inline alert; the matching error toast floats beside it.
   await expect(dialog.getByRole("document").getByRole("alert")).toContainText(
-    "failed to discard draft",
+    "The saved show is damaged.",
   );
+  await expect(loadDraft).toBeEnabled();
+
+  // The next refresh finds that only the draft remains.
+  savedAvailable = false;
+  await keepSaved.click();
+  await expect(keepSaved).toBeDisabled();
   await expect(page.locator("button[title='Menu']")).toHaveCount(0);
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const sends =
-          (window as Window & { __nightfallWorkerSends?: any[] })
-            .__nightfallWorkerSends ?? [];
-        return sends.some(
-          (send) =>
-            send?.module === "ShowfileCommand" &&
-            send?.command?.type === "LoadNamedShowfile",
-        );
-      }),
-    )
-    .toBe(false);
+  await loadDraft.click();
+  await expect(page.locator("button[title='Menu']")).toBeVisible();
+  expect(await showfileCommands(page)).toEqual([
+    { type: "LoadNamedShowfile", data: "tour" },
+    { type: "LoadNamedShowfile", data: "tour" },
+    { type: "LoadDraftShowfile", data: "tour" },
+  ]);
 });
 
 /** Verifies choosing the saved startup showfile returns to the splash while work is pending. */
@@ -1287,7 +1291,7 @@ test("shows startup splash while keeping saved showfile is pending", async ({
 }) => {
   await disableE2eStartupAutoOpen(page);
   await captureWorkerSends(page, {
-    deferredCommands: ["DiscardDraftShowfile"],
+    deferredCommands: ["LoadNamedShowfile"],
   });
   await routeShowfileDiscovery(
     page,
@@ -1334,6 +1338,7 @@ test("shows startup splash while keeping saved showfile is pending", async ({
   await expect(splash.getByText(/Loading saved showfile/)).toBeVisible();
 });
 
+/** The running show's picker delegates draft replacement to the same load command. */
 test("opens a selected available showfile from the status bar menu", async ({
   page,
 }) => {
@@ -1354,6 +1359,11 @@ test("opens a selected available showfile from the status bar menu", async ({
             name: "tour",
             path: "/tmp/tour.nightfall-show",
             modified_ms: 1_700_000_600_000,
+            draft: {
+              ...tourDraftFixture,
+              name: "tour.nightfall-show",
+              path: "/tmp/tour.nightfall-show/draft",
+            },
             revisions: [
               {
                 name: "tour-20260520-010203.nightfall-show",
@@ -1391,24 +1401,14 @@ test("opens a selected available showfile from the status bar menu", async ({
 
   await dialog.getByRole("button", { name: "Show revisions for tour" }).click();
   await dialog
-    .getByRole("button", { name: "Open saved showfile tour" })
+    .getByRole("button", { name: "Revert to saved showfile tour" })
     .click();
   await expect(dialog).toBeHidden();
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const sends = (window as Window & { __nightfallWorkerSends?: any[] })
-          .__nightfallWorkerSends;
-        return sends?.some(
-          (send) =>
-            send?.module === "ShowfileCommand" &&
-            send?.command?.type === "LoadNamedShowfile" &&
-            send?.command?.data === "tour",
-        );
-      }),
-    )
-    .toBe(true);
   await expect(page.getByTestId("status-showfile-name")).toContainText("tour");
+  expect(await showfileCommands(page)).toEqual([
+    expect.objectContaining({ type: "NewNamedShowfile" }),
+    { type: "LoadNamedShowfile", data: "tour" },
+  ]);
 });
 
 /** Verifies malformed showfiles remain visible and cannot dispatch load commands. */
@@ -1699,7 +1699,7 @@ test("expands a showfile and opens a draft", async ({ page }) => {
   ).toBeVisible();
   await expect(
     dialog.getByRole("button", { name: "Revert to saved showfile tour" }),
-  ).toBeVisible();
+  ).toContainText("Replaces draft on open");
   await expect(
     dialog.getByText("tour.nightfall-show/draft", { exact: true }),
   ).toBeVisible();
