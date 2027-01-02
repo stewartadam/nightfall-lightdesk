@@ -118,8 +118,11 @@ Answer `auto-merge` only when every check passes.
    users would notice, or notes for one they would not. In the note, name the rule that failed and
    suggest replacement notes.
 8. **Conventions.** No clear violation of a rule in `CLAUDE.md`, such as `console.log` instead of
-   the logger, a function or test without a docstring, or a leftover debug print. Style
-   preferences that `CLAUDE.md` does not state are not reasons to block.
+   the logger, a function or test without a docstring, or a leftover debug print. Check each
+   new source and test file for a standalone summary of its purpose after the license header
+   and before imports or declarations. The license and the first declaration's docstring
+   do not count as the file summary. Style preferences that `CLAUDE.md` does not state are
+   not reasons to block.
 
 ## How to answer
 
