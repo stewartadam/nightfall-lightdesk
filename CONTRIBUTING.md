@@ -255,18 +255,12 @@ carry stale build artifacts.
 
 **Running Node.js tests in Codex Cloud**
 
-When the container runs `tail` as PID 1, run the test suite under Tini.
-
-```sh
-/workspace/.sysroot/usr/bin/tini -s -- pnpm test
-```
-
-The process cleanup tests in `scripts/owned-process.node.test.mjs` wait for
-descendant process IDs to disappear. When a parent exits first, `tail`
-adopts the orphaned processes but never reaps them. Their IDs remain visible
-after exit, so the tests can time out. The `-s` flag makes Tini adopt and
-reap those processes instead. If PID 1 already reaps orphans, use `pnpm test`
-directly.
+After you source the cloud settings, run `pnpm test` or `node --test` as
+usual. Checkout setup installs a Node launcher in `/workspace/.local/bin`.
+When `tail` runs as PID 1, the launcher runs `node --test` under Tini so
+orphaned processes disappear after they exit. Other Node commands run
+directly. [openai/codex#72195](https://github.com/openai/codex/issues/72195)
+tracks the container bug that makes Tini necessary.
 
 **Optional HTTP signing in Codex Cloud**
 

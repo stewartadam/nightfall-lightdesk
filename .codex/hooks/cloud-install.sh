@@ -92,8 +92,7 @@ apt=(
 "${apt[@]}" update
 
 # Native builds need ALSA headers even with playback disabled.
-# Run pnpm test under tini -s because PID 1 (tail) leaves zombies behind.
-# The process cleanup tests time out while those PIDs still exist.
+# The cloud Node launcher uses Tini to reap orphaned test processes.
 (
   packages=$(mktemp -d)
   trap 'rm -rf "$packages"' EXIT

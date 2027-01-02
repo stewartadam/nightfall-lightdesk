@@ -24,6 +24,9 @@ fi
 bash .codex/hooks/configure-signing.sh
 bash scripts/cloud-cargo-config.sh
 
+# Refresh the Node launcher on restored machines as well as fresh installs.
+install -Dm755 .codex/hooks/cloud-node.sh /workspace/.local/bin/node
+
 # Keep build artifacts out of the snapshot. The Playwright wrapper builds
 # the WASM packages from the checkout under test.
 pnpm run setup --skip-wasm
