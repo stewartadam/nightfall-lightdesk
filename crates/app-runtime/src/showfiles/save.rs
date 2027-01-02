@@ -8,12 +8,20 @@
 
 //! Save the current show and remember its contents so later edits count as unsaved.
 
-use std::path::Path;
+use std::{io, path::Path};
 
 use nightfall_show_assets::prelude::*;
-use nightfall_showfile_storage::PreparedDraft;
+use nightfall_showfile_storage::{
+    Assets, BasedOn, PreparedDraft, RevisionContents, SaveParams, ShowStorageWriter,
+    snapshot_hash_label,
+};
 
 use super::*;
+use super::{
+    assets::{is_unused, missing_assets, used_assets},
+    library_files::{CopyUse, UnusedProfiles},
+    snapshot::{EncodedSnapshot, parse_compressed_snapshot},
+};
 
 /// What a finished [`ShowSaveJob`] returns, for the engine thread to record in the world.
 pub(super) struct ShowSaveOutcome {
@@ -131,28 +139,23 @@ impl ShowSaveJob {
         assets: &ShowAssets,
         replacement: Option<PreparedDraft>,
     ) -> Result<ShowSaveOutcome, String> {
-        let draft_dir = replacement
-            .as_ref()
-            .map_or_else(|| draft_dir_in_show(saved_dir), PreparedDraft::staging_dir);
         library_files::copy_missing(&self.library_files, assets);
         normalize_scene_object_model_paths_for_showfile(&mut self.snapshot.scene_objects, assets);
         let saved_hash =
             hash_showfile_snapshot_with_metadata(&self.snapshot, &self.snapshot.metadata)?;
-        let encoded = snapshot::EncodedSnapshot::new(&self.snapshot)?;
-        let based_on = manifest::draft_base_revision(&draft_dir);
-        replace_working_draft_with_saved_snapshot(&encoded, &draft_dir, saved_hash)?;
-        let revisions::Saved { revision, left_out } = revisions::save(
+        let encoded = EncodedSnapshot::new(&self.snapshot)?;
+        let Saved { revision, left_out } = save_revision(
             saved_dir,
             replacement,
             &encoded,
             saved_hash,
-            based_on,
             self.retention,
             &self.unused_profiles,
         )?;
-        if let Err(error) =
-            manifest::set_draft_base_revision(&draft_dir_in_show(saved_dir), &revision)
-        {
+        if let Err(error) = nightfall_showfile_storage::set_draft_base_revision(
+            &draft_dir_in_show(saved_dir),
+            &revision,
+        ) {
             tracing::warn!("The draft does not record the save it belongs to: {error}");
         }
         tracing::debug!("Saved {} as {revision}", saved_dir.display());
@@ -166,75 +169,130 @@ impl ShowSaveJob {
     }
 }
 
-/// Updates the clean snapshot hash resource from a snapshot that was loaded or saved.
-pub(super) fn update_clean_snapshot_hash(
-    clean_snapshot_hash: &mut ShowfileCleanSnapshotHash,
-    snapshot: &ShowfileSnapshot,
-) -> Result<(), String> {
-    clean_snapshot_hash.metadata = snapshot.metadata.clone();
-    clean_snapshot_hash.hash = Some(hash_showfile_snapshot_with_metadata(
-        snapshot,
-        &clean_snapshot_hash.metadata,
-    )?);
-    Ok(())
-}
-
-/// Updates the clean snapshot hash from the show's newest save on disk.
+/// Save an encoded snapshot together with the assets it uses, and return the revision's ID.
 ///
-/// With a settings registry, the saved settings are first filled in the way loading them would,
-/// so a show saved by an older build or one with fewer settings is not dirty as soon as it loads.
-pub(super) fn update_clean_snapshot_hash_from_saved_show(
-    clean_snapshot_hash: &mut ShowfileCleanSnapshotHash,
-    showfile_name: Option<&str>,
-    settings_registry: Option<&SettingsRegistry>,
-) -> Result<(), String> {
-    update_clean_hash_from_path(
-        clean_snapshot_hash,
-        &showfile_dir_path(showfile_name)?,
-        settings_registry,
-    )
-}
-
-/// Compare against the saved snapshot with settings defaults filled in. If the save
-/// cannot be read, clear the baseline so the next edit is preserved.
-pub(super) fn update_clean_hash_from_path(
-    clean_snapshot_hash: &mut ShowfileCleanSnapshotHash,
-    path: &std::path::Path,
-    settings_registry: Option<&SettingsRegistry>,
-) -> Result<(), String> {
-    match read_showfile_snapshot_from_path(path) {
-        Ok(mut snapshot) => {
-            if let Some(registry) = settings_registry {
-                snapshot.settings = registry.canonical_saved(&snapshot.settings);
-            }
-            update_clean_snapshot_hash(clean_snapshot_hash, &snapshot)
-        }
-        Err(error) => {
-            clean_snapshot_hash.hash = None;
-            clean_snapshot_hash.metadata = ShowfileMetadata::default();
-            Err(error)
-        }
-    }
-}
-
-/// Refreshes the clean snapshot hash resource from the current world state.
-pub(crate) fn refresh_clean_snapshot_hash_from_world(world: &mut World) -> Result<(), String> {
-    let snapshot = snapshot_from_world(world)?;
-    let mut clean_snapshot_hash = world
-        .get_resource_mut::<ShowfileCleanSnapshotHash>()
-        .ok_or_else(|| "showfile clean hash resource is missing".to_string())?;
-    update_clean_snapshot_hash(&mut clean_snapshot_hash, &snapshot)
-}
-
-/// Serializes a standalone world through the runtime showfile snapshot path.
-pub(crate) fn serialize_showfile_snapshot_json_from_world(
-    world: &mut World,
-    last_saved_unix_sec: u64,
+/// The save is parsed back from disk before it is published, and earlier saves beyond
+/// `retention` expire only after that.
+pub(super) fn publish_snapshot(
+    storage: &mut ShowStorageWriter,
+    encoded: &EncodedSnapshot<'_>,
+    state_hash: &str,
+    assets: Assets,
+    based_on: Option<BasedOn>,
+    retention: u32,
+    replacement: Option<PreparedDraft>,
 ) -> Result<String, String> {
-    let mut snapshot = snapshot_from_world(world)?;
-    snapshot.metadata = ShowfileMetadata {
-        last_saved_unix_sec,
-        ..current_showfile_metadata()
-    };
-    serialize_showfile_snapshot_json(&snapshot)
+    let snapshot = encoded.snapshot();
+    validate_showfile_asset_versions(snapshot)?;
+    storage
+        .publish_with_draft(
+            RevisionContents {
+                snapshot: encoded.bytes(),
+                assets,
+            },
+            SaveParams {
+                showfile_version: snapshot.metadata.showfile_version,
+                nightfall_version: &snapshot.metadata.nightfall_version,
+                state_hash,
+                saved_at_ms: None,
+                based_on,
+            },
+            retention,
+            replacement,
+            |bytes| {
+                parse_compressed_snapshot(bytes, "the new save")
+                    .map(drop)
+                    .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+            },
+        )
+        .map_err(|e| e.to_string())
 }
+
+/// What [`save_revision`] did.
+pub(super) struct Saved {
+    /// ID of the new revision.
+    pub(super) revision: String,
+    /// Show-relative names of files the save left out, because a show cannot store their names.
+    pub(super) left_out: Vec<String>,
+}
+
+/// Record the draft's base before replacing its snapshot. If publication fails, an
+/// in-place save leaves the edits recoverable. A staged replacement stays private.
+///
+/// Assets the show refers to but no longer has are reported and left out, so they never keep an
+/// operator from saving. Earlier saves beyond `retention` and assets nothing uses any more are
+/// removed only after the new save and any replacement draft are in place.
+///
+/// Library copies that the show no longer uses are left out of the save. The draft keeps them, so
+/// that undo can bring back what used them.
+pub(super) fn save_revision(
+    root: &Path,
+    replacement: Option<PreparedDraft>,
+    encoded: &EncodedSnapshot<'_>,
+    hash: u64,
+    retention: u32,
+    unused_profiles: &UnusedProfiles,
+) -> Result<Saved, String> {
+    let snapshot = encoded.snapshot();
+    // Save As writes a temporary draft. Its files already belong to the destination show.
+    let draft = replacement
+        .as_ref()
+        .map_or_else(|| draft_dir_in_show(root), PreparedDraft::staging_dir);
+    let based_on = nightfall_showfile_storage::draft_base_revision(&draft);
+    snapshot::write_encoded_snapshot_to_dir(encoded, &draft, hash, Some(hash))?;
+    let assets = ShowAssets::preparing(&draft, root);
+    // This takes the show's writer lock itself, so it runs before the storage is opened.
+    let mut left_out = assets
+        .change(|writer| writer.store_loose_files())
+        .map_err(|error| format!("Cannot store the show's files: {error}"))?;
+    let mut storage = ShowStorageWriter::open(root)
+        .map_err(|error| format!("Cannot open the show for saving: {error}"))?;
+
+    // No file can be added while the storage is open for writing, so nothing that this list
+    // lacks can be mistaken for unused below.
+    let stored = assets
+        .stored()
+        .map_err(|error| format!("Cannot read the show's files: {error}"))?;
+    let used = used_assets(snapshot);
+    left_out.retain(|name| !is_unused(&used, name));
+    let copies = CopyUse::new(snapshot, unused_profiles);
+    let assets: Assets = stored
+        .iter()
+        .filter(|(name, asset)| {
+            !is_unused(&used, name)
+                && !copies.is_unused_copy(name, asset)
+                && storage.assets().path(asset).is_ok()
+        })
+        .map(|(name, asset)| (name.clone(), asset.clone()))
+        .collect();
+    let missing = missing_assets(snapshot, &assets);
+    if !missing.is_empty() {
+        tracing::warn!(
+            "Saved the show without missing assets: {}",
+            missing.join(", ")
+        );
+    }
+
+    let based_on = based_on.map(|revision| BasedOn { revision });
+    let id = publish_snapshot(
+        &mut storage,
+        encoded,
+        &snapshot_hash_label(hash),
+        assets,
+        based_on,
+        retention,
+        replacement,
+    )?;
+    // Undo can bring back assets that only the draft still refers to.
+    let pinned = stored.into_values().map(|asset| asset.file).collect();
+    if let Err(error) = storage.collect(pinned) {
+        tracing::warn!("Kept unused show assets: {error}");
+    }
+    Ok(Saved {
+        revision: id,
+        left_out,
+    })
+}
+
+#[cfg(test)]
+mod tests;

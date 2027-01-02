@@ -38,7 +38,7 @@ mod revisions;
 mod store;
 
 pub use assets::{ASSETS, asset_file_name, file_digest, reader_digest, storable_name};
-pub use draft::PreparedDraft;
+pub use draft::{PreparedDraft, discard_draft};
 pub use folder::*;
 pub use manifest::{
     Asset, Assets, BasedOn, MANIFEST, Manifest, ManifestFields, NewerSave, RevisionContents,

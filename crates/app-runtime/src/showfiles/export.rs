@@ -16,15 +16,15 @@ use std::{
 
 use nightfall_show_assets::prelude::*;
 use nightfall_showfile::ShowfileSnapshot;
-use nightfall_showfile_storage::{ASSETS, Assets, REVISIONS, ShowStorageWriter, storable_name};
+use nightfall_showfile_storage::{
+    ASSETS, Assets, REVISIONS, ShowStorageWriter, snapshot_hash_label, storable_name,
+};
 use nightfall_timeline::prelude::TIMELINE_AUDIO_DIR;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    folders::copy_directory_recursive,
-    manifest::snapshot_hash_label,
-    revisions::publish_snapshot,
-    snapshot::{EncodedSnapshot, hash_showfile_snapshot_with_metadata},
+    folders::copy_directory_recursive, hash_showfile_snapshot_with_metadata,
+    save::publish_snapshot, snapshot::EncodedSnapshot,
 };
 
 #[cfg(test)]
@@ -166,7 +166,7 @@ pub fn prepare_showfile_export(
     };
     let destination = prepared.temporary.path().join("files");
     if policy != ShowfileExportPolicy::ShowfileOnly && source.exists() {
-        if let Some((storage, id)) = super::revisions::selected(source)? {
+        if let Some((storage, id)) = super::open::selected(source)? {
             let manifest = storage.manifest(&id).map_err(|error| error.to_string())?;
             storage
                 .extract(manifest, &destination)

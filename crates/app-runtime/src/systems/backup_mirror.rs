@@ -27,7 +27,7 @@ use nightfall_backup::{
     prelude::{BackupState, CopiedShowClosing, MirroredShowfileReady, ShowfileRevision},
 };
 use nightfall_engine::prelude::*;
-use nightfall_showfile::ShowfileCommand;
+use nightfall_showfile::{ShowfileCommand, ShowfileMetadata, ShowfileSnapshot};
 use nightfall_websocket::prelude::HttpRouteRegistry;
 
 use crate::swap_orchestrator::PendingWorldSwapRequest;
@@ -395,6 +395,23 @@ async fn current_live_state(
     }
 }
 
+/// Hashes a live show's contents for backups, ignoring its metadata, which records when and by
+/// which build the snapshot was taken rather than what the show holds.
+///
+/// The tempo, bar length, master levels and global variables are left out too: they change while
+/// the show runs, such as variables driven by a playing timeline's parameter lanes, and the
+/// backup follows them through live state checkpoints instead of reloading the whole show.
+/// Launch quantize stays in, since only a reload carries it to the backup.
+fn failover_sync_hash(mut snapshot: ShowfileSnapshot) -> Result<u64, String> {
+    snapshot.variables.clear();
+    snapshot.tempo.bpm = 0.0;
+    snapshot.tempo.beats_per_bar = 0;
+    for master in &mut snapshot.masters {
+        master.level_percent = 0.0;
+    }
+    crate::showfiles::hash_showfile_snapshot_with_metadata(&snapshot, &ShowfileMetadata::default())
+}
+
 /// Answers with the open showfile's name and a hash of its live contents.
 ///
 /// Only a capture of the running engine counts: during startup or a stall the stored copy may
@@ -425,10 +442,7 @@ async fn current_showfile_revision(headers: HeaderMap) -> Response {
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
     let showfile_name = capture.showfile_name;
-    let revision = tokio::task::spawn_blocking(move || {
-        crate::showfiles::live_showfile_revision(capture.snapshot)
-    })
-    .await;
+    let revision = tokio::task::spawn_blocking(move || failover_sync_hash(capture.snapshot)).await;
     match revision {
         Ok(Ok(revision)) => Json(ShowfileRevision {
             showfile_name,
@@ -443,6 +457,30 @@ async fn current_showfile_revision(headers: HeaderMap) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A live tempo move or a variable a timeline lane drives leaves the backup revision alone,
+    /// while a launch quantize change, which only a reload carries to the backup, changes it.
+    #[test]
+    fn failover_sync_hash_ignores_tempo_but_not_launch_quantize() {
+        let show = ShowfileSnapshot::default();
+        let base = failover_sync_hash(show.clone()).unwrap();
+
+        let mut automated = show.clone();
+        automated.variables.insert(
+            "intensity".into(),
+            nightfall::variables::VariableValue::Float(0.5),
+        );
+        assert_eq!(failover_sync_hash(automated).unwrap(), base);
+
+        let mut faster = show.clone();
+        faster.tempo.bpm = 140.0;
+        faster.tempo.beats_per_bar = 3;
+        assert_eq!(failover_sync_hash(faster).unwrap(), base);
+
+        let mut quantized = show;
+        quantized.tempo.launch_quantize = nightfall_tempo::LaunchQuantize::Bar;
+        assert_ne!(failover_sync_hash(quantized).unwrap(), base);
+    }
 
     /// Every command that opens or creates a show is a show load, and its `type` tag is in
     /// [`SHOW_LOAD_COMMANDS`], which a backup accepts while read-only; saving is neither.

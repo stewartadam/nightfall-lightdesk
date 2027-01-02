@@ -77,10 +77,10 @@ fn show_swap_rejects_bad_snapshots_before_staging() {
     .unwrap();
     std::fs::create_dir_all(unreadable.join(SHOWFILE_SNAPSHOT_FILENAME)).unwrap();
     let saved = save_managed_show("Tour", &collect_snapshot(&mut setup_world()));
-    let (_, id) = revisions::selected(&saved).unwrap().unwrap();
+    let (_, id) = open::selected(&saved).unwrap().unwrap();
     std::fs::write(saved.join("revisions").join(id).join("manifest.json"), b"{").unwrap();
     let damaged = save_managed_show("Damaged", &collect_snapshot(&mut setup_world()));
-    let (_, id) = revisions::selected(&damaged).unwrap().unwrap();
+    let (_, id) = open::selected(&damaged).unwrap().unwrap();
     std::fs::write(
         damaged
             .join("revisions")
@@ -210,7 +210,7 @@ fn show_swap_uses_the_snapshot_decoded_before_staging() {
     seed_world(&mut world);
     let snapshot = collect_snapshot(&mut world);
     let saved = save_managed_show("Tour", &snapshot);
-    let (_, id) = revisions::selected(&saved).unwrap().unwrap();
+    let (_, id) = open::selected(&saved).unwrap().unwrap();
     let resolved = load(&saved).resolve().unwrap();
     std::fs::write(
         saved

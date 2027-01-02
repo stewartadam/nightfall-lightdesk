@@ -129,8 +129,14 @@ impl ShowStorage {
             .map(String::as_str)
     }
 
-    /// Resolve a show folder or a save within it. Plain folders and drafts use their own files.
+    /// Resolve a show folder, a save or its snapshot. A direct path to the
+    /// compressed snapshot still requires the owning save's manifest checks.
     pub fn saved_location(path: &Path) -> Option<(&Path, Option<&str>)> {
+        let path = if path.ends_with(SNAPSHOT) && path.is_file() {
+            path.parent()?
+        } else {
+            path
+        };
         if Self::is_show(path) {
             return Some((path, None));
         }

@@ -261,7 +261,7 @@ pub(super) fn source_assets(
     staging: &Path,
     wanted: impl Fn(&str) -> bool,
 ) -> Result<ShowAssets, String> {
-    let Some((storage, id)) = super::revisions::selected(source)? else {
+    let Some((storage, id)) = super::open::selected(source)? else {
         return Ok(ShowAssets::at(source));
     };
     let expanded = staging.join("show");

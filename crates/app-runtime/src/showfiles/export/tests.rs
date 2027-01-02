@@ -36,7 +36,7 @@ fn unsaved_marker(snapshot: &ShowfileSnapshot) -> Option<&str> {
 
 /// Reads an exported snapshot through the same parser used by normal showfile loading.
 fn read_export(prepared: &PreparedShowfileExport) -> ShowfileSnapshot {
-    super::super::snapshot::read_showfile_snapshot_from_path(&prepared.path()).unwrap()
+    super::super::open::read_showfile_snapshot_from_path(&prepared.path()).unwrap()
 }
 
 /// Verify the single save and expand its assets for consumers that expect logical filenames.
@@ -92,7 +92,7 @@ fn zip_exports_preserve_named_show_contents_and_warning_details() {
     let destination = tempfile::tempdir().unwrap();
     zip.extract(destination.path()).unwrap();
     let show = destination.path().join("Tour.nightfall-show");
-    let loaded = super::super::snapshot::read_showfile_snapshot_from_path(&show).unwrap();
+    let loaded = super::super::open::read_showfile_snapshot_from_path(&show).unwrap();
     assert_eq!(unsaved_marker(&loaded), Some(UNSAVED_MARKER));
     assert_eq!(
         std::fs::read(extract_files(&show).path().join("files/asset.bin")).unwrap(),
@@ -127,7 +127,7 @@ fn published_showfiles_survive_staging_and_have_current_manifests() {
     assert_eq!(path, destination.path().join("Tour.nightfall-show"));
     assert!(ShowStorage::is_show(&path));
     assert!(!path.join("showfile.json").exists());
-    let loaded = super::super::snapshot::read_showfile_snapshot_from_path(&path).unwrap();
+    let loaded = super::super::open::read_showfile_snapshot_from_path(&path).unwrap();
     assert_eq!(unsaved_marker(&loaded), Some(UNSAVED_MARKER));
     assert_eq!(
         std::fs::read(extract_files(&path).path().join("files/extra.bin")).unwrap(),
@@ -412,7 +412,7 @@ fn all_references_reload_without_the_original_libraries() {
     );
     drop(app);
     let mounted_root = nightfall::active_show_data_dir().unwrap();
-    super::super::manifest::read_current_showfile_manifest_from_dir(&mounted_root).unwrap();
+    nightfall_showfile_storage::read_current_showfile_manifest_from_dir(&mounted_root).unwrap();
     nightfall::set_nightfall_data_dir(previous_data);
     if let Some(root) = previous_show {
         nightfall::set_active_show_data_dir(root);

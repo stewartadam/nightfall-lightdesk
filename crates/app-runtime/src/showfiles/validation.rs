@@ -230,7 +230,7 @@ pub(super) fn validate_show(
     if !ShowStorage::is_show(show_dir) {
         return Ok(ShowValidation::nothing_to_validate(has_draft));
     }
-    let storage = super::revisions::open(show_dir)?;
+    let storage = super::open::open_storage(show_dir)?;
     if *target == ValidationTarget::Draft {
         let read_error =
             |error: io::Error| format!("Cannot read the draft's list of stored assets: {error}");
@@ -244,9 +244,9 @@ pub(super) fn validate_show(
         // A draft keeps the assets of replaced tracks and images so that undo can bring them
         // back. The draft that opens does not use them, so their state is not its problem. A
         // draft that cannot be read is validated in full, and opening it reports why.
-        let unused = super::snapshot::read_showfile_snapshot_from_path(
-            &showfile_snapshot_path_in_dir(&draft_dir),
-        )
+        let unused = super::open::read_showfile_snapshot_from_path(&showfile_snapshot_path_in_dir(
+            &draft_dir,
+        ))
         .map(|snapshot| super::assets::unused_assets(&snapshot, &stored))
         .unwrap_or_default();
         let assets = stored
@@ -271,7 +271,7 @@ pub(super) fn validate_show(
                 let manifest = storage.manifest(earlier).ok()?;
                 let show_name = super::paths::showfile_name_from_dir(show_dir).ok()?;
                 Some(EarlierSave {
-                    revision: super::revisions::revision_name(&show_name, manifest),
+                    revision: super::listing::revision_name(&show_name, manifest),
                     saved_at_ms: manifest.timestamp_ms,
                 })
             })
@@ -305,25 +305,27 @@ pub(super) fn validate_show(
         .manifest(&id)
         .map_err(|_| "This save is no longer available".to_owned())?;
     let earlier_save = earlier(Some(id.as_str()));
-    let save = if manifest.showfile_version > CURRENT_SHOWFILE_VERSION {
-        SaveState::Newer
-    } else if let Err(error) = storage.snapshot(nightfall_showfile_storage::RevisionId::Saved(&id))
-    {
-        tracing::warn!(
-            "The save {id} of {} is damaged: {error}",
-            show_dir.display()
-        );
-        SaveState::Damaged
+    let (save, bytes) = if manifest.showfile_version > CURRENT_SHOWFILE_VERSION {
+        (SaveState::Newer, None)
     } else {
-        SaveState::Ok
+        match storage.snapshot(nightfall_showfile_storage::RevisionId::Saved(&id)) {
+            Ok(bytes) => (SaveState::Ok, Some(bytes)),
+            Err(error) => {
+                tracing::warn!(
+                    "The save {id} of {} is damaged. Skipping its files: {error}",
+                    show_dir.display()
+                );
+                (SaveState::Damaged, None)
+            }
+        }
     };
-    let asset_problems = match save {
-        SaveState::Ok => {
+    let asset_problems = match bytes {
+        Some(bytes) => {
             let mut problems = validate_assets(storage.assets(), manifest.assets.iter(), progress)
                 .ok_or(STOPPED)?;
             // A save leaves out an asset whose file was already gone, and the show still uses it.
-            if let Ok(contents) = super::revisions::decode(&storage, &id) {
-                let left_out = super::assets::missing_assets(&contents.snapshot, &contents.assets);
+            if let Ok(snapshot) = super::snapshot::parse_compressed_snapshot(&bytes, &id) {
+                let left_out = super::assets::missing_assets(&snapshot, &manifest.assets);
                 problems.extend(left_out.into_iter().map(|name| AssetProblem {
                     name,
                     problem: AssetProblemKind::Missing,

@@ -11,12 +11,13 @@
 use std::path::{Path, PathBuf};
 
 use nightfall_show_assets::prelude::*;
-use nightfall_showfile_storage::RevisionContents;
+use nightfall_showfile_storage::{RevisionContents, ShowStorage};
 
 use crate::showfiles::{
     ShowfileSnapshot,
     paths::{draft_dir_in_show, showfile_snapshot_path_in_dir},
-    read_showfile_snapshot_from_path, revisions, validate_showfile_asset_versions,
+    snapshot::{self, parse_compressed_snapshot},
+    validate_showfile_asset_versions,
 };
 
 /// Keep the snapshot and the files it names together between validation and
@@ -39,8 +40,8 @@ pub(crate) struct DecodedShowfile {
 /// Checking the contents of each file is a separate step in the Open dialog.
 pub(crate) fn read_and_validate_showfile(requested_dir: &Path) -> Result<DecodedShowfile, String> {
     let mut source_dir = requested_dir.to_owned();
-    let selected = if revisions::managed(requested_dir) {
-        let storage = revisions::open(requested_dir)?;
+    let selected = if ShowStorage::is_show(requested_dir) {
+        let storage = open_storage(requested_dir)?;
         if let Some(unreadable) = storage.unreadable_latest() {
             tracing::warn!(
                 "The newest save {unreadable} of {} cannot be read. The show was not opened",
@@ -64,13 +65,13 @@ pub(crate) fn read_and_validate_showfile(requested_dir: &Path) -> Result<Decoded
             None
         }
     } else {
-        revisions::selected(requested_dir)?
+        selected(requested_dir)?
     };
     let (contents, saved_id) = if let Some((storage, id)) = selected {
         source_dir = storage.root().to_owned();
-        (revisions::decode(&storage, &id)?, Some(id))
+        (decode(&storage, &id)?, Some(id))
     } else {
-        let snapshot = read_showfile_snapshot_from_path(&source_dir)?;
+        let snapshot = snapshot::read_folder_snapshot(&source_dir)?;
         validate_showfile_asset_versions(&snapshot)?;
         let assets = ShowAssets::at(&source_dir)
             .stored()
@@ -83,4 +84,65 @@ pub(crate) fn read_and_validate_showfile(requested_dir: &Path) -> Result<Decoded
         contents,
         saved_id,
     })
+}
+
+/// Open a show's saves for reading and report the folders that were left out.
+pub(super) fn open_storage(root: &Path) -> Result<ShowStorage, String> {
+    let storage = ShowStorage::open(root)
+        .map_err(|error| format!("Cannot read the saves of {}: {error}", root.display()))?;
+    if !storage.skipped().is_empty() {
+        tracing::warn!(
+            "Skipped saves of {} without a manifest: {}",
+            root.display(),
+            storage.skipped().join(", ")
+        );
+    }
+    if !storage.damaged().is_empty() {
+        tracing::warn!(
+            "Skipped saves of {} with an unreadable manifest: {}",
+            root.display(),
+            storage.damaged().join(", ")
+        );
+    }
+    Ok(storage)
+}
+
+/// Parse and migrate a revision the same way as a standalone show. Its assets are not checked.
+pub(super) fn decode(
+    storage: &ShowStorage,
+    id: &str,
+) -> Result<RevisionContents<ShowfileSnapshot>, String> {
+    let contents = storage
+        .contents(nightfall_showfile_storage::RevisionId::Saved(id))
+        .map_err(|e| e.to_string())?;
+    Ok(RevisionContents {
+        snapshot: parse_compressed_snapshot(&contents.snapshot, id)?,
+        assets: contents.assets,
+    })
+}
+
+/// Resolve a path to the revision it selects: the newest one for a show folder, or a specific
+/// one for a path inside its revisions folder. Returns `None` for standalone show folders.
+pub(super) fn selected(path: &Path) -> Result<Option<(ShowStorage, String)>, String> {
+    let Some((root, id)) = ShowStorage::saved_location(path) else {
+        return Ok(None);
+    };
+    let storage = open_storage(root)?;
+    let id = id
+        .or_else(|| storage.newest().map(|(id, _)| id))
+        .map(str::to_owned)
+        .ok_or("This show has not been saved yet")?;
+    if storage.manifest(&id).is_err() {
+        return Err("This save is no longer available".into());
+    }
+    Ok(Some((storage, id)))
+}
+
+/// Read a snapshot for comparison or import without mounting it. An explicit path
+/// to a managed snapshot still needs its save's checksum and schema checks.
+pub(crate) fn read_showfile_snapshot_from_path(path: &Path) -> Result<ShowfileSnapshot, String> {
+    if let Some((storage, id)) = selected(path)? {
+        return decode(&storage, &id).map(|contents| contents.snapshot);
+    }
+    snapshot::read_folder_snapshot(path)
 }
