@@ -6,5 +6,10 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-/** Keep browser callers, test fixtures and Node provisioning on the same HTTP major. */
+/**
+ * Shares the HTTP API prefix with Node test helpers without importing
+ * browser runtime code.
+ */
+
+/** Callers append a route that starts with a slash. */
 export const API_BASE = "/api/v1";

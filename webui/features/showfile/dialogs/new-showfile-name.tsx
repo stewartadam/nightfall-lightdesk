@@ -16,12 +16,12 @@ import {
 } from "../../../components/ui/dialog";
 import { Checkbox, Input } from "../../../components/ui/form-controls";
 import { Button } from "../../../components/ui/visual-language/button";
-import { getBackendUrl } from "../../../lib/api";
 import {
   cancelNewShowfileNamePrompt,
   newShowfileNamePrompt,
   submitNewShowfileNamePrompt,
 } from "../../../lib/new-showfile-name-prompt";
+import { requireFreeShowName } from "../../../lib/showfile-api";
 import { createEffect } from "../../../lib/solid-compat";
 import { useStore } from "../../../lib/use-nanostore";
 
@@ -79,11 +79,7 @@ export default function NewShowfileNameModal() {
     setChecking(true);
     setError("");
     try {
-      const response = await fetch(
-        `${getBackendUrl()}/api/showfiles/validate-new-name?name=${encodeURIComponent(proposedName)}`,
-        { cache: "no-store" },
-      );
-      if (!response.ok) throw new Error(await response.text());
+      await requireFreeShowName(proposedName);
       if (
         prompt()?.requestId === request.requestId &&
         name().trim() === proposedName

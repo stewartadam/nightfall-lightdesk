@@ -6,6 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+import { API_BASE } from "../lib/api-path";
 import { expect, type Page, test } from "./playwright-fixtures";
 import { routeShowfileDiscovery, waitForDockviewApp } from "./showfile-startup";
 
@@ -1784,7 +1785,7 @@ test("shows empty and error states for available showfiles", async ({
     path: test.info().outputPath("showfile-picker-empty.png"),
   });
 
-  await page.unroute("**/api/showfiles");
+  await page.unroute(`**${API_BASE}/showfiles`);
   await routeShowfileDiscovery(page, async (route) => {
     await route.fulfill({ status: 500, body: "broken" });
   });

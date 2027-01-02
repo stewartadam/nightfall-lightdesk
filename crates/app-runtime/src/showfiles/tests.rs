@@ -856,6 +856,17 @@ fn managed_show_fixture() -> (std::sync::MutexGuard<'static, ()>, tempfile::Temp
     (guard, root)
 }
 
+/// Saving another revision must preserve the spelling of the existing library entry.
+#[test]
+fn named_saves_cannot_create_a_case_variant() {
+    let (_guard, _root) = managed_show_fixture();
+    let first = super::paths::writable_show_dir(Some("Été")).unwrap();
+    assert_eq!(library_showfile_dir_path(Some("Été")).unwrap(), first);
+    assert!(validate_new_showfile_name(Some("ÉTÉ")).is_err());
+    assert!(validate_new_showfile_name(Some("Tour")).is_ok());
+    nightfall::set_nightfall_data_dir(None);
+}
+
 /// Save `snapshot` as the named show through the same steps as the save command.
 fn save_managed_show(name: &str, snapshot: &ShowfileSnapshot) -> std::path::PathBuf {
     let saved = writable_show_dir(Some(name)).unwrap();
