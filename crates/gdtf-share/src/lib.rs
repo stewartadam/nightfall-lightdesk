@@ -44,8 +44,7 @@ pub mod prelude {
         GdtfShareDownloadProgress, GdtfShareInstall, GdtfShareInstallEvent, GdtfShareInstallFailure,
     };
     pub use crate::updates::{
-        GdtfShareLibraryFixture, GdtfShareListing, GdtfShareUpdate, GdtfShareUpdateCheck,
-        GdtfShareUpdates,
+        GdtfShareLibraryFixture, GdtfShareListing, GdtfShareUpdate, GdtfShareUpdates, Inventory,
     };
     pub use crate::{GdtfShareFolders, register_routes as register_gdtf_share_routes};
 }

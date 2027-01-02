@@ -19,7 +19,7 @@ export interface GdtfShareCredentials {
 export type GdtfShareAccountAction = "status" | "sign-in" | "sign-out";
 
 /** Path of the account resource on the backend. */
-const ACCOUNT_PATH = "/api/gdtf-share/account";
+const ACCOUNT_PATH = "/gdtf-share/account";
 
 /**
  * Reads or changes the engine's GDTF Share account: `status` reads it, `sign-in` signs in
@@ -32,7 +32,7 @@ export function requestGdtfShareAccount(
   credentials?: GdtfShareCredentials,
 ): Promise<GdtfShareAccountStatus> {
   const path =
-    action === "sign-out" ? `${ACCOUNT_PATH}/sign-out` : ACCOUNT_PATH;
+    action === "status" ? ACCOUNT_PATH : (`${ACCOUNT_PATH}/${action}` as const);
   return requestGdtfShare(path, {
     method: action === "status" ? "GET" : "POST",
     headers: credentials ? { "Content-Type": "application/json" } : undefined,

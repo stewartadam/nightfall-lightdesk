@@ -6,16 +6,14 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { type Accessor, createMemo, createSignal, untrack } from "solid-js";
+import { type Accessor, createMemo, createSignal } from "solid-js";
 import { getLogger } from "../../lib/logger";
 import { createEffect } from "../../lib/solid-compat";
 import { useStore } from "../../lib/use-nanostore";
 import { fixtureLibrary } from "../../state/appStores";
 import { activeShellDialog } from "../../state/shell-dialog";
 import type {
-  AvailableFixtureInfo,
   GdtfShareFixture,
-  GdtfShareLibraryFixture,
   GdtfShareUpdate,
   GdtfShareUpdates,
 } from "../../types";
@@ -24,44 +22,10 @@ import { requestGdtfShare } from "./request";
 const log = getLogger(import.meta.url);
 
 /** Path of the update check on the backend. */
-const UPDATES_PATH = "/api/gdtf-share/updates";
+const UPDATES_PATH = "/gdtf-share/fixtures/updates";
 
 /** Pause after the library last changes before checking, so a rescan sends one request. */
 const CHECK_DELAY_MS = 500;
-
-/** Describes the library's GDTF files that name a fixture type, as the update check takes them. */
-function checkedFixtures(
-  library: readonly AvailableFixtureInfo[],
-): GdtfShareLibraryFixture[] {
-  return library.flatMap((entry) =>
-    entry.gdtf_fixture_type_id
-      ? [
-          {
-            asset_etag: entry.asset_etag,
-            fixture_type_id: entry.gdtf_fixture_type_id,
-            revision: entry.gdtf_revision,
-          },
-        ]
-      : [],
-  );
-}
-
-/**
- * Asks the engine which of the library GDTF files `fixtures` have a newer revision on GDTF
- * Share. The engine decides which revision each file is and which is newer; without a
- * signed-in account it lists none.
- */
-function requestUpdates(
-  fixtures: GdtfShareLibraryFixture[],
-  signal?: AbortSignal,
-): Promise<GdtfShareUpdates> {
-  return requestGdtfShare(UPDATES_PATH, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ fixtures }),
-    signal,
-  });
-}
 
 /** What GDTF Share says about the fixture library's files, each keyed by file fingerprint. */
 export interface GdtfShareLibraryStatus {
@@ -93,37 +57,35 @@ export function createGdtfShareUpdates(
   const [status, setStatus] =
     createSignal<GdtfShareLibraryStatus>(UNKNOWN_STATUS);
 
-  /**
-   * The library files the check sends. Rebuilt from each entry's fields, since the library
-   * store is reconciled in place and its array alone does not change when files come and go.
-   */
-  const checked = createMemo(() => checkedFixtures($fixtureLibrary()));
-
-  /** Identifies the checked files, so a check runs only when the set of files changes. */
+  /** Rescan and dialog changes trigger a fresh read of the engine's own inventory. */
   const checkedKey = createMemo(() =>
-    checked()
-      .map((fixture) => fixture.asset_etag)
+    $fixtureLibrary()
+      .filter((entry) => entry.gdtf_fixture_type_id)
+      .map((entry) => entry.asset_etag)
+      .sort()
       .join("\n"),
   );
 
   /** Checks the library once enabled, again after its files or the open dialog change, cancelling a check still in flight. */
   createEffect(
     () => [enabled(), checkedKey(), $shellDialog() === null] as const,
-    ([active, , noDialog]) => {
+    ([active, key, noDialog]) => {
       if (!active) {
         setStatus(UNKNOWN_STATUS);
         return;
       }
       if (!noDialog) return;
-      const fixtures = untrack(checked);
-      if (fixtures.length === 0) {
+      if (!key) {
         setStatus(UNKNOWN_STATUS);
         return;
       }
       const abort = new AbortController();
       const timer = setTimeout(async () => {
         try {
-          const found = await requestUpdates(fixtures, abort.signal);
+          const found = await requestGdtfShare<GdtfShareUpdates>(UPDATES_PATH, {
+            signal: abort.signal,
+          });
+          if (abort.signal.aborted) return;
           setStatus({
             updates: new Map(
               found.updates.map((update) => [update.asset_etag, update]),
@@ -137,7 +99,10 @@ export function createGdtfShareUpdates(
           });
         } catch (failure) {
           if (!abort.signal.aborted) {
-            log.warn("Could not check GDTF Share for updates", failure);
+            log.warn(
+              "Could not check GDTF Share for updates, keeping previous results",
+              failure,
+            );
           }
         }
       }, CHECK_DELAY_MS);
