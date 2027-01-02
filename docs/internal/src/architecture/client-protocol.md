@@ -50,8 +50,8 @@ The server answers these routes:
 | `/ws` | `websocket` crate | The websocket endpoint. All commands, updates, and state frames use it. |
 | `/api/pairing` and `/api/pairing/pin` | `websocket` crate | Pairing status, PIN entry, and PIN management for devices on the network. |
 | `/api/v1/showfiles`, `/api/v1/showfile-library/...` and `/api/v1/current-showfile/export` | `app-runtime` | [Show discovery, validation, draft metadata, conversion, restore and export](showfiles.md). |
-| `/api/showfiles/current/...` | `app-runtime` | Board button image uploads, mounted files and the live replication fingerprint. |
-| `/api/showfiles/current/timeline-audio/{timeline_uid}` | `timeline` | Audio for a timeline. |
+| `/api/v1/current-showfile/assets` and `/api/v1/current-showfile/assets/{asset_id}` | `app-runtime` | Upload media and read referenced board images and timeline audio. |
+| `/api/showfiles/current/revision` | `app-runtime` | Live replication fingerprint. |
 | `/api/mesh/...` and `/api/gdtf-wheel/...` | `fixture-library` | 3D meshes and wheel images from fixture profiles. |
 | `/api/object-model/{object_path}` | `object-library` | 3D models for scene objects. |
 | `/api/mvr-import`, `/api/mvr-export/review` and `/api/mvr-export` | `mvr-import` | Upload, review and download of MVR files. |
@@ -75,6 +75,12 @@ Return 200 for results, 201 with a Location when a new resource has a URL, 202 o
 Define a `ProblemCode` enum in the crate that owns the handler. Derive Serde serialization and Typeshare, map each variant to its HTTP status, and pass the variant and a safe detail to `ApiProblem::new`. Add the generated enum to the web decoder and compare its members directly. Only the device pairing gate returns `pairing_required`. An unclassified 401 returns `unauthorized`. The server also converts routing and extractor errors to `application/problem+json` under [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457). Use 400 for malformed requests, 401 for missing credentials, 403 for policy, 404 for missing resources, 409 for conflicts, 422 for invalid values, 500 for unexpected failures and 503 for temporary outages. Keep details safe for the caller. Check the HTTP status and stable `code` with `decodeApiProblem`. A routing miss has code `route_not_found`, so it cannot establish that a resource is available.
 
 Remote requests need pairing by default. Only GET pairing status, POST authorization and GET failover status allow discovery or bootstrap. The two POST operations for step-down and unpair require the remembered peer and key in the handler. PIN display and regeneration require a local client. Each exception matches the method and full path.
+
+### Media in the open show
+
+POST one multipart file to `/api/v1/current-showfile/assets`. A 201 response includes the SHA-256 `asset_id`, a one-use `upload_id` and a backend-relative `url`. The upload expires after five minutes or when the show closes. Attach it with `AttachBoardImage` or `AttachTimelineAudio`, passing both IDs and the target UIDs. The edit uses the same undo history as other changes to the button or timeline.
+
+`ShowMedia` publishes a complete map of active media names to URLs. Resolve each URL against the backend. GET serves only referenced media, supports single byte ranges and isolates SVGs with a sandbox. An upload alone grants no read access. The embedded demo resolves its bundled media relative to its own show.
 
 ### Unversioned route inventory
 

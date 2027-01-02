@@ -7,11 +7,9 @@
  */
 
 use std::path::{Path, PathBuf};
-#[cfg(feature = "http")]
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use nightfall_show_assets::prelude::*;
-#[cfg(feature = "http")]
 use uuid::Uuid;
 
 use crate::timeline::Timeline;
@@ -43,7 +41,6 @@ fn in_audio_folder(name: &str) -> bool {
 
 /// Turns an uploaded file's stem into lowercase letters, digits and dashes, or `track` when
 /// nothing is left of it.
-#[cfg(feature = "http")]
 fn sanitize_audio_filename_stem(value: &str) -> String {
     let mut sanitized = String::with_capacity(value.len());
     let mut previous_was_dash = false;
@@ -89,8 +86,8 @@ fn supported_audio_extension(filename: &str) -> Option<&'static str> {
     }
 }
 
-#[cfg(feature = "http")]
-pub(crate) fn timeline_audio_relative_path(
+/// Keep the source filename readable under the timeline that attaches the upload.
+pub fn timeline_audio_relative_path(
     timeline_uid: Uuid,
     original_filename: &str,
 ) -> Result<String, String> {
@@ -147,7 +144,6 @@ mod tests {
     }
 
     /// HTTP audio uploads retain the owning timeline in their stored relative path.
-    #[cfg(feature = "http")]
     #[test]
     fn timeline_audio_relative_path_uses_timeline_uid_directory() {
         let timeline_uid = Uuid::from_u128(0x1234);
