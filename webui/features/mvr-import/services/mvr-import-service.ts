@@ -6,7 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { getBackendUrl } from "../../../lib/api";
+import { apiUrl, decodeApiProblem } from "../../../lib/api";
 import {
   commandFailureMessage,
   commandOutputValue,
@@ -19,7 +19,7 @@ import type * as types from "../../../types";
 const RIG_IMPORT_MODULE = "RigImportCommand";
 
 /** Upload route that reads an MVR file and returns its session. */
-const UPLOAD_PATH = "/api/mvr-import";
+const UPLOAD_PATH = "/mvr/import";
 
 /**
  * Uploads an MVR file for the engine to read, reporting upload progress from 0 to 1, and
@@ -34,15 +34,14 @@ export function uploadRigFile(
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
-    const url = `${getBackendUrl()}${UPLOAD_PATH}?name=${encodeURIComponent(file.name)}`;
-    request.open("POST", url);
-    request.setRequestHeader("Content-Type", "application/octet-stream");
+    request.open("POST", apiUrl(UPLOAD_PATH));
     request.upload.onprogress = (event) => {
       if (event.lengthComputable && event.total > 0) {
         onProgress(event.loaded / event.total);
       }
     };
-    request.onload = () => {
+    /** Resolve the upload session or surface the engine’s explanation for a failed upload. */
+    request.onload = async () => {
       if (request.status >= 200 && request.status < 300) {
         try {
           const response = JSON.parse(
@@ -54,12 +53,24 @@ export function uploadRigFile(
         }
         return;
       }
-      reject(
-        new Error(request.responseText || `Upload failed (${request.status})`),
-      );
+      const problem =
+        request.status >= 400
+          ? await decodeApiProblem(
+              new Response(request.responseText, {
+                status: request.status,
+                headers: {
+                  "content-type":
+                    request.getResponseHeader("Content-Type") ?? "",
+                },
+              }),
+            )
+          : undefined;
+      reject(new Error(problem?.detail || `Upload failed (${request.status})`));
     };
     request.onerror = () => reject(new Error("The upload failed"));
-    request.send(file);
+    const body = new FormData();
+    body.append("file", file, file.name);
+    request.send(body);
   });
 }
 
