@@ -32,7 +32,35 @@ pub(super) fn current_showfile_name(name: Option<&str>) -> Result<Option<String>
 
 /// Resolve the folder for the canonical or named showfile.
 pub(super) fn showfile_dir_path(name: Option<&str>) -> Result<PathBuf, String> {
-    Ok(showfile_root_dir_path()?.join(showfile_folder_name(name)?))
+    let root = showfile_root_dir_path()?;
+    if nightfall::show_storage_is_failover() {
+        return Ok(root.join(showfile_folder_name(name)?));
+    }
+    library_path(&root, name)
+}
+
+/// Resolve a library show without allocating a new identity on a read.
+pub(super) fn library_path(root: &Path, name: Option<&str>) -> Result<PathBuf, String> {
+    let library = super::library::Library::open(root)?;
+    let stem = showfile_name_stem(name)?;
+    library
+        .lookup(name)?
+        .map(|e| e.path.clone())
+        .ok_or_else(|| format!("Show not found: {stem}"))
+}
+
+/// Allocate a new folder only when a write has no existing destination.
+pub(super) fn writable_show_dir(name: Option<&str>) -> Result<PathBuf, String> {
+    if nightfall::show_storage_is_failover() {
+        return showfile_dir_path(name);
+    }
+    let root = showfile_library_root_path()?;
+    let library = super::library::Library::open(&root)?;
+    if let Some(entry) = library.lookup(name)? {
+        return Ok(entry.path.clone());
+    }
+    let staging = tempfile::tempdir_in(&root).map_err(|error| error.to_string())?;
+    library.publish(staging.path(), &showfile_name_stem(name)?, None)
 }
 
 /// Build the folder name used for the canonical or named showfile.
@@ -59,7 +87,7 @@ pub(super) fn showfile_name_stem(name: Option<&str>) -> Result<String, String> {
     let filename = filename
         .to_str()
         .ok_or_else(|| format!("invalid showfile name: {name}"))?;
-    if filename.contains('/') || filename.contains('\\') {
+    if filename != name || filename.contains(['/', '\\', '\0']) {
         return Err(format!("invalid showfile name: {name}"));
     }
 
@@ -69,7 +97,7 @@ pub(super) fn showfile_name_stem(name: Option<&str>) -> Result<String, String> {
     } else {
         filename
     };
-    if stem.trim().is_empty() {
+    if stem.trim().is_empty() || matches!(stem, "." | "..") || stem.ends_with(&extension) {
         return Err(format!("invalid showfile name: {name}"));
     }
 
@@ -78,6 +106,9 @@ pub(super) fn showfile_name_stem(name: Option<&str>) -> Result<String, String> {
 
 /// Return the logical showfile name stem for a show folder path.
 pub(super) fn showfile_name_from_dir(show_data_dir: &Path) -> Result<String, String> {
+    if let Some(show) = super::library::ShowManifest::read(show_data_dir)? {
+        return Ok(show.name);
+    }
     let file_name = show_data_dir
         .file_name()
         .and_then(|name| name.to_str())
@@ -104,7 +135,7 @@ pub(super) fn showfile_draft_dir_path_in_root(
     root: &Path,
     name: Option<&str>,
 ) -> Result<PathBuf, String> {
-    Ok(draft_dir_in_show(&root.join(showfile_folder_name(name)?)))
+    Ok(draft_dir_in_show(&library_path(root, name)?))
 }
 
 /// Resolve the stored gzip snapshot, or the plain JSON interchange snapshot in a show folder.
@@ -162,7 +193,7 @@ pub(super) fn showfile_library_root_path() -> Result<PathBuf, String> {
 
 /// Resolve the saved folder of one of this computer's own showfiles.
 pub(super) fn library_showfile_dir_path(name: Option<&str>) -> Result<PathBuf, String> {
-    Ok(showfile_library_root_path()?.join(showfile_folder_name(name)?))
+    library_path(&showfile_library_root_path()?, name)
 }
 
 /// Resolve the working draft folder of one of this computer's own showfiles.
@@ -194,34 +225,12 @@ pub(super) fn validate_new_showfile_name_in_root(
     root: &Path,
     name: Option<&str>,
 ) -> Result<(), String> {
-    let folder = showfile_folder_name(name)?.to_lowercase();
-    let entries = match std::fs::read_dir(root) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(format!("Cannot check existing show names: {error}")),
-    };
-    for entry in entries {
-        let entry = entry.map_err(|error| format!("Cannot check existing show names: {error}"))?;
-        if entry.file_name().to_string_lossy().to_lowercase() == folder {
-            return Err(format!(
-                "A show named \"{}\" already exists. Choose a different name.",
-                showfile_name_stem(name)?
-            ));
-        }
-    }
-    Ok(())
+    super::library::Library::open(root)?.check_name(&showfile_name_stem(name)?)
 }
 
 /// Return the first of `name`, `name (2)`, `name (3)` and so on that no show in `root` uses.
 pub(super) fn free_showfile_name_in_root(root: &Path, name: &str) -> Result<String, String> {
-    let stem = showfile_name_stem(Some(name))?;
-    if validate_new_showfile_name_in_root(root, Some(&stem)).is_ok() {
-        return Ok(stem);
-    }
-    (2..10_000)
-        .map(|number| format!("{stem} ({number})"))
-        .find(|candidate| validate_new_showfile_name_in_root(root, Some(candidate)).is_ok())
-        .ok_or_else(|| format!("Cannot find a free name for \"{stem}\""))
+    super::library::Library::open(root)?.free_name(name)
 }
 
 #[cfg(test)]

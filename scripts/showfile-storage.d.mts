@@ -6,6 +6,12 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+/** Resolve the unique folder of a test show from its root manifest. */
+export function libraryShowSync(dataDir: string, name: string): string;
+
+/** Allocate a folder and identity for a test show. */
+export function createLibraryShowSync(dataDir: string, name: string): string;
+
 /** A stored assets file, as a save's manifest lists it. */
 export interface ShowfileAsset {
   /** Name of the file inside the show's assets folder. */

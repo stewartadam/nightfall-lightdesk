@@ -262,7 +262,7 @@ export function sampleDataBootstrapEnvironment({ seedDataAvailable }) {
   if (seedDataAvailable) return {};
   return {
     NIGHTFALL_SAMPLE_DATA: "1",
-    NIGHTFALL_STARTUP_CMDS: "save sample; save default",
+    NIGHTFALL_STARTUP_CMDS: "save default; save sample",
   };
 }
 

@@ -8,6 +8,7 @@
 
 import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { libraryShowSync } from "../../scripts/showfile-storage.mjs";
 import { prepareFreshBackendShowfile } from "./backend-showfile";
 import { expect, test } from "./playwright-fixtures";
 import { waitForDockviewApp } from "./showfile-startup";
@@ -31,9 +32,7 @@ test("creates module FX from the active show's packaged modules", async ({
   );
   expect(saved.outcome.type).toBe("Succeeded");
   const show = join(
-    backendSlot.dataDir,
-    "shows",
-    "packaged-modules.nightfall-show",
+    libraryShowSync(backendSlot.dataDir, "packaged-modules"),
     "draft",
   );
   for (const root of [backendSlot.dataDir, show]) {

@@ -67,7 +67,7 @@ fn saved_labels(show_dir: &Path) -> Vec<String> {
 
 /// Return the show folder of `name` below `shows_root`.
 fn show_dir(shows_root: &Path, name: &str) -> PathBuf {
-    shows_root.join(format!("{name}.{SHOWFILE_FOLDER_EXTENSION}"))
+    crate::showfiles::paths::library_path(shows_root, Some(name)).unwrap()
 }
 
 /// Folder names of earlier saves split into the show's name, which may itself contain dashes
@@ -140,7 +140,7 @@ fn conversion_handles_unsaved_shows_and_taken_names() {
         .join(OLD_DRAFTS_DIR)
         .join(format!("Tour.{SHOWFILE_FOLDER_EXTENSION}"));
     write_old_folder(&draft, "draft", 400);
-    ShowStorageWriter::open(&show_dir(&shows_root, "Tour")).unwrap();
+    ShowStorageWriter::open(&shows_root.join("Tour.nightfall-show")).unwrap();
 
     let report = convert_data_dir(data.path(), &shows_root, NOW_MS);
 
@@ -224,7 +224,7 @@ fn old_trash_entries_stay_and_restore_converts() {
     let deleted = list_deleted_showfiles_in_root(&shows_root, NOW_MS).unwrap();
     assert_eq!(deleted.len(), 1);
     assert!(!deleted[0].before_conversion);
-    assert!(!show_dir(&shows_root, "Tour").exists());
+    assert!(crate::showfiles::paths::library_path(&shows_root, Some("Tour")).is_err());
 
     let restored = restore_trashed_showfile_in_root(&shows_root, &deleted[0].id, None).unwrap();
 

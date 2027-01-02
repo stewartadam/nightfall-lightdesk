@@ -116,7 +116,8 @@ pub(super) fn working_draft_is_active(showfile_name: Option<&str>) -> bool {
 pub(super) fn prepare_working_draft_for_save(
     showfile_name: Option<&str>,
 ) -> Result<PathBuf, String> {
-    let draft_dir = showfile_draft_dir_path(showfile_name)?;
+    let draft_dir =
+        super::paths::draft_dir_in_show(&super::paths::writable_show_dir(showfile_name)?);
     let active_dir = show_data_dir_path()?;
     if paths_refer_to_same_file(&active_dir, &draft_dir) {
         std::fs::create_dir_all(&draft_dir).map_err(|error| {
@@ -208,7 +209,8 @@ pub(super) fn prepare_showfile_session(
     };
     validate_showfile_asset_versions(&snapshot)?;
     super::paths::select_show_storage_for_source(source_dir);
-    let draft_dir = showfile_draft_dir_path(showfile_name)?;
+    let saved_dir = super::paths::writable_show_dir(showfile_name)?;
+    let draft_dir = super::paths::draft_dir_in_show(&saved_dir);
     if paths_refer_to_same_file(source_dir, &draft_dir) {
         if let Err(error) =
             super::assets::remove_unreferenced_assets(&snapshot, &ShowAssets::at(&draft_dir))
@@ -219,7 +221,6 @@ pub(super) fn prepare_showfile_session(
         return Ok(snapshot);
     }
     let source_hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata)?;
-    let saved_dir = super::paths::showfile_dir_path(showfile_name)?;
     if let Some((storage, manifest, id)) = checkout {
         let owns_draft = paths_refer_to_same_file(source_dir, &saved_dir)
             || source_dir.starts_with(saved_dir.join(REVISIONS));
@@ -364,16 +365,11 @@ pub(super) fn save_initial_draft_showfile_snapshot(
     initial_assets: &[InitialShowfileAsset],
 ) -> Result<(), String> {
     super::paths::validate_new_showfile_name(showfile_name)?;
-    let show_dir = super::paths::showfile_dir_path(showfile_name)?;
-    let shows_root = show_dir
-        .parent()
-        .ok_or_else(|| format!("invalid showfile path {}", show_dir.display()))?;
-    std::fs::create_dir_all(shows_root)
-        .map_err(|error| format!("failed to create {}: {error}", shows_root.display()))?;
+    let shows_root = super::paths::showfile_library_root_path()?;
     // Dropping the folder deletes what is left of a show that could not be created.
     let staging = tempfile::Builder::new()
         .prefix(&format!(".{}.tmp-", showfile_folder_name(showfile_name)?))
-        .tempdir_in(shows_root)
+        .tempdir_in(&shows_root)
         .map_err(|error| format!("Cannot create new show: {error}"))?;
     let staged_draft = super::paths::draft_dir_in_show(staging.path());
     nightfall_showfile_storage::ShowStorageWriter::open(staging.path())
@@ -395,18 +391,11 @@ pub(super) fn save_initial_draft_showfile_snapshot(
         Some(snapshot_hash),
     )?;
 
-    // Reserve the destination exclusively; never replace another show's directory.
-    super::paths::validate_new_showfile_name(showfile_name)?;
-    std::fs::create_dir(&show_dir).map_err(|error| format!("Cannot create new show: {error}"))?;
-    for part in std::fs::read_dir(staging.path())
-        .map_err(|error| format!("Cannot install new show: {error}"))?
-        .flatten()
-    {
-        if let Err(error) = std::fs::rename(part.path(), show_dir.join(part.file_name())) {
-            let _ = std::fs::remove_dir_all(&show_dir);
-            return Err(format!("Cannot install new show: {error}"));
-        }
-    }
+    let show_dir = super::library::Library::open(&shows_root)?.publish(
+        staging.path(),
+        &super::paths::showfile_name_stem(showfile_name)?,
+        None,
+    )?;
     let draft_dir = super::paths::draft_dir_in_show(&show_dir);
     tracing::debug!("Wrote draft showfile to {}", draft_dir.display());
     nightfall::set_active_show_data_dir(draft_dir);
@@ -450,7 +439,8 @@ fn save_draft_showfile_snapshot(
     based_on_snapshot_hash: u64,
     draft_snapshot_hash: u64,
 ) -> Result<(), String> {
-    let draft_dir = showfile_draft_dir_path(showfile_name)?;
+    let draft_dir =
+        super::paths::draft_dir_in_show(&super::paths::writable_show_dir(showfile_name)?);
     let active_dir = show_data_dir_path()?;
     if paths_refer_to_same_file(&active_dir, &draft_dir) {
         normalize_scene_object_model_paths_for_showfile(

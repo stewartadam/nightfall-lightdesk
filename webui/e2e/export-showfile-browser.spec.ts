@@ -9,7 +9,10 @@
 import { execFileSync } from "node:child_process";
 import { symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readShowfileJsonSync } from "../../scripts/showfile-storage.mjs";
+import {
+  libraryShowSync,
+  readShowfileJsonSync,
+} from "../../scripts/showfile-storage.mjs";
 import { prepareFreshBackendShowfile } from "./backend-showfile";
 import { expect, test } from "./playwright-fixtures";
 import { waitForDockviewApp } from "./showfile-startup";
@@ -38,9 +41,7 @@ test("downloads a live showfile ZIP from the browser footer menu", async ({
     await page.evaluate(() => new Date(2026, 8, 6, 1, 2, 3).getTime()),
   );
   const source = join(
-    backendSlot.dataDir,
-    "shows",
-    "browser-export-test.nightfall-show",
+    libraryShowSync(backendSlot.dataDir, "browser-export-test"),
     "draft",
   );
   const before = readShowfileJsonSync(join(source, "showfile.json"));

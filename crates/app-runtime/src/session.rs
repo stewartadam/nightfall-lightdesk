@@ -50,6 +50,9 @@ pub fn run_bevy_session(
     if web_ui.is_none() && (startup_commands.is_some() || stdin_commands.is_some()) {
         crate::showfiles::convert_library_unattended();
     }
+    if let Err(error) = crate::showfiles::prepare_library() {
+        tracing::error!("Cannot prepare show storage: {error}. The library will retry on access.");
+    }
     let bootstrap = initial_world_bootstrap(runtime_config.startup.sample_data);
     let mut factory =
         WorldFactory::for_config(log_config, runtime_config).with_port_reservation(port);

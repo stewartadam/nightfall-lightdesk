@@ -76,39 +76,61 @@ impl ShowSaveJob {
         library_files::copy_missing(&std::mem::take(&mut self.library_files), assets);
     }
 
+    /// Stage Save As separately so a failed save or a concurrent name claim
+    /// cannot replace the open show's files or switch its active draft.
+    pub(super) fn save_as(self) -> Result<ShowSaveOutcome, String> {
+        let root = showfile_library_root_path()?;
+        let name = showfile_name_stem(self.showfile_name.as_deref())?;
+        let staged = tempfile::tempdir_in(&root).map_err(|error| error.to_string())?;
+        let draft = draft_dir_in_show(staged.path());
+        draft::copy_into_draft(&show_data_dir_path()?, &draft, staged.path())?;
+        let outcome = self.write(staged.path(), &draft)?;
+        let folder = library::Library::open(&root)?.publish(staged.path(), &name, None)?;
+        nightfall::set_active_show_data_dir(draft_dir_in_show(&folder));
+        Ok(outcome)
+    }
+
     /// Writes the draft and publishes it as the show's newest save.
     ///
     /// The show first takes its own copy of each library file it uses and doesn't hold yet.
     pub(super) fn run(self) -> Result<ShowSaveOutcome, String> {
+        let draft_dir = prepare_working_draft_for_save(self.showfile_name.as_deref())?;
+        let saved_dir = draft_dir.parent().ok_or("The draft has no show folder.")?;
+        self.write(saved_dir, &draft_dir)
+    }
+
+    /// Publish to the exact folder selected for this save, even if the display name changes.
+    fn write(
+        self,
+        saved_dir: &std::path::Path,
+        draft_dir: &std::path::Path,
+    ) -> Result<ShowSaveOutcome, String> {
         let Self {
             mut snapshot,
-            showfile_name,
             retention,
             library_files,
             unused_profiles,
+            ..
         } = self;
-        let showfile_name = showfile_name.as_deref();
-        let draft_dir = prepare_working_draft_for_save(showfile_name)?;
         // Rewriting the draft for this save drops the save it was based on, so read it first.
-        let based_on = manifest::draft_base_revision(&draft_dir);
-        let assets = ShowAssets::at(&draft_dir);
+        let based_on = manifest::draft_base_revision(draft_dir);
+        let assets = ShowAssets::at(draft_dir);
         library_files::copy_missing(&library_files, &assets);
         normalize_scene_object_model_paths_for_showfile(&mut snapshot.scene_objects, &assets);
         let saved_hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata)?;
         let encoded = super::snapshot::EncodedSnapshot::new(&snapshot)?;
-        replace_working_draft_with_saved_snapshot(&encoded, &draft_dir, saved_hash)?;
+        replace_working_draft_with_saved_snapshot(&encoded, draft_dir, saved_hash)?;
 
-        let saved_dir = showfile_dir_path(showfile_name)?;
         let revisions::Saved { revision, left_out } = revisions::save(
-            &saved_dir,
-            &draft_dir,
+            saved_dir,
+            draft_dir,
             &encoded,
             saved_hash,
             based_on,
             retention,
             &unused_profiles,
         )?;
-        if let Err(error) = manifest::set_draft_base_revision(&draft_dir, &revision) {
+        if let Err(error) = manifest::set_draft_base_revision(draft_dir, &revision) {
             tracing::warn!("The draft does not record the save it belongs to: {error}");
         }
         tracing::debug!("Saved {} as {revision}", saved_dir.display());

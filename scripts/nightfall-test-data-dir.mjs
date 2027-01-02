@@ -20,6 +20,7 @@ import { basename, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   keepOnlyShowfileRevisionSync,
+  libraryShowSync,
   saveEditedShowfileSync,
   showfileHasSaveSync,
   writeShowfileRevisionSync,
@@ -51,6 +52,19 @@ const REPOSITORY_SEED_SHOWFILE = fileURLToPath(
     import.meta.url,
   ),
 );
+
+/** Resolve the seed pair before filtering out unrelated shows and runtime state. */
+function seedFolders(source) {
+  if (!existsSync(join(source, "shows", "library.json")))
+    return PLAYWRIGHT_SEED_SHOWFILES;
+  try {
+    return ["default", "sample"].map((name) =>
+      relative(source, libraryShowSync(source, name)),
+    );
+  } catch {
+    return [];
+  }
+}
 
 /**
  * Returns a filesystem-safe label for one path segment.
@@ -110,8 +124,10 @@ export function sanitizePlaywrightShowfile(showfileDir) {
  * Returns whether a source root contains the saved showfiles required by E2E.
  */
 export function playwrightSeedDataAvailable(sourceDataDir) {
-  return PLAYWRIGHT_SEED_SHOWFILES.every((entry) =>
-    showfileHasSaveSync(join(sourceDataDir, entry)),
+  const folders = seedFolders(sourceDataDir);
+  return (
+    folders.length === 2 &&
+    folders.every((entry) => showfileHasSaveSync(join(sourceDataDir, entry)))
   );
 }
 
@@ -140,20 +156,26 @@ function copyPlaywrightDataDir(
   const seedDataAvailable = sourceSeedAvailable || repositoryFallback;
   try {
     if (sourceSeedAvailable) {
+      const folders = seedFolders(sourceDataDir);
+      const entries = [
+        ...PLAYWRIGHT_SEED_LIBRARIES,
+        ...folders,
+        join("shows", "library.json"),
+      ];
       cpSync(sourceDataDir, runDataDir, {
         recursive: true,
         mode: constants.COPYFILE_FICLONE,
         filter(sourcePath) {
           const relativePath = relative(sourceDataDir, sourcePath);
           if (!relativePath || relativePath === "shows") return true;
-          return PLAYWRIGHT_SEED_ENTRIES.some(
+          return entries.some(
             (entry) =>
               relativePath === entry || relativePath.startsWith(entry + sep),
           );
         },
       });
       if (sanitizeShowfiles) {
-        for (const showfileName of PLAYWRIGHT_SEED_SHOWFILES) {
+        for (const showfileName of folders) {
           sanitizePlaywrightShowfile(join(runDataDir, showfileName));
         }
       }

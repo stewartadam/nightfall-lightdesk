@@ -8,6 +8,7 @@
 
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { libraryShowSync } from "../../scripts/showfile-storage.mjs";
 import { expect, type Page, test } from "./playwright-fixtures";
 import { waitForDockviewApp } from "./showfile-startup";
 
@@ -31,12 +32,7 @@ test("failed draft saves warn until a save works", async ({
 }, testInfo) => {
   test.setTimeout(4 * AUTOSAVE_WAIT_MS);
   await openApp(page);
-  const draft = join(
-    backendSlot.dataDir,
-    "shows",
-    "default.nightfall-show",
-    "draft",
-  );
+  const draft = join(libraryShowSync(backendSlot.dataDir, "default"), "draft");
   await rm(draft, { force: true, recursive: true });
   await writeFile(draft, "not a folder");
 

@@ -102,6 +102,12 @@ pub fn handle_events(
                         }
                     };
                 let is_current_name = showfile_name.as_deref() == current_showfile.name();
+                if !is_current_name
+                    && let Err(error) = validate_new_showfile_name(showfile_name.as_deref())
+                {
+                    fail_showfile_command(&mut saver.responder, event.command_id, error);
+                    continue;
+                }
                 // Saving a failover pair's show under a new name makes it one of this
                 // computer's own showfiles.
                 let leaves_failover_storage =
@@ -131,7 +137,11 @@ pub fn handle_events(
                 }
                 // A new name moves the active show folder, which other systems read, so this
                 // save runs before they do.
-                let result = saver.record_saved_show(job.run());
+                let result = saver.record_saved_show(if is_current_name {
+                    job.run()
+                } else {
+                    job.save_as()
+                });
                 #[cfg(feature = "fixture-library")]
                 follow_active_show(fixture_library.as_mut());
                 if result.is_err() && leaves_failover_storage {

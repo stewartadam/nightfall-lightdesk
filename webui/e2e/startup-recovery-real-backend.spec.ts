@@ -8,14 +8,16 @@
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { writeShowfileRevisionSync } from "../../scripts/showfile-storage.mjs";
+import {
+  createLibraryShowSync,
+  writeShowfileRevisionSync,
+} from "../../scripts/showfile-storage.mjs";
 import { prepareFreshBackendShowfile } from "./backend-showfile";
 import { expect, type Page, test } from "./playwright-fixtures";
 
 const SHOWFILE_FIXTURE_PATH =
   "crates/app-runtime/tests/data/procedural-showfile-parse-data.json";
 const SHOWFILE_SNAPSHOT_FILENAME = "showfile.json";
-const SHOWFILE_FOLDER_EXTENSION = "nightfall-show";
 const CURRENT_SHOWFILE_STORAGE_KEY = "nightfall.currentShowfileName";
 
 type SeededStartupDraft = {
@@ -24,20 +26,10 @@ type SeededStartupDraft = {
   draftDir: string;
 };
 
-/** Return a stable folder path for one showfile name under the backend data root. */
-function showfileDir(dataRoot: string, name: string): string {
-  return join(dataRoot, "shows", `${name}.${SHOWFILE_FOLDER_EXTENSION}`);
-}
-
-/** Return the working draft folder of one showfile under the backend data root. */
-function draftDir(dataRoot: string, name: string): string {
-  return join(showfileDir(dataRoot, name), "draft");
-}
-
 /** Write saved and draft showfile folders that the real backend can discover. */
 function seedStartupDraft(dataRoot: string, name: string): SeededStartupDraft {
-  const savedDir = showfileDir(dataRoot, name);
-  const draftShowfileDir = draftDir(dataRoot, name);
+  const savedDir = createLibraryShowSync(dataRoot, name);
+  const draftShowfileDir = join(savedDir, "draft");
   const seed = { name, savedDir, draftDir: draftShowfileDir };
 
   const savedSnapshot = JSON.parse(readFileSync(SHOWFILE_FIXTURE_PATH, "utf8"));

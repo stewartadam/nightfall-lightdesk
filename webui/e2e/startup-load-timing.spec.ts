@@ -10,6 +10,7 @@ import { existsSync } from "node:fs";
 import { cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { libraryShowSync } from "../../scripts/showfile-storage.mjs";
 import { expect, type Page, test } from "./playwright-fixtures";
 import {
   openStartupShowfileIfPrompted,
@@ -110,8 +111,18 @@ test.describe("prepare", () => {
         command: actions.saveNamedShowfileCommand(name),
       });
     }, SHOWFILE_NAME);
-    const saved = join(backendSlot.dataDir, "shows", SHOWFILE_FOLDER);
-    await expect.poll(() => existsSync(saved)).toBe(true);
+    await expect
+      .poll(() => {
+        try {
+          return existsSync(
+            libraryShowSync(backendSlot.dataDir, SHOWFILE_NAME),
+          );
+        } catch {
+          return false;
+        }
+      })
+      .toBe(true);
+    const saved = libraryShowSync(backendSlot.dataDir, SHOWFILE_NAME);
     await rm(SEED_DIR, { recursive: true, force: true });
     await mkdir(join(SEED_DIR, ".."), { recursive: true });
     await cp(saved, SEED_DIR, { recursive: true });

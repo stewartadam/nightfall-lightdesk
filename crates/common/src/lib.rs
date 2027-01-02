@@ -31,6 +31,7 @@ pub mod macros;
 pub mod object_query;
 pub mod partial_result;
 pub mod playback_speed;
+pub mod showfile_id;
 pub mod spanned_selection;
 pub mod spatial_projection;
 pub mod stores;
@@ -72,6 +73,7 @@ pub mod prelude {
     pub use crate::partial_result::PartialResult;
     pub use crate::serde_instant;
     pub use crate::serde_uuid_simple;
+    pub use crate::showfile_id::ShowfileId;
     pub use crate::spanned_selection::SpannedSelection;
     pub use crate::spatial_projection::{
         SpatialProjectionError, project_resolved_spatial_selection, project_spanned_selection,
@@ -134,7 +136,7 @@ pub fn set_active_show_data_dir(path: impl Into<PathBuf>) {
     *guard = Some(path.into());
 }
 
-/// Clears the mounted show data directory override and returns to the default show folder.
+/// Clears the mounted show data directory override and returns to the scratch folder.
 pub fn clear_active_show_data_dir() {
     let lock = active_show_data_dir_lock();
     let mut guard = lock

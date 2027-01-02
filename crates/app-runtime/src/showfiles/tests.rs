@@ -254,10 +254,10 @@ fn list_available_showfiles_returns_valid_show_folders() {
             .collect::<Vec<_>>(),
         vec!["default", "tour", "unsaved"]
     );
-    assert!(
-        showfiles[0]
-            .path
-            .ends_with(&format!("default.{SHOWFILE_FOLDER_EXTENSION}"))
+    assert!(showfiles[0].is_default);
+    assert_eq!(
+        Path::new(&showfiles[0].path),
+        library_path(root.path(), None).unwrap()
     );
     assert!(
         showfiles[..2]
@@ -341,7 +341,7 @@ fn list_available_showfiles_does_not_parse_snapshot_contents() {
     assert_eq!(serialized["validation_status"], "unchecked");
     assert!(serialized.get("load_error").is_none());
     assert!(
-        read_showfile_snapshot_from_path(&broken_dir).is_err(),
+        read_showfile_snapshot_from_path(Path::new(&broken.path)).is_err(),
         "the damage is reported when the save is opened"
     );
 }
@@ -491,7 +491,11 @@ fn list_available_showfiles_exposes_draft_when_manifest_is_stale() {
         .expect("write draft snapshot");
     let snapshot_hash =
         hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata).expect("hash snapshot");
-    write_test_showfile_manifest(&show_dir, None, snapshot_hash);
+    store_raw_test_revision(
+        &show_dir,
+        json.as_bytes(),
+        &manifest::snapshot_hash_label(snapshot_hash),
+    );
     write_test_showfile_manifest(&draft_dir, Some(snapshot_hash), snapshot_hash);
     std::fs::write(
         draft_dir.join(SHOWFILE_SNAPSHOT_FILENAME),
@@ -741,13 +745,7 @@ fn failover_show_is_stored_apart_from_local_showfiles() {
             .join("Tour.nightfall-show")
             .exists()
     );
-    assert_eq!(
-        library_showfile_draft_dir_path(Some("Tour")).unwrap(),
-        root.path()
-            .join("shows")
-            .join("Tour.nightfall-show")
-            .join("draft")
-    );
+    assert!(library_showfile_draft_dir_path(Some("Tour")).is_err());
     assert!(validate_new_showfile_name(Some("Tour")).is_ok());
 
     let local = tempfile::tempdir().expect("create a local source");
@@ -756,12 +754,7 @@ fn failover_show_is_stored_apart_from_local_showfiles() {
     assert!(!nightfall::show_storage_is_failover());
     assert_eq!(
         nightfall::active_show_data_dir(),
-        Some(
-            root.path()
-                .join("shows")
-                .join("Local.nightfall-show")
-                .join("draft")
-        )
+        Some(showfile_draft_dir_path(Some("Local")).unwrap())
     );
     nightfall::clear_active_show_data_dir();
     nightfall::set_nightfall_data_dir(None);
@@ -787,7 +780,7 @@ fn saved_baseline_matches_draft_revision_and_discovery() {
     nightfall::clear_active_show_data_dir();
     let mut world = setup_world();
     let name = Some("Tour");
-    let saved = showfile_dir_path(name).unwrap();
+    let saved = writable_show_dir(name).unwrap();
     let draft = showfile_draft_dir_path(name).unwrap();
     for id in [1, 2] {
         world.resource_mut::<DataProvider<Cue>>().extend([Cue {
@@ -837,7 +830,7 @@ fn managed_show_fixture() -> (std::sync::MutexGuard<'static, ()>, tempfile::Temp
 
 /// Save `snapshot` as the named show through the same steps as the save command.
 fn save_managed_show(name: &str, snapshot: &ShowfileSnapshot) -> std::path::PathBuf {
-    let saved = showfile_dir_path(Some(name)).unwrap();
+    let saved = writable_show_dir(Some(name)).unwrap();
     let draft = showfile_draft_dir_path(Some(name)).unwrap();
     std::fs::create_dir_all(&draft).unwrap();
     let hash = hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata).unwrap();
@@ -924,7 +917,7 @@ fn save_with_library(
     name: &'static str,
     open_show: &str,
 ) {
-    let package = showfile_draft_dir_path(Some(open_show)).unwrap();
+    let package = draft_dir_in_show(&writable_show_dir(Some(open_show)).unwrap());
     std::fs::create_dir_all(&package).unwrap();
     let library = nightfall_fixture_library::manager::FixtureLibraryManager::read_from_directories(
         data_dir.join("fixtures"),
@@ -960,7 +953,7 @@ fn newest_save_files(name: &str) -> Vec<(String, bool)> {
 fn save_leaves_out_unused_library_copies() {
     let (_guard, root) = managed_show_fixture();
     install_library_files(root.path());
-    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let draft = draft_dir_in_show(&writable_show_dir(Some("Tour")).unwrap());
     write_profile(&draft.join("fixtures/mine.gdtf"), "Mine");
     std::fs::create_dir_all(draft.join("fx-modules")).unwrap();
     std::fs::write(draft.join("fx-modules/mine.wasm"), "mine").unwrap();
@@ -1062,8 +1055,7 @@ fn library_copies_stay_recognized_after_a_failed_save() {
             })
             .unwrap()
     };
-    let saved = showfile_dir_path(Some("Tour")).unwrap();
-    std::fs::create_dir_all(&saved).unwrap();
+    let saved = writable_show_dir(Some("Tour")).unwrap();
     // A file in place of the folder for saves makes the save fail after it copied the module.
     std::fs::write(saved.join("revisions"), "").unwrap();
     assert!(save(&mut world).is_err());
@@ -1124,7 +1116,7 @@ fn save_copies_used_library_files_into_the_show() {
     let profile_bytes = std::fs::read(&profile).unwrap();
 
     let mut world = world_using_library_files();
-    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let draft = draft_dir_in_show(&writable_show_dir(Some("Tour")).unwrap());
     let save = |world: &mut World| {
         let library =
             FixtureLibraryManager::read_from_directories(root.path().join("fixtures"), None)
@@ -1162,7 +1154,7 @@ fn save_copies_used_library_files_into_the_show() {
 fn fixture_files_and_fx_modules_stay_in_stored_assets() {
     let (_guard, _root) = managed_show_fixture();
     let snapshot = collect_snapshot(&mut setup_world());
-    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let draft = draft_dir_in_show(&writable_show_dir(Some("Tour")).unwrap());
     let names = ["fixtures/spot.gdtf", "fx-modules/sparkle.wasm"];
     for name in names {
         let path = draft.join(name);
@@ -1207,8 +1199,8 @@ fn snapshot_with_audio(audio: &str) -> ShowfileSnapshot {
 #[test]
 fn file_with_an_unstorable_name_is_left_out_and_reported() {
     let (_guard, _root) = managed_show_fixture();
-    let saved = showfile_dir_path(Some("Tour")).unwrap();
-    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let saved = writable_show_dir(Some("Tour")).unwrap();
+    let draft = draft_dir_in_show(&writable_show_dir(Some("Tour")).unwrap());
     std::fs::create_dir_all(draft.join("fixtures")).unwrap();
     std::fs::write(draft.join("fixtures/spot: v2.gdtf"), b"profile").unwrap();
     std::fs::write(draft.join("fixtures/spot.gdtf"), b"profile").unwrap();
@@ -1235,7 +1227,7 @@ fn file_with_an_unstorable_name_is_left_out_and_reported() {
 #[test]
 fn draft_manifest_keeps_both_writers_fields() {
     let (_guard, _root) = managed_show_fixture();
-    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let draft = draft_dir_in_show(&writable_show_dir(Some("Tour")).unwrap());
     std::fs::create_dir_all(draft.join("timeline-audio")).unwrap();
     std::fs::write(draft.join("timeline-audio/track.wav"), b"audio").unwrap();
     let snapshot = snapshot_with_audio("timeline-audio/track.wav");
@@ -1303,7 +1295,7 @@ fn earlier_manifest_is_read_and_replaced() {
 #[test]
 fn save_records_the_save_it_is_based_on() {
     let (_guard, _root) = managed_show_fixture();
-    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let draft = draft_dir_in_show(&writable_show_dir(Some("Tour")).unwrap());
     let mut snapshot = collect_snapshot(&mut setup_world());
     /// Save the show and return the new save's ID and the ID of the save it is based on.
     fn save(snapshot: &ShowfileSnapshot, draft: &std::path::Path) -> (String, Option<String>) {
@@ -1372,7 +1364,7 @@ fn unreadable_newest_save_fails_the_load() {
         b"{",
     )
     .unwrap();
-    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let draft = draft_dir_in_show(&writable_show_dir(Some("Tour")).unwrap());
     assert!(showfile_snapshot_path_in_dir(&draft).is_file());
     let error = prepare_showfile_session(&saved, Some("Tour")).unwrap_err();
     assert!(error.contains("damaged"), "{error}");
@@ -1413,7 +1405,7 @@ fn received_failover_show_opens_clean() {
 fn export_keeps_a_saved_shows_own_fx_module() {
     let (_guard, root) = managed_show_fixture();
     let module = "fx-modules/sparkle.wasm";
-    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let draft = draft_dir_in_show(&writable_show_dir(Some("Tour")).unwrap());
     let library = root.path().join("library");
     for (folder, contents) in [(&draft, "show"), (&library, "library")] {
         std::fs::create_dir_all(folder.join("fx-modules")).unwrap();
@@ -1447,7 +1439,7 @@ fn export_keeps_a_saved_shows_own_fx_module() {
 fn missing_audio_does_not_block_saving_or_opening() {
     let (_guard, _root) = managed_show_fixture();
     let audio = "timeline-audio/track.wav";
-    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let draft = draft_dir_in_show(&writable_show_dir(Some("Tour")).unwrap());
     std::fs::create_dir_all(draft.join("timeline-audio")).unwrap();
     std::fs::write(draft.join(audio), b"audio").unwrap();
     let mut snapshot = snapshot_with_audio(audio);
@@ -1487,7 +1479,7 @@ fn missing_audio_does_not_block_saving_or_opening() {
 fn import_reads_only_the_assets_it_takes() {
     let (_guard, root) = managed_show_fixture();
     let audio = "timeline-audio/track.wav";
-    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let draft = draft_dir_in_show(&writable_show_dir(Some("Tour")).unwrap());
     std::fs::create_dir_all(draft.join("timeline-audio")).unwrap();
     std::fs::write(draft.join(audio), b"audio").unwrap();
     let source = snapshot_with_audio(audio);
@@ -1531,7 +1523,7 @@ fn import_reads_only_the_assets_it_takes() {
 fn draft_validation_skips_assets_the_draft_no_longer_uses() {
     let (_guard, _root) = managed_show_fixture();
     let audio = "timeline-audio/track.wav";
-    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let draft = draft_dir_in_show(&writable_show_dir(Some("Tour")).unwrap());
     std::fs::create_dir_all(draft.join("timeline-audio")).unwrap();
     std::fs::write(draft.join(audio), b"audio").unwrap();
     let mut snapshot = snapshot_with_audio(audio);
@@ -1565,7 +1557,7 @@ fn draft_validation_skips_assets_the_draft_no_longer_uses() {
 fn assets_from_another_show_is_copied() {
     let (_guard, root) = managed_show_fixture();
     let audio = "timeline-audio/track.wav";
-    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let draft = draft_dir_in_show(&writable_show_dir(Some("Tour")).unwrap());
     std::fs::create_dir_all(draft.join("timeline-audio")).unwrap();
     std::fs::write(draft.join(audio), b"audio").unwrap();
     let saved = save_managed_show("Tour", &snapshot_with_audio(audio));
@@ -1618,7 +1610,7 @@ fn history_reuses_audio_and_restores_the_selected_asset() {
     let root = tempfile::tempdir().unwrap();
     nightfall::set_nightfall_data_dir(Some(root.path().to_path_buf()));
     nightfall::clear_active_show_data_dir();
-    let saved = showfile_dir_path(None).unwrap();
+    let saved = writable_show_dir(None).unwrap();
     let draft = showfile_draft_dir_path(None).unwrap();
     let audio = "timeline-audio/test.wav";
     nightfall::set_active_show_data_dir(draft.clone());
@@ -1713,7 +1705,7 @@ fn opening_an_earlier_save_keeps_all_saves() {
     let root = tempfile::tempdir().expect("create showfile root");
     nightfall::set_nightfall_data_dir(Some(root.path().to_path_buf()));
     nightfall::clear_active_show_data_dir();
-    let show_dir = root.path().join("shows").join("default.nightfall-show");
+    let show_dir = writable_show_dir(None).unwrap();
     let draft_dir = show_dir.join("draft");
     let mut world = setup_world();
     let mut earlier = collect_snapshot(&mut world);
@@ -2810,9 +2802,8 @@ fn named_new_showfile_event_is_deferred_when_swap_request_resource_exists() {
 /// Verifies load commands defer through the world swap queue with their optional name.
 #[test]
 fn load_showfile_event_is_deferred_when_swap_request_resource_exists() {
-    let _guard = crate::process_config_lock()
-        .lock()
-        .expect("process config lock");
+    let (_guard, _root) = managed_show_fixture();
+    writable_show_dir(Some("demo")).unwrap();
     let mut world = setup_world();
     world.insert_resource(crate::PendingWorldSwapRequest::default());
     world.insert_resource(Messages::<CommandEnvelope<ShowfileCommand>>::default());
@@ -2843,14 +2834,14 @@ fn load_showfile_event_is_deferred_when_swap_request_resource_exists() {
             source: showfile_dir_path(Some("demo")).unwrap(),
         }]
     );
+    nightfall::set_nightfall_data_dir(None);
 }
 
 /// Verifies draft load commands defer through the same world swap queue as saved loads.
 #[test]
 fn load_draft_showfile_event_is_deferred_when_swap_request_resource_exists() {
-    let _guard = crate::process_config_lock()
-        .lock()
-        .expect("process config lock");
+    let (_guard, _root) = managed_show_fixture();
+    writable_show_dir(Some("demo")).unwrap();
     let mut world = setup_world();
     world.insert_resource(crate::PendingWorldSwapRequest::default());
     world.insert_resource(Messages::<CommandEnvelope<ShowfileCommand>>::default());
@@ -2881,6 +2872,7 @@ fn load_draft_showfile_event_is_deferred_when_swap_request_resource_exists() {
             source: showfile_draft_dir_path(Some("demo")).unwrap(),
         }]
     );
+    nightfall::set_nightfall_data_dir(None);
 }
 
 /// Verifies direct saved loads succeed even when rebuildable manifest repair fails.
@@ -2893,7 +2885,7 @@ fn load_showfile_event_emits_success_result_after_direct_load() {
     nightfall::set_nightfall_data_dir(Some(root.path().to_path_buf()));
     nightfall::clear_active_show_data_dir();
 
-    let tour_dir = root.path().join("shows").join("tour.nightfall-show");
+    let tour_dir = writable_show_dir(Some("tour")).unwrap();
     let mut snapshot_world = setup_world();
     let snapshot = collect_snapshot(&mut snapshot_world);
     let saved_id = store_test_revision(&tour_dir, &snapshot);
@@ -2929,9 +2921,7 @@ fn load_showfile_event_emits_success_result_after_direct_load() {
         "opening a show should not add or change a save"
     );
     assert!(
-        root.path()
-            .join("shows")
-            .join("tour.nightfall-show")
+        tour_dir
             .join("draft")
             .join(SHOWFILE_MANIFEST_FILENAME)
             .is_file(),
@@ -2966,7 +2956,7 @@ fn drain_succeeded_commands(world: &mut World) -> Vec<CommandId> {
 
 /// Builds a world with the show "Tour" open in its working draft.
 fn setup_open_tour() -> World {
-    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let draft = draft_dir_in_show(&writable_show_dir(Some("Tour")).unwrap());
     std::fs::create_dir_all(&draft).unwrap();
     nightfall::set_active_show_data_dir(draft);
     let mut world = setup_world();
@@ -3003,8 +2993,8 @@ fn stored_edit(folder: &Path) -> Option<String> {
 fn background_save_captures_the_show_and_answers_after_writing() {
     let (_guard, _root) = managed_show_fixture();
     let mut world = setup_open_tour();
-    let saved = showfile_dir_path(Some("Tour")).unwrap();
-    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let saved = writable_show_dir(Some("Tour")).unwrap();
+    let draft = draft_dir_in_show(&writable_show_dir(Some("Tour")).unwrap());
 
     edit_show(&world, "saved");
     let save = submit_showfile_command(&mut world, ShowfileCommand::SaveShowfile);
@@ -3034,7 +3024,7 @@ fn background_save_captures_the_show_and_answers_after_writing() {
 fn saves_report_files_they_left_out() {
     let (_guard, _root) = managed_show_fixture();
     let mut world = setup_open_tour();
-    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let draft = draft_dir_in_show(&writable_show_dir(Some("Tour")).unwrap());
     std::fs::create_dir_all(draft.join("fixtures")).unwrap();
     std::fs::write(draft.join("fixtures/spot: v2.gdtf"), b"profile").unwrap();
 
@@ -3213,7 +3203,7 @@ fn copies_from_this_session_are_dropped_without_a_rescan() {
     use nightfall_fixture_library::manager::FixtureLibraryManager;
     let (_guard, root) = managed_show_fixture();
     install_library_files(root.path());
-    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let draft = draft_dir_in_show(&writable_show_dir(Some("Tour")).unwrap());
     std::fs::create_dir_all(&draft).unwrap();
     let library =
         FixtureLibraryManager::read_from_directories(root.path().join("fixtures"), Some(draft))
@@ -3296,7 +3286,7 @@ fn dropping_the_world_finishes_a_running_save() {
 fn background_write_failures_are_reported() {
     let (_guard, root) = managed_show_fixture();
     let mut world = setup_open_tour();
-    let draft = showfile_draft_dir_path(Some("Tour")).unwrap();
+    let draft = draft_dir_in_show(&writable_show_dir(Some("Tour")).unwrap());
     let blocked = draft.join(SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME);
     std::fs::create_dir_all(blocked.join("not-a-file")).unwrap();
     edit_show(&world, "lost");
@@ -3337,7 +3327,7 @@ fn load_showfile_revision_event_preserves_saved_showfile_until_save() {
     nightfall::set_nightfall_data_dir(Some(root.path().to_path_buf()));
     nightfall::clear_active_show_data_dir();
 
-    let default_dir = root.path().join("shows").join("default.nightfall-show");
+    let default_dir = writable_show_dir(None).unwrap();
     let mut saved_world = setup_world();
     let saved_snapshot = collect_snapshot(&mut saved_world);
     let mut revision_snapshot = saved_snapshot.clone();
@@ -3382,14 +3372,8 @@ fn load_showfile_revision_event_preserves_saved_showfile_until_save() {
         Some(saved_id),
         "opening an earlier save should leave the newest save in place"
     );
-    let working_snapshot = read_showfile_snapshot_from_path(
-        &root
-            .path()
-            .join("shows")
-            .join("default.nightfall-show")
-            .join("draft"),
-    )
-    .expect("read revision working snapshot");
+    let working_snapshot = read_showfile_snapshot_from_path(&default_dir.join("draft"))
+        .expect("read revision working snapshot");
     assert!(
         matches!(
             working_snapshot.variables.get("revision-only"),
@@ -3438,9 +3422,8 @@ fn load_showfile_revision_event_preserves_saved_showfile_until_save() {
 
 #[test]
 fn mixed_world_swap_events_preserve_original_order() {
-    let _guard = crate::process_config_lock()
-        .lock()
-        .expect("process config lock");
+    let (_guard, _root) = managed_show_fixture();
+    writable_show_dir(None).unwrap();
     let mut world = setup_world();
     world.insert_resource(crate::PendingWorldSwapRequest::default());
     world.insert_resource(Messages::<CommandEnvelope<ShowfileCommand>>::default());
@@ -3488,6 +3471,7 @@ fn mixed_world_swap_events_preserve_original_order() {
             },
         ]
     );
+    nightfall::set_nightfall_data_dir(None);
 }
 
 /// Populate a test world with representative showfile definitions and runtime settings.

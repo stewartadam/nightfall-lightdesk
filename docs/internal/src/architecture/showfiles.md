@@ -33,12 +33,14 @@ The snapshot is flat JSON: one top-level key per kind of object, such as `fixtur
 
 ### The show folder on disk
 
-Every show is a folder whose name ends in `.nightfall-show`. The show called `default` is the one you get when you save without a name. The following tree shows a show and the folders the engine keeps beside it in the data directory:
+Every local show has a UUID. Its root manifest holds the ID, the display name and the format version. The library records which ID to use when you save without a name. The following tree shows a show and the folders the engine keeps beside it in the data directory:
 
 ```plaintext
 <data-dir>/
   shows/
-    <showfile-name>.nightfall-show/         one show
+    library.json                            format version and default show ID
+    <uuid>.nightfall-show/                  one show
+      manifest.json                         display name, ID and format version
       draft/                                working draft
         showfile.json.gz                    gzip-compressed snapshot
         manifest.json                       the draft's hash, the save it is based on, and its files in assets/
@@ -54,6 +56,10 @@ Every show is a folder whose name ends in `.nightfall-show`. The show called `de
       draft/                                working draft once this computer runs the show
   fixtures/  objects/  fx-modules/          installed libraries shared by all shows
 ```
+
+When the engine first opens a library it writes each show's identity before moving the folder. It finishes by writing `library.json`. This lets the next startup finish an interrupted move and preserves old names that look like UUIDs. Each trash entry has its own scope. Restoring a deleted show keeps its ID even if you give it a new name.
+
+The engine checks all IDs before repairing a folder name. If two folders claim one ID, or another folder occupies the intended location, both stay in place. The engine refuses to open an ambiguous show. When names match but IDs differ, the list supplies labels with enough digits of each ID to tell them apart. Exported names omit those digits.
 
 A show folder holds everything that belongs to the show: its saves, the files they use, and the working draft. A new show gets its folder when it is created, with a draft and no saves yet.
 

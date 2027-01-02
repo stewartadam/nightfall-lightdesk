@@ -6,7 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -17,6 +17,35 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
+
+/** Resolve a test show's actual folder from its identity, rejecting ambiguous fixtures. */
+export function libraryShowSync(dataDir, name) {
+  const root = join(dataDir, "shows");
+  const matches = readdirSync(root)
+    .filter((folder) => folder.endsWith(".nightfall-show"))
+    .map((folder) => join(root, folder))
+    .filter((dir) => {
+      const file = join(dir, "manifest.json");
+      return (
+        existsSync(file) && JSON.parse(readFileSync(file, "utf8")).name === name
+      );
+    });
+  if (matches.length !== 1)
+    throw new Error(`Expected one show named ${name}, found ${matches.length}`);
+  return matches[0];
+}
+
+/** Allocate a library identity for a fixture seeded after host startup. */
+export function createLibraryShowSync(dataDir, name) {
+  const id = randomUUID();
+  const folder = join(dataDir, "shows", `${id}.nightfall-show`);
+  mkdirSync(folder);
+  writeFileSync(
+    join(folder, "manifest.json"),
+    JSON.stringify({ format_version: 1, id, name }),
+  );
+  return folder;
+}
 
 /** Version of the save layout these helpers read and write. */
 const CONTAINER_VERSION = 2;

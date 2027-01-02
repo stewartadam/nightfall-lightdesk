@@ -50,6 +50,7 @@ mod feedback;
 mod folders;
 mod http_routes;
 mod import;
+mod library;
 mod library_files;
 mod listing;
 mod load;
@@ -120,6 +121,17 @@ pub use state::{CurrentShowfile, ShowfileCleanSnapshotHash};
 use trash::{
     empty_showfile_trash_in_root, restore_trashed_showfile_in_root, trash_showfile_in_root,
 };
+
+/// Complete any interrupted name-to-UUID moves before clients select a show.
+pub(crate) fn prepare_library() -> Result<(), String> {
+    library::Library::open(&showfile_library_root_path()?).map(drop)
+}
+
+#[cfg(test)]
+/// Locate the library folder that a runtime test expects to have been published.
+pub(crate) fn test_show_path(name: &str) -> Result<std::path::PathBuf, String> {
+    library_showfile_dir_path(Some(name))
+}
 
 #[cfg(test)]
 mod tests;

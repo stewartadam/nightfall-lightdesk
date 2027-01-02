@@ -14,8 +14,7 @@ use super::{
     conversion::PendingConversion,
     manifest::read_current_showfile_manifest_from_dir,
     paths::{
-        DEFAULT_SHOWFILE_NAME, SHOWFILE_FOLDER_EXTENSION, draft_dir_in_show, showfile_folder_name,
-        showfile_name_from_dir, showfile_name_stem, showfile_snapshot_path_in_dir,
+        draft_dir_in_show, showfile_folder_name, showfile_name_stem, showfile_snapshot_path_in_dir,
     },
     trash::DeletedShowfile,
 };
@@ -31,6 +30,10 @@ pub(super) enum AvailableShowfileValidationStatus {
 /// Metadata for a showfile available in the app data directory.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub(super) struct AvailableShowfile {
+    pub(super) id: nightfall::prelude::ShowfileId,
+    pub(super) label: String,
+    pub(super) conflict: bool,
+    pub(super) is_default: bool,
     pub(super) name: String,
     pub(super) path: String,
     pub(super) has_saved_snapshot: bool,
@@ -118,38 +121,18 @@ fn has_unreadable_save(show_dir: &Path) -> bool {
 pub(super) fn list_available_showfiles_in_root(
     root: &Path,
 ) -> Result<Vec<AvailableShowfile>, String> {
-    let entries = match std::fs::read_dir(root) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => {
-            return Err(format!(
-                "failed to read showfile directory {}: {}",
-                root.display(),
-                error
-            ));
-        }
-    };
-
+    let mut library = super::library::Library::open(root)?;
+    let default = library
+        .lookup(None)
+        .ok()
+        .flatten()
+        .map(|entry| entry.show.id);
+    let entries = std::mem::take(&mut library.entries);
+    drop(library);
     let mut showfiles = Vec::new();
     for entry in entries {
-        let entry = entry.map_err(|error| {
-            format!(
-                "failed to read showfile directory entry in {}: {}",
-                root.display(),
-                error
-            )
-        })?;
-        let path = entry.path();
-        let Some(file_name) = path.file_name().and_then(|name| name.to_str()) else {
-            continue;
-        };
-        if file_name.starts_with('.')
-            || !file_name.ends_with(&format!(".{SHOWFILE_FOLDER_EXTENSION}"))
-            || !path.is_dir()
-        {
-            continue;
-        }
-        let name = showfile_name_from_dir(&path)?;
+        let path = entry.path;
+        let name = entry.show.name;
         let saved = saved_show(&path);
         let draft = available_showfile_draft_from_dir(&name, &path, saved.as_ref())?;
         let unreadable = saved.is_none() && has_unreadable_save(&path);
@@ -157,6 +140,10 @@ pub(super) fn list_available_showfiles_in_root(
             continue;
         }
         showfiles.push(AvailableShowfile {
+            id: entry.show.id,
+            label: entry.label,
+            conflict: entry.conflict,
+            is_default: default == Some(entry.show.id),
             name,
             path: path.display().to_string(),
             has_saved_snapshot: saved.is_some() || unreadable,
@@ -176,7 +163,12 @@ pub(super) fn available_showfile_draft_for_name_in_root(
     requested_name: &str,
 ) -> Result<Option<AvailableShowfileDraft>, String> {
     let name = showfile_name_stem(Some(requested_name))?;
-    let show_dir = root.join(showfile_folder_name(Some(&name))?);
+    let library = super::library::Library::open(root)?;
+    let Some(entry) = library.lookup(Some(&name))? else {
+        return Ok(None);
+    };
+    let show_dir = entry.path.clone();
+    drop(library);
     available_showfile_draft_from_dir(&name, &show_dir, saved_show(&show_dir).as_ref())
 }
 
@@ -217,16 +209,11 @@ fn available_showfile_draft_from_dir(
 /// Sort available showfiles with the default show first and names stable after that.
 fn sort_available_showfiles(showfiles: &mut [AvailableShowfile]) {
     showfiles.sort_by(|left, right| {
-        (
-            left.name != DEFAULT_SHOWFILE_NAME,
-            left.name.to_ascii_lowercase(),
-            &left.name,
-        )
-            .cmp(&(
-                right.name != DEFAULT_SHOWFILE_NAME,
-                right.name.to_ascii_lowercase(),
-                &right.name,
-            ))
+        (!left.is_default, left.name.to_ascii_lowercase(), &left.name).cmp(&(
+            !right.is_default,
+            right.name.to_ascii_lowercase(),
+            &right.name,
+        ))
     });
 }
 
