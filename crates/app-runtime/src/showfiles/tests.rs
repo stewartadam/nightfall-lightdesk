@@ -1391,16 +1391,30 @@ fn received_failover_show_opens_clean() {
         .unwrap()
         .join("Tour.nightfall-show")
         .join("mirror");
-    std::fs::create_dir_all(&mirrored).unwrap();
+    std::fs::create_dir_all(mirrored.parent().unwrap()).unwrap();
     let mut world = setup_world();
     let snapshot = collect_snapshot(&mut world);
-    let json = serialize_showfile_snapshot_json(&snapshot).expect("serialize snapshot");
-    std::fs::write(mirrored.join(SHOWFILE_SNAPSHOT_FILENAME), &json).unwrap();
+    let source = tempfile::tempdir().unwrap();
+    std::fs::write(source.path().join("track.wav"), b"primary audio").unwrap();
+    let export = export::prepare_showfile_export(
+        snapshot,
+        source.path(),
+        source.path(),
+        export::ShowfileExportPolicy::ShowfileReferences,
+    )
+    .unwrap();
+    std::fs::rename(export.path(), &mirrored).unwrap();
     prepare_showfile_session(&mirrored, Some("Tour")).expect("open the failover show");
 
     refresh_clean_snapshot_hash_after_showfile_bootstrap(&mut world, Some("Tour"), &mirrored)
         .unwrap();
     assert!(world.resource::<ShowfileCleanSnapshotHash>().hash.is_some());
+    std::fs::remove_dir_all(&mirrored).unwrap();
+    let files = nightfall_show_assets::prelude::ShowAssets::open_show().unwrap();
+    assert_eq!(
+        std::fs::read(files.path("track.wav").unwrap()).unwrap(),
+        b"primary audio"
+    );
 
     nightfall::set_show_storage_failover(false);
     nightfall::clear_active_show_data_dir();
@@ -1433,10 +1447,10 @@ fn export_keeps_a_saved_shows_own_fx_module() {
         export::ShowfileExportPolicy::AllReferences,
     )
     .unwrap();
-    assert_eq!(
-        std::fs::read_to_string(prepared.path().join(module)).unwrap(),
-        "show"
-    );
+    let export = nightfall_showfile_storage::ShowStorage::open(&prepared.path()).unwrap();
+    let (_, manifest) = export.newest().unwrap();
+    let file = export.assets().path(&manifest.assets[module]).unwrap();
+    assert_eq!(std::fs::read_to_string(file).unwrap(), "show");
 
     nightfall::clear_active_show_data_dir();
     nightfall::set_nightfall_data_dir(None);

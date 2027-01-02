@@ -551,9 +551,10 @@ fn open_failover_show(state: &BackupState) -> Result<MirroredShowfileReady, Stri
     let show_dir = root.join(&folder);
     let draft = show_dir.join(nightfall_showfile_storage::DRAFT_DIR);
     let has_show_data = |directory: &std::path::Path| {
-        ["showfile.json.gz", "showfile.json"]
-            .iter()
-            .any(|name| directory.join(name).is_file())
+        nightfall_showfile_storage::ShowStorage::is_show(directory)
+            || ["showfile.json.gz", "showfile.json"]
+                .iter()
+                .any(|name| directory.join(name).is_file())
     };
     let directory = [draft, show_dir.join(link::MIRROR_DIR_NAME)]
         .into_iter()

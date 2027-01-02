@@ -15,6 +15,11 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import type { LogLevel } from "loglayer";
+import {
+  readSavedShowfileJsonSync,
+  savedShowfileAssetPathSync,
+  showfileRevisionsSync,
+} from "../../scripts/showfile-storage.mjs";
 import { prepareFreshBackendShowfile } from "./backend-showfile";
 import { installDiagnosticNativeMock } from "./diagnostics-native";
 import { expect, test } from "./playwright-fixtures";
@@ -358,20 +363,24 @@ test("downloads browser diagnostics with selected showfile references", async ({
     );
     expect(systemInfo.application).toBe("Nightfall");
     expect(systemInfo.runtime).not.toBe("Desktop");
-    expect(entries.includes("showfile.nightfall-show/showfile.json")).toBe(
-      policy !== "none",
-    );
-    expect(entries.includes("showfile.nightfall-show/extra.txt")).toBe(
-      policy === "showfile_references" || policy === "all_references",
-    );
-    if (policy !== "none") {
-      const snapshot = JSON.parse(
-        execFileSync(
-          "unzip",
-          ["-p", path, "showfile.nightfall-show/showfile.json"],
-          { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-        ),
-      );
+    if (policy === "none") {
+      expect(
+        entries.some((entry) => entry.startsWith("showfile.nightfall-show/")),
+      ).toBe(false);
+    } else {
+      const unpacked = testInfo.outputPath(policy);
+      execFileSync("unzip", ["-q", path, "-d", unpacked]);
+      const show = join(unpacked, "showfile.nightfall-show");
+      const revisions = showfileRevisionsSync(show);
+      expect(revisions).toHaveLength(1);
+      if (policy === "showfile_only") {
+        expect(revisions[0].manifest.assets).toEqual({});
+      } else {
+        expect(
+          readFileSync(savedShowfileAssetPathSync(show, "extra.txt"), "utf8"),
+        ).toBe("local diagnostic reference");
+      }
+      const snapshot = JSON.parse(readSavedShowfileJsonSync(show));
       expect(snapshot.settings.showfile.backup_retention).toBe(37);
       expect(manifest.showfile_source).toBe("current engine state");
     }

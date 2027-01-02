@@ -7,9 +7,14 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { symlinkSync, writeFileSync } from "node:fs";
+import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readShowfileJsonSync } from "../../scripts/showfile-storage.mjs";
+import {
+  readSavedShowfileJsonSync,
+  readShowfileJsonSync,
+  savedShowfileAssetPathSync,
+  showfileRevisionsSync,
+} from "../../scripts/showfile-storage.mjs";
 import { prepareFreshBackendShowfile } from "./backend-showfile";
 import { expect, test } from "./playwright-fixtures";
 import { waitForDockviewApp } from "./showfile-startup";
@@ -64,7 +69,13 @@ test("downloads a live showfile ZIP from the browser footer menu", async ({
     name: "Export Showfile",
     exact: true,
   });
-  await dialog.getByLabel("Export name").fill("Tour.nightfall-show");
+  /** Each completed download closes the dialog and resets the next export name. */
+  const openExport = async () => {
+    await page.locator("button[title='Menu']").click();
+    await page
+      .getByRole("button", { name: "Export Showfile", exact: true })
+      .click();
+  };
   await expect(
     dialog.getByText("Download a ZIP", { exact: false }),
   ).toBeVisible();
@@ -73,6 +84,8 @@ test("downloads a live showfile ZIP from the browser footer menu", async ({
     ["Showfile references", "showfile_references"],
     ["All references", "all_references"],
   ]) {
+    if (policy !== "showfile_only") await openExport();
+    await dialog.getByLabel("Export name").fill("Tour.nightfall-show");
     await dialog.getByRole("radio", { name: label, exact: true }).check();
     const downloaded = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download Showfile" }).click();
@@ -82,35 +95,33 @@ test("downloads a live showfile ZIP from the browser footer menu", async ({
     );
     const path = testInfo.outputPath(`${policy}.zip`);
     await download.saveAs(path);
-    const loaded = JSON.parse(
-      execFileSync(
-        "unzip",
-        ["-p", path, `${exportName}.nightfall-show/showfile.json`],
-        {
-          encoding: "utf8",
-          maxBuffer: 64 * 1024 * 1024,
-        },
-      ),
-    );
+    const unpacked = testInfo.outputPath(policy);
+    execFileSync("unzip", ["-q", path, "-d", unpacked]);
+    const show = join(unpacked, `${exportName}.nightfall-show`);
+    const revisions = showfileRevisionsSync(show);
+    expect(revisions).toHaveLength(1);
+    const loaded = JSON.parse(readSavedShowfileJsonSync(show));
     expect(loaded.settings.showfile.backup_retention).toBe(37);
     expect(loaded.settings.panel_layouts.layouts.length).toBeGreaterThan(0);
     const entries = execFileSync("unzip", ["-Z1", path], {
       encoding: "utf8",
     }).split("\n");
-    expect(entries).toContain(`${exportName}.nightfall-show/manifest.json`);
-    expect(entries.includes(`${exportName}.nightfall-show/extra.txt`)).toBe(
-      policy !== "showfile_only",
-    );
+    if (policy === "showfile_only") {
+      expect(revisions[0].manifest.assets).toEqual({});
+    } else {
+      expect(
+        readFileSync(savedShowfileAssetPathSync(show, "extra.txt"), "utf8"),
+      ).toBe("showfile reference");
+    }
     expect(entries).not.toContain("export-warnings.json");
-    await expect(dialog.getByRole("status")).toContainText(
-      `Download started: ${exportName}.nightfall-show.zip`,
-    );
+    await expect(dialog).toBeHidden();
     expect(readShowfileJsonSync(join(source, "showfile.json"))).toBe(before);
   }
   await page.screenshot({
     path: testInfo.outputPath("browser-export-complete.png"),
   });
   symlinkSync("missing-file", join(source, "omitted-link"));
+  await openExport();
   const warningDownload = page.waitForEvent("download");
   await dialog.getByRole("button", { name: "Download Showfile" }).click();
   const warningZip = testInfo.outputPath("warnings.zip");
@@ -122,13 +133,12 @@ test("downloads a live showfile ZIP from the browser footer menu", async ({
   );
   expect(warnings).toHaveLength(1);
   expect(warnings[0]).toContain("Symbolic link omitted:");
-  await expect(dialog.getByRole("status")).toContainText(
-    "1 export warning(s).",
-  );
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Showfile exported with warnings")).toBeVisible();
+  await expect(page.getByText(/1 export warning\(s\)/)).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath("browser-export-warnings.png"),
   });
-  await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Open command palette" }).click();
   await page
     .getByPlaceholder("Type a command or search...")
@@ -186,5 +196,5 @@ test("browser export reports backend failures and can retry", async ({
   await dialog.getByRole("button", { name: "Download Showfile" }).click();
   await downloaded;
   await expect(dialog.getByRole("alert")).toHaveCount(0);
-  await expect(dialog.getByRole("status")).toContainText("Download started:");
+  await expect(dialog).toBeHidden();
 });
