@@ -1186,6 +1186,7 @@ test("a restarted pair picks its roles from the backup server dialog", async ({
   const firstAddress = `127.0.0.1:${first.backend.backendPort}`;
   const secondAddress = `127.0.0.1:${second.backend.backendPort}`;
   try {
+    await prepareFreshBackendShowfile(first.backend.backendPort);
     const secondPage = await openBackendPage(
       browser,
       backendSlot.baseURL,
