@@ -255,10 +255,11 @@ carry stale build artifacts.
 
 **Running Node.js tests in Codex Cloud**
 
-Run `pnpm test` as usual. When the container runs `tail` as PID 1,
-`scripts/owned-process.node.test.mjs` starts its test worker under Tini
-automatically. Tini adopts orphaned fixture processes and collects their
-exit statuses so the tests can verify that their process IDs disappear.
+After you source the cloud settings, run `pnpm test` or `node --test` as
+usual. Checkout setup installs a Node launcher in `/workspace/.local/bin`.
+When `tail` runs as PID 1, the launcher runs `node --test` under Tini so
+orphaned processes disappear after they exit. Other Node commands run
+directly.
 
 **Optional HTTP signing in Codex Cloud**
 

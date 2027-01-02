@@ -22,27 +22,6 @@ import { fileURLToPath } from "node:url";
 
 import fkill from "fkill";
 
-// Codex Cloud runs tail as PID 1. Keep a subreaper above the test worker
-// so orphaned descendants disappear and the harness reports its own signals.
-const tini = "/workspace/.sysroot/usr/bin/tini";
-if (
-  process.platform === "linux" &&
-  process.argv[1] === import.meta.filename &&
-  !process.env.NIGHTFALL_TEST_SUBREAPER &&
-  existsSync(tini) &&
-  readFileSync("/proc/1/comm", "utf8").trim() === "tail"
-) {
-  const worker = [
-    process.execPath,
-    ...process.execArgv,
-    ...process.argv.slice(1),
-  ];
-  process.execve(tini, [tini, "-s", "--", ...worker], {
-    ...process.env,
-    NIGHTFALL_TEST_SUBREAPER: "1",
-  });
-}
-
 const harnessFixture = fileURLToPath(
   new URL("./test-fixtures/owned-process-harness.mjs", import.meta.url),
 );
@@ -193,7 +172,7 @@ test("owned command cleanup leaves unrelated process groups running", async () =
     [childFixture, unrelatedMarkerPath, "0"],
     { detached: process.platform !== "win32", stdio: "ignore" },
   );
-  const unrelatedExit = waitForExit(unrelated);
+  unrelated.unref();
   const scenario = startScenario(root, "exit-zero");
   let marker;
   try {
@@ -206,7 +185,6 @@ test("owned command cleanup leaves unrelated process groups running", async () =
     scenario.harness.kill("SIGKILL");
     await forceKillTestProcessGroup(marker?.processGroupId);
     await forceKillTestProcessGroup(unrelated.pid);
-    await unrelatedExit;
     rmSync(root, { force: true, recursive: true });
   }
 });
