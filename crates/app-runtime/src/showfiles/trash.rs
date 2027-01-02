@@ -51,8 +51,12 @@ struct ShowfileTrashEntryMetadata {
 pub(super) struct DeletedShowfile {
     /// Trash entry folder name used to restore this show.
     pub(super) id: String,
+    /// Identifies the original show independently of the deletion and its label.
+    pub(super) showfile_id: Option<nightfall::prelude::ShowfileId>,
     /// Logical showfile name the entry restores to.
     pub(super) name: String,
+    /// Display-only label for distinguishing deletions with the same name.
+    pub(super) label: String,
     /// Wall-clock deletion time in milliseconds since the Unix epoch.
     pub(super) deleted_at_ms: u64,
     /// Time after which the entry is purged, in milliseconds since the Unix epoch.
@@ -143,14 +147,11 @@ fn next_trash_entry_id(trash_root: &Path, showfile_name: &str) -> Result<String,
 /// folders.
 pub(super) fn trash_showfile_in_root(
     root: &Path,
-    showfile_name: Option<&str>,
+    id: nightfall::prelude::ShowfileId,
     deleted_at_ms: u64,
 ) -> Result<String, String> {
-    let showfile_name = showfile_name_stem(showfile_name)?;
     let library = super::library::Library::open(root)?;
-    let entry = library
-        .lookup(Some(&showfile_name))?
-        .ok_or_else(|| format!("showfile not found: {showfile_name}"))?;
+    let entry = library.by_id(id)?;
     let showfile_name = entry.show.name.clone();
     let relative_paths = [PathBuf::from(entry.path.file_name().unwrap())];
 
@@ -405,6 +406,7 @@ pub(super) fn list_deleted_showfiles_in_root(
     let retention_ms = SHOWFILE_TRASH_RETENTION.as_millis() as u64;
     let library = super::library::Library::open(root)?;
     let mut deleted = Vec::new();
+    let mut groups = std::collections::HashMap::<String, Vec<usize>>::new();
     for entry in entries {
         let entry = entry.map_err(|error| {
             format!(
@@ -430,11 +432,24 @@ pub(super) fn list_deleted_showfiles_in_root(
             }
             continue;
         }
-        if !metadata.before_conversion && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-            super::library::Library::open(&entry.path())?;
-        }
+        let showfile_id =
+            if !metadata.before_conversion && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                let deleted = super::library::Library::open(&entry.path())?;
+                match deleted.entries.as_slice() {
+                    [entry] if !entry.conflict => Some(entry.show.id),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+        groups
+            .entry(metadata.showfile_name.to_lowercase())
+            .or_default()
+            .push(deleted.len());
         deleted.push(DeletedShowfile {
             id,
+            showfile_id,
+            label: metadata.showfile_name.clone(),
             restore_name: library
                 .free_name(&metadata.showfile_name)
                 .unwrap_or_else(|_| metadata.showfile_name.clone()),
@@ -443,6 +458,22 @@ pub(super) fn list_deleted_showfiles_in_root(
             expires_at_ms,
             before_conversion: metadata.before_conversion,
         });
+    }
+    for group in groups.values().filter(|group| group.len() > 1) {
+        let ids: Vec<_> = group
+            .iter()
+            .filter_map(|&i| deleted[i].showfile_id)
+            .collect();
+        for &index in group {
+            let entry = &mut deleted[index];
+            entry.label = match entry.showfile_id {
+                Some(id) if ids.iter().filter(|&&other| other == id).count() == 1 => {
+                    super::library::distinct_label(&entry.name, id, &ids)
+                }
+                // Only the deletion event distinguishes repeated or legacy snapshots.
+                _ => entry.id.clone(),
+            };
+        }
     }
     deleted.sort_by(|left, right| {
         right
@@ -473,11 +504,46 @@ mod tests {
         crate::showfiles::paths::library_path(root, Some(name)).unwrap()
     }
 
+    /// Select the fixture by its identity before deleting it.
+    fn delete(root: &Path, name: &str, time: u64) -> Result<String, String> {
+        let id = crate::showfiles::library::Library::open(root)?
+            .lookup(Some(name))?
+            .ok_or("missing fixture")?
+            .show
+            .id;
+        trash_showfile_in_root(root, id, time)
+    }
+
     /// Lay out a show with a draft, and an unrelated show, under one root.
     fn seed_root(root: &Path) {
         write_show_dir(&root.join("Tour.nightfall-show/revisions/one"), "saved");
         write_show_dir(&root.join("Tour.nightfall-show/draft"), "draft");
         write_show_dir(&root.join("Other.nightfall-show/draft"), "other");
+    }
+
+    /// Identical deletion times and case-only name differences still get distinct labels.
+    #[test]
+    fn trash_labels_distinguish_shows_without_renaming_them() {
+        let root = tempfile::tempdir().unwrap();
+        seed_root(root.path());
+        delete(root.path(), "Tour", 1_000).unwrap();
+        let staging = tempfile::tempdir_in(root.path()).unwrap();
+        write_show_dir(&staging.path().join("draft"), "second");
+        crate::showfiles::library::Library::open(root.path())
+            .unwrap()
+            .publish(staging.path(), "tour", None)
+            .unwrap();
+        delete(root.path(), "tour", 1_000).unwrap();
+        let rows = list_deleted_showfiles_in_root(root.path(), 1_001).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_ne!(rows[0].showfile_id, rows[1].showfile_id);
+        for row in rows {
+            assert_eq!(row.restore_name, row.name);
+            assert_eq!(
+                row.label,
+                format!("{} ({})", row.name, &row.showfile_id.unwrap().digits()[..8])
+            );
+        }
     }
 
     /// Deleting moves the show's folder with its saves and draft and leaves other shows alone.
@@ -486,7 +552,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         seed_root(root.path());
 
-        let id = trash_showfile_in_root(root.path(), Some("Tour"), 1_000).unwrap();
+        let id = delete(root.path(), "Tour", 1_000).unwrap();
 
         assert!(!root.path().join("Tour.nightfall-show").exists());
         let entry = root.path().join("trash").join(&id);
@@ -505,7 +571,14 @@ mod tests {
     #[test]
     fn trash_rejects_missing_shows() {
         let root = tempfile::tempdir().unwrap();
-        assert!(trash_showfile_in_root(root.path(), Some("Missing"), 1_000).is_err());
+        assert!(
+            trash_showfile_in_root(
+                root.path(),
+                nightfall::prelude::ShowfileId::allocate(),
+                1_000
+            )
+            .is_err()
+        );
         assert!(!root.path().join("trash").exists());
     }
 
@@ -514,7 +587,7 @@ mod tests {
     fn restore_round_trips_the_show_folder() {
         let root = tempfile::tempdir().unwrap();
         seed_root(root.path());
-        let id = trash_showfile_in_root(root.path(), Some("Tour"), 1_000).unwrap();
+        let id = delete(root.path(), "Tour", 1_000).unwrap();
 
         let restored = restore_trashed_showfile_in_root(root.path(), &id, None).unwrap();
 
@@ -547,7 +620,7 @@ mod tests {
     fn restore_offers_a_free_name_when_the_name_is_taken() {
         let root = tempfile::tempdir().unwrap();
         seed_root(root.path());
-        let id = trash_showfile_in_root(root.path(), Some("Tour"), 1_000).unwrap();
+        let id = delete(root.path(), "Tour", 1_000).unwrap();
         write_show_dir(&root.path().join("tour.nightfall-show/draft"), "new");
 
         let listed = list_deleted_showfiles_in_root(root.path(), 2_000).unwrap();
@@ -586,7 +659,7 @@ mod tests {
     fn restore_rejects_path_ids() {
         let root = tempfile::tempdir().unwrap();
         seed_root(root.path());
-        trash_showfile_in_root(root.path(), Some("Tour"), 1_000).unwrap();
+        delete(root.path(), "Tour", 1_000).unwrap();
         for id in ["..", "../Other.nightfall-show", "a/b", "", "a\\b"] {
             assert!(restore_trashed_showfile_in_root(root.path(), id, None).is_err());
         }
@@ -598,8 +671,16 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         seed_root(root.path());
         let retention_ms = SHOWFILE_TRASH_RETENTION.as_millis() as u64;
-        let old_id = trash_showfile_in_root(root.path(), Some("Other"), 1_000).unwrap();
-        let new_id = trash_showfile_in_root(root.path(), Some("Tour"), 5_000).unwrap();
+        let show_id = |name: &str| {
+            crate::showfiles::library::ShowManifest::read(&show(root.path(), name))
+                .unwrap()
+                .unwrap()
+                .id
+        };
+        let tour = show_id("Tour");
+        let other = show_id("Other");
+        let old_id = delete(root.path(), "Other", 1_000).unwrap();
+        let new_id = delete(root.path(), "Tour", 5_000).unwrap();
 
         let listed = list_deleted_showfiles_in_root(root.path(), 2_000).unwrap();
         assert_eq!(
@@ -607,6 +688,8 @@ mod tests {
             vec![
                 DeletedShowfile {
                     id: new_id.clone(),
+                    showfile_id: Some(tour),
+                    label: "Tour".to_string(),
                     name: "Tour".to_string(),
                     deleted_at_ms: 5_000,
                     expires_at_ms: 5_000 + retention_ms,
@@ -615,6 +698,8 @@ mod tests {
                 },
                 DeletedShowfile {
                     id: old_id.clone(),
+                    showfile_id: Some(other),
+                    label: "Other".to_string(),
                     name: "Other".to_string(),
                     deleted_at_ms: 1_000,
                     expires_at_ms: 1_000 + retention_ms,
@@ -637,7 +722,7 @@ mod tests {
     fn empty_trash_removes_all_entries() {
         let root = tempfile::tempdir().unwrap();
         seed_root(root.path());
-        trash_showfile_in_root(root.path(), Some("Tour"), 1_000).unwrap();
+        delete(root.path(), "Tour", 1_000).unwrap();
 
         empty_showfile_trash_in_root(root.path()).unwrap();
 

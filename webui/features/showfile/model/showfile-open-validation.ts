@@ -24,11 +24,12 @@ export function validationTargetForSelection(
     case "new":
       return null;
     case "showfile":
-      return { name: selection.name };
+      return { id: selection.id, name: selection.name };
     case "draft":
-      return { name: selection.showfileName, draft: true };
+      return { id: selection.id, name: selection.showfileName, draft: true };
     case "revision":
       return {
+        id: selection.id,
         name: selection.showfileName,
         revision: selection.revisionName,
       };

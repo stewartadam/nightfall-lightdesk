@@ -17,6 +17,7 @@ for (const hasSavedSnapshot of [false, true]) {
       const recovery = selectStartupDraftRecovery(
         [
           {
+            id: "id-1",
             name: "tour",
             path: "tour.nightfall-show",
             has_saved_snapshot: hasSavedSnapshot,
@@ -26,7 +27,7 @@ for (const hasSavedSnapshot of [false, true]) {
               : null,
           },
         ],
-        "tour",
+        "id-1",
       );
       if (!hasSavedSnapshot && !hasDraft) {
         assert.equal(recovery, null);
@@ -45,12 +46,13 @@ test("startup ignores other showfiles", () => {
     selectStartupDraftRecovery(
       [
         {
-          name: "other",
+          id: "replacement",
+          name: "tour",
           path: "other.nightfall-show",
           has_saved_snapshot: true,
         },
       ],
-      "tour",
+      "deleted-id",
     ),
     null,
   );

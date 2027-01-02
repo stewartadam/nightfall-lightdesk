@@ -40,9 +40,10 @@ pub(super) fn write_files_left_out_feedback(
 /// Notifies the UI that the backend-confirmed current showfile changed.
 pub(super) fn write_current_showfile_changed(
     name: Option<String>,
+    id: Option<ShowfileId>,
     ui_notifications: &mut MessageWriter<UiNotification>,
 ) {
-    ui_notifications.write(UiNotification::current_showfile_changed(name));
+    ui_notifications.write(UiNotification::current_showfile_changed(name).with_showfile_id(id));
 }
 
 /// Emits successful import completion and its operator-facing toast.

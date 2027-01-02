@@ -321,9 +321,14 @@ pub(super) fn resolve_showfile_revision_directory(
         ));
     }
     let show_data_dir = library_showfile_dir_path(Some(&showfile_name))?;
-    let revision_stem = showfile_name_stem(Some(&selection.revision_name))?;
+    selected_revision(&show_data_dir, &selection.revision_name)
+}
+
+/// Resolve a revision only among the saved revisions of the exact show selected.
+pub(super) fn selected_revision(show_data_dir: &Path, name: &str) -> Result<PathBuf, String> {
+    let revision_stem = showfile_name_stem(Some(name))?;
     let revision_name = format!("{revision_stem}.{SHOWFILE_FOLDER_EXTENSION}");
-    super::revisions::revisions(&show_data_dir)?
+    super::revisions::revisions(show_data_dir)?
         .into_iter()
         .find(|(name, _, _)| *name == revision_name)
         .map(|(_, path, _)| path)

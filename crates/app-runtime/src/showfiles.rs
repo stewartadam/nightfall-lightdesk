@@ -113,9 +113,9 @@ pub(crate) use save::{
     refresh_clean_snapshot_hash_from_world, serialize_showfile_snapshot_json_from_world,
 };
 use save::{update_clean_snapshot_hash, update_clean_snapshot_hash_from_saved_show};
+use snapshot::hash_showfile_snapshot_with_metadata;
 #[cfg(test)]
 use snapshot::write_showfile_snapshot_with_manifest_to_dir;
-use snapshot::{hash_showfile_snapshot_with_metadata, read_showfile_snapshot};
 pub(crate) use snapshot::{live_showfile_revision, read_showfile_snapshot_from_path};
 pub use state::{CurrentShowfile, ShowfileCleanSnapshotHash};
 use trash::{

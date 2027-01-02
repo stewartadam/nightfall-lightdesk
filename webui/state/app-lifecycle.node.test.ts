@@ -62,6 +62,7 @@ test("beginAppLifecycleStartup preserves an active draft prompt across remounts"
   transitionAppLifecycle({
     type: "draft-prompt",
     draftRecovery: {
+      id: "id-1",
       showfileName: "default",
       modifiedMs: 1_700_000_100_000,
       savedModifiedMs: 1_700_000_000_000,

@@ -75,7 +75,7 @@ fn default_recreation_and_restore_keep_independent_histories() {
     let root = root.path();
     legacy(root, "default");
     let original = identity(root, None);
-    let deleted = trash_showfile_in_root(root, None, 1).unwrap();
+    let deleted = trash_showfile_in_root(root, original, 1).unwrap();
     let staging = tempfile::tempdir_in(root).unwrap();
     Library::open(root)
         .unwrap()
@@ -83,6 +83,8 @@ fn default_recreation_and_restore_keep_independent_histories() {
         .unwrap();
     let new = identity(root, None);
     assert_ne!(new, original);
+    assert!(trash_showfile_in_root(root, original, 2).is_err());
+    assert_eq!(identity(root, None), new);
     restore_trashed_showfile_in_root(root, &deleted, Some("Earlier")).unwrap();
     assert_eq!(identity(root, Some("Earlier")), original);
     assert_eq!(identity(root, None), new);
@@ -160,4 +162,67 @@ fn case_collisions_extend_the_id_prefix() {
             entry.show.name
         );
     }
+}
+
+/// An explicit import only rewrites the chosen copy, preserving both revision histories.
+#[test]
+fn independent_copy_repair_is_addressed_by_folder_and_id() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    legacy(root, "Tour");
+    let id = identity(root, Some("Tour"));
+    let copy = legacy(root, "copy");
+    ShowManifest::read(&root.join(folder(id)))
+        .unwrap()
+        .unwrap()
+        .write(&copy)
+        .unwrap();
+    let mut request = nightfall_showfile::ShowfileRepair {
+        id,
+        folder: "copy.nightfall-show".into(),
+        name: "tour".into(),
+        independent_copy: true,
+    };
+    assert!(Library::open(root).unwrap().repair(&request).is_err());
+    request.name = "Second".into();
+    Library::open(root).unwrap().repair(&request).unwrap();
+    assert_eq!(identity(root, Some("Tour")), id);
+    let second = identity(root, Some("Second"));
+    assert_ne!(second, id);
+    assert!(
+        root.join(folder(second))
+            .join("draft/showfile.json")
+            .is_file()
+    );
+    assert!(Library::open(root).unwrap().repair(&request).is_err());
+}
+
+/// Renaming a default or resolving a name collision never changes which folder a
+/// client selected. If the new name is already taken, neither manifest changes.
+#[test]
+fn rename_preserves_the_default_and_rechecks_names() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    legacy(root, "default");
+    legacy(root, "Tour");
+    let id = identity(root, None);
+    let mut request = nightfall_showfile::ShowfileRepair {
+        id,
+        folder: folder(id),
+        name: "TOUR".into(),
+        independent_copy: false,
+    };
+    assert!(Library::open(root).unwrap().repair(&request).is_err());
+    assert_eq!(identity(root, Some("default")), id);
+    request.name = "Summer".into();
+    Library::open(root).unwrap().repair(&request).unwrap();
+    assert_eq!(identity(root, Some("Summer")), id);
+    assert_eq!(identity(root, None), id);
+    let staging = tempfile::tempdir_in(root).unwrap();
+    Library::open(root)
+        .unwrap()
+        .publish(staging.path(), "default", None)
+        .unwrap();
+    assert_ne!(identity(root, Some("default")), id);
+    assert_eq!(identity(root, None), id);
 }

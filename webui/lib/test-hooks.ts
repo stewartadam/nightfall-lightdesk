@@ -42,10 +42,7 @@ import {
   resyncComplete,
   resyncGeneration,
 } from "./engine-runtime";
-import {
-  loadShowfileNameAndAwait,
-  saveNamedShowfileCommand,
-} from "./showfile-actions";
+import { saveNamedShowfileCommand } from "./showfile-actions";
 import {
   currentShowfileName,
   currentShowfileRevision,
@@ -284,7 +281,10 @@ function swapWorld(
 function loadShowfile(name: string, options: WaitOptions = {}): Promise<void> {
   markResyncPending();
   return waitForStartupWorldSwapCommand(
-    loadShowfileNameAndAwait(name),
+    commandClient.invoke("ShowfileCommand", {
+      type: "LoadNamedShowfile",
+      data: name,
+    }),
     options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     name,
   );

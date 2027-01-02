@@ -44,7 +44,7 @@ use uuid::Uuid;
 
 use super::*;
 use crate::showfiles::listing::{
-    AvailableShowfileValidationStatus, available_showfile_draft_for_name_in_root,
+    AvailableShowfileValidationStatus, available_showfile_draft_in_root,
     list_available_showfiles_in_root,
 };
 
@@ -529,7 +529,14 @@ fn targeted_showfile_draft_discovery_returns_requested_unchecked_draft() {
     std::fs::write(draft_dir.join(SHOWFILE_SNAPSHOT_FILENAME), "also not json")
         .expect("write unchecked draft snapshot");
 
-    let draft = available_showfile_draft_for_name_in_root(root.path(), "tour")
+    let id = library::Library::open(root.path())
+        .unwrap()
+        .lookup(Some("tour"))
+        .unwrap()
+        .unwrap()
+        .show
+        .id;
+    let draft = available_showfile_draft_in_root(root.path(), id)
         .expect("discover targeted draft")
         .expect("requested draft should exist");
 
@@ -538,11 +545,7 @@ fn targeted_showfile_draft_discovery_returns_requested_unchecked_draft() {
         draft.validation_status,
         AvailableShowfileValidationStatus::Unchecked
     );
-    assert!(
-        available_showfile_draft_for_name_in_root(root.path(), "missing")
-            .expect("discover missing draft")
-            .is_none()
-    );
+    assert!(available_showfile_draft_in_root(root.path(), ShowfileId::allocate()).is_err());
 }
 
 /// Verifies a malformed selected draft cannot replace the active show-data directory.
@@ -653,6 +656,7 @@ fn current_showfile_name_normalizes_default_and_named_showfiles() {
 #[test]
 fn effective_save_showfile_name_uses_current_loaded_showfile() {
     let current_showfile = CurrentShowfile {
+        id: None,
         name: Some("sample".to_string()),
     };
 

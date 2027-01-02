@@ -43,6 +43,7 @@ pub(crate) const SHOW_LOAD_COMMANDS: &[&str] = &[
     "LoadNamedShowfile",
     "LoadDraftShowfile",
     "LoadShowfileRevision",
+    "OpenLibraryShow",
 ];
 
 /// Returns whether `command` opens or creates a show, replacing whatever show is open. Matches
@@ -56,6 +57,7 @@ pub(crate) fn opens_a_show(command: &ShowfileCommand) -> bool {
             | ShowfileCommand::LoadNamedShowfile(_)
             | ShowfileCommand::LoadDraftShowfile(_)
             | ShowfileCommand::LoadShowfileRevision(_)
+            | ShowfileCommand::OpenLibraryShow(_)
     )
 }
 
@@ -474,6 +476,11 @@ mod tests {
             ShowfileCommand::LoadShowfileRevision(ShowfileRevisionSelection {
                 showfile_name: "Show".into(),
                 revision_name: "rev".into(),
+            }),
+            ShowfileCommand::OpenLibraryShow(nightfall_showfile::LibrarySelection {
+                id: nightfall::prelude::ShowfileId::allocate(),
+                draft: false,
+                revision: None,
             }),
         ];
         let tags: Vec<String> = loads.iter().map(tag).collect();

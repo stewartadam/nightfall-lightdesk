@@ -13,6 +13,7 @@ use std::{
 
 use bevy_ecs::{prelude::*, system::SystemParam};
 use bevy_state::state::State;
+use nightfall::prelude::*;
 use nightfall_engine::prelude::AppState;
 use nightfall_show_assets::prelude::*;
 use nightfall_showfile_storage::{REVISIONS, storable_name};
@@ -30,8 +31,8 @@ use super::{
         showfile_snapshot_path_in_dir,
     },
     snapshot::{
-        hash_showfile_snapshot_with_metadata, read_showfile_snapshot,
-        read_showfile_snapshot_from_path, write_showfile_snapshot_with_manifest_to_dir,
+        hash_showfile_snapshot_with_metadata, read_showfile_snapshot_from_path,
+        write_showfile_snapshot_with_manifest_to_dir,
     },
     snapshot_from_save_state, validate_showfile_asset_versions,
 };
@@ -74,6 +75,7 @@ impl OpenShowDraft<'_, '_> {
             &self.save_state,
             self.app_state.get(),
             self.current_showfile.name(),
+            self.current_showfile.id(),
             &self.saver.clean_snapshot_hash,
         );
         self.saver.record_draft(result)
@@ -88,11 +90,16 @@ impl OpenShowDraft<'_, '_> {
             return;
         }
         let name = self.current_showfile.name();
-        if !working_draft_is_active(name) {
+        if !working_draft_is_active(self.current_showfile.id(), name) {
             let _ = self.save_if_dirty();
             return;
         }
-        let job = DraftSaveJob::new(&self.save_state, name, &self.saver.clean_snapshot_hash);
+        let job = DraftSaveJob::new(
+            &self.save_state,
+            name,
+            self.current_showfile.id(),
+            &self.saver.clean_snapshot_hash,
+        );
         self.saver.start(ShowfileSaveJob::Draft(job), None);
     }
 }
@@ -101,7 +108,12 @@ impl OpenShowDraft<'_, '_> {
 ///
 /// Only then can a write run in the background: it changes files in place and leaves the active
 /// show folder alone. Other writes first copy the active folder and then switch to the copy.
-pub(super) fn working_draft_is_active(showfile_name: Option<&str>) -> bool {
+pub(super) fn working_draft_is_active(id: Option<ShowfileId>, showfile_name: Option<&str>) -> bool {
+    if let Some(id) = id {
+        // The worker validates uniqueness under the library lock before writing.
+        return show_data_dir_path()
+            .is_ok_and(|active| active.ends_with(format!("{id}.nightfall-show/draft")));
+    }
     show_data_dir_path()
         .and_then(|active| {
             Ok(paths_refer_to_same_file(
@@ -115,9 +127,9 @@ pub(super) fn working_draft_is_active(showfile_name: Option<&str>) -> bool {
 /// Copy the active show root into the target draft folder when saving under a new name.
 pub(super) fn prepare_working_draft_for_save(
     showfile_name: Option<&str>,
+    id: Option<ShowfileId>,
 ) -> Result<PathBuf, String> {
-    let draft_dir =
-        super::paths::draft_dir_in_show(&super::paths::writable_show_dir(showfile_name)?);
+    let draft_dir = super::paths::draft_dir_in_show(&super::paths::save_folder(showfile_name, id)?);
     let active_dir = show_data_dir_path()?;
     if paths_refer_to_same_file(&active_dir, &draft_dir) {
         std::fs::create_dir_all(&draft_dir).map_err(|error| {
@@ -209,7 +221,7 @@ pub(super) fn prepare_showfile_session(
     };
     validate_showfile_asset_versions(&snapshot)?;
     super::paths::select_show_storage_for_source(source_dir);
-    let saved_dir = super::paths::writable_show_dir(showfile_name)?;
+    let saved_dir = super::paths::session_folder(source_dir, showfile_name)?;
     let draft_dir = super::paths::draft_dir_in_show(&saved_dir);
     if paths_refer_to_same_file(source_dir, &draft_dir) {
         if let Err(error) =
@@ -242,11 +254,12 @@ pub(super) fn prepare_showfile_session(
         nightfall::set_active_show_data_dir(draft_dir);
         return Ok(snapshot);
     }
-    let saved_hash = read_showfile_snapshot(showfile_name)
+    let saved_hash = read_showfile_snapshot_from_path(&saved_dir)
         .and_then(|saved| hash_showfile_snapshot_with_metadata(&saved, &saved.metadata))
         .ok();
     replace_working_draft_from_source(
         showfile_name,
+        draft_dir,
         source_dir,
         &snapshot,
         source_hash,
@@ -258,12 +271,12 @@ pub(super) fn prepare_showfile_session(
 /// Replace one showfile's working draft from a parsed source directory.
 fn replace_working_draft_from_source(
     showfile_name: Option<&str>,
+    draft_dir: PathBuf,
     source_dir: &std::path::Path,
     source_snapshot: &ShowfileSnapshot,
     source_hash: u64,
     based_on_hash: Option<u64>,
 ) -> Result<(), String> {
-    let draft_dir = showfile_draft_dir_path(showfile_name)?;
     if draft_dir.starts_with(source_dir) {
         return Err(format!(
             "{} is stored in the layout of an earlier Nightfall version and has not been \
@@ -293,18 +306,20 @@ pub(super) fn save_draft_showfile_if_dirty(
     showfile_save_state: &ShowfileSaveState,
     app_state: &AppState,
     showfile_name: Option<&str>,
+    id: Option<ShowfileId>,
     clean_snapshot_hash: &ShowfileCleanSnapshotHash,
 ) -> DraftSaveResult {
     if *app_state != AppState::Ready {
         return Ok((DraftSaveOutcome::NoShowOpen, clean_snapshot_hash.clone()));
     }
-    DraftSaveJob::new(showfile_save_state, showfile_name, clean_snapshot_hash).run()
+    DraftSaveJob::new(showfile_save_state, showfile_name, id, clean_snapshot_hash).run()
 }
 
 /// Saves the working draft from its own copy of the show, so it can run on another thread.
 pub(super) struct DraftSaveJob {
     snapshot: ShowfileSnapshot,
     showfile_name: Option<String>,
+    id: Option<ShowfileId>,
     clean: ShowfileCleanSnapshotHash,
 }
 
@@ -313,11 +328,13 @@ impl DraftSaveJob {
     pub(super) fn new(
         showfile_save_state: &ShowfileSaveState,
         showfile_name: Option<&str>,
+        id: Option<ShowfileId>,
         clean_snapshot_hash: &ShowfileCleanSnapshotHash,
     ) -> Self {
         Self {
             snapshot: snapshot_from_save_state(showfile_save_state),
             showfile_name: showfile_name.map(str::to_string),
+            id,
             clean: clean_snapshot_hash.clone(),
         }
     }
@@ -327,26 +344,35 @@ impl DraftSaveJob {
         let Self {
             mut snapshot,
             showfile_name,
+            id,
             mut clean,
         } = self;
         let showfile_name = showfile_name.as_deref();
+        let show_dir = super::paths::save_folder(showfile_name, id)?;
         let current_hash = hash_showfile_snapshot_with_metadata(&snapshot, &clean.metadata)?;
         if clean.hash == Some(current_hash) {
             normalize_clean_snapshot_hash_metadata(&mut clean, &snapshot)?;
             let clean_hash = clean.hash.ok_or_else(|| {
                 "clean showfile hash was cleared while normalizing metadata".to_string()
             })?;
-            if working_draft_matches_snapshot_hash(showfile_name, clean_hash) {
+            if working_draft_matches_snapshot_hash(&show_dir, clean_hash) {
                 return Ok((DraftSaveOutcome::SkippedClean, clean));
             }
             snapshot.metadata = clean.metadata.clone();
-            save_draft_showfile_snapshot(&mut snapshot, showfile_name, clean_hash, clean_hash)?;
+            save_draft_showfile_snapshot(
+                &mut snapshot,
+                &show_dir,
+                showfile_name,
+                clean_hash,
+                clean_hash,
+            )?;
             return Ok((DraftSaveOutcome::NormalizedCleanDraft, clean));
         }
 
         snapshot.metadata = current_showfile_metadata();
         save_draft_showfile_snapshot(
             &mut snapshot,
+            &show_dir,
             showfile_name,
             clean.hash.unwrap_or(current_hash),
             current_hash,
@@ -435,12 +461,12 @@ pub(super) fn normalize_clean_snapshot_hash_metadata(
 /// Save a draft snapshot to the single draft folder for the target showfile.
 fn save_draft_showfile_snapshot(
     showfile_snapshot: &mut ShowfileSnapshot,
+    show_dir: &Path,
     showfile_name: Option<&str>,
     based_on_snapshot_hash: u64,
     draft_snapshot_hash: u64,
 ) -> Result<(), String> {
-    let draft_dir =
-        super::paths::draft_dir_in_show(&super::paths::writable_show_dir(showfile_name)?);
+    let draft_dir = super::paths::draft_dir_in_show(show_dir);
     let active_dir = show_data_dir_path()?;
     if paths_refer_to_same_file(&active_dir, &draft_dir) {
         normalize_scene_object_model_paths_for_showfile(
@@ -456,8 +482,7 @@ fn save_draft_showfile_snapshot(
     }
 
     let temp_dir = prepare_draft_copy(&active_dir, &draft_dir, showfile_name)?;
-    let show_dir = super::paths::showfile_dir_path(showfile_name)?;
-    let assets = ShowAssets::preparing(&temp_dir, &show_dir);
+    let assets = ShowAssets::preparing(&temp_dir, show_dir);
     normalize_scene_object_model_paths_for_showfile(&mut showfile_snapshot.scene_objects, &assets);
     write_showfile_snapshot_with_manifest_to_dir(
         showfile_snapshot,
@@ -476,10 +501,8 @@ fn save_draft_showfile_snapshot(
 }
 
 /// Return whether the draft sidecar describes the saved snapshot hash without parsing JSON.
-fn working_draft_matches_snapshot_hash(showfile_name: Option<&str>, snapshot_hash: u64) -> bool {
-    let Ok(draft_dir) = showfile_draft_dir_path(showfile_name) else {
-        return false;
-    };
+fn working_draft_matches_snapshot_hash(show_dir: &Path, snapshot_hash: u64) -> bool {
+    let draft_dir = super::paths::draft_dir_in_show(show_dir);
     let expected_state_hash = snapshot_hash_label(snapshot_hash);
     read_current_showfile_manifest_from_dir(&draft_dir)
         .is_ok_and(|manifest| manifest.matches_clean_state_hash(&expected_state_hash))
@@ -490,8 +513,10 @@ fn working_draft_matches_snapshot_hash(showfile_name: Option<&str>, snapshot_has
 ///
 /// A show that was never saved consists of its draft alone, so its folder goes with it and its
 /// name becomes free again.
-pub(super) fn remove_draft_showfile(showfile_name: Option<&str>) -> Result<(), String> {
-    let draft_dir = super::paths::library_showfile_draft_dir_path(showfile_name)?;
+pub(super) fn remove_draft_showfile(id: ShowfileId) -> Result<(), String> {
+    let library = super::library::Library::open(&super::paths::showfile_library_root_path()?)?;
+    let show_dir = library.by_id(id)?.path.clone();
+    let draft_dir = super::paths::draft_dir_in_show(&show_dir);
     if !draft_dir.exists() {
         return Ok(());
     }
@@ -502,7 +527,6 @@ pub(super) fn remove_draft_showfile(showfile_name: Option<&str>) -> Result<(), S
             error
         )
     })?;
-    let show_dir = super::paths::library_showfile_dir_path(showfile_name)?;
     let unsaved = super::revisions::managed(&show_dir)
         && super::revisions::open(&show_dir).is_ok_and(|storage| {
             storage.newest().is_none()

@@ -7,6 +7,12 @@
  */
 
 export interface AvailableShowfile {
+  id: string;
+  label?: string;
+  folder?: string;
+  conflict?: boolean;
+  can_import?: boolean;
+  is_default?: boolean;
   name: string;
   path: string;
   has_saved_snapshot?: boolean;
@@ -36,9 +42,12 @@ export interface AvailableShowfileRevision {
 }
 
 export interface DeletedShowfile {
+  showfile_id?: string | null;
   /** Trash entry id passed back to restore the show. */
   id: string;
   name: string;
+  /** Display name with a distinguishing suffix when multiple deletions share a name. */
+  label?: string;
   deleted_at_ms: number;
   /** Time after which the backend purges the entry. */
   expires_at_ms: number;
@@ -53,9 +62,8 @@ export interface DeletedShowfile {
 
 /** Names a deleted show the way the Recently deleted list and its messages show it. */
 export function deletedShowfileLabel(entry: DeletedShowfile): string {
-  return entry.before_conversion
-    ? `${entry.name}, before conversion`
-    : entry.name;
+  const label = entry.label ?? entry.name;
+  return entry.before_conversion ? `${label}, before conversion` : label;
 }
 
 /** Shows of an earlier version that wait to be converted to the current storage layout. */
@@ -78,13 +86,13 @@ export interface AvailableShowfilesResponse {
   conversion?: PendingShowfileConversion;
 }
 
-/** Returns the most recently deleted trash entry for a show name, if any. */
+/** Returns the most recently deleted trash entry for this exact show, if any. */
 export function newestDeletedShowfile(
   trash: readonly DeletedShowfile[],
-  name: string,
+  id: string,
 ): DeletedShowfile | undefined {
   return trash
-    .filter((entry) => entry.name === name)
+    .filter((entry) => entry.showfile_id === id)
     .reduce<DeletedShowfile | undefined>(
       (newest, entry) =>
         !newest || entry.deleted_at_ms > newest.deleted_at_ms ? entry : newest,
@@ -153,23 +161,23 @@ export function showfileGroupModifiedTimeMs(
 }
 
 /** Returns the showfile groups tied for the newest known update timestamp. */
-export function mostRecentlyUpdatedShowfileNames(
+export function mostRecentlyUpdatedShowfileIds(
   showfiles: AvailableShowfile[],
 ): Set<string> {
-  const names = new Set<string>();
+  const ids = new Set<string>();
   let newestTimestamp = Number.NEGATIVE_INFINITY;
   for (const showfile of showfiles) {
     const timestamp = showfileGroupModifiedTimeMs(showfile);
     if (timestamp === null) continue;
     if (timestamp > newestTimestamp) {
-      names.clear();
+      ids.clear();
       newestTimestamp = timestamp;
     }
     if (timestamp === newestTimestamp) {
-      names.add(showfile.name);
+      ids.add(showfile.id);
     }
   }
-  return names;
+  return ids;
 }
 
 /** Returns the canonical showfile name that owns a draft entry. */

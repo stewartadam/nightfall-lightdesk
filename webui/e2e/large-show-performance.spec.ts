@@ -187,6 +187,9 @@ async function loadShowfile(page: Page, name: string): Promise<LoadTiming> {
     const actions = (await window.__nightfallHarness.load("app"))
       .showfileActions;
     const longTasks: { start: number; duration: number }[] = [];
+    const id = await (await window.__nightfallHarness.load("app")).timingShowId(
+      name,
+    );
     const t0 = performance.now();
     const observer = new PerformanceObserver((list) => {
       for (const entry of list.getEntries())
@@ -199,7 +202,7 @@ async function loadShowfile(page: Page, name: string): Promise<LoadTiming> {
     const generation = runtime.resyncGeneration();
     const timing: { resyncMs?: number; revealedMs?: number } = {};
     let veiled = false;
-    actions.loadShowfileName(name);
+    void actions.loadLibraryShow(id);
     await new Promise<void>((resolve) => {
       /** Samples resync and veil state once per frame until the load has settled. */
       const tick = () => {

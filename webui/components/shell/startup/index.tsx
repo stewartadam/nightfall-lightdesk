@@ -17,11 +17,10 @@ import { markResyncPending } from "../../../lib/engine-runtime";
 import { getLogger } from "../../../lib/logger";
 import {
   discardDraftShowfileAndAwait,
-  loadDraftShowfileAndAwait,
-  loadShowfileNameAndAwait,
-  loadShowfileRevisionAndAwait,
+  loadLibraryShow,
   newShowfileAndAwait,
   type OpenShowfileSelection,
+  openShowfileSelection,
 } from "../../../lib/showfile-actions";
 import { createEffect } from "../../../lib/solid-compat";
 import { useStore } from "../../../lib/use-nanostore";
@@ -31,6 +30,7 @@ import {
 } from "../../../state/app-lifecycle";
 import {
   continueStartupAsPrimary,
+  fetchAvailableShowfiles,
   finishStartupConversion,
   startupConversion,
 } from "./controller";
@@ -105,6 +105,7 @@ export function StartupOverlaps(props: StartupOverlapsProps) {
     if (!draft?.hasDraft) return;
     const validated = await confirmValidatedStartupChoice({
       type: "draft",
+      id: draft.id,
       showfileName: draft.showfileName,
     });
     if (!validated) return;
@@ -114,6 +115,7 @@ export function StartupOverlaps(props: StartupOverlapsProps) {
       await waitForBackendConnection(RECOVERY_COMMAND_TIMEOUT_MS);
       await loadStartupDraftOnce(
         draft.showfileName,
+        draft.id,
         RECOVERY_COMMAND_TIMEOUT_MS,
       );
       await waitForBackendReady(RECOVERY_COMMAND_TIMEOUT_MS);
@@ -137,6 +139,7 @@ export function StartupOverlaps(props: StartupOverlapsProps) {
     if (!draft?.hasSavedSnapshot) return;
     const validated = await confirmValidatedStartupChoice({
       type: "showfile",
+      id: draft.id,
       name: draft.showfileName,
       discardDraft: draft.hasDraft,
     });
@@ -145,14 +148,14 @@ export function StartupOverlaps(props: StartupOverlapsProps) {
     transitionAppLifecycle({ type: "loading-saved" });
     try {
       await waitForBackendConnection(RECOVERY_COMMAND_TIMEOUT_MS);
-      if (draft.hasDraft)
-        await discardDraftShowfileAndAwait(draft.showfileName);
+      if (draft.hasDraft) await discardDraftShowfileAndAwait(draft.id);
       await waitForBackendConnection(RECOVERY_COMMAND_TIMEOUT_MS);
       markResyncPending();
       await waitForStartupWorldSwapCommand(
-        loadShowfileNameAndAwait(draft.showfileName),
+        loadLibraryShow(draft.id),
         RECOVERY_COMMAND_TIMEOUT_MS,
         draft.showfileName,
+        draft.id,
       );
       transitionAppLifecycle({ type: "interactive" });
     } catch (error) {
@@ -192,40 +195,13 @@ export function StartupOverlaps(props: StartupOverlapsProps) {
       );
       return;
     }
-    if (selection.type === "draft") {
-      await waitForBackendConnection(RECOVERY_COMMAND_TIMEOUT_MS);
-      markResyncPending();
-      await waitForStartupWorldSwapCommand(
-        loadDraftShowfileAndAwait(selection.showfileName),
-        RECOVERY_COMMAND_TIMEOUT_MS,
-        selection.showfileName,
-      );
-      return;
-    }
-    if (selection.type === "revision") {
-      await waitForBackendConnection(RECOVERY_COMMAND_TIMEOUT_MS);
-      markResyncPending();
-      await waitForStartupWorldSwapCommand(
-        loadShowfileRevisionAndAwait(
-          selection.showfileName,
-          selection.revisionName,
-        ),
-        RECOVERY_COMMAND_TIMEOUT_MS,
-        selection.showfileName,
-      );
-      return;
-    }
-
-    if (selection.discardDraft) {
-      await waitForBackendConnection(RECOVERY_COMMAND_TIMEOUT_MS);
-      await discardDraftShowfileAndAwait(selection.name);
-    }
     await waitForBackendConnection(RECOVERY_COMMAND_TIMEOUT_MS);
     markResyncPending();
     await waitForStartupWorldSwapCommand(
-      loadShowfileNameAndAwait(selection.name),
+      openShowfileSelection(selection),
       RECOVERY_COMMAND_TIMEOUT_MS,
-      selection.name,
+      selection.type === "showfile" ? selection.name : selection.showfileName,
+      selection.id,
     );
   };
 
@@ -274,10 +250,23 @@ export function StartupOverlaps(props: StartupOverlapsProps) {
     (showfileName) => {
       if (e2eAutoOpenStarted || !showfileName) return;
       e2eAutoOpenStarted = true;
-      void openStartupShowfileSelection({
-        type: "showfile",
-        name: showfileName,
-      }).finally(clearE2eAutoOpenStartupShowfileRequest);
+      void fetchAvailableShowfiles()
+        .then(({ showfiles }) => {
+          const matches = showfiles.filter(
+            (show) => show.name === showfileName,
+          );
+          if (matches.length !== 1)
+            throw new Error("Expected one matching test show");
+          return openStartupShowfileSelection({
+            type: "showfile",
+            name: showfileName,
+            id: matches[0].id,
+          });
+        })
+        .catch((error) => {
+          log.warn("Could not open the test show. Startup stays open.", error);
+        })
+        .finally(clearE2eAutoOpenStartupShowfileRequest);
     },
   );
 

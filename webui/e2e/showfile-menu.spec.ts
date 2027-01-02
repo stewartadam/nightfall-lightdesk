@@ -69,16 +69,8 @@ async function captureWorkerSends(
             "name" in command.data
             ? String(command.data.name)
             : "default";
-        case "LoadNamedShowfile":
-        case "LoadDraftShowfile":
-          return typeof command.data === "string" ? command.data : "default";
-        case "LoadShowfileRevision":
-          return command.data &&
-            typeof command.data === "object" &&
-            "showfile_name" in command.data &&
-            typeof command.data.showfile_name === "string"
-            ? command.data.showfile_name
-            : "default";
+        case "OpenLibraryShow":
+          return (command.data as { id: string }).id.slice(3);
         case "NewShowfile":
         case "LoadShowfile":
           return "default";
@@ -106,10 +98,13 @@ async function captureWorkerSends(
         const blockedCommands: Record<string, Set<string>> = {
           ShowfileCommand: new Set([
             "DiscardDraftShowfile",
-            "LoadDraftShowfile",
-            "LoadNamedShowfile",
+            // Only simulate seeded picker rows. Let the real backend load the startup show.
+            ...((
+              envelope.data?.command?.data as { id?: string }
+            )?.id?.startsWith("id-")
+              ? ["OpenLibraryShow"]
+              : []),
             "LoadShowfile",
-            "LoadShowfileRevision",
             "NewNamedShowfile",
             "NewShowfile",
           ]),
@@ -149,6 +144,7 @@ async function captureWorkerSends(
                     type: "CurrentShowfileChanged",
                     data: {
                       name: showfileName,
+                      id: `id-${showfileName}`,
                       change_id: crypto.randomUUID(),
                     },
                   },
@@ -170,7 +166,11 @@ async function captureWorkerSends(
                   type: "UiNotification",
                   data: {
                     type: "CurrentShowfileChanged",
-                    data: { name: "tour", change_id: crypto.randomUUID() },
+                    data: {
+                      name: "tour",
+                      id: "id-tour",
+                      change_id: crypto.randomUUID(),
+                    },
                   },
                 });
                 postWorkerMessage(this, {
@@ -192,6 +192,7 @@ async function captureWorkerSends(
                     type: "CurrentShowfileChanged",
                     data: {
                       name: "command-new",
+                      id: "id-command-new",
                       change_id: crypto.randomUUID(),
                     },
                   },
@@ -226,6 +227,7 @@ async function answerShowNamePrompt(page: Page, name: string): Promise<void> {
 /** Disables the global E2E startup auto-open storage state for picker tests. */
 async function disableE2eStartupAutoOpen(page: Page): Promise<void> {
   await page.addInitScript(() => {
+    window.localStorage.setItem("nightfall.currentShowfileId", "id-default");
     window.localStorage.setItem(
       "nightfall.e2eAutoOpenStartupShowfile",
       "false",
@@ -371,6 +373,7 @@ test("skips draft recovery and prompts for a startup showfile", async ({
         body: JSON.stringify({
           showfiles: [
             {
+              id: "id-default",
               name: "default",
               path: "/tmp/default.nightfall-show",
               modified_ms: 1_700_000_000_000,
@@ -416,6 +419,7 @@ test("prompts to load a newer startup draft", async ({ page }) => {
         body: JSON.stringify({
           showfiles: [
             {
+              id: "id-default",
               name: "default",
               path: "/tmp/default.nightfall-show",
               modified_ms: 1_700_000_000_000,
@@ -485,8 +489,9 @@ test("prompts to load a newer startup draft", async ({ page }) => {
       return sends.filter(
         (send) =>
           send?.module === "ShowfileCommand" &&
-          send?.command?.type === "LoadDraftShowfile" &&
-          send?.command?.data === "default",
+          send?.command?.type === "OpenLibraryShow" &&
+          send?.command?.data?.draft &&
+          send?.command?.data?.id === "id-default",
       ).length;
     });
   expect(await draftLoadCount()).toBe(0);
@@ -505,7 +510,7 @@ test("prompts to load a newer startup draft", async ({ page }) => {
 test("load draft sends one startup draft load", async ({ page }) => {
   await disableE2eStartupAutoOpen(page);
   await captureWorkerSends(page, {
-    deferredCommands: ["LoadDraftShowfile"],
+    deferredCommands: ["OpenLibraryShow"],
   });
   await routeShowfileDiscovery(
     page,
@@ -515,6 +520,7 @@ test("load draft sends one startup draft load", async ({ page }) => {
         body: JSON.stringify({
           showfiles: [
             {
+              id: "id-default",
               name: "default",
               path: "/tmp/default.nightfall-show",
               modified_ms: 1_700_000_000_000,
@@ -549,8 +555,9 @@ test("load draft sends one startup draft load", async ({ page }) => {
       return sends.filter(
         (send) =>
           send?.module === "ShowfileCommand" &&
-          send?.command?.type === "LoadDraftShowfile" &&
-          send?.command?.data === "default",
+          send?.command?.type === "OpenLibraryShow" &&
+          send?.command?.data?.draft &&
+          send?.command?.data?.id === "id-default",
       ).length;
     });
   expect(await draftLoadCount()).toBe(0);
@@ -575,6 +582,7 @@ test("opens another showfile from the startup draft prompt", async ({
         body: JSON.stringify({
           showfiles: [
             {
+              id: "id-default",
               name: "default",
               path: "/tmp/default.nightfall-show",
               modified_ms: 1_700_000_000_000,
@@ -588,6 +596,7 @@ test("opens another showfile from the startup draft prompt", async ({
               revisions: [],
             },
             {
+              id: "id-tour",
               name: "tour",
               path: "/tmp/tour.nightfall-show",
               modified_ms: 1_700_000_050_000,
@@ -632,8 +641,9 @@ test("opens another showfile from the startup draft prompt", async ({
         return sends.some(
           (send) =>
             send?.module === "ShowfileCommand" &&
-            send?.command?.type === "LoadNamedShowfile" &&
-            send?.command?.data === "tour",
+            send?.command?.type === "OpenLibraryShow" &&
+            !send?.command?.data?.draft &&
+            send?.command?.data?.id === "id-tour",
         );
       }),
     )
@@ -655,6 +665,7 @@ test("creates a new show from the startup draft prompt", async ({
         body: JSON.stringify({
           showfiles: [
             {
+              id: "id-default",
               name: "default",
               path: "/tmp/default.nightfall-show",
               modified_ms: 1_700_000_000_000,
@@ -750,6 +761,7 @@ test("enter in the new show name over the startup draft prompt creates the show"
         body: JSON.stringify({
           showfiles: [
             {
+              id: "id-default",
               name: "default",
               path: "/tmp/default.nightfall-show",
               modified_ms: 1_700_000_000_000,
@@ -808,7 +820,7 @@ test("enter in the new show name over the startup draft prompt creates the show"
     }, type);
   await expect.poll(() => deskCommandCount("NewNamedShowfile")).toBe(1);
   await expect(nameDialog).toBeHidden();
-  expect(await deskCommandCount("LoadDraftShowfile")).toBe(0);
+  expect(await deskCommandCount("OpenLibraryShow")).toBe(0);
   expect(await deskCommandCount("LoadShowfile")).toBe(0);
 });
 
@@ -818,7 +830,7 @@ test("keeps startup shell hidden while another showfile load is pending", async 
 }) => {
   await disableE2eStartupAutoOpen(page);
   await captureWorkerSends(page, {
-    deferredCommands: ["LoadNamedShowfile"],
+    deferredCommands: ["OpenLibraryShow"],
   });
   await routeShowfileDiscovery(
     page,
@@ -828,6 +840,7 @@ test("keeps startup shell hidden while another showfile load is pending", async 
         body: JSON.stringify({
           showfiles: [
             {
+              id: "id-default",
               name: "default",
               path: "/tmp/default.nightfall-show",
               modified_ms: 1_700_000_000_000,
@@ -841,6 +854,7 @@ test("keeps startup shell hidden while another showfile load is pending", async 
               revisions: [],
             },
             {
+              id: "id-tour",
               name: "tour",
               path: "/tmp/tour.nightfall-show",
               modified_ms: 1_700_000_050_000,
@@ -889,6 +903,7 @@ test("prompts for a saved showfile when no startup draft is newer", async ({
       body: JSON.stringify({
         showfiles: [
           {
+            id: "id-tour",
             name: "tour",
             path: "/tmp/tour.nightfall-show",
             modified_ms: 1_700_000_000_000,
@@ -900,6 +915,7 @@ test("prompts for a saved showfile when no startup draft is newer", async ({
   });
   await page.addInitScript(() => {
     localStorage.setItem("nightfall.currentShowfileName", "tour");
+    localStorage.setItem("nightfall.currentShowfileId", "id-tour");
   });
 
   await page.goto(
@@ -921,7 +937,7 @@ test("prompts for a saved showfile when no startup draft is newer", async ({
         return sends.some(
           (send) =>
             send?.module === "ShowfileCommand" &&
-            send?.command?.type === "LoadNamedShowfile",
+            send?.command?.type === "OpenLibraryShow",
         );
       }),
     )
@@ -942,8 +958,9 @@ test("prompts for a saved showfile when no startup draft is newer", async ({
         return sends.some(
           (send) =>
             send?.module === "ShowfileCommand" &&
-            send?.command?.type === "LoadNamedShowfile" &&
-            send?.command?.data === "tour",
+            send?.command?.type === "OpenLibraryShow" &&
+            !send?.command?.data?.draft &&
+            send?.command?.data?.id === "id-tour",
         );
       }),
     )
@@ -964,6 +981,7 @@ test("creates a new startup show when no showfiles are available", async ({
   });
   await page.addInitScript(() => {
     localStorage.setItem("nightfall.currentShowfileName", "tour");
+    localStorage.setItem("nightfall.currentShowfileId", "id-tour");
   });
 
   await page.goto(
@@ -984,7 +1002,7 @@ test("creates a new startup show when no showfiles are available", async ({
         return sends.some(
           (send) =>
             send?.module === "ShowfileCommand" &&
-            (send?.command?.type === "LoadNamedShowfile" ||
+            (send?.command?.type === "OpenLibraryShow" ||
               send?.command?.type === "LoadShowfile" ||
               send?.command?.type === "NewNamedShowfile" ||
               send?.command?.type === "NewShowfile"),
@@ -1047,6 +1065,7 @@ test("does not show connection overlay immediately after startup draft recovery"
         body: JSON.stringify({
           showfiles: [
             {
+              id: "id-default",
               name: "default",
               path: "/tmp/default.nightfall-show",
               modified_ms: 1_700_000_000_000,
@@ -1095,6 +1114,7 @@ test("keeps saved startup showfile by discarding draft and loading saved copy", 
         body: JSON.stringify({
           showfiles: [
             {
+              id: "id-tour",
               name: "tour",
               path: "/tmp/tour.nightfall-show",
               modified_ms: 1_700_000_000_000,
@@ -1115,6 +1135,7 @@ test("keeps saved startup showfile by discarding draft and loading saved copy", 
   );
   await page.addInitScript(() => {
     localStorage.setItem("nightfall.currentShowfileName", "tour");
+    localStorage.setItem("nightfall.currentShowfileId", "id-tour");
   });
 
   await page.goto(
@@ -1139,13 +1160,14 @@ test("keeps saved startup showfile by discarding draft and loading saved copy", 
           (send) =>
             send?.module === "ShowfileCommand" &&
             send?.command?.type === "DiscardDraftShowfile" &&
-            send?.command?.data === "tour",
+            send?.command?.data === "id-tour",
         );
         const loadIndex = sends.findIndex(
           (send) =>
             send?.module === "ShowfileCommand" &&
-            send?.command?.type === "LoadNamedShowfile" &&
-            send?.command?.data === "tour",
+            send?.command?.type === "OpenLibraryShow" &&
+            !send?.command?.data?.draft &&
+            send?.command?.data?.id === "id-tour",
         );
         return discardIndex >= 0 && loadIndex > discardIndex;
       }),
@@ -1162,7 +1184,7 @@ test("explains the 1 GiB limit when opening an oversized showfile", async ({
   await disableE2eStartupAutoOpen(page);
   await captureWorkerSends(page, {
     commandResults: {
-      LoadNamedShowfile: {
+      OpenLibraryShow: {
         type: "Failed",
         data: { code: "showfile.world_swap_failed", message, details: null },
       },
@@ -1174,6 +1196,7 @@ test("explains the 1 GiB limit when opening an oversized showfile", async ({
       body: JSON.stringify({
         showfiles: [
           {
+            id: "id-oversized",
             name: "oversized",
             path: "/tmp/oversized.nightfall-show",
             has_saved_snapshot: true,
@@ -1228,6 +1251,7 @@ test("shows an error when keeping the saved startup showfile fails", async ({
         body: JSON.stringify({
           showfiles: [
             {
+              id: "id-tour",
               name: "tour",
               path: "/tmp/tour.nightfall-show",
               modified_ms: 1_700_000_000_000,
@@ -1248,6 +1272,7 @@ test("shows an error when keeping the saved startup showfile fails", async ({
   );
   await page.addInitScript(() => {
     localStorage.setItem("nightfall.currentShowfileName", "tour");
+    localStorage.setItem("nightfall.currentShowfileId", "id-tour");
   });
 
   await page.goto(
@@ -1274,7 +1299,7 @@ test("shows an error when keeping the saved startup showfile fails", async ({
         return sends.some(
           (send) =>
             send?.module === "ShowfileCommand" &&
-            send?.command?.type === "LoadNamedShowfile",
+            send?.command?.type === "OpenLibraryShow",
         );
       }),
     )
@@ -1297,6 +1322,7 @@ test("shows startup splash while keeping saved showfile is pending", async ({
         body: JSON.stringify({
           showfiles: [
             {
+              id: "id-tour",
               name: "tour",
               path: "/tmp/tour.nightfall-show",
               modified_ms: 1_700_000_000_000,
@@ -1317,6 +1343,7 @@ test("shows startup splash while keeping saved showfile is pending", async ({
   );
   await page.addInitScript(() => {
     localStorage.setItem("nightfall.currentShowfileName", "tour");
+    localStorage.setItem("nightfall.currentShowfileId", "id-tour");
   });
 
   await page.goto(
@@ -1345,12 +1372,14 @@ test("opens a selected available showfile from the status bar menu", async ({
       body: JSON.stringify({
         showfiles: [
           {
+            id: "id-default",
             name: "default",
             path: "/tmp/default.nightfall-show",
             modified_ms: 1_700_000_000_000,
             revisions: [],
           },
           {
+            id: "id-tour",
             name: "tour",
             path: "/tmp/tour.nightfall-show",
             modified_ms: 1_700_000_600_000,
@@ -1402,8 +1431,9 @@ test("opens a selected available showfile from the status bar menu", async ({
         return sends?.some(
           (send) =>
             send?.module === "ShowfileCommand" &&
-            send?.command?.type === "LoadNamedShowfile" &&
-            send?.command?.data === "tour",
+            send?.command?.type === "OpenLibraryShow" &&
+            !send?.command?.data?.draft &&
+            send?.command?.data?.id === "id-tour",
         );
       }),
     )
@@ -1424,6 +1454,7 @@ test("badges and disables a showfile that failed to parse", async ({
       body: JSON.stringify({
         showfiles: [
           {
+            id: "id-default",
             name: "default",
             path: "/tmp/default.nightfall-show",
             has_saved_snapshot: true,
@@ -1431,6 +1462,7 @@ test("badges and disables a showfile that failed to parse", async ({
             revisions: [],
           },
           {
+            id: "id-broken",
             name: "broken",
             path: "/tmp/broken.nightfall-show",
             has_saved_snapshot: true,
@@ -1493,8 +1525,9 @@ test("badges and disables a showfile that failed to parse", async ({
       return sends?.some(
         (send) =>
           send?.module === "ShowfileCommand" &&
-          send?.command?.type === "LoadNamedShowfile" &&
-          send?.command?.data === "broken",
+          send?.command?.type === "OpenLibraryShow" &&
+          !send?.command?.data?.draft &&
+          send?.command?.data?.id === "id-broken",
       );
     }),
   ).toBe(false);
@@ -1510,6 +1543,7 @@ test("expands a showfile and opens a backup revision", async ({ page }) => {
       body: JSON.stringify({
         showfiles: [
           {
+            id: "id-tour",
             name: "tour",
             path: "/tmp/tour.nightfall-show",
             modified_ms: 1_700_000_600_000,
@@ -1572,9 +1606,9 @@ test("expands a showfile and opens a backup revision", async ({ page }) => {
         return sends?.some(
           (send) =>
             send?.module === "ShowfileCommand" &&
-            send?.command?.type === "LoadShowfileRevision" &&
-            send?.command?.data?.showfile_name === "tour" &&
-            send?.command?.data?.revision_name ===
+            send?.command?.type === "OpenLibraryShow" &&
+            send?.command?.data?.id === "id-tour" &&
+            send?.command?.data?.revision ===
               "tour-20260520-010203.nightfall-show",
         );
       }),
@@ -1592,6 +1626,7 @@ test("shows a saved revision when its timestamp is unknown", async ({
       body: JSON.stringify({
         showfiles: [
           {
+            id: "id-tour",
             name: "tour",
             path: "/tmp/tour.nightfall-show",
             has_saved_snapshot: true,
@@ -1625,12 +1660,14 @@ test("badges the most recently updated showfile group", async ({ page }) => {
       body: JSON.stringify({
         showfiles: [
           {
+            id: "id-default",
             name: "default",
             path: "/tmp/default.nightfall-show",
             modified_ms: 1_700_000_600_000,
             revisions: [],
           },
           {
+            id: "id-tour",
             name: "tour",
             path: "/tmp/tour.nightfall-show",
             modified_ms: 1_700_000_500_000,
@@ -1673,6 +1710,7 @@ test("expands a showfile and opens a draft", async ({ page }) => {
       body: JSON.stringify({
         showfiles: [
           {
+            id: "id-tour",
             name: "tour",
             path: "/tmp/tour.nightfall-show",
             modified_ms: 1_700_000_600_000,
@@ -1717,8 +1755,9 @@ test("expands a showfile and opens a draft", async ({ page }) => {
         return sends?.some(
           (send) =>
             send?.module === "ShowfileCommand" &&
-            send?.command?.type === "LoadDraftShowfile" &&
-            send?.command?.data === "tour",
+            send?.command?.type === "OpenLibraryShow" &&
+            send?.command?.data?.draft &&
+            send?.command?.data?.id === "id-tour",
         );
       }),
     )

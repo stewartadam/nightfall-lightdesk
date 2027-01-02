@@ -91,7 +91,11 @@ export function handleUiNotification(notification: types.UiNotification) {
           normalizedShowfileName(notification.data.renamed_from),
           normalizedShowfileName(notification.data.name),
         );
-      applyConfirmedShowfileChange(notification.data.name, changeId);
+      applyConfirmedShowfileChange(
+        notification.data.name,
+        changeId,
+        notification.data.id,
+      );
       break;
     }
   }

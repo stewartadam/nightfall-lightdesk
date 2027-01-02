@@ -13,9 +13,7 @@ use serde::Serialize;
 use super::{
     conversion::PendingConversion,
     manifest::read_current_showfile_manifest_from_dir,
-    paths::{
-        draft_dir_in_show, showfile_folder_name, showfile_name_stem, showfile_snapshot_path_in_dir,
-    },
+    paths::{draft_dir_in_show, showfile_folder_name, showfile_snapshot_path_in_dir},
     trash::DeletedShowfile,
 };
 
@@ -32,7 +30,9 @@ pub(super) enum AvailableShowfileValidationStatus {
 pub(super) struct AvailableShowfile {
     pub(super) id: nightfall::prelude::ShowfileId,
     pub(super) label: String,
+    pub(super) folder: String,
     pub(super) conflict: bool,
+    pub(super) can_import: bool,
     pub(super) is_default: bool,
     pub(super) name: String,
     pub(super) path: String,
@@ -136,13 +136,15 @@ pub(super) fn list_available_showfiles_in_root(
         let saved = saved_show(&path);
         let draft = available_showfile_draft_from_dir(&name, &path, saved.as_ref())?;
         let unreadable = saved.is_none() && has_unreadable_save(&path);
-        if saved.is_none() && draft.is_none() && !unreadable {
+        if saved.is_none() && draft.is_none() && !unreadable && !entry.conflict {
             continue;
         }
         showfiles.push(AvailableShowfile {
             id: entry.show.id,
             label: entry.label,
+            folder: path.file_name().unwrap().to_string_lossy().into_owned(),
             conflict: entry.conflict,
+            can_import: entry.can_import,
             is_default: default == Some(entry.show.id),
             name,
             path: path.display().to_string(),
@@ -157,19 +159,18 @@ pub(super) fn list_available_showfiles_in_root(
     Ok(showfiles)
 }
 
-/// Discover the recoverable draft relevant to one showfile name.
-pub(super) fn available_showfile_draft_for_name_in_root(
+/// Discover the recoverable draft for one exact identity, independent of the display name.
+pub(super) fn available_showfile_draft_in_root(
     root: &Path,
-    requested_name: &str,
+    id: nightfall::prelude::ShowfileId,
 ) -> Result<Option<AvailableShowfileDraft>, String> {
-    let name = showfile_name_stem(Some(requested_name))?;
     let library = super::library::Library::open(root)?;
-    let Some(entry) = library.lookup(Some(&name))? else {
-        return Ok(None);
-    };
-    let show_dir = entry.path.clone();
-    drop(library);
-    available_showfile_draft_from_dir(&name, &show_dir, saved_show(&show_dir).as_ref())
+    let entry = library.by_id(id)?;
+    available_showfile_draft_from_dir(
+        &entry.show.name,
+        &entry.path,
+        saved_show(&entry.path).as_ref(),
+    )
 }
 
 /// Return draft metadata for a show folder when its draft holds more than the newest save.

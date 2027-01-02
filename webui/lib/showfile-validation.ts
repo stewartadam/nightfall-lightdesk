@@ -35,6 +35,7 @@ export interface ShowfileValidation {
 
 /** What a validation looks at: a show's newest save, one of its saves, or its working draft. */
 export interface ShowfileValidationTarget {
+  id: string;
   name: string;
   revision?: string;
   draft?: boolean;
@@ -74,7 +75,7 @@ export async function validateShowfile(
   onProgress: (progress: ShowfileValidationProgress) => void,
   signal?: AbortSignal,
 ): Promise<ShowfileValidation> {
-  const query = new URLSearchParams({ name: target.name });
+  const query = new URLSearchParams({ id: target.id });
   if (target.revision) query.set("revision", target.revision);
   if (target.draft) query.set("draft", "true");
   const response = await fetch(
