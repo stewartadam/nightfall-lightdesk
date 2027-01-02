@@ -135,6 +135,27 @@ pub(crate) fn update(
     path: Option<&Path>,
     update: impl FnOnce(&mut BackupPreferences),
 ) -> (BackupPreferences, Option<String>) {
+    apply_update(path, update, false)
+}
+
+/// Publish a change to peer credentials only after the atomic write succeeds.
+pub(crate) fn persist(
+    path: Option<&Path>,
+    update: impl FnOnce(&mut BackupPreferences),
+) -> Result<BackupPreferences, String> {
+    let (stored, error) = apply_update(path, update, true);
+    match error {
+        Some(error) => Err(error),
+        None => Ok(stored),
+    }
+}
+
+/// Serialize disk and session updates so an unrelated preference edit cannot restore an old key.
+fn apply_update(
+    path: Option<&Path>,
+    update: impl FnOnce(&mut BackupPreferences),
+    durable: bool,
+) -> (BackupPreferences, Option<String>) {
     let mut current = CURRENT
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -145,7 +166,9 @@ pub(crate) fn update(
     };
     update(&mut preferences);
     let error = save(path, &preferences).err();
-    current.insert(key, preferences.clone());
+    if !durable || error.is_none() {
+        current.insert(key, preferences.clone());
+    }
     (preferences, error)
 }
 

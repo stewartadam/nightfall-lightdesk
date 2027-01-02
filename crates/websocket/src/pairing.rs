@@ -76,11 +76,6 @@ pub(crate) const PAIRING_STATUS: &str = "/devices/pairing/status";
 /// Exchange a PIN for a temporary cookie, including during backup bootstrap.
 pub const PAIRING_AUTHORIZE: &str = "/devices/pairing/authorize";
 
-/// Prefix of routes any device on the network may read without pairing. They report facts
-/// other Nightfall hosts need before pairing, such as a backup's role, and never control the
-/// backend.
-pub const PUBLIC_API_PREFIX: &str = "/api/public/";
-
 /// Loopback-only endpoint that shows or regenerates the PIN for the operator.
 pub(crate) const PAIRING_PIN_PATH: &str = "/devices/pairing/pin";
 /// Rotate the PIN and terminate paired device sessions.
@@ -291,9 +286,7 @@ fn access(method: &Method, path: &str) -> Access {
             _ => Access::Paired,
         };
     }
-    if path.starts_with(PUBLIC_API_PREFIX) {
-        return Access::Public;
-    }
+
     if path == "/ws" || path.starts_with("/ws/") || path == "/api" || path.starts_with("/api/") {
         Access::Paired
     } else {
@@ -612,16 +605,16 @@ mod tests {
     /// Only backend routes other than the pairing endpoint and public routes are gated.
     #[test]
     fn gate_covers_backend_routes_only() {
-        for path in ["/ws", "/api/showfiles", "/api", "/api/pairing"] {
-            assert_eq!(access(&Method::GET, path), Access::Paired, "{path}");
-        }
         for path in [
-            "/",
-            "/index.html",
-            "/assets/index-abc.js",
-            "/cues",
+            "/ws",
+            "/api/showfiles",
+            "/api",
+            "/api/pairing",
             "/api/public/backup/status",
         ] {
+            assert_eq!(access(&Method::GET, path), Access::Paired, "{path}");
+        }
+        for path in ["/", "/index.html", "/assets/index-abc.js", "/cues"] {
             assert_eq!(access(&Method::GET, path), Access::Public, "{path}");
         }
     }
