@@ -109,6 +109,8 @@ pub(crate) struct LinkReport {
     pub status: BackupLinkStatus,
     /// Why the link is not synced, in words for the operator.
     pub error: Option<String>,
+    /// Stable identity confirmed by the primary.
+    pub showfile_id: Option<nightfall::prelude::ShowfileId>,
     /// Showfile the primary had open at the last sync.
     pub showfile_name: Option<String>,
     /// Unix time in milliseconds of the last show copied from the primary.
@@ -1047,7 +1049,7 @@ async fn follow_show_and_checkpoints(
     cookie: Option<&str>,
     shared: &Mutex<LinkShared>,
 ) {
-    let mut loaded_revision: Option<String> = None;
+    let mut loaded_revision: Option<ShowfileRevision> = None;
     let mut next_revision_check = Instant::now();
     loop {
         if !shared.lock().is_ok_and(|shared| shared.may_sync()) {
@@ -1211,28 +1213,22 @@ async fn check_revision(
     client: &reqwest::Client,
     base: &str,
     cookie: Option<&str>,
-    loaded_revision: &mut Option<String>,
+    loaded_revision: &mut Option<ShowfileRevision>,
     shared: &Mutex<LinkShared>,
 ) -> Duration {
     match sync_once(client, base, cookie, loaded_revision).await {
-        Ok(Some((revision, show))) => {
-            *loaded_revision = Some(revision.revision);
+        Ok((revision, show)) => {
+            *loaded_revision = Some(revision.clone());
             if let Ok(mut shared) = shared.lock() {
-                shared.mirror = Some(show);
-                shared.report = LinkReport {
-                    status: BackupLinkStatus::Synced,
-                    error: None,
-                    showfile_name: revision.showfile_name,
-                    synced_at_ms: Some(now_ms()),
-                };
+                if let Some(show) = show {
+                    shared.mirror = Some(show);
+                    shared.report.synced_at_ms = Some(now_ms());
+                }
+                shared.report.status = BackupLinkStatus::Synced;
+                shared.report.error = None;
+                shared.report.showfile_id = Some(revision.showfile_id);
+                shared.report.showfile_name = revision.showfile_name;
             }
-            POLL_INTERVAL
-        }
-        Ok(None) => {
-            update_report(shared, |report| {
-                report.status = BackupLinkStatus::Synced;
-                report.error = None;
-            });
             POLL_INTERVAL
         }
         Err(LinkError::Unauthorized(message)) => {
@@ -1307,18 +1303,22 @@ async fn sync_once(
     client: &reqwest::Client,
     base: &str,
     cookie: Option<&str>,
-    loaded_revision: &Option<String>,
-) -> Result<Option<(ShowfileRevision, MirroredShow)>, LinkError> {
+    loaded_revision: &Option<ShowfileRevision>,
+) -> Result<(ShowfileRevision, Option<MirroredShow>), LinkError> {
     let revision = fetch_revision(client, base, cookie).await?;
-    if loaded_revision.as_ref() == Some(&revision.revision) {
-        return Ok(None);
+    if loaded_revision
+        .as_ref()
+        .is_some_and(|loaded| loaded.same_snapshot(&revision))
+    {
+        return Ok((revision, None));
     }
     let failover_root = nightfall::failover_data_dir().ok_or_else(|| {
         LinkError::Failed("Could not find the app data folder to store the show in.".to_string())
     })?;
-    let archive = download_show(client, base, cookie, revision.showfile_name.as_deref()).await?;
+    let id = revision.showfile_id;
+    let archive = download_show(client, base, cookie, &revision).await?;
     let directory =
-        tokio::task::spawn_blocking(move || install_show(archive.path(), &failover_root))
+        tokio::task::spawn_blocking(move || install_show(archive.path(), &failover_root, id))
             .await
             .map_err(|error| LinkError::Failed(error.to_string()))?
             .map_err(LinkError::Failed)?;
@@ -1331,7 +1331,7 @@ async fn sync_once(
         showfile_name: revision.showfile_name.clone(),
         directory,
     };
-    Ok(Some((revision, show)))
+    Ok((revision, Some(show)))
 }
 
 /// Submits the PIN and returns the pairing token from the primary's cookie.
@@ -1419,12 +1419,13 @@ async fn download_show(
     client: &reqwest::Client,
     base: &str,
     cookie: Option<&str>,
-    showfile_name: Option<&str>,
+    revision: &ShowfileRevision,
 ) -> Result<tempfile::NamedTempFile, LinkError> {
     // The backup may run on another computer, so assets the show references from outside its
     // folder travel with it.
     let body = serde_json::json!({
-        "name": showfile_name.unwrap_or("default"),
+        "name": revision.showfile_name.as_deref().unwrap_or("default"),
+        "expected_id":revision.showfile_id,
         "policy": "all_references",
     });
     let mut request = client
@@ -1444,6 +1445,15 @@ async fn download_show(
         .get(EXPORT_SOURCE_HEADER)
         .and_then(|value| value.to_str().ok())
         == Some(EXPORT_SOURCE_LIVE);
+    let captured = response
+        .headers()
+        .get(crate::EXPORT_SHOW_ID_HEADER)
+        .and_then(|value| value.to_str().ok()?.parse().ok());
+    if captured != Some(revision.showfile_id) {
+        return Err(LinkError::Failed(
+            "The primary changed shows during the copy. Retrying.".into(),
+        ));
+    }
     if !live {
         // A stored fallback can be older than the stage; loading it under the live revision
         // would hide that until the primary's next edit.
@@ -1516,7 +1526,11 @@ fn remove_stale_mirrors() {
 /// Unpacks a downloaded show archive and moves its contents into the show's folder in
 /// `failover_root`, replacing the earlier copy of the same show. Returns the installed copy.
 /// This computer's own showfiles are never touched.
-pub(crate) fn install_show(archive: &Path, failover_root: &Path) -> Result<PathBuf, String> {
+pub(crate) fn install_show(
+    archive: &Path,
+    failover_root: &Path,
+    id: nightfall::prelude::ShowfileId,
+) -> Result<PathBuf, String> {
     let file = std::fs::File::open(archive).map_err(|error| error.to_string())?;
     let mut zip = zip::ZipArchive::new(file)
         .map_err(|error| format!("The primary sent an unreadable show: {error}"))?;
@@ -1533,11 +1547,11 @@ pub(crate) fn install_show(archive: &Path, failover_root: &Path) -> Result<PathB
         .find(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
         .map(|entry| entry.path())
         .ok_or("The primary sent a show archive without a show folder.")?;
-    let folder_name = directory
+    directory
         .file_name()
         .filter(|name| name.to_string_lossy().ends_with(SHOW_FOLDER_SUFFIX))
         .ok_or("The primary sent a show archive without a show folder.")?;
-    let show = failover_root.join(folder_name);
+    let show = failover_root.join(format!("{id}{SHOW_FOLDER_SUFFIX}"));
     std::fs::create_dir_all(&show)
         .map_err(|error| format!("Could not store the copied show: {error}"))?;
     let installed = show.join(MIRROR_DIR_NAME);
@@ -1732,15 +1746,34 @@ mod tests {
         archive
     }
 
+    /// A rename needs no archive, but a different show with identical contents does.
+    #[test]
+    fn compares_both_source_identity_and_contents() {
+        let mut current = ShowfileRevision {
+            showfile_id: nightfall::prelude::ShowfileId::allocate(),
+            revision: "one".into(),
+            showfile_name: None,
+        };
+        let loaded = current.clone();
+        current.showfile_name = Some("Tour".into());
+        assert!(loaded.same_snapshot(&current));
+        current.revision = "two".into();
+        assert!(!loaded.same_snapshot(&current));
+        current.revision = loaded.revision.clone();
+        current.showfile_id = nightfall::prelude::ShowfileId::allocate();
+        assert!(!loaded.same_snapshot(&current));
+    }
+
     /// A copied show lands inside its show folder in the failover folder, a newer copy replaces
     /// it without touching the draft beside it, and nothing is left behind in the unpacking
     /// folder.
     #[test]
     fn stores_the_show_in_the_failover_folder() {
         let failover = tempfile::tempdir().unwrap();
+        let id = nightfall::prelude::ShowfileId::allocate();
 
-        let directory = install_show(show_archive(b"{}").path(), failover.path()).unwrap();
-        let show = failover.path().join("live.nightfall-show");
+        let directory = install_show(show_archive(b"{}").path(), failover.path(), id).unwrap();
+        let show = failover.path().join(format!("{id}.nightfall-show"));
         assert_eq!(directory, show.join(MIRROR_DIR_NAME));
         std::fs::create_dir(show.join("draft")).unwrap();
         assert_eq!(
@@ -1748,7 +1781,7 @@ mod tests {
             "{}"
         );
 
-        let directory = install_show(show_archive(b"[]").path(), failover.path()).unwrap();
+        let directory = install_show(show_archive(b"[]").path(), failover.path(), id).unwrap();
         assert_eq!(
             std::fs::read_to_string(directory.join("showfile.json")).unwrap(),
             "[]"

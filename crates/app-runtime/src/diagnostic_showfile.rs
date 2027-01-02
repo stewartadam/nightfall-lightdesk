@@ -18,6 +18,8 @@ pub struct DiagnosticShowfile {
     /// Name of the open showfile in a live capture, or `None` for the default showfile and for
     /// stored fallbacks.
     pub showfile_name: Option<String>,
+    /// Identity captured in the same frame as the snapshot. Stored fallbacks have no live ID.
+    pub showfile_id: Option<nightfall::prelude::ShowfileId>,
     pub asset_root: PathBuf,
     pub source: &'static str,
 }
@@ -57,6 +59,9 @@ pub(crate) fn respond_to_requests(
     let result = nightfall_showfile::snapshot_from_world(world).and_then(|snapshot| {
         Ok(DiagnosticShowfile {
             snapshot,
+            showfile_id: world
+                .get_resource::<crate::showfiles::CurrentShowfile>()
+                .and_then(|show| show.id()),
             showfile_name: world
                 .get_resource::<crate::showfiles::CurrentShowfile>()
                 .and_then(|current| current.name().map(str::to_string)),
@@ -76,6 +81,7 @@ pub(crate) fn read_stored_showfile(asset_root: PathBuf) -> Result<DiagnosticShow
     Ok(DiagnosticShowfile {
         snapshot,
         showfile_name: None,
+        showfile_id: None,
         asset_root,
         source: "latest stored snapshot (engine unavailable)",
     })

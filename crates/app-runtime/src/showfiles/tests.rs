@@ -730,7 +730,8 @@ fn failover_show_is_stored_apart_from_local_showfiles() {
     nightfall::set_nightfall_data_dir(Some(root.path().to_path_buf()));
     nightfall::clear_active_show_data_dir();
     let failover = nightfall::failover_data_dir().unwrap();
-    let show = failover.join("Tour.nightfall-show");
+    let source_id = ShowfileId::allocate();
+    let show = failover.join(format!("{source_id}.nightfall-show"));
     let mirrored = show.join("mirror");
     std::fs::create_dir_all(&mirrored).unwrap();
     let snapshot = collect_snapshot(&mut setup_world());
@@ -739,9 +740,16 @@ fn failover_show_is_stored_apart_from_local_showfiles() {
 
     prepare_showfile_session(&mirrored, Some("Tour")).expect("open the failover show");
     assert!(nightfall::show_storage_is_failover());
-    let draft = failover.join("Tour.nightfall-show").join("draft");
+    let draft = show.join("draft");
     assert_eq!(nightfall::active_show_data_dir(), Some(draft.clone()));
     assert_eq!(showfile_dir_path(Some("Tour")).unwrap(), show);
+    assert_eq!(state::mounted_show_id().unwrap(), Some(source_id));
+    record_mirror(source_id, Some("Summer")).unwrap();
+    assert_eq!(
+        library::ShowManifest::read(&show).unwrap().unwrap().name,
+        "Summer"
+    );
+    assert!(draft.is_dir());
     assert!(
         !root
             .path()
@@ -751,6 +759,22 @@ fn failover_show_is_stored_apart_from_local_showfiles() {
     );
     assert!(library_showfile_draft_dir_path(Some("Tour")).is_err());
     assert!(validate_new_showfile_name(Some("Tour")).is_ok());
+
+    // Taking ownership with Save As must not mutate the peer's history.
+    let mut world = setup_world();
+    select_library_show_storage();
+    world
+        .run_system_once(move |state: ShowfileSaveState| {
+            save::ShowSaveJob::new(&state, Some("Independent"))
+                .for_show(Some(source_id))
+                .save_as()
+        })
+        .unwrap()
+        .unwrap();
+    let independent = state::mounted_show_id().unwrap().unwrap();
+    assert_ne!(source_id, independent);
+    assert!(mirrored.join(SHOWFILE_SNAPSHOT_FILENAME).is_file());
+    assert!(draft.is_dir());
 
     let local = tempfile::tempdir().expect("create a local source");
     std::fs::write(local.path().join(SHOWFILE_SNAPSHOT_FILENAME), &json).unwrap();
@@ -1385,7 +1409,7 @@ fn received_failover_show_opens_clean() {
     let (_guard, _root) = managed_show_fixture();
     let mirrored = nightfall::failover_data_dir()
         .unwrap()
-        .join("Tour.nightfall-show")
+        .join(format!("{}.nightfall-show", ShowfileId::allocate()))
         .join("mirror");
     std::fs::create_dir_all(&mirrored).unwrap();
     let mut world = setup_world();
@@ -1578,9 +1602,20 @@ fn assets_from_another_show_is_copied() {
 
     let elsewhere = root.path().join("elsewhere.nightfall-show");
     copy_directory_recursive(&saved, &elsewhere).unwrap();
-    prepare_showfile_session(&elsewhere, Some("Tour")).unwrap();
-    let copy = ShowAssets::at(&draft).path(audio).unwrap();
-    assert!(copy.starts_with(&saved), "{}", copy.display());
+    let original = super::library::ShowManifest::read(&saved)
+        .unwrap()
+        .unwrap()
+        .id;
+    std::fs::write(draft.join("keep"), "unsaved").unwrap();
+    assert!(prepare_showfile_session(&elsewhere, Some("TOUR")).is_err());
+    assert_eq!(std::fs::read(draft.join("keep")).unwrap(), b"unsaved");
+    prepare_showfile_session(&elsewhere, Some("Tour copy")).unwrap();
+    let imported = showfile_dir_path(Some("Tour copy")).unwrap();
+    assert_ne!(state::mounted_show_id().unwrap().unwrap(), original);
+    let copy = ShowAssets::at(&draft_dir_in_show(&imported))
+        .path(audio)
+        .unwrap();
+    assert!(copy.starts_with(&imported), "{}", copy.display());
     assert_eq!(std::fs::read(copy).unwrap(), b"audio");
 
     nightfall::clear_active_show_data_dir();

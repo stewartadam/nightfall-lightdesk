@@ -99,24 +99,46 @@ pub(crate) fn leave_backup_role_for_show_loads(
 /// showfiles, or saving the pair's show under a new name, clears the record. Only a change is
 /// stored.
 pub(crate) fn remember_failover_show(
-    mut remembered: Local<Option<(Option<String>, bool)>>,
-    current_showfile: Res<crate::showfiles::CurrentShowfile>,
+    mut remembered: Local<Option<Option<nightfall_backup::FailoverShow>>>,
+    mut current_showfile: ResMut<crate::showfiles::CurrentShowfile>,
+    mut notifications: MessageWriter<UiNotification>,
     state: Option<ResMut<BackupState>>,
 ) {
-    let in_failover_folder = nightfall::show_storage_is_failover();
-    let open = (
-        current_showfile.name().map(str::to_string),
-        in_failover_folder,
-    );
-    if remembered.as_ref() == Some(&open) {
+    let source = current_showfile
+        .id()
+        .filter(|_| nightfall::show_storage_is_failover());
+    if let Some(id) = source
+        && let Some(peer) = state.as_deref()
+        && peer.is_backup()
+        && peer.showfile_id == Some(id)
+        && peer.showfile_name.as_deref() != current_showfile.name()
+    {
+        let name = peer.showfile_name.as_deref();
+        let previous = current_showfile.name().map(str::to_owned);
+        if let Err(error) =
+            crate::showfiles::record_mirror(id, name).and_then(|_| current_showfile.set_name(name))
+        {
+            tracing::warn!(%error,"Could not rename the mirror. The previous name remains in use.");
+            return;
+        }
+        notifications.write(
+            UiNotification::current_showfile_renamed(
+                peer.showfile_name.clone(),
+                previous.as_deref(),
+            )
+            .with_showfile_id(Some(id)),
+        );
+    }
+    let failover_show = source.map(|id| nightfall_backup::FailoverShow {
+        id,
+        name: current_showfile.name().map(str::to_owned),
+    });
+    if remembered.as_ref() == Some(&failover_show) {
         return;
     }
-    *remembered = Some(open);
-    nightfall_backup::remember_open_show(current_showfile.name(), in_failover_folder);
+    *remembered = Some(failover_show.clone());
+    nightfall_backup::remember_open_show(failover_show.clone());
     if let Some(mut state) = state {
-        let failover_show = in_failover_folder.then(|| nightfall_backup::FailoverShow {
-            name: current_showfile.name().map(str::to_string),
-        });
         if state.failover_show != failover_show {
             state.failover_show = failover_show;
         }
@@ -432,6 +454,13 @@ async fn current_showfile_revision(headers: HeaderMap) -> Response {
         }
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
+    let Some(showfile_id) = capture.showfile_id else {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "The primary has no live show identity.",
+        )
+            .into_response();
+    };
     let showfile_name = capture.showfile_name;
     let revision = tokio::task::spawn_blocking(move || {
         crate::showfiles::live_showfile_revision(capture.snapshot)
@@ -439,6 +468,7 @@ async fn current_showfile_revision(headers: HeaderMap) -> Response {
     .await;
     match revision {
         Ok(Ok(revision)) => Json(ShowfileRevision {
+            showfile_id,
             showfile_name,
             revision: format!("{revision:016x}"),
         })

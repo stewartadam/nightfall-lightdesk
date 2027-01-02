@@ -52,6 +52,7 @@ mod http_routes;
 mod import;
 mod library;
 mod library_files;
+pub(crate) use library::record_mirror;
 mod listing;
 mod load;
 mod manifest;

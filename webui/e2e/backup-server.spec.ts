@@ -249,6 +249,26 @@ test("backup follows a primary, stays read-only, and takes over", async ({
       backendSlot.baseURL,
       primary.backend.backendPort,
     );
+    // Save As keeps the content unchanged, but the backup must mount the new identity.
+    const before = await mountedShowId(primaryPage);
+    expect(before).toBeTruthy();
+    await expect
+      .poll(() => mountedShowId(page), { timeout: 60_000 })
+      .toBe(before);
+    const saved = await primaryPage.evaluate(() =>
+      (window as any).appStores.sendAndAwait({
+        module: "ShowfileCommand",
+        command: { type: "SaveNamedShowfile", data: "Second performance" },
+      }),
+    );
+    expect(saved.outcome.type).toBe("Succeeded");
+    await expect.poll(() => mountedShowId(primaryPage)).not.toBe(before);
+    const second = await mountedShowId(primaryPage);
+    expect(second).toBeTruthy();
+    await expect
+      .poll(() => mountedShowId(page), { timeout: 60_000 })
+      .toBe(second);
+
     await enterPriority(primaryPage, 150);
     await expect.poll(() => storedPriority(primaryPage)).toBe(150);
     await expect
@@ -278,6 +298,7 @@ test("backup follows a primary, stays read-only, and takes over", async ({
     await openPanel(page, "I/O Transports");
     await expect(settings.getByTestId("backup-link-status")).toBeHidden();
 
+    expect(await mountedShowId(page)).toBe(second);
     await enterPriority(page, 120);
     await expect.poll(() => storedPriority(page)).toBe(120);
     await page.screenshot({ path: testInfo.outputPath("5-taken-over.png") });
@@ -1112,6 +1133,13 @@ test("a primary that leaves the pair releases its backup", async ({
     stopPlaywrightWorkerSlot(primary.workerSlot);
   }
 });
+
+/** Read the identity confirmed by the engine after mounting a show. */
+async function mountedShowId(page: Page) {
+  return page.evaluate(() =>
+    localStorage.getItem("nightfall.currentShowfileId"),
+  );
+}
 
 /** Reads the open show's revision, the hash a backup compares to decide whether to copy it. */
 async function showRevision(page: Page): Promise<string> {

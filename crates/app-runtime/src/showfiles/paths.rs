@@ -34,7 +34,12 @@ pub(super) fn current_showfile_name(name: Option<&str>) -> Result<Option<String>
 pub(super) fn showfile_dir_path(name: Option<&str>) -> Result<PathBuf, String> {
     let root = showfile_root_dir_path()?;
     if nightfall::show_storage_is_failover() {
-        return Ok(root.join(showfile_folder_name(name)?));
+        let draft = nightfall::active_show_data_dir().ok_or("No active mirror.")?;
+        let folder = draft
+            .parent()
+            .filter(|dir| dir.parent() == Some(&root))
+            .ok_or("Missing mirror folder.")?;
+        return Ok(folder.to_owned());
     }
     library_path(&root, name)
 }
@@ -51,25 +56,35 @@ pub(super) fn library_path(root: &Path, name: Option<&str>) -> Result<PathBuf, S
 
 /// A selection inside the library must still have its original identity when the
 /// engine prepares the swap. Only external sources need a new destination.
-pub(super) fn session_folder(source: &Path, name: Option<&str>) -> Result<PathBuf, String> {
+pub(super) fn session_folder(source: &Path, name: Option<&str>) -> Result<Option<PathBuf>, String> {
     let root = showfile_root_dir_path()?;
     if let Ok(relative) = source.strip_prefix(&root)
         && let Some(Component::Normal(folder)) = relative.components().next()
         && Path::new(folder)
             .extension()
             .is_some_and(|ext| ext == SHOWFILE_FOLDER_EXTENSION)
-        && !nightfall::show_storage_is_failover()
     {
         let path = root.join(folder);
+        if nightfall::show_storage_is_failover() {
+            let id = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .ok_or("Missing mirror identity.")?
+                .parse()?;
+            return super::library::record_mirror(id, name).map(Some);
+        }
         let manifest =
             super::library::ShowManifest::read(&path)?.ok_or("The selected show is missing.")?;
         let library = super::library::Library::open(&root)?;
         if library.by_id(manifest.id)?.path != path {
             return Err("The selected folder changed. Refresh the show list.".into());
         }
-        return Ok(path);
+        return Ok(Some(path));
     }
-    writable_show_dir(name)
+    if nightfall::show_storage_is_failover() {
+        return Err("The selected mirror is missing its source ID.".into());
+    }
+    Ok(None)
 }
 
 /// Keep saves addressed to their original folder and reject a missing or copied ID.
@@ -78,6 +93,13 @@ pub(super) fn save_folder(
     id: Option<nightfall::prelude::ShowfileId>,
 ) -> Result<PathBuf, String> {
     if let Some(id) = id {
+        if nightfall::show_storage_is_failover() {
+            let folder = showfile_dir_path(name)?;
+            if !super::library::ShowManifest::read(&folder)?.is_some_and(|show| show.id == id) {
+                return Err("The active mirror changed before saving.".into());
+            }
+            return Ok(folder);
+        }
         let library = super::library::Library::open(&showfile_root_dir_path()?)?;
         return Ok(library.by_id(id)?.path.clone());
     }
