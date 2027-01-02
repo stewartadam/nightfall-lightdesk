@@ -17,9 +17,9 @@ import { type Component, createMemo, Show } from "solid-js";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { getBackendUrl } from "../../../lib/api";
 import { commandClient } from "../../../lib/engine-commands";
 import { getLogger } from "../../../lib/logger";
+import { objectModelUrl } from "../../../lib/showfile-resources";
 import { createEffect } from "../../../lib/solid-compat";
 import { useStore } from "../../../lib/use-nanostore";
 import { objectProfile } from "../../../state/appStores";
@@ -185,7 +185,7 @@ const ObjectLibraryProperties: Component<ObjectLibraryPropertiesProps> = (
       return {
         selected,
         profile,
-        modelPath: profile.info.model_path,
+        modelUrl: objectModelUrl(profile.info.model_path),
         scale: profile.metadata.scale,
       };
     },
@@ -193,8 +193,8 @@ const ObjectLibraryProperties: Component<ObjectLibraryPropertiesProps> = (
       if (!match) return;
       const { selected, profile } = match;
 
-      const modelPath = profile.info.model_path;
-      if (!modelPath) {
+      const { modelUrl } = match;
+      if (!modelUrl) {
         previewLoadToken += 1;
         clearCurrentModel();
         return;
@@ -203,7 +203,6 @@ const ObjectLibraryProperties: Component<ObjectLibraryPropertiesProps> = (
       const loadToken = ++previewLoadToken;
       const requestedObjectName = selected.name;
       clearCurrentModel();
-      const modelUrl = `${getBackendUrl()}/api/object-model/${modelPath}`;
       log.debug(`Loading object model from: ${modelUrl}`);
 
       loader.load(
