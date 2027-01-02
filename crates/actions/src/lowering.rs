@@ -95,6 +95,7 @@ where
             CommandOrigin::Automation {
                 surface: invocation.surface.label().to_string(),
                 source: invocation.source.clone(),
+                hold_id: invocation.hold_id.map(|id| id.0),
             },
             ReplyTarget::ClientBroadcast,
         )

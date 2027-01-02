@@ -299,35 +299,42 @@ impl SourceEdgeStates {
         Some(false)
     }
 
-    /// Resolves the action and input one signal invokes through a stored binding.
+    /// Builds the invocation one signal produces through a stored binding.
     ///
     /// Adapts the signal to the bound action's input kind and behavior, and swaps in the
     /// action's release counterpart for the release half of a Hold. Unknown actions still
     /// dispatch as triggers so the registry reports them as unregistered. While `suppressed`,
     /// only releases completing a live press resolve.
     ///
-    /// A Hold or Flash press also records the release `surface` must send should the binding
-    /// be forgotten before the control is let go.
+    /// A Hold or Flash press captures its exact origin once. Both a physical release and
+    /// forgetting the binding use that same stored counterpart, even if a device is renamed.
+    /// Build the source label only for signals that dispatch a new invocation.
     pub fn resolve(
         &mut self,
         registry: &ActionRegistry,
         key: impl Into<EdgeKey>,
         surface: ActionSurface,
+        source: impl FnOnce() -> String,
         action: &ActionReference,
         behavior: ControlBehavior,
         signal: SourceSignal,
         suppressed: bool,
-    ) -> Option<(ActionReference, ActionInput)> {
+    ) -> Option<ActionInvocation> {
         let key = key.into();
         let kind = registry
             .input_kind(&action.id)
             .unwrap_or(ActionInputKind::Trigger);
         let (target, input) = self.adapt(key.clone(), kind, behavior, signal, suppressed)?;
-        if matches!(behavior, ControlBehavior::Hold | ControlBehavior::Flash) {
-            let pressed = target == BindingTarget::Action && input != ActionInput::Release;
-            let release = if !pressed {
-                None
-            } else if kind == ActionInputKind::Trigger {
+        let paired = matches!(behavior, ControlBehavior::Hold | ControlBehavior::Flash);
+        if paired && (target == BindingTarget::HoldRelease || input == ActionInput::Release) {
+            return self.held.remove(&key);
+        }
+        let mut invocation =
+            ActionInvocation::new(action.clone(), surface, input).with_source(source());
+        if paired {
+            // A mapping can be pressed again before its forgotten release is dispatched.
+            invocation.hold_id = Some(invocation.invocation_id);
+            let release = if kind == ActionInputKind::Trigger {
                 registry
                     .hold_release_action(action)
                     .map(|release| ActionInvocation::trigger(release, surface))
@@ -338,16 +345,13 @@ impl SourceEdgeStates {
                     ActionInput::Release,
                 ))
             };
-            match release {
-                Some(release) => self.held.insert(key, release),
-                None => self.held.remove(&key),
-            };
+            if let Some(mut release) = release {
+                release.source = invocation.source.clone();
+                release.hold_id = invocation.hold_id;
+                self.held.insert(key, release);
+            }
         }
-        let action = match target {
-            BindingTarget::Action => action.clone(),
-            BindingTarget::HoldRelease => registry.hold_release_action(action)?,
-        };
-        Some((action, input))
+        Some(invocation)
     }
 
     /// Forgets press state from every sender for a binding that was removed, replaced, or
