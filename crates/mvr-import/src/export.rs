@@ -34,12 +34,38 @@ use nightfall_mvr::{
     writer::{self, Kind, Layer, Object},
 };
 use nightfall_scene_objects::prelude::SceneObject;
-use nightfall_websocket::prelude::HttpRouteRegistry;
+use nightfall_websocket::prelude::{ApiProblem, HttpRouteRegistry};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 use uuid::Uuid;
 
 use crate::{commands::ShowState, placement::export_transform, rig::RigPatch};
+
+/// Failures during MVR review and download.
+#[typeshare::typeshare]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum MvrExportProblemCode {
+    #[serde(rename = "mvr.busy")]
+    Busy,
+    #[serde(rename = "mvr.export_failed")]
+    ExportFailed,
+    #[serde(rename = "mvr.review_expired")]
+    ReviewExpired,
+    #[serde(rename = "mvr.invalid_export")]
+    InvalidExport,
+}
+
+impl nightfall_websocket::prelude::ProblemCode for MvrExportProblemCode {
+    /// Pair each public code with its only valid HTTP status.
+    fn status(&self) -> StatusCode {
+        match self {
+            Self::Busy => StatusCode::SERVICE_UNAVAILABLE,
+            Self::ExportFailed => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::ReviewExpired => StatusCode::GONE,
+            Self::InvalidExport => StatusCode::UNPROCESSABLE_ENTITY,
+        }
+    }
+}
 
 /// Snapshot requests are serviced only when a review is opened.
 #[derive(Resource)]
@@ -132,12 +158,12 @@ pub(super) fn register(app: &mut App) {
     let (send, receive) = mpsc::channel(2);
     let sessions = Sessions::default();
     let reviews = sessions.clone();
-    routes.register(
-        "/api/mvr-export/review",
+    routes.register_api(
+        "/mvr/export/preview",
         post(move || review(send.clone(), reviews.clone())),
     );
-    routes.register(
-        "/api/mvr-export",
+    routes.register_api(
+        "/mvr/export",
         post(move |Json(options): Json<Options>| download(options, sessions.clone())),
     );
     app.insert_resource(Requests(receive));
@@ -239,13 +265,25 @@ fn snapshot(
 async fn review(send: mpsc::Sender<oneshot::Sender<Snapshot>>, sessions: Sessions) -> Response {
     let (reply, receive) = oneshot::channel();
     if send.try_send(reply).is_err() {
-        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        return ApiProblem::new(
+            MvrExportProblemCode::Busy,
+            "Could not read the current rig. Try again.",
+        )
+        .into_response();
     }
     let Ok(snapshot) = receive.await else {
-        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        return ApiProblem::new(
+            MvrExportProblemCode::Busy,
+            "Could not read the current rig. Try again.",
+        )
+        .into_response();
     };
     let Ok(plan) = tokio::task::spawn_blocking(move || Plan::new(snapshot)).await else {
-        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        return ApiProblem::new(
+            MvrExportProblemCode::ExportFailed,
+            "Could not prepare the export.",
+        )
+        .into_response();
     };
     let plan = Arc::new(plan);
     let mut queue = sessions
@@ -268,11 +306,11 @@ async fn download(options: Options, sessions: Sessions) -> Response {
         .find(|(id, _)| *id == options.session)
         .map(|(_, plan)| plan.clone());
     let Some(plan) = plan else {
-        return (
-            StatusCode::GONE,
+        return ApiProblem::new(
+            MvrExportProblemCode::ReviewExpired,
             "Review expired. Reopen the export dialog.",
         )
-            .into_response();
+        .into_response();
     };
     match tokio::task::spawn_blocking(move || plan.write(&options)).await {
         Ok(Ok(bytes)) => (
@@ -283,8 +321,14 @@ async fn download(options: Options, sessions: Sessions) -> Response {
             bytes,
         )
             .into_response(),
-        Ok(Err(error)) => (StatusCode::UNPROCESSABLE_ENTITY, error.to_string()).into_response(),
-        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        Ok(Err(error)) => {
+            ApiProblem::new(MvrExportProblemCode::InvalidExport, error.to_string()).into_response()
+        }
+        Err(_) => ApiProblem::new(
+            MvrExportProblemCode::ExportFailed,
+            "Could not prepare the export.",
+        )
+        .into_response(),
     }
 }
 

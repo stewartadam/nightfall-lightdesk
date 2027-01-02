@@ -54,7 +54,7 @@ The server answers these routes:
 | `/api/showfiles/current/revision` | `app-runtime` | Live replication fingerprint. |
 | `/api/v1/gdtf/{revision}/{*path}` | `fixture-library` | Declared meshes, wheel images and PNG thumbnails. The renderer uses the URLs in fixture geometry and tries each supplied mesh format in order. |
 | `/api/v1/object-models/{revision}/{*path}` | `object-library` | Only `model.glb` from an indexed object bundle. The ObjectModels feed maps saved references to URLs, including the actual library revision used when a show copy is missing. |
-| `/api/mvr-import`, `/api/mvr-export/review` and `/api/mvr-export` | `mvr-import` | Upload, review and download of MVR files. |
+| `/api/v1/mvr/import`, `/api/v1/mvr/export/preview` and `/api/v1/mvr/export` | `mvr-import` | POST a multipart file with its original name for import. POST for an export preview, then download the reviewed selection by session. |
 | `/api/v1/gdtf-share/...` | `gdtf-share` | Read account status with GET. Only the local operator can POST to account/sign-in and account/sign-out. GET fixtures/updates checks the active library and show alongside fixture search, matching and installs. |
 | `/api/backup/...` and `/api/public/backup/...` | `app-runtime` | Primary and backup pairing, live state, forwarded commands, host status, and step-down and leave requests. |
 | `/api/diagnostics/export`, `/api/telemetry/client-error`, `/api/beat-detection/model...` | `app-runtime` | Diagnostics, client error reports, and the beat detection model. |
