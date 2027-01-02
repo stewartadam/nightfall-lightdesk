@@ -6,16 +6,13 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-use std::{
-    fs, io,
-    path::{Path, PathBuf},
-};
+//! Keep unsaved edits in each show's working draft so they can be recovered later.
 
 use bevy_ecs::{prelude::*, system::SystemParam};
 use bevy_state::state::State;
 use nightfall_engine::prelude::AppState;
 use nightfall_show_assets::prelude::*;
-use nightfall_showfile_storage::{REVISIONS, storable_name};
+use nightfall_showfile_storage::PreparedDraft;
 
 use super::{
     CurrentShowfile, InitialShowfileAsset, ShowfileCleanSnapshotHash, ShowfileSaveState,
@@ -23,17 +20,13 @@ use super::{
     assets::{normalize_scene_object_model_paths_for_showfile, paths_refer_to_same_file},
     background::{ShowfileSaveJob, ShowfileSaver},
     current_showfile_metadata,
-    folders::{replace_showfile_dir_with_temp, temporary_showfile_dir},
+    draft_mount::PendingDraftMount,
     manifest::{read_current_showfile_manifest_from_dir, snapshot_hash_label},
-    paths::{
-        show_data_dir_path, showfile_draft_dir_path, showfile_folder_name,
-        showfile_snapshot_path_in_dir,
-    },
+    paths::{show_data_dir_path, showfile_dir_path, showfile_draft_dir_path},
     snapshot::{
-        hash_showfile_snapshot_with_metadata, read_showfile_snapshot,
-        read_showfile_snapshot_from_path, write_showfile_snapshot_with_manifest_to_dir,
+        hash_showfile_snapshot_with_metadata, write_showfile_snapshot_with_manifest_to_dir,
     },
-    snapshot_from_save_state, validate_showfile_asset_versions,
+    snapshot_from_save_state, snapshot_from_world, update_clean_snapshot_hash,
 };
 
 /// Result of a draft save attempt after comparing runtime state to the clean baseline.
@@ -99,8 +92,8 @@ impl OpenShowDraft<'_, '_> {
 
 /// Returns whether the show's working draft is the active show folder.
 ///
-/// Only then can a write run in the background: it changes files in place and leaves the active
-/// show folder alone. Other writes first copy the active folder and then switch to the copy.
+/// Only the open draft can be saved in the background. Copying another
+/// show's files must wait for uploads before it can start.
 pub(super) fn working_draft_is_active(showfile_name: Option<&str>) -> bool {
     show_data_dir_path()
         .and_then(|active| {
@@ -110,177 +103,6 @@ pub(super) fn working_draft_is_active(showfile_name: Option<&str>) -> bool {
             ))
         })
         .unwrap_or(false)
-}
-
-/// Copy the active show root into the target draft folder when saving under a new name.
-pub(super) fn prepare_working_draft_for_save(
-    showfile_name: Option<&str>,
-) -> Result<PathBuf, String> {
-    let draft_dir = showfile_draft_dir_path(showfile_name)?;
-    let active_dir = show_data_dir_path()?;
-    if paths_refer_to_same_file(&active_dir, &draft_dir) {
-        std::fs::create_dir_all(&draft_dir).map_err(|error| {
-            format!(
-                "failed to create working draft directory {}: {}",
-                draft_dir.display(),
-                error
-            )
-        })?;
-        return Ok(draft_dir);
-    }
-
-    let temp_dir = prepare_draft_copy(&active_dir, &draft_dir, showfile_name)?;
-    replace_showfile_dir_with_temp(&temp_dir, &draft_dir)?;
-    nightfall::set_active_show_data_dir(draft_dir.clone());
-    Ok(draft_dir)
-}
-
-/// Create the folder of a show that may not have been saved yet.
-fn create_show_folder(show_dir: &std::path::Path) -> Result<(), String> {
-    std::fs::create_dir_all(show_dir).map_err(|error| {
-        format!(
-            "Cannot create the show folder {}: {error}",
-            show_dir.display()
-        )
-    })
-}
-
-/// Copy the show at `source` into a temporary folder beside the draft folder `draft_dir`, which it
-/// is meant to replace, and return that folder. The files go into the store of the draft's show.
-fn prepare_draft_copy(
-    source: &std::path::Path,
-    draft_dir: &std::path::Path,
-    showfile_name: Option<&str>,
-) -> Result<PathBuf, String> {
-    let show_dir = draft_dir
-        .parent()
-        .ok_or_else(|| format!("invalid showfile draft path {}", draft_dir.display()))?;
-    create_show_folder(show_dir)?;
-    let temp_dir = temporary_showfile_dir(show_dir, &showfile_folder_name(showfile_name)?);
-    if temp_dir.exists() {
-        std::fs::remove_dir_all(&temp_dir).map_err(|error| {
-            format!(
-                "failed to remove stale draft temp directory {}: {}",
-                temp_dir.display(),
-                error
-            )
-        })?;
-    }
-    copy_into_draft(source, &temp_dir, show_dir)?;
-    Ok(temp_dir)
-}
-
-/// Prepare editable session storage from a selected directory and a separate save target.
-/// Existing working storage is resumed in place; other directories are copied after validation.
-pub(super) fn prepare_showfile_session(
-    source_dir: &std::path::Path,
-    showfile_name: Option<&str>,
-) -> Result<ShowfileSnapshot, String> {
-    if super::revisions::managed(source_dir) {
-        // Opening the save before an unreadable newest one is the operator's choice, made by
-        // loading that save or the draft. A load of the show itself fails, also when none of
-        // the show's saves can be read.
-        let storage = super::revisions::open(source_dir)?;
-        if let Some(unreadable) = super::revisions::unreadable_latest(&storage) {
-            tracing::warn!(
-                "The newest save {unreadable} of {} cannot be read. The show was not opened",
-                source_dir.display()
-            );
-            return Err(if storage.newer(unreadable).is_some() {
-                "A newer version of Nightfall made the newest save of this show. Open an earlier save, or update Nightfall."
-                    .to_owned()
-            } else {
-                "The newest save of this show is damaged. Open an earlier save.".to_owned()
-            });
-        }
-        // A show that has never been saved exists only as its draft.
-        let unsaved_draft = super::paths::draft_dir_in_show(source_dir);
-        if storage.newest().is_none() && showfile_snapshot_path_in_dir(&unsaved_draft).is_file() {
-            return prepare_showfile_session(&unsaved_draft, showfile_name);
-        }
-    }
-    let selected = super::revisions::selected(source_dir)?;
-    let (snapshot, checkout) = if let Some((storage, id)) = selected {
-        let (snapshot, manifest) = super::revisions::decode(&storage, &id)?;
-        (snapshot, Some((storage, manifest, id)))
-    } else {
-        (read_showfile_snapshot_from_path(source_dir)?, None)
-    };
-    validate_showfile_asset_versions(&snapshot)?;
-    super::paths::select_show_storage_for_source(source_dir);
-    let draft_dir = showfile_draft_dir_path(showfile_name)?;
-    if paths_refer_to_same_file(source_dir, &draft_dir) {
-        if let Err(error) =
-            super::assets::remove_unreferenced_assets(&snapshot, &ShowAssets::at(&draft_dir))
-        {
-            tracing::warn!("Failed to remove unused assets from the draft: {error}");
-        }
-        nightfall::set_active_show_data_dir(draft_dir);
-        return Ok(snapshot);
-    }
-    let source_hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata)?;
-    let saved_dir = super::paths::showfile_dir_path(showfile_name)?;
-    if let Some((storage, manifest, id)) = checkout {
-        let owns_draft = paths_refer_to_same_file(source_dir, &saved_dir)
-            || source_dir.starts_with(saved_dir.join(REVISIONS));
-        create_show_folder(&saved_dir)?;
-        let temp = temporary_showfile_dir(&saved_dir, super::paths::SHOWFILE_DRAFT_DIR);
-        super::revisions::checkout(&storage, &manifest, owns_draft, &temp, &saved_dir)
-            .map_err(|error| format!("Cannot prepare the working draft: {error}"))?;
-        write_showfile_snapshot_with_manifest_to_dir(
-            &snapshot,
-            &temp,
-            source_hash,
-            Some(source_hash),
-        )?;
-        if owns_draft {
-            // The draft is clean for as long as this stays the show's newest save.
-            super::manifest::set_draft_base_revision(&temp, &id)?;
-        }
-        replace_showfile_dir_with_temp(&temp, &draft_dir)?;
-        nightfall::set_active_show_data_dir(draft_dir);
-        return Ok(snapshot);
-    }
-    let saved_hash = read_showfile_snapshot(showfile_name)
-        .and_then(|saved| hash_showfile_snapshot_with_metadata(&saved, &saved.metadata))
-        .ok();
-    replace_working_draft_from_source(
-        showfile_name,
-        source_dir,
-        &snapshot,
-        source_hash,
-        saved_hash,
-    )?;
-    Ok(snapshot)
-}
-
-/// Replace one showfile's working draft from a parsed source directory.
-fn replace_working_draft_from_source(
-    showfile_name: Option<&str>,
-    source_dir: &std::path::Path,
-    source_snapshot: &ShowfileSnapshot,
-    source_hash: u64,
-    based_on_hash: Option<u64>,
-) -> Result<(), String> {
-    let draft_dir = showfile_draft_dir_path(showfile_name)?;
-    if draft_dir.starts_with(source_dir) {
-        return Err(format!(
-            "{} is stored in the layout of an earlier Nightfall version and has not been \
-             converted yet",
-            source_dir.display()
-        ));
-    }
-    let temp_dir = prepare_draft_copy(source_dir, &draft_dir, showfile_name)?;
-    write_showfile_snapshot_with_manifest_to_dir(
-        source_snapshot,
-        &temp_dir,
-        source_hash,
-        based_on_hash,
-    )?;
-    replace_showfile_dir_with_temp(&temp_dir, &draft_dir)?;
-    nightfall::set_active_show_data_dir(draft_dir);
-
-    Ok(())
 }
 
 /// Save a draft for the target showfile if current state differs from the clean baseline.
@@ -354,31 +176,22 @@ impl DraftSaveJob {
     }
 }
 
-/// Save a freshly constructed showfile snapshot as the working draft of a new show.
-///
-/// The show folder is built beside the other shows, so it appears only once it is complete.
-pub(super) fn save_initial_draft_showfile_snapshot(
-    showfile_snapshot: &mut ShowfileSnapshot,
+/// Write the first draft of `showfile_name` with the show data from `world` and
+/// the files in `initial_assets`. Keep it in a temporary folder until the show
+/// opens so a failed attempt leaves the name available.
+pub(crate) fn stage_new_show_draft(
+    world: &mut World,
     showfile_name: Option<&str>,
-    snapshot_hash: u64,
     initial_assets: &[InitialShowfileAsset],
-) -> Result<(), String> {
+) -> Result<PendingDraftMount, String> {
+    let mut snapshot = snapshot_from_world(world)?;
+    snapshot.metadata = current_showfile_metadata();
+    let snapshot_hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata)?;
     super::paths::validate_new_showfile_name(showfile_name)?;
-    let show_dir = super::paths::showfile_dir_path(showfile_name)?;
-    let shows_root = show_dir
-        .parent()
-        .ok_or_else(|| format!("invalid showfile path {}", show_dir.display()))?;
-    std::fs::create_dir_all(shows_root)
-        .map_err(|error| format!("failed to create {}: {error}", shows_root.display()))?;
-    // Dropping the folder deletes what is left of a show that could not be created.
-    let staging = tempfile::Builder::new()
-        .prefix(&format!(".{}.tmp-", showfile_folder_name(showfile_name)?))
-        .tempdir_in(shows_root)
+    let show_dir = super::paths::library_showfile_dir_path(showfile_name)?;
+    let draft = PreparedDraft::new_show(&show_dir)
         .map_err(|error| format!("Cannot create new show: {error}"))?;
-    let staged_draft = super::paths::draft_dir_in_show(staging.path());
-    nightfall_showfile_storage::ShowStorageWriter::open(staging.path())
-        .map(drop)
-        .map_err(|error| format!("Cannot create new show: {error}"))?;
+    let staged_draft = draft.staging_dir();
     let assets = ShowAssets::at(&staged_draft);
     assets
         .change(|writer| {
@@ -387,33 +200,22 @@ pub(super) fn save_initial_draft_showfile_snapshot(
                 .try_for_each(|asset| writer.add_file(asset.relative_path, &asset.source_path))
         })
         .map_err(|error| format!("failed to install the bundled show assets: {error}"))?;
-    normalize_scene_object_model_paths_for_showfile(&mut showfile_snapshot.scene_objects, &assets);
+    normalize_scene_object_model_paths_for_showfile(&mut snapshot.scene_objects, &assets);
     write_showfile_snapshot_with_manifest_to_dir(
-        showfile_snapshot,
+        &snapshot,
         &staged_draft,
         snapshot_hash,
         Some(snapshot_hash),
     )?;
 
-    // Reserve the destination exclusively; never replace another show's directory.
-    super::paths::validate_new_showfile_name(showfile_name)?;
-    std::fs::create_dir(&show_dir).map_err(|error| format!("Cannot create new show: {error}"))?;
-    for part in std::fs::read_dir(staging.path())
-        .map_err(|error| format!("Cannot install new show: {error}"))?
-        .flatten()
-    {
-        if let Err(error) = std::fs::rename(part.path(), show_dir.join(part.file_name())) {
-            let _ = std::fs::remove_dir_all(&show_dir);
-            return Err(format!("Cannot install new show: {error}"));
-        }
-    }
-    let draft_dir = super::paths::draft_dir_in_show(&show_dir);
-    tracing::debug!("Wrote draft showfile to {}", draft_dir.display());
-    nightfall::set_active_show_data_dir(draft_dir);
-    Ok(())
+    let mut clean = world
+        .get_resource_mut::<ShowfileCleanSnapshotHash>()
+        .ok_or_else(|| "showfile clean hash resource is missing".to_string())?;
+    update_clean_snapshot_hash(&mut clean, &snapshot)?;
+    Ok(PendingDraftMount::from_staged_draft(draft, false))
 }
 
-/// Write the already normalized snapshot without changing any hashed paths.
+/// Write the snapshot intended for the new save to `draft_dir` and mark the draft unchanged.
 pub(super) fn replace_working_draft_with_saved_snapshot(
     encoded: &super::snapshot::EncodedSnapshot<'_>,
     draft_dir: &std::path::Path,
@@ -427,7 +229,8 @@ pub(super) fn replace_working_draft_with_saved_snapshot(
     )
 }
 
-/// Promote an unversioned clean metadata baseline before writing clean draft files.
+/// Recalculate the hash for a show that predates versioned metadata so the next
+/// autosave can recognize an unchanged draft.
 pub(super) fn normalize_clean_snapshot_hash_metadata(
     clean_snapshot_hash: &mut ShowfileCleanSnapshotHash,
     showfile_snapshot: &ShowfileSnapshot,
@@ -443,7 +246,9 @@ pub(super) fn normalize_clean_snapshot_hash_metadata(
     Ok(())
 }
 
-/// Save a draft snapshot to the single draft folder for the target showfile.
+/// Write the current edits to the working draft of `showfile_name`. When saving a
+/// draft under another name, give the copy its own files. The original show
+/// stays open for uploads and later autosaves.
 fn save_draft_showfile_snapshot(
     showfile_snapshot: &mut ShowfileSnapshot,
     showfile_name: Option<&str>,
@@ -465,21 +270,30 @@ fn save_draft_showfile_snapshot(
         );
     }
 
-    let temp_dir = prepare_draft_copy(&active_dir, &draft_dir, showfile_name)?;
-    let show_dir = super::paths::showfile_dir_path(showfile_name)?;
-    let assets = ShowAssets::preparing(&temp_dir, &show_dir);
+    let show = showfile_dir_path(showfile_name)?;
+    let draft = if show.try_exists().map_err(|error| error.to_string())? {
+        PreparedDraft::for_checkout(&show)
+    } else {
+        PreparedDraft::new_show(&show)
+    }
+    .map_err(|error| error.to_string())?;
+    let _uploads = nightfall::pause_asset_uploads();
+    let assets = ShowAssets::at(&active_dir)
+        .copy_to_show(&draft)
+        .map_err(|error| format!("Cannot copy files from {}: {error}", active_dir.display()))?;
     normalize_scene_object_model_paths_for_showfile(&mut showfile_snapshot.scene_objects, &assets);
     write_showfile_snapshot_with_manifest_to_dir(
         showfile_snapshot,
-        &temp_dir,
+        &draft.staging_dir(),
         draft_snapshot_hash,
         Some(based_on_snapshot_hash),
     )?;
     if let Err(error) = super::assets::remove_unreferenced_assets(showfile_snapshot, &assets) {
         tracing::warn!("Kept unused files in the draft: {error}");
     }
-    replace_showfile_dir_with_temp(&temp_dir, &draft_dir)?;
-    nightfall::set_active_show_data_dir(draft_dir.clone());
+    draft
+        .commit()
+        .map_err(|error| format!("Cannot install draft: {error}"))?;
 
     tracing::debug!("Wrote draft showfile to {}", draft_dir.display());
     Ok(())
@@ -529,38 +343,4 @@ pub(super) fn remove_draft_showfile(showfile_name: Option<&str>) -> Result<(), S
         })?;
     }
     Ok(())
-}
-
-/// Prepare a draft of the show folder `show` in the new folder `draft` with the show data and
-/// files of the plain show folder or draft at `source`. A source that does not exist gives an
-/// empty draft.
-///
-/// A file whose name cannot be stored keeps its place in the folder, so the next save reports it.
-pub(super) fn copy_into_draft(source: &Path, draft: &Path, show: &Path) -> Result<(), String> {
-    let copy = || -> io::Result<()> {
-        fs::create_dir(draft)?;
-        if !source.exists() {
-            return Ok(());
-        }
-        let snapshot = showfile_snapshot_path_in_dir(source);
-        if let Some(name) = snapshot.file_name().filter(|_| snapshot.is_file()) {
-            fs::copy(&snapshot, draft.join(name))?;
-        }
-        let left_out = ShowAssets::preparing(draft, show)
-            .change(|writer| writer.add_all(&ShowAssets::at(source)))?;
-        let mut unstorable = loose_files(source)?;
-        unstorable.retain(|name| !storable_name(name));
-        for name in &unstorable {
-            let target = draft.join(name);
-            target.parent().map_or(Ok(()), fs::create_dir_all)?;
-            fs::copy(source.join(name), target)?;
-        }
-        for file in left_out {
-            if !unstorable.iter().any(|name| file.starts_with(name)) {
-                tracing::warn!("Copied the show without {file}");
-            }
-        }
-        Ok(())
-    };
-    copy().map_err(|error| format!("Cannot copy the show at {}: {error}", source.display()))
 }

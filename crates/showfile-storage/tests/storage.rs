@@ -13,7 +13,8 @@ use std::{
 };
 
 use nightfall_showfile_storage::{
-    Asset, Assets, RevisionContents, SaveParams, ShowStorage, ShowStorageWriter, reader_digest,
+    Asset, Assets, DRAFT_DIR, PreparedDraft, RevisionContents, SaveParams, ShowStorage,
+    ShowStorageWriter, reader_digest,
 };
 
 /// Name one stored file as the show's only track.
@@ -193,6 +194,43 @@ fn a_save_that_fails_its_check_is_not_published() -> io::Result<()> {
     assert_eq!(h.saved().len(), 2);
     h.collect(Default::default())?;
     assert_eq!(fs::read_dir(root.join("revisions"))?.count(), 2);
+    Ok(())
+}
+
+/// A failed Save As must leave the destination's unsaved edits and both earlier saves intact.
+#[test]
+fn failed_draft_replacement_preserves_the_save_history() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let mut writer = ShowStorageWriter::open(root)?;
+    let first = save(&mut writer, b"one", Assets::new(), 1)?;
+    let second = save(&mut writer, b"two", Assets::new(), 1)?;
+    let draft = root.join(DRAFT_DIR);
+    fs::create_dir(&draft)?;
+    fs::write(draft.join("original"), b"edits")?;
+    let replacement = PreparedDraft::for_checkout(root)?;
+    fs::write(replacement.staging_dir(), b"not a directory")?;
+    let result = writer.publish_with_draft(
+        RevisionContents {
+            snapshot: b"three",
+            assets: Assets::new(),
+        },
+        SaveParams {
+            showfile_version: 32,
+            nightfall_version: "current",
+            state_hash: "state",
+            saved_at_ms: None,
+            based_on: None,
+        },
+        1,
+        Some(replacement),
+        |_| Ok(()),
+    );
+    assert!(result.is_err());
+    drop(writer);
+    let reopened = ShowStorage::open(root)?;
+    assert_eq!(reopened.saved().collect::<Vec<_>>(), [first, second]);
+    assert_eq!(fs::read(draft.join("original"))?, b"edits");
     Ok(())
 }
 

@@ -322,7 +322,9 @@ impl Plugin for AudioPlugin {
         tracing::debug!("Registering AudioPlugin");
 
         let audio_service = service::process_audio_output_service();
-        let _ = audio_service.ensure_started();
+        app.add_systems(bevy_app::PreStartup, move || {
+            let _ = audio_service.ensure_started();
+        });
         let audio_client = audio_service.client();
 
         app.insert_resource(AudioController::new(audio_client));

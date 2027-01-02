@@ -71,8 +71,6 @@ pub struct ArtNetOutputReport {
 /// State shared between ECS clients and the worker thread.
 #[derive(Debug, Default)]
 struct ArtNetShared {
-    /// Frames transmitted on every tick, replaced by each engine frame.
-    frames: Mutex<Arc<Vec<ArtNetFrame>>>,
     /// Outcomes not yet drained by the ECS.
     report: Mutex<ArtNetOutputReport>,
     /// Whether a worker is currently running. Set by the worker when it starts and cleared when
@@ -90,14 +88,18 @@ struct ArtNetShared {
 #[derive(Clone, Default, Resource)]
 pub struct ArtNetOutputClient {
     shared: Arc<ArtNetShared>,
+    publisher: nightfall_io::prelude::OutputPublisher<ArtNetFrame>,
 }
 
 impl ArtNetOutputClient {
+    /// Stop sending the previous show's Art-Net frames as soon as the show changes.
+    pub(crate) fn activate(&self) {
+        self.publisher.activate();
+    }
+
     /// Replaces the frames the worker transmits from its next tick onwards.
     pub fn publish(&self, frames: Vec<ArtNetFrame>) {
-        if let Ok(mut published) = self.shared.frames.lock() {
-            *published = Arc::new(frames);
-        }
+        self.publisher.publish(frames);
     }
 
     /// Takes the send outcomes accumulated since the previous call.
@@ -115,13 +117,9 @@ impl ArtNetOutputClient {
     }
 
     /// Returns the frames the worker transmits on its next tick.
-    #[cfg(test)]
-    pub(crate) fn published(&self) -> Arc<Vec<ArtNetFrame>> {
-        self.shared
-            .frames
-            .lock()
-            .map(|frames| Arc::clone(&frames))
-            .unwrap_or_default()
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn published(&self) -> Arc<Vec<ArtNetFrame>> {
+        self.publisher.latest().frames
     }
 
     /// Marks the worker as running or stopped.
@@ -169,7 +167,7 @@ impl ArtNetWorker {
     ) -> Option<Self> {
         let mut socket = init_socket(binding)?;
         // Never replay frames published before output stopped; wait for the next engine frame.
-        client.publish(Vec::new());
+        client.publisher.clear();
         client.set_running(true);
         let tick_client = client.clone();
         let spawned = FixedRateWorker::spawn("artnet-output-service", period, move || {
@@ -211,18 +209,17 @@ fn transmit_tick(
     client: &ArtNetOutputClient,
     recent_frames: &ArtNetRecentFramesByUniverse,
 ) -> ControlFlow<()> {
-    let frames = client
-        .shared
-        .frames
-        .lock()
-        .map(|frames| Arc::clone(&frames))
-        .unwrap_or_default();
+    let batch = client.publisher.latest();
+    let frames = &batch.frames;
     let start = Instant::now();
     let mut sent_count = 0u32;
     let mut outcomes = Vec::with_capacity(frames.len());
     let mut flow = ControlFlow::Continue(());
 
     for frame in frames.iter() {
+        if !batch.is_live() {
+            return ControlFlow::Continue(());
+        }
         let key = (frame.universe, frame.unicast_ip);
         match socket.send_frame(frame.universe, &frame.data, frame.unicast_ip, recent_frames) {
             Ok(()) => {
@@ -253,6 +250,7 @@ fn transmit_tick(
 
     if flow.is_continue()
         && sent_count > 0
+        && batch.is_live()
         && client.sync_enabled()
         && let Err(error) = socket.send_sync()
     {
@@ -364,28 +362,6 @@ pub(crate) struct ArtNetOutputBinding {
 }
 
 impl ArtNetOutputBinding {
-    fn from_enabled(enabled: bool) -> Self {
-        if !enabled {
-            return Self {
-                enabled,
-                bind_ip: None,
-                interface_name: None,
-            };
-        }
-
-        let interface = nightfall_io::get_default_interface();
-        let bind_ip = interface
-            .as_ref()
-            .and_then(|iface| iface.addresses.first())
-            .and_then(|address| address.parse().ok());
-        let interface_name = interface.map(|iface| iface.name);
-        Self {
-            enabled,
-            bind_ip,
-            interface_name,
-        }
-    }
-
     fn from_settings(
         settings: &IoRuntimeSettings,
         interface_state: &NetworkInterfaceState,
@@ -489,11 +465,6 @@ impl ArtNetOutputService {
         }
     }
 
-    /// Configure whether Art-Net output is enabled and ensure the process-lifetime worker is bound.
-    pub fn configure_network_output_enabled(&self, enabled: bool) -> bool {
-        self.configure_binding(ArtNetOutputBinding::from_enabled(enabled))
-    }
-
     /// Configures Art-Net output binding and rate from IO settings and the current interface
     /// snapshot; a rate or ArtSync change applies to the running worker without rebinding it.
     pub fn sync_with_settings(
@@ -512,6 +483,11 @@ impl ArtNetOutputService {
     }
 
     fn configure_binding(&self, binding: ArtNetOutputBinding) -> bool {
+        #[cfg(feature = "test-support")]
+        if let Some(bindings) = TEST_BINDINGS.lock().unwrap().as_mut() {
+            bindings.push((binding.enabled, binding.interface_name));
+            return binding.enabled;
+        }
         let has_worker = self.slot.rebind(
             binding,
             |binding| {
@@ -533,7 +509,10 @@ impl ArtNetOutputService {
 
     /// Cloneable Art-Net client for insertion into ECS worlds.
     pub fn client(&self) -> ArtNetOutputClient {
-        self.client.clone()
+        ArtNetOutputClient {
+            publisher: self.client.publisher.for_world(),
+            shared: self.client.shared.clone(),
+        }
     }
 
     /// Shared tracker of frames this process transmitted, for Art-Net input loopback filtering.
@@ -558,6 +537,20 @@ impl Drop for ArtNetOutputService {
 pub fn process_artnet_output_service() -> &'static ArtNetOutputService {
     static PROCESS_SERVICE: OnceLock<ArtNetOutputService> = OnceLock::new();
     process_singleton(&PROCESS_SERVICE, ArtNetOutputService::new)
+}
+
+#[cfg(feature = "test-support")]
+type BindingLog = Vec<(bool, Option<String>)>;
+
+#[cfg(feature = "test-support")]
+static TEST_BINDINGS: Mutex<Option<BindingLog>> = Mutex::new(None);
+
+/// Records worker configuration requests in memory, without opening a socket. Returns the
+/// requests since the last call. Pass false to restore the process service after the test.
+#[cfg(feature = "test-support")]
+pub fn record_bindings(enabled: bool) -> Vec<(bool, Option<String>)> {
+    std::mem::replace(&mut *TEST_BINDINGS.lock().unwrap(), enabled.then(Vec::new))
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -616,10 +609,10 @@ mod tests {
         assert_eq!(&ART_SYNC_PACKET[10..], &[0, 14, 0, 0]);
     }
 
-    /// A tick with sync enabled sends every ArtDmx packet first and then one ArtSync, and a tick
-    /// with sync disabled sends no ArtSync.
+    /// ArtSync follows the data only when enabled. After close, even a late publish
+    /// from the retired world produces neither ArtDmx nor ArtSync.
     #[test]
-    fn sync_follows_the_tick_only_when_enabled() {
+    fn sync_follows_data_when_enabled_and_close_stops_both() {
         let receiver = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind receiver");
         receiver
             .set_read_timeout(Some(Duration::from_millis(200)))
@@ -658,6 +651,13 @@ mod tests {
         client.set_sync_enabled(true);
         let _ = transmit_tick(&mut socket, &client, &recent);
         assert_eq!(opcodes(&receiver), vec![0x5000, 0x5000, 0x5200]);
+
+        // Close without rendering, then try to republish from the old world.
+        let old = client.published();
+        client.publisher.for_world().activate();
+        client.publish((*old).clone());
+        let _ = transmit_tick(&mut socket, &client, &recent);
+        assert!(opcodes(&receiver).is_empty());
     }
 
     /// A universe beyond the 15-bit Port-Address range is refused instead of being sent to

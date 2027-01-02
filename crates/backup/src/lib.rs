@@ -39,7 +39,7 @@ pub use preferences::FailoverShow;
 pub mod prelude {
     pub use crate::{
         BackupCommand, BackupLinkStatus, BackupPlugin, BackupState, CopiedShowClosing,
-        MirroredShowfileReady, ShowfileRevision,
+        MirroredShowfileReady, ShowfileRevision, apply_stored_backup_role,
     };
 }
 
@@ -362,27 +362,38 @@ struct PendingProbe {
 #[derive(Debug, Default, Resource)]
 struct PendingFollow(Option<PendingProbe>);
 
-/// Restores the stored role into a new world and points the link at the stored primary.
-///
-/// The output and ingress restrictions apply here too, before the world's first frame, so a
-/// backup never transmits unprioritized output or accepts a change while a new world starts.
-///
-/// A host that remembers a backup also holds its output until it has checked whether that backup
-/// took over while this host was away.
-fn restore_backup_role(
-    mut state: ResMut<BackupState>,
-    mut role_error: ResMut<RoleError>,
-    mut standby: ResMut<DmxOutputStandby>,
-    mut gate: ResMut<ClientIngressGate>,
-    port: Option<Res<nightfall_websocket::BackendPort>>,
-    app_state: Option<Res<bevy_state::state::State<nightfall_engine::AppState>>>,
-) {
+/// Keep the settings that decided whether this computer can control the show until the backup link starts.
+#[derive(Resource)]
+struct PendingLinkPreferences(preferences::BackupPreferences);
+
+/// Decide whether this computer may accept commands and send DMX before the show
+/// is ready. Wait until startup to tell the other computer which role we have.
+pub fn apply_stored_backup_role(world: &mut World) {
     let (stored, error) = preferences::current(preferences::preferences_path().as_deref());
+    let mut state = world.resource_mut::<BackupState>();
     state.available = true;
     state.apply_preferences(&stored);
     state.took_over_automatically_at_ms = failover::took_over_automatically_at();
-    role_error.0 = error;
-    if let Some(port) = port {
+    let read_only = state.read_only_reason();
+    let standby = state.is_backup()
+        || (stored.backup_peer.is_some() && !link::process_backup_link().peer_checked());
+    world.resource_mut::<RoleError>().0 = error;
+    world
+        .resource_mut::<ClientIngressGate>()
+        .set_read_only(read_only);
+    world.insert_resource(DmxOutputStandby(standby));
+    world.insert_resource(PendingLinkPreferences(stored));
+}
+
+/// Tell the other computer our role and connect to the primary if we are its backup.
+/// Read the settings here if the host did not already apply them.
+fn configure_backup_link(world: &mut World) {
+    if !world.contains_resource::<PendingLinkPreferences>() {
+        apply_stored_backup_role(world);
+    }
+    let PendingLinkPreferences(stored) = world.remove_resource::<PendingLinkPreferences>().unwrap();
+    let state = world.resource::<BackupState>();
+    if let Some(port) = world.get_resource::<nightfall_websocket::BackendPort>() {
         failover::set_own_port(port.0);
     }
     failover::set_backup_peer(stored.backup_peer.clone());
@@ -392,10 +403,8 @@ fn restore_backup_role(
         following: state.is_backup(),
         epoch: state.epoch,
         sacn_cid: None,
-        show_open: show_is_open(app_state.as_deref()),
+        show_open: show_is_open(world.get_resource()),
     });
-    *standby = DmxOutputStandby(state.is_backup() || awaiting_peer_check());
-    gate.set_read_only(state.read_only_reason());
     link::process_backup_link().finish_mirror_load();
     failover::share_pair_key(stored.pair_key.clone());
     link::process_backup_link().set_target(stored.primary_address.map(|address| {
@@ -1309,7 +1318,7 @@ impl Plugin for BackupPlugin {
         allow_command_while_read_only(app, BackupCommand::COMMAND_MODULE, "FollowPrimary");
         allow_command_while_read_only(app, BackupCommand::COMMAND_MODULE, "SetAutoTakeOver");
         allow_command_while_read_only(app, BackupCommand::COMMAND_MODULE, "LeavePair");
-        app.add_systems(Startup, restore_backup_role);
+        app.add_systems(Startup, configure_backup_link);
         app.add_systems(
             ApplyCommands,
             (

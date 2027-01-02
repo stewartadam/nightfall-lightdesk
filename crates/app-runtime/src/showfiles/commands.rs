@@ -102,13 +102,6 @@ pub fn handle_events(
                         }
                     };
                 let is_current_name = showfile_name.as_deref() == current_showfile.name();
-                // Saving a failover pair's show under a new name makes it one of this
-                // computer's own showfiles.
-                let leaves_failover_storage =
-                    nightfall::show_storage_is_failover() && !is_current_name;
-                if leaves_failover_storage {
-                    select_library_show_storage();
-                }
                 let job = ShowSaveJob::new(&showfile_state.p0(), showfile_name.as_deref());
                 #[cfg(feature = "fixture-library")]
                 let job = match fixture_library.as_deref() {
@@ -131,12 +124,14 @@ pub fn handle_events(
                 }
                 // A new name moves the active show folder, which other systems read, so this
                 // save runs before they do.
-                let result = saver.record_saved_show(job.run());
+                let saved = if is_current_name {
+                    job.run()
+                } else {
+                    job.save_as()
+                };
+                let result = saver.record_saved_show(saved);
                 #[cfg(feature = "fixture-library")]
                 follow_active_show(fixture_library.as_mut());
-                if result.is_err() && leaves_failover_storage {
-                    nightfall::set_show_storage_failover(true);
-                }
                 if result.is_ok() && matches!(&event.command, ShowfileCommand::SaveNamedShowfile(_))
                 {
                     saver
@@ -186,8 +181,6 @@ pub fn handle_events(
                     &saver.clean_snapshot_hash,
                 );
                 let result = saver.record_draft(result);
-                #[cfg(feature = "fixture-library")]
-                follow_active_show(fixture_library.as_mut());
                 saver.answer_draft_command(event.command_id, result);
             }
 
@@ -231,14 +224,14 @@ pub fn handle_events(
                     );
                     continue;
                 }
-                let mut snapshot = match prepare_showfile_session(&source, showfile_name.as_deref())
-                {
-                    Ok(snapshot) => snapshot,
-                    Err(error) => {
-                        fail_showfile_command(&mut saver.responder, event.command_id, error);
-                        continue;
-                    }
-                };
+                let mut snapshot =
+                    match read_showfile_and_mount_draft(&source, showfile_name.as_deref()) {
+                        Ok(snapshot) => snapshot,
+                        Err(error) => {
+                            fail_showfile_command(&mut saver.responder, event.command_id, error);
+                            continue;
+                        }
+                    };
                 // The clean hash compares against snapshots of the world, where every settings
                 // section is complete.
                 if let Some(registry) = settings_registry.as_deref() {

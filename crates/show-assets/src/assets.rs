@@ -15,9 +15,10 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
+use nightfall::prelude::*;
 use nightfall_showfile_storage::{
-    ASSETS_KEY, Asset, AssetStore, Assets, DRAFT_DIR, LockedStore, MANIFEST, Staged, check_names,
-    read_folder_manifest, storable_name, update_folder_manifest,
+    ASSETS_KEY, Asset, AssetStore, Assets, DRAFT_DIR, LockedStore, MANIFEST, PreparedDraft, Staged,
+    check_names, read_folder_manifest, storable_name, update_folder_manifest,
 };
 
 /// Files of a show folder that hold the show's data and are not among its assets.
@@ -87,6 +88,22 @@ fn invalid_name(name: &str) -> io::Error {
     )
 }
 
+/// An upload bound to the show that was open when the request arrived.
+pub struct AssetUpload(ShowMountToken);
+
+impl AssetUpload {
+    /// Capture the current show before awaiting the request body or decoding the file.
+    pub fn begin() -> Self {
+        Self(ShowMountToken::current())
+    }
+
+    /// Reject the upload if the show closed or changed. Otherwise keep the show
+    /// mounted while the callback writes its assets, including the manifest entry.
+    pub fn with_assets<T>(self, write: impl FnOnce(&ShowAssets) -> io::Result<T>) -> io::Result<T> {
+        self.0.with_draft_dir(|path| write(&ShowAssets::at(path)))
+    }
+}
+
 /// The files of one show, by the names the show uses.
 ///
 /// This is only an address: it reads the folder each time, so clones never go stale. A file that
@@ -118,6 +135,40 @@ impl ShowAssets {
             folder: folder.to_owned(),
             store: Some(AssetStore::new(show)),
         }
+    }
+
+    /// Copy the files from this draft or standalone show to the show that owns
+    /// `draft`. The destination keeps its files even if the original show is deleted.
+    /// The caller writes the show data separately so it can include unsaved edits.
+    ///
+    /// If the source folder doesn't exist, the draft starts with no files. If a
+    /// file's name can't be stored, keep the file at its original relative path
+    /// in the draft so the next save can tell the operator which file it left out.
+    pub fn copy_to_show(&self, draft: &PreparedDraft) -> io::Result<Self> {
+        let folder = draft.staging_dir();
+        fs::create_dir(&folder)?;
+        let destination = Self::preparing(&folder, draft.asset_store_root());
+        if !self.folder.try_exists()? {
+            return Ok(destination);
+        }
+        let left_out = destination.change(|writer| writer.add_all(self))?;
+        if !left_out.is_empty() {
+            let mut unstorable = loose_files(&self.folder)?;
+            unstorable.retain(|name| !storable_name(name));
+            for name in &unstorable {
+                let target = folder.join(name);
+                if let Some(parent) = target.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                fs::copy(self.folder.join(name), target)?;
+            }
+            for file in left_out {
+                if !unstorable.iter().any(|name| file.starts_with(name)) {
+                    tracing::warn!("Copied the show without {file}");
+                }
+            }
+        }
+        Ok(destination)
     }
 
     /// Return the files of the show that is open.

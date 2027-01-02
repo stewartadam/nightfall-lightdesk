@@ -25,11 +25,22 @@ use nightfall_io::prelude::{
 pub mod output_sacn;
 mod service;
 
-/// Prelude for ergonomic imports
-pub mod prelude {
-    pub use crate::OutputSacnPlugin;
+#[cfg(feature = "test-support")]
+pub use service::{SacnFrame, SacnOutputClient, record_bindings};
+
+/// Let this world supply sACN frames if it has the sACN output plugin.
+pub fn activate_output(world: &World) {
+    if let Some(client) = world.get_resource::<service::SacnOutputClient>() {
+        client.activate();
+    }
 }
 
+/// Prelude for ergonomic imports
+pub mod prelude {
+    pub use crate::{OutputSacnPlugin, activate_output};
+}
+
+/// Give sACN input our source ID so it can ignore packets we sent ourselves.
 fn sync_sacn_output_identity(
     sacn_client: Option<Res<service::SacnOutputClient>>,
     sacn_output_identity: Option<ResMut<SacnOutputIdentity>>,
@@ -44,6 +55,7 @@ fn sync_sacn_output_identity(
     }
 }
 
+/// Bind the active world's output worker to the interface selected by its settings.
 fn sync_sacn_output_binding(
     settings: Option<Res<IoRuntimeSettings>>,
     network_interface_state: Option<Res<NetworkInterfaceState>>,
@@ -104,18 +116,8 @@ fn stop_sacn_output_on_exit(mut app_exit: MessageReader<AppExit>) {
 }
 
 /// Plugin for adding SACN output to the app
-pub struct OutputSacnPlugin {
-    /// Whether network output is enabled.
-    pub network_output_enabled: bool,
-}
-
-impl Default for OutputSacnPlugin {
-    fn default() -> Self {
-        Self {
-            network_output_enabled: true,
-        }
-    }
-}
+#[derive(Default)]
+pub struct OutputSacnPlugin;
 
 impl Plugin for OutputSacnPlugin {
     fn build(&self, app: &mut App) {
@@ -124,21 +126,22 @@ impl Plugin for OutputSacnPlugin {
         app.init_resource::<nightfall_io::NetworkStats>();
         output_sacn::register_diagnostics(app);
         let sacn_service = service::process_sacn_output_service();
-        let _ = sacn_service.configure_network_output_enabled(self.network_output_enabled);
         let sacn_client = sacn_service.client();
         let source_cid = sacn_client.source_cid();
         let sacn_output_identity = SacnOutputIdentity { cid: source_cid };
 
         app.insert_resource(sacn_client);
         app.insert_resource(sacn_output_identity);
-        app.add_systems(Update, sync_sacn_output_identity.in_set(InputHandling));
         // The priority is applied before the worker binds, so a standby node's first packet
         // already carries the lowered priority.
         app.add_systems(
-            Update,
-            (sync_sacn_priority, sync_sacn_output_binding)
-                .chain()
-                .after(CommandApplication),
+            nightfall_io::DmxTransportSync,
+            (
+                sync_sacn_priority,
+                sync_sacn_output_binding,
+                sync_sacn_output_identity,
+            )
+                .chain(),
         );
         app.add_systems(Last, stop_sacn_output_on_exit);
         app.add_systems(

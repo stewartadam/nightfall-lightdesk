@@ -65,8 +65,7 @@ use nightfall_timeline::prelude::{
 use uuid::Uuid;
 
 use super::{
-    CommandProcessingState, PendingWorldSwap, RuntimeOutputState, SwapOrchestrator, WorldBootstrap,
-    WorldFactory,
+    PendingWorldSwap, SwapOrchestrator, WorldBootstrap, WorldFactory,
     composition::{PeriodicDraftAutosaveTimer, ShowfileHandling},
     session::{
         complete_and_publish_world_swap_success, publish_world_replaced,
@@ -897,7 +896,7 @@ fn close_showfile_swap_leaves_a_world_waiting_for_a_show() {
     };
 
     let _previous_app = orchestrator
-        .stage_and_swap_with_before_commit(&factory, request.bootstrap(), 0, |_| {})
+        .swap_and_acknowledge(&factory, request.bootstrap(), |_| {})
         .expect("close swap");
 
     // The engine's startup check moves it on to Initialized, as for a fresh process.
@@ -1770,8 +1769,9 @@ fn world_swap_success_emits_command_result_for_original_request() {
     ));
 }
 
+/// A fully populated world still waits for activation before processing commands or output.
 #[test]
-fn staged_world_keeps_runtime_states_paused_until_commit() {
+fn staged_world_stays_in_show_loading_until_commit() {
     let factory = WorldFactory::new(test_log_config(), false, false, true);
     let active_app = factory
         .build(WorldBootstrap::SampleData {
@@ -1780,21 +1780,16 @@ fn staged_world_keeps_runtime_states_paused_until_commit() {
         .expect("active app build");
     let orchestrator = SwapOrchestrator::new(active_app);
 
-    let staged_app = orchestrator
-        .stage_world(
-            &factory,
+    let staged_app = factory
+        .stage_for_test(
             WorldBootstrap::SampleData {
                 showfile_name: None,
             },
             0,
         )
         .expect("staged app build");
-    let command_state = staged_app
-        .world()
-        .resource::<State<CommandProcessingState>>();
-    assert_eq!(*command_state.get(), CommandProcessingState::Paused);
-    let output_state = staged_app.world().resource::<State<RuntimeOutputState>>();
-    assert_eq!(*output_state.get(), RuntimeOutputState::Paused);
+    assert_eq!(lifecycle_state(&staged_app.app), AppState::ShowLoading);
+    assert_eq!(lifecycle_state(orchestrator.active_app()), AppState::Ready);
 }
 
 /// Test resource that records system-set execution order within one update.
@@ -1825,16 +1820,13 @@ fn periodic_draft_autosave_timer_repeats_after_interval() {
 fn showfile_handling_runs_after_event_handling() {
     let mut app = App::new();
     app.add_plugins(StatesPlugin);
-    app.insert_state(CommandProcessingState::Running);
-    app.insert_state(RuntimeOutputState::Running);
+    app.insert_state(AppState::Ready);
     app.insert_resource(HandlingOrderLog::default());
     add_apply_commands(&mut app);
     app.configure_sets(
         Update,
         ShowfileHandling
-            .run_if(bevy_state::condition::in_state(
-                super::CommandProcessingState::Running,
-            ))
+            .run_if(bevy_state::condition::in_state(AppState::Ready))
             .after(CommandApplication),
     );
     app.add_systems(
@@ -1866,10 +1858,9 @@ struct OutputTickCounter {
     dmx_output: usize,
 }
 
-/// Verifies the backend's client output, client feedback and DMX output sets stop while runtime
-/// output is paused and resume when it runs again.
+/// Client messages and DMX wait while the world loads, then resume on entry to Ready.
 #[tokio::test]
-async fn output_sets_respect_runtime_output_state() {
+async fn output_sets_respect_show_lifecycle() {
     let mut app = build_empty_backend_app();
     app.insert_resource(OutputTickCounter::default());
     app.add_systems(
@@ -1889,7 +1880,7 @@ async fn output_sets_respect_runtime_output_state() {
             .in_set(ClientFeedback),
     );
 
-    app.insert_state(RuntimeOutputState::Paused);
+    app.insert_state(AppState::ShowLoading);
     app.update();
     let counter = app.world().resource::<OutputTickCounter>();
     assert_eq!(
@@ -1901,7 +1892,7 @@ async fn output_sets_respect_runtime_output_state() {
         (0, 0, 0)
     );
 
-    app.insert_state(RuntimeOutputState::Running);
+    app.insert_state(AppState::Ready);
     app.update();
     let counter = app.world().resource::<OutputTickCounter>();
     assert_eq!(
@@ -2852,3 +2843,4 @@ mod rerun_safety;
 mod schedule_split;
 mod timeline_undo;
 mod undo_groups;
+mod world_swap_assets;

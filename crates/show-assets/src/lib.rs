@@ -31,5 +31,5 @@ mod assets;
 pub mod prelude {
     pub use nightfall_showfile_storage::DRAFT_DIR;
 
-    pub use crate::assets::{AssetWriter, ShowAssets, loose_files};
+    pub use crate::assets::{AssetUpload, AssetWriter, ShowAssets, loose_files};
 }

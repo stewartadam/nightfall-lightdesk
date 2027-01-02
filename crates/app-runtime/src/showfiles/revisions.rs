@@ -21,7 +21,7 @@ use std::{
 use nightfall_show_assets::prelude::*;
 use nightfall_showfile::ShowfileRevisionSelection;
 use nightfall_showfile_storage::{
-    Assets, BasedOn, Manifest, REVISIONS, RevisionContents, SaveParams, ShowStorage,
+    Assets, BasedOn, Manifest, PreparedDraft, REVISIONS, RevisionContents, SaveParams, ShowStorage,
     ShowStorageWriter,
 };
 
@@ -65,10 +65,13 @@ pub(super) fn open(root: &Path) -> Result<ShowStorage, String> {
 pub(super) fn decode(
     storage: &ShowStorage,
     id: &str,
-) -> Result<(ShowfileSnapshot, Manifest), String> {
-    let manifest = storage.manifest(id).map_err(|e| e.to_string())?.clone();
+) -> Result<RevisionContents<ShowfileSnapshot>, String> {
+    let manifest = storage.manifest(id).map_err(|e| e.to_string())?;
     let bytes = storage.snapshot(id).map_err(|e| e.to_string())?;
-    Ok((parse_compressed_snapshot(&bytes, id)?, manifest))
+    Ok(RevisionContents {
+        snapshot: parse_compressed_snapshot(&bytes, id)?,
+        assets: manifest.assets.clone(),
+    })
 }
 
 /// Save an encoded snapshot together with the assets it uses, and return the revision's ID.
@@ -82,11 +85,12 @@ pub(super) fn publish_snapshot(
     assets: Assets,
     based_on: Option<BasedOn>,
     retention: u32,
+    replacement: Option<PreparedDraft>,
 ) -> Result<String, String> {
     let snapshot = encoded.snapshot();
     validate_showfile_asset_versions(snapshot)?;
     storage
-        .publish(
+        .publish_with_draft(
             RevisionContents {
                 snapshot: encoded.bytes(),
                 assets,
@@ -99,6 +103,7 @@ pub(super) fn publish_snapshot(
                 based_on,
             },
             retention,
+            replacement,
             |bytes| {
                 parse_compressed_snapshot(bytes, "the new save")
                     .map(drop)
@@ -121,13 +126,13 @@ pub(super) struct Saved {
 ///
 /// Assets the show refers to but no longer has are reported and left out, so they never keep an
 /// operator from saving. Earlier saves beyond `retention` and assets nothing uses any more are
-/// removed only after the new save has been read back from disk.
+/// removed only after the new save and any replacement draft are in place.
 ///
 /// Library copies that the show no longer uses are left out of the save. The draft keeps them, so
 /// that undo can bring back what used them.
 pub(super) fn save(
     root: &Path,
-    draft: &Path,
+    replacement: Option<PreparedDraft>,
     encoded: &EncodedSnapshot<'_>,
     hash: u64,
     based_on: Option<String>,
@@ -135,7 +140,11 @@ pub(super) fn save(
     unused_profiles: &UnusedProfiles,
 ) -> Result<Saved, String> {
     let snapshot = encoded.snapshot();
-    let assets = ShowAssets::at(draft);
+    // Save As writes a temporary draft. Its files already belong to the destination show.
+    let draft = replacement
+        .as_ref()
+        .map_or_else(|| draft_dir_in_show(root), PreparedDraft::staging_dir);
+    let assets = ShowAssets::preparing(&draft, root);
     // This takes the show's writer lock itself, so it runs before the storage is opened.
     let mut left_out = assets
         .change(|writer| writer.store_loose_files())
@@ -176,6 +185,7 @@ pub(super) fn save(
         assets,
         based_on,
         retention,
+        replacement,
     )?;
     // Undo can bring back assets that only the draft still refers to.
     let pinned = stored.into_values().map(|asset| asset.file).collect();
@@ -220,16 +230,16 @@ pub(super) fn selected(path: &Path) -> Result<Option<(ShowStorage, String)>, Str
 /// belongs to the same show. Another show's assets are copied, because that show can disappear.
 /// Missing files are reported and left out, so the rest of the show still opens.
 pub(super) fn checkout(
-    storage: &ShowStorage,
-    manifest: &Manifest,
+    source: &nightfall_showfile_storage::AssetStore,
+    assets: &Assets,
     owns_draft: bool,
     draft: &Path,
     show: &Path,
 ) -> io::Result<()> {
     fs::create_dir(draft)?;
     ShowAssets::preparing(draft, show).change(|writer| {
-        for (name, stored) in &manifest.assets {
-            let source = match storage.assets().path(stored) {
+        for (name, stored) in assets {
+            let source = match source.path(stored) {
                 Ok(source) => source,
                 Err(error) => {
                     tracing::warn!("Opened the show without {name}: {error}");

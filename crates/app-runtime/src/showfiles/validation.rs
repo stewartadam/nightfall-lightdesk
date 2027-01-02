@@ -321,8 +321,8 @@ pub(super) fn validate_show(
             let mut problems = validate_assets(storage.assets(), manifest.assets.iter(), progress)
                 .ok_or(STOPPED)?;
             // A save leaves out an asset whose file was already gone, and the show still uses it.
-            if let Ok((snapshot, _)) = super::revisions::decode(&storage, &id) {
-                let left_out = super::assets::missing_assets(&snapshot, &manifest.assets);
+            if let Ok(contents) = super::revisions::decode(&storage, &id) {
+                let left_out = super::assets::missing_assets(&contents.snapshot, &contents.assets);
                 problems.extend(left_out.into_iter().map(|name| AssetProblem {
                     name,
                     problem: AssetProblemKind::Missing,

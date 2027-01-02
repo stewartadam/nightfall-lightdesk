@@ -41,13 +41,21 @@ pub trait FeatureIntegrationExt {
     /// Inserts the object library after the fixture library (or after `MacrosPlugin` without
     /// one) when its feature is on. Call it after [`Self::maybe_fixture_library`].
     fn maybe_object_library(self) -> Self;
+    /// Registers linear timecode input when the host includes it.
     fn maybe_ltc_input(self) -> Self;
+    /// Uses the configured port for MIDI input when MIDI support is enabled.
     fn maybe_midi_input(self, input_port: Option<String>) -> Self;
+    /// Uses the host's bind address for OSC input when OSC support is enabled.
     fn maybe_osc_input(self, bind_addr: SocketAddr) -> Self;
-    fn maybe_artnet_input(self, network_input_enabled: bool) -> Self;
-    fn maybe_sacn_input(self, network_input_enabled: bool) -> Self;
-    fn maybe_sacn_output(self, network_output_enabled: bool) -> Self;
-    fn maybe_artnet_output(self, network_output_enabled: bool) -> Self;
+    /// Registers Art-Net input so the active show can configure its listener.
+    fn maybe_artnet_input(self) -> Self;
+    /// Registers sACN input so the active show can configure its listener.
+    fn maybe_sacn_input(self) -> Self;
+    /// Registers sACN output when the host includes it.
+    fn maybe_sacn_output(self) -> Self;
+    /// Registers Art-Net output when the host includes it.
+    fn maybe_artnet_output(self) -> Self;
+    /// Registers USB DMX output when the host includes it.
     fn maybe_usb_output(self) -> Self;
 }
 
@@ -123,50 +131,42 @@ impl FeatureIntegrationExt for PluginGroupBuilder {
     }
 
     #[cfg(feature = "artnet")]
-    fn maybe_artnet_input(self, network_input_enabled: bool) -> Self {
-        self.add(InputArtnetPlugin {
-            network_input_enabled,
-        })
+    fn maybe_artnet_input(self) -> Self {
+        self.add(InputArtnetPlugin)
     }
 
     #[cfg(not(feature = "artnet"))]
-    fn maybe_artnet_input(self, _network_input_enabled: bool) -> Self {
+    fn maybe_artnet_input(self) -> Self {
         self
     }
 
     #[cfg(feature = "sacn")]
-    fn maybe_sacn_input(self, network_input_enabled: bool) -> Self {
-        self.add(InputSacnPlugin {
-            network_input_enabled,
-        })
+    fn maybe_sacn_input(self) -> Self {
+        self.add(InputSacnPlugin)
     }
 
     #[cfg(not(feature = "sacn"))]
-    fn maybe_sacn_input(self, _network_input_enabled: bool) -> Self {
+    fn maybe_sacn_input(self) -> Self {
         self
     }
 
     #[cfg(feature = "sacn")]
-    fn maybe_sacn_output(self, network_output_enabled: bool) -> Self {
-        self.add(OutputSacnPlugin {
-            network_output_enabled,
-        })
+    fn maybe_sacn_output(self) -> Self {
+        self.add(OutputSacnPlugin)
     }
 
     #[cfg(not(feature = "sacn"))]
-    fn maybe_sacn_output(self, _network_output_enabled: bool) -> Self {
+    fn maybe_sacn_output(self) -> Self {
         self
     }
 
     #[cfg(feature = "artnet")]
-    fn maybe_artnet_output(self, network_output_enabled: bool) -> Self {
-        self.add(OutputArtnetPlugin {
-            network_output_enabled,
-        })
+    fn maybe_artnet_output(self) -> Self {
+        self.add(OutputArtnetPlugin)
     }
 
     #[cfg(not(feature = "artnet"))]
-    fn maybe_artnet_output(self, _network_output_enabled: bool) -> Self {
+    fn maybe_artnet_output(self) -> Self {
         self
     }
 

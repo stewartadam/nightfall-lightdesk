@@ -235,6 +235,7 @@ fn publish_export(
         assets,
         None,
         0,
+        None,
     )?;
     drop(writer);
     let export = prepared.path();

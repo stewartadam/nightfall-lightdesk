@@ -31,6 +31,12 @@ pub mod macros;
 pub mod object_query;
 pub mod partial_result;
 pub mod playback_speed;
+mod show_mount;
+pub use show_mount::{
+    PausedUploads, ShowMountToken, active_show_data_dir, clear_active_show_data_dir,
+    pause_asset_uploads, set_active_show_data_dir, set_show_storage_failover,
+    show_storage_is_failover, show_storage_root,
+};
 pub mod spanned_selection;
 pub mod spatial_projection;
 pub mod stores;
@@ -39,7 +45,6 @@ pub mod value_source;
 pub mod variables;
 
 pub mod prelude {
-    pub use crate::SimpleUuid;
     pub use crate::blueprint::{
         Blueprint, BlueprintAddress, BlueprintApplication, BlueprintResolution, BlueprintSelector,
     };
@@ -88,15 +93,13 @@ pub mod prelude {
     };
     pub use crate::value_source::ValueSource;
     pub use crate::variables::VariableValue;
+    pub use crate::{PausedUploads, ShowMountToken, SimpleUuid, pause_asset_uploads};
 }
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-static ACTIVE_SHOW_DATA_DIR: OnceLock<RwLock<Option<PathBuf>>> = OnceLock::new();
 static CONFIGURED_DATA_DIR: OnceLock<RwLock<Option<PathBuf>>> = OnceLock::new();
-static SHOW_STORAGE_IS_FAILOVER: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
 
 /// Returns the Nightfall data directory.
 ///
@@ -114,35 +117,6 @@ pub fn set_nightfall_data_dir(path: Option<PathBuf>) {
     *guard = path;
 }
 
-/// Returns the mounted show data directory used for showfile-scoped runtime assets.
-///
-/// The backend normally points this at a working draft folder so browser-side
-/// asset uploads and object snapshots cannot mutate the canonical saved
-/// showfile folder until the user explicitly saves.
-pub fn active_show_data_dir() -> Option<PathBuf> {
-    let override_dir = active_show_data_dir_override();
-    override_dir
-        .or_else(|| showfile_library_dir().map(|shows| shows.join(crate::constants::SHOW_DATA_DIR)))
-}
-
-/// Sets the mounted show data directory for showfile-scoped runtime assets.
-pub fn set_active_show_data_dir(path: impl Into<PathBuf>) {
-    let lock = active_show_data_dir_lock();
-    let mut guard = lock
-        .write()
-        .expect("active show data directory lock should not be poisoned");
-    *guard = Some(path.into());
-}
-
-/// Clears the mounted show data directory override and returns to the default show folder.
-pub fn clear_active_show_data_dir() {
-    let lock = active_show_data_dir_lock();
-    let mut guard = lock
-        .write()
-        .expect("active show data directory lock should not be poisoned");
-    *guard = None;
-}
-
 /// Returns the folder that holds this computer's own showfiles, with their drafts, backups and
 /// trash.
 pub fn showfile_library_dir() -> Option<PathBuf> {
@@ -153,40 +127,6 @@ pub fn showfile_library_dir() -> Option<PathBuf> {
 /// computer's own showfiles so a backup never adds to or overwrites them.
 pub fn failover_data_dir() -> Option<PathBuf> {
     nightfall_data_dir().map(|data_dir| data_dir.join(crate::constants::FAILOVER_DIR))
-}
-
-/// Returns the folder that holds the open show's saved copy, working draft and backups: the
-/// failover folder while this computer runs a failover pair's show, otherwise its own showfiles.
-pub fn show_storage_root() -> Option<PathBuf> {
-    if show_storage_is_failover() {
-        failover_data_dir()
-    } else {
-        showfile_library_dir()
-    }
-}
-
-/// Returns whether the open show is stored in the failover folder rather than with this
-/// computer's own showfiles.
-pub fn show_storage_is_failover() -> bool {
-    SHOW_STORAGE_IS_FAILOVER.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// Selects where the open show is stored: the failover folder, or this computer's showfiles.
-pub fn set_show_storage_failover(failover: bool) {
-    SHOW_STORAGE_IS_FAILOVER.store(failover, std::sync::atomic::Ordering::Relaxed);
-}
-
-/// Returns the process-wide active show data directory lock.
-fn active_show_data_dir_lock() -> &'static RwLock<Option<PathBuf>> {
-    ACTIVE_SHOW_DATA_DIR.get_or_init(|| RwLock::new(None))
-}
-
-/// Returns the currently mounted show data directory override when one is set.
-fn active_show_data_dir_override() -> Option<PathBuf> {
-    active_show_data_dir_lock()
-        .read()
-        .expect("active show data directory lock should not be poisoned")
-        .clone()
 }
 
 /// Returns the process-wide configured data-directory lock.
@@ -353,10 +293,7 @@ pub mod serde_instant {
 mod tests {
     use std::path::PathBuf;
 
-    use super::{
-        active_show_data_dir, clear_active_show_data_dir, resolve_nightfall_data_dir,
-        set_active_show_data_dir,
-    };
+    use super::resolve_nightfall_data_dir;
 
     #[test]
     fn data_dir_resolution_prefers_env_override() {
@@ -399,20 +336,5 @@ mod tests {
         };
         assert!(current.ends_with(current_end));
         assert!(former.ends_with(former_end));
-    }
-
-    /// Verifies show-local runtime paths use the mounted draft override when present.
-    #[test]
-    fn active_show_data_dir_prefers_process_override() {
-        set_active_show_data_dir("/tmp/nightfall/drafts/default.nightfall-show");
-
-        assert_eq!(
-            active_show_data_dir(),
-            Some(PathBuf::from(
-                "/tmp/nightfall/drafts/default.nightfall-show"
-            ))
-        );
-
-        clear_active_show_data_dir();
     }
 }

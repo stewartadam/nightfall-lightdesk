@@ -50,8 +50,8 @@ pub mod prelude {
 /// Plugin for adding USB DMX output to the app
 pub struct OutputUsbDmxPlugin;
 
-/// Gives this world exclusive use of the USB worker at startup or a committed show swap.
-/// Building or warming a staged world must leave the current publisher in control.
+/// Give this world control of USB DMX when the show opens. Until then,
+/// the previous show continues to control the device.
 pub fn activate_usb_output(world: &World) {
     if let Some(client) = world.get_resource::<service::UsbDmxOutputClient>() {
         client.activate();
@@ -107,7 +107,7 @@ impl Plugin for OutputUsbDmxPlugin {
                 .chain()
                 .after(refresh_available_usb_dmx_devices),
         );
-        app.add_systems(Update, configure_usb_dmx_worker.after(CommandApplication));
+        app.add_systems(nightfall_io::DmxTransportSync, configure_usb_dmx_worker);
         app.add_systems(PostUpdate, output::suspend_disabled_output);
         app.add_resource_feed::<AvailableUsbDmxDevices>();
         app.add_resource_feed::<UsbDmxTargetStates>();

@@ -134,17 +134,12 @@ pub(super) fn run_world_swap_session_loop(initial_app: App, factory: WorldFactor
             save_outgoing_show_draft(orchestrator.active_app_mut())
         };
         for request in pending_world_swap_requests {
-            match orchestrator.stage_and_swap_with_before_commit(
-                &factory,
-                request.bootstrap(),
-                0,
-                |active_app| {
-                    complete_and_publish_world_swap_success(active_app, &request);
-                },
-            ) {
+            match orchestrator.swap_and_acknowledge(&factory, request.bootstrap(), |retired| {
+                complete_and_publish_world_swap_success(retired, &request);
+            }) {
                 Err(error) => {
                     tracing::error!(
-                        "Failed to stage/swap world for {}: {}",
+                        "Could not complete {}. Keeping the current show open: {}",
                         request.description(),
                         error
                     );
@@ -236,14 +231,10 @@ fn publish_outgoing_draft_save_failure(bevy_app: &App, error: &str) {
     );
 }
 
-/// Completes and directly sends success before the current world is replaced.
-///
-/// The lifecycle messages written here belong to the outgoing world, which is
-/// dropped immediately after this callback without another client-output
-/// tick. The direct send is therefore the only transport delivery, not a
-/// duplicate of the queued `CommandReply`.
+/// Tell clients the show changed successfully.
+/// The old world received the command and has no more frames in which to reply.
 pub(super) fn complete_and_publish_world_swap_success(
-    bevy_app: &mut App,
+    retired: &mut App,
     request: &PendingWorldSwap,
 ) {
     let result = CommandResult {
@@ -251,14 +242,14 @@ pub(super) fn complete_and_publish_world_swap_success(
         outcome: CommandOutcome::succeeded(),
     };
     if let Err(error) = finish_command_in_world(
-        bevy_app.world_mut(),
+        retired.world_mut(),
         result.command_id,
         result.outcome.clone(),
     ) {
         tracing::error!(command_id = %result.command_id, %error, "world_swap_success_completion_failed");
         return;
     }
-    let Some(client_events) = bevy_app.world().get_resource::<ClientEventSink>() else {
+    let Some(client_events) = retired.world().get_resource::<ClientEventSink>() else {
         tracing::warn!(
             correlation_id = %request.correlation_id(),
             "Failed to publish world swap success; client event sink was missing"

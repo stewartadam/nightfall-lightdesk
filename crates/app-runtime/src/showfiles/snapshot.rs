@@ -26,7 +26,7 @@ use super::{
     ShowfileMetadata, ShowfileSnapshot,
     manifest::write_showfile_manifest_to_dir,
     paths::{
-        SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME, SHOWFILE_SNAPSHOT_FILENAME, showfile_dir_path,
+        SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME, SHOWFILE_SNAPSHOT_FILENAME,
         showfile_snapshot_path_from_path,
     },
     validate_showfile_asset_versions,
@@ -171,11 +171,6 @@ fn publish_snapshot(
     write_showfile_manifest_to_dir(show_data_dir, state_hash, based_on_state_hash)
 }
 
-/// Read and parse the newest save of the canonical or a named show.
-pub(super) fn read_showfile_snapshot(name: Option<&str>) -> Result<ShowfileSnapshot, String> {
-    read_showfile_snapshot_from_path(&showfile_dir_path(name)?)
-}
-
 /// A single save's compressed payload, tied to the immutable state used for asset validation.
 pub(crate) struct EncodedSnapshot<'a> {
     snapshot: &'a ShowfileSnapshot,
@@ -235,7 +230,7 @@ pub(crate) fn read_showfile_snapshot_from_path(path: &Path) -> Result<ShowfileSn
         path
     };
     if let Some((storage, id)) = super::revisions::selected(root)? {
-        return super::revisions::decode(&storage, &id).map(|(snapshot, _)| snapshot);
+        return super::revisions::decode(&storage, &id).map(|contents| contents.snapshot);
     }
     let path = showfile_snapshot_path_from_path(path);
     let filename = path.display().to_string();

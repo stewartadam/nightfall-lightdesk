@@ -6,9 +6,12 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-//! Snapshot collection, durable save promotion, and clean-baseline tracking.
+//! Save the current show and remember its contents so later edits count as unsaved.
+
+use std::path::Path;
 
 use nightfall_show_assets::prelude::*;
+use nightfall_showfile_storage::PreparedDraft;
 
 use super::*;
 
@@ -76,46 +79,87 @@ impl ShowSaveJob {
         library_files::copy_missing(&std::mem::take(&mut self.library_files), assets);
     }
 
-    /// Writes the draft and publishes it as the show's newest save.
-    ///
-    /// The show first takes its own copy of each library file it uses and doesn't hold yet.
+    /// Save the show in its current folder, including when the show belongs to a failover pair.
     pub(super) fn run(self) -> Result<ShowSaveOutcome, String> {
-        let Self {
-            mut snapshot,
-            showfile_name,
-            retention,
-            library_files,
-            unused_profiles,
-        } = self;
-        let showfile_name = showfile_name.as_deref();
-        let draft_dir = prepare_working_draft_for_save(showfile_name)?;
-        // Rewriting the draft for this save drops the save it was based on, so read it first.
-        let based_on = manifest::draft_base_revision(&draft_dir);
-        let assets = ShowAssets::at(&draft_dir);
-        library_files::copy_missing(&library_files, &assets);
-        normalize_scene_object_model_paths_for_showfile(&mut snapshot.scene_objects, &assets);
-        let saved_hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata)?;
-        let encoded = super::snapshot::EncodedSnapshot::new(&snapshot)?;
-        replace_working_draft_with_saved_snapshot(&encoded, &draft_dir, saved_hash)?;
+        let show = showfile_dir_path(self.showfile_name.as_deref())?;
+        self.save_to(&show, nightfall::show_storage_is_failover())
+    }
 
-        let saved_dir = showfile_dir_path(showfile_name)?;
+    /// Save under a new name in this computer's library, even when the original
+    /// show came from a primary. Keep the original show's files available on failure.
+    pub(super) fn save_as(self) -> Result<ShowSaveOutcome, String> {
+        let show = library_showfile_dir_path(self.showfile_name.as_deref())?;
+        self.save_to(&show, false)
+    }
+
+    /// Save in place when the open draft belongs to `show`. Otherwise give
+    /// `show` a copy of the open show's files and switch to it after saving.
+    fn save_to(self, show: &Path, failover: bool) -> Result<ShowSaveOutcome, String> {
+        let source = show_data_dir_path()?;
+        let draft_dir = draft_dir_in_show(show);
+        if assets::paths_refer_to_same_file(&source, &draft_dir) {
+            return self.write_revision(show, &ShowAssets::at(&draft_dir), None);
+        }
+
+        // Wait for uploads already writing so the copy includes their files.
+        let draft = PreparedDraft::for_checkout(show).map_err(|error| error.to_string())?;
+        let uploads = nightfall::pause_asset_uploads();
+        let assets = ShowAssets::at(&source)
+            .copy_to_show(&draft)
+            .map_err(|error| format!("Cannot copy files from {}: {error}", source.display()))?;
+        let saved = if draft.creates_show() {
+            // Finish the entire show before taking its name in the library.
+            let saved = self.write_revision(draft.asset_store_root(), &assets, None)?;
+            draft
+                .commit()
+                .map_err(|error| format!("Cannot create show: {error}"))?;
+            saved
+        } else {
+            // The destination may have unsaved edits. Replace its draft and save together.
+            self.write_revision(show, &assets, Some(draft))?
+        };
+        uploads.switch_show_storage(Some(draft_dir), failover);
+        Ok(saved)
+    }
+
+    /// Write the same show data to the draft and the new save. When saving in
+    /// place, record which earlier save the operator opened. A copy has no
+    /// earlier save of its own to refer to.
+    fn write_revision(
+        mut self,
+        saved_dir: &Path,
+        assets: &ShowAssets,
+        replacement: Option<PreparedDraft>,
+    ) -> Result<ShowSaveOutcome, String> {
+        let draft_dir = replacement
+            .as_ref()
+            .map_or_else(|| draft_dir_in_show(saved_dir), PreparedDraft::staging_dir);
+        library_files::copy_missing(&self.library_files, assets);
+        normalize_scene_object_model_paths_for_showfile(&mut self.snapshot.scene_objects, assets);
+        let saved_hash =
+            hash_showfile_snapshot_with_metadata(&self.snapshot, &self.snapshot.metadata)?;
+        let encoded = snapshot::EncodedSnapshot::new(&self.snapshot)?;
+        let based_on = manifest::draft_base_revision(&draft_dir);
+        replace_working_draft_with_saved_snapshot(&encoded, &draft_dir, saved_hash)?;
         let revisions::Saved { revision, left_out } = revisions::save(
-            &saved_dir,
-            &draft_dir,
+            saved_dir,
+            replacement,
             &encoded,
             saved_hash,
             based_on,
-            retention,
-            &unused_profiles,
+            self.retention,
+            &self.unused_profiles,
         )?;
-        if let Err(error) = manifest::set_draft_base_revision(&draft_dir, &revision) {
+        if let Err(error) =
+            manifest::set_draft_base_revision(&draft_dir_in_show(saved_dir), &revision)
+        {
             tracing::warn!("The draft does not record the save it belongs to: {error}");
         }
         tracing::debug!("Saved {} as {revision}", saved_dir.display());
         Ok(ShowSaveOutcome {
             baseline: ShowfileCleanSnapshotHash {
                 hash: Some(saved_hash),
-                metadata: snapshot.metadata,
+                metadata: self.snapshot.metadata,
             },
             left_out,
         })
@@ -144,7 +188,21 @@ pub(super) fn update_clean_snapshot_hash_from_saved_show(
     showfile_name: Option<&str>,
     settings_registry: Option<&SettingsRegistry>,
 ) -> Result<(), String> {
-    match read_showfile_snapshot(showfile_name) {
+    update_clean_hash_from_path(
+        clean_snapshot_hash,
+        &showfile_dir_path(showfile_name)?,
+        settings_registry,
+    )
+}
+
+/// Compare against the saved snapshot with settings defaults filled in. If the save
+/// cannot be read, clear the baseline so the next edit is preserved.
+pub(super) fn update_clean_hash_from_path(
+    clean_snapshot_hash: &mut ShowfileCleanSnapshotHash,
+    path: &std::path::Path,
+    settings_registry: Option<&SettingsRegistry>,
+) -> Result<(), String> {
+    match read_showfile_snapshot_from_path(path) {
         Ok(mut snapshot) => {
             if let Some(registry) = settings_registry {
                 snapshot.settings = registry.canonical_saved(&snapshot.settings);
@@ -166,68 +224,6 @@ pub(crate) fn refresh_clean_snapshot_hash_from_world(world: &mut World) -> Resul
         .get_resource_mut::<ShowfileCleanSnapshotHash>()
         .ok_or_else(|| "showfile clean hash resource is missing".to_string())?;
     update_clean_snapshot_hash(&mut clean_snapshot_hash, &snapshot)
-}
-
-/// Persists a newly created showfile as a recoverable draft before its first save.
-pub(crate) fn persist_new_showfile_draft_from_world(
-    world: &mut World,
-    showfile_name: Option<&str>,
-    initial_assets: &[InitialShowfileAsset],
-) -> Result<(), String> {
-    let mut snapshot = snapshot_from_world(world)?;
-    snapshot.metadata = current_showfile_metadata();
-    let snapshot_hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata)?;
-    save_initial_draft_showfile_snapshot(
-        &mut snapshot,
-        showfile_name,
-        snapshot_hash,
-        initial_assets,
-    )?;
-
-    let mut clean_snapshot_hash = world
-        .get_resource_mut::<ShowfileCleanSnapshotHash>()
-        .ok_or_else(|| "showfile clean hash resource is missing".to_string())?;
-    update_clean_snapshot_hash(&mut clean_snapshot_hash, &snapshot)
-}
-
-/// Refreshes the clean snapshot hash after a fresh-world showfile bootstrap.
-pub(crate) fn refresh_clean_snapshot_hash_after_showfile_bootstrap(
-    world: &mut World,
-    showfile_name: Option<&str>,
-    source: &std::path::Path,
-) -> Result<(), String> {
-    let saved_dir = showfile_dir_path(showfile_name)?;
-    // A copy received from a primary sits inside the show's folder in the failover folder. It is
-    // the saved state of that show until this computer saves the show itself.
-    let received_copy = nightfall::show_storage_is_failover()
-        && !revisions::managed(&saved_dir)
-        && source != showfile_draft_dir_path(showfile_name)?
-        && source
-            .parent()
-            .is_some_and(|parent| assets::paths_refer_to_same_file(parent, &saved_dir));
-    if received_copy || assets::paths_refer_to_same_file(source, &saved_dir) {
-        refresh_clean_snapshot_hash_from_world(world)
-    } else {
-        if !world.contains_resource::<ShowfileCleanSnapshotHash>() {
-            return Err("showfile clean hash resource is missing".to_string());
-        }
-        let result = world.resource_scope(
-            |world, mut clean_snapshot_hash: Mut<ShowfileCleanSnapshotHash>| {
-                update_clean_snapshot_hash_from_saved_show(
-                    &mut clean_snapshot_hash,
-                    showfile_name,
-                    world.get_resource::<SettingsRegistry>(),
-                )
-            },
-        );
-        if let Err(error) = result {
-            tracing::warn!(
-                "Failed to update clean showfile hash after draft load: {}",
-                error
-            );
-        }
-        Ok(())
-    }
 }
 
 /// Serializes a standalone world through the runtime showfile snapshot path.

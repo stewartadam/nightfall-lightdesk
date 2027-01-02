@@ -161,7 +161,11 @@ impl FixtureLibraryManager {
     /// rescanning the installed library. This keeps a fresh world's showfile
     /// load to one installed-library scan.
     pub fn set_showfile_directory(&mut self, directory: Option<PathBuf>) -> Result<()> {
-        let show = directory.as_deref().map(ShowAssets::at);
+        self.set_show_assets(directory.as_deref().map(ShowAssets::at))
+    }
+
+    /// Read the fixture profiles that come with `show`, even while its draft is in a temporary folder.
+    pub fn set_show_assets(&mut self, show: Option<ShowAssets>) -> Result<()> {
         if self.show.is_some() {
             self.show = show;
             return self.scan();

@@ -6,13 +6,18 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-//! Showfile replacement pipeline and world-level load entry points.
+//! Load show data into a new or existing world and choose the show's working draft.
 
-use super::*;
+use nightfall_show_assets::prelude::*;
+use nightfall_showfile_storage::{AssetStore, PreparedDraft};
+
+use super::{snapshot::write_showfile_snapshot_with_manifest_to_dir, *};
 
 mod reset;
+mod source;
 
 use reset::reset_showfile_state;
+pub(crate) use source::{DecodedShowfile, read_and_validate_showfile};
 
 /// Selects show-owned entities while preserving observers, resources, and registered systems.
 pub(super) type ShowfileEntityFilter = (
@@ -102,43 +107,162 @@ pub(super) fn load_showfile_snapshot_from_state(
     loaded
 }
 
-/// Loads showfile data into an existing world by running the load system once.
-pub fn load_showfile_into_world(
+/// Prepare the working draft of `showfile_name` from `show` without replacing its
+/// current draft. Reopening the draft uses it as it stands. Opening a save of
+/// the same show reuses its stored files. A different show needs its own copies.
+fn stage_working_draft(
+    show: DecodedShowfile,
+    showfile_name: Option<&str>,
+) -> Result<(ShowfileSnapshot, PendingDraftMount), String> {
+    let source_dir = &show.source_dir;
+    let snapshot = &show.contents.snapshot;
+    let (target, failover) = draft_destination_for_load(source_dir, showfile_name)?;
+    if assets::paths_refer_to_same_file(source_dir, &target) {
+        let mount = PendingDraftMount::resume(target, failover, snapshot);
+        return Ok((show.contents.snapshot, mount));
+    }
+    let saved_dir = target.parent().ok_or("Missing show directory")?;
+    let draft = PreparedDraft::for_checkout(saved_dir).map_err(|e| e.to_string())?;
+    let staged_dir = draft.staging_dir();
+    let store = draft.asset_store_root();
+    let source_hash = hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata)?;
+    if let Some(id) = show.saved_id {
+        let same_show = assets::paths_refer_to_same_file(source_dir, saved_dir);
+        revisions::checkout(
+            &AssetStore::new(source_dir),
+            &show.contents.assets,
+            same_show,
+            &staged_dir,
+            store,
+        )
+        .map_err(|error| format!("Cannot prepare the working draft: {error}"))?;
+        write_showfile_snapshot_with_manifest_to_dir(
+            snapshot,
+            &staged_dir,
+            source_hash,
+            Some(source_hash),
+        )?;
+        if same_show {
+            manifest::set_draft_base_revision(&staged_dir, &id)?;
+        }
+    } else {
+        if target.starts_with(source_dir) {
+            return Err(format!(
+                "{} is stored in the layout of an earlier Nightfall version and has not been converted yet",
+                source_dir.display()
+            ));
+        }
+        let saved_hash = read_showfile_snapshot_from_path(saved_dir)
+            .and_then(|saved| hash_showfile_snapshot_with_metadata(&saved, &saved.metadata))
+            .ok();
+        ShowAssets::at(source_dir)
+            .copy_to_show(&draft)
+            .map_err(|error| format!("Cannot copy files from {}: {error}", source_dir.display()))?;
+        write_showfile_snapshot_with_manifest_to_dir(
+            snapshot,
+            &staged_dir,
+            source_hash,
+            saved_hash,
+        )?;
+    }
+    Ok((
+        show.contents.snapshot,
+        PendingDraftMount::from_staged_draft(draft, failover),
+    ))
+}
+
+/// Read the show at `source_dir` and start using its draft immediately. Use this
+/// when loading into the current world. A new world can wait until loading succeeds.
+pub(super) fn read_showfile_and_mount_draft(
+    source_dir: &std::path::Path,
+    showfile_name: Option<&str>,
+) -> Result<ShowfileSnapshot, String> {
+    let show = read_and_validate_showfile(source_dir)?;
+    let (snapshot, mount) = stage_working_draft(show, showfile_name)?;
+    mount.mount()?;
+    Ok(snapshot)
+}
+
+/// Decide what counts as an unsaved edit. Opening a show from its own folder
+/// or receiving it from a primary starts with no edits. When the operator opens
+/// a draft or an earlier save, compare it with the latest save.
+fn set_clean_baseline_after_load(
+    world: &mut World,
+    source: &std::path::Path,
+    mount: &PendingDraftMount,
+) -> Result<(), String> {
+    let target = mount.draft_dir();
+    let saved_dir = target.parent().ok_or("Missing show directory")?;
+    // A copy received from a primary sits inside the show's folder in the failover folder. It is
+    // the saved state of that show until this computer saves the show itself.
+    let received_copy = mount.failover
+        && !revisions::managed(saved_dir)
+        && source != target
+        && source
+            .parent()
+            .is_some_and(|parent| assets::paths_refer_to_same_file(parent, saved_dir));
+    if received_copy || assets::paths_refer_to_same_file(source, saved_dir) {
+        refresh_clean_snapshot_hash_from_world(world)
+    } else {
+        if !world.contains_resource::<ShowfileCleanSnapshotHash>() {
+            return Err("showfile clean hash resource is missing".to_string());
+        }
+        let result = world.resource_scope(
+            |world, mut clean_snapshot_hash: Mut<ShowfileCleanSnapshotHash>| {
+                save::update_clean_hash_from_path(
+                    &mut clean_snapshot_hash,
+                    saved_dir,
+                    world.get_resource::<SettingsRegistry>(),
+                )
+            },
+        );
+        if let Err(error) = result {
+            tracing::warn!(
+                "Could not read the saved show for comparison. The draft will count as changed: {}",
+                error
+            );
+        }
+        Ok(())
+    }
+}
+
+/// Load `show` and its fixture profiles into `world` and record which edits count
+/// as unsaved. Return the draft to use if the new world replaces the current one.
+pub(crate) fn load_showfile_into_world(
     world: &mut World,
     showfile_name: Option<&str>,
-    source: std::path::PathBuf,
-) -> Result<(), String> {
-    let showfile_name = showfile_name.map(str::to_string);
-    let loaded_showfile_name = showfile_name.clone();
-    let snapshot = prepare_showfile_session(&source, showfile_name.as_deref())?;
+    show: DecodedShowfile,
+) -> Result<PendingDraftMount, String> {
+    let requested_dir = show.requested_dir.clone();
+    let (snapshot, mount) = stage_working_draft(show, showfile_name)?;
     #[cfg(feature = "fixture-library")]
     if let Some(mut library) =
         world.get_resource_mut::<nightfall_fixture_library::manager::FixtureLibraryManager>()
     {
         library
-            .set_showfile_directory(nightfall::active_show_data_dir())
+            .set_show_assets(Some(mount.assets()))
             .map_err(|error| error.to_string())?;
     }
     let load_result = world
-        .run_system_once(
-            move |mut showfile_load_state: ShowfileLoadState, mut commands: Commands| {
-                load_showfile_snapshot_from_state(
-                    snapshot.clone(),
-                    &mut showfile_load_state,
-                    &mut commands,
-                )
+        .run_system_once_with(
+            |In(snapshot): In<ShowfileSnapshot>,
+             mut state: ShowfileLoadState,
+             mut commands: Commands| {
+                load_showfile_snapshot_from_state(snapshot, &mut state, &mut commands)
             },
+            snapshot,
         )
         .map_err(|error| format!("failed to run showfile load system: {}", error))?;
     load_result?;
 
     if let Some(mut current_showfile) = world.get_resource_mut::<CurrentShowfile>() {
-        current_showfile.set_name(loaded_showfile_name.as_deref())?;
+        current_showfile.set_name(showfile_name)?;
     } else {
         world.insert_resource(CurrentShowfile {
-            name: current_showfile_name(loaded_showfile_name.as_deref())?,
+            name: current_showfile_name(showfile_name)?,
         });
     }
 
-    Ok(())
+    set_clean_baseline_after_load(world, &requested_dir, &mount)?;
+    Ok(mount)
 }

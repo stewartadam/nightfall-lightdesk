@@ -11,7 +11,7 @@ use std::time::Duration;
 use bevy_app::{ScheduleRunnerPlugin, TaskPoolOptions, TaskPoolThreadAssignmentPolicy, prelude::*};
 use bevy_diagnostic::{EntityCountDiagnosticsPlugin, FrameCountPlugin, FrameTimeDiagnosticsPlugin};
 use bevy_ecs::prelude::*;
-use bevy_state::{app::AppExtStates, condition::in_state};
+use bevy_state::{condition::in_state, prelude::OnEnter};
 use bevy_time::{TimePlugin, prelude::*};
 use nightfall_actions::ActionInvocationHandling;
 use nightfall_config::RuntimeConfig;
@@ -21,13 +21,14 @@ use nightfall_framepace::prelude::*;
 use nightfall_io::{IoRuntimeSettings, TransportRuntimePolicy, sanitize_dmx_output_rate_hz};
 
 use crate::{
-    engine_log_time::EngineLogTimePlugin,
-    plugin_groups,
-    shutdown::handle_process_shutdown_request,
-    swap_orchestrator::{CommandProcessingState, PendingWorldSwapRequest, RuntimeOutputState},
-    systems,
-    world_factory::WorldFactory,
+    engine_log_time::EngineLogTimePlugin, plugin_groups, shutdown::handle_process_shutdown_request,
+    swap_orchestrator::PendingWorldSwapRequest, systems, world_factory::WorldFactory,
 };
+
+/// Apply the show's DMX settings before its first frame and after commands that can change them.
+fn sync_dmx_transports(world: &mut World) {
+    world.run_schedule(nightfall_io::DmxTransportSync);
+}
 
 /// System set for loading, saving, and snapshotting showfile state after domain updates.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
@@ -178,11 +179,7 @@ pub(super) fn init_bevy_with_transport_policy(
         websocket_port: runtime_config.server_port,
         log_config,
         timeline_audio_enabled: runtime_config.timeline_audio_enabled,
-        outputs: plugin_groups::OutputPlugins {
-            network_output_enabled: transport_policy.allow_network_output,
-        },
         inputs: plugin_groups::InputPlugins {
-            network_input_enabled: transport_policy.allow_network_input,
             osc_bind_addr: runtime_config.osc_bind_addr,
             midi_input_port: runtime_config.midi_input_port.clone(),
         },
@@ -226,41 +223,47 @@ pub(super) fn init_bevy_with_transport_policy(
     app.init_resource::<crate::showfiles::BackgroundShowfileWrite>();
     app.init_resource::<crate::showfiles::DraftSaveStatus>();
     app.add_resource_feed::<crate::showfiles::DraftSaveStatus>();
-    app.insert_state(CommandProcessingState::Running);
-    app.insert_state(RuntimeOutputState::Running);
 
     app.configure_sets(
         Update,
         (
-            InputHandling.run_if(in_state(CommandProcessingState::Running)),
+            InputHandling.run_if(not(in_state(AppState::ShowLoading))),
             ActionInvocationHandling
-                .run_if(in_state(CommandProcessingState::Running))
+                .run_if(not(in_state(AppState::ShowLoading)))
                 .after(InputHandling)
                 .before(CommandApplication),
             // Saves see settings changed by this frame's commands.
             ShowfileHandling
-                .run_if(in_state(CommandProcessingState::Running))
+                .run_if(not(in_state(AppState::ShowLoading)))
                 .after(CommandApplication)
                 .after(SettingsSync),
             ObjectChangePublication
-                .run_if(in_state(CommandProcessingState::Running))
+                .run_if(not(in_state(AppState::ShowLoading)))
                 .after(ShowfileHandling),
         ),
     );
     app.configure_sets(
         ApplyCommands,
-        EventHandling.run_if(in_state(CommandProcessingState::Running)),
+        EventHandling.run_if(not(in_state(AppState::ShowLoading))),
     );
     app.configure_sets(
         Render,
         (
-            ClientOutput.run_if(in_state(RuntimeOutputState::Running)),
-            DmxOutput.run_if(in_state(RuntimeOutputState::Running)),
+            ClientOutput.run_if(not(in_state(AppState::ShowLoading))),
+            DmxOutput.run_if(in_state(AppState::Ready)),
         ),
     );
     app.configure_sets(
         PostUpdate,
-        ClientFeedback.run_if(in_state(RuntimeOutputState::Running)),
+        ClientFeedback.run_if(not(in_state(AppState::ShowLoading))),
+    );
+    app.init_schedule(nightfall_io::DmxTransportSync);
+    app.add_systems(OnEnter(AppState::Ready), sync_dmx_transports);
+    app.add_systems(
+        Update,
+        sync_dmx_transports
+            .after(CommandApplication)
+            .run_if(in_state(AppState::Ready)),
     );
 
     {
@@ -284,8 +287,6 @@ pub(super) fn init_bevy_with_transport_policy(
     app.add_systems(
         Update,
         (
-            // event generation based on showfile
-            systems::backup_mirror::leave_backup_role_for_show_loads,
             crate::showfiles::record_finished_showfile_write,
             crate::showfiles::handle_events.run_if(disk_storage_available),
             bevy_ecs::schedule::ApplyDeferred,

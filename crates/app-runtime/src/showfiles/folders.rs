@@ -6,13 +6,9 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-//! Whole-folder operations for show folders: copy a folder tree, name a temporary folder beside
-//! its target, and replace a folder with a prepared temporary one.
+//! Copy show folders while excluding private files.
 
-use std::{
-    path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::path::Path;
 
 use clonetree::{Options, clone_tree};
 
@@ -47,51 +43,4 @@ fn clone_tree_options_excluding_names(excluded_names: &[&str]) -> Options {
     excluded_names.iter().fold(Options::new(), |options, name| {
         options.glob(format!("!/{name}"))
     })
-}
-
-/// Replace a show-data directory with a prepared temporary directory.
-pub(super) fn replace_showfile_dir_with_temp(
-    temp_dir: &Path,
-    destination_dir: &Path,
-) -> Result<(), String> {
-    let parent = destination_dir
-        .parent()
-        .ok_or("Missing show directory parent")?;
-    let previous = temporary_showfile_dir(parent, "previous");
-    let existing = destination_dir.try_exists().map_err(|e| e.to_string())?;
-    if existing {
-        std::fs::rename(destination_dir, &previous)
-            .map_err(|e| format!("Could not preserve {}: {e}", destination_dir.display()))?;
-    }
-    if let Err(error) = std::fs::rename(temp_dir, destination_dir) {
-        if existing && let Err(rollback) = std::fs::rename(&previous, destination_dir) {
-            return Err(format!(
-                "Install failed: {error}. Rollback failed: {rollback}. Previous show retained at {}",
-                previous.display()
-            ));
-        }
-        return Err(format!(
-            "Could not install {}: {error}",
-            destination_dir.display()
-        ));
-    }
-    if existing && let Err(error) = std::fs::remove_dir_all(&previous) {
-        tracing::warn!(
-            "Unable to remove old show directory {}: {error}",
-            previous.display()
-        );
-    }
-    Ok(())
-}
-
-/// Build a unique temporary directory path beside a show-data directory.
-pub(super) fn temporary_showfile_dir(parent: &Path, folder_name: &str) -> PathBuf {
-    parent.join(format!(
-        ".{folder_name}.tmp-{}-{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|duration| duration.as_nanos())
-            .unwrap_or(0)
-    ))
 }

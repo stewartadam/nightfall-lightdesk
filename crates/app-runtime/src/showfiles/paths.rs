@@ -107,6 +107,18 @@ pub(super) fn showfile_draft_dir_path_in_root(
     Ok(draft_dir_in_show(&root.join(showfile_folder_name(name)?)))
 }
 
+/// Return the draft path and whether it belongs to the failover folder.
+pub(super) fn draft_destination_for_load(
+    source: &Path,
+    name: Option<&str>,
+) -> Result<(PathBuf, bool), String> {
+    if let Some(root) = nightfall::failover_data_dir().filter(|root| source.starts_with(root)) {
+        Ok((showfile_draft_dir_path_in_root(&root, name)?, true))
+    } else {
+        Ok((library_showfile_draft_dir_path(name)?, false))
+    }
+}
+
 /// Resolve the stored gzip snapshot, or the plain JSON interchange snapshot in a show folder.
 pub(super) fn showfile_snapshot_path_in_dir(path: &Path) -> PathBuf {
     let compressed = path.join(SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME);
@@ -168,20 +180,6 @@ pub(super) fn library_showfile_dir_path(name: Option<&str>) -> Result<PathBuf, S
 /// Resolve the working draft folder of one of this computer's own showfiles.
 pub(super) fn library_showfile_draft_dir_path(name: Option<&str>) -> Result<PathBuf, String> {
     showfile_draft_dir_path_in_root(&showfile_library_root_path()?, name)
-}
-
-/// Stores the show about to open from `source` in the failover folder when it comes from there,
-/// and with this computer's own showfiles otherwise, so a failover pair's show and its drafts and
-/// saves never land among the local showfiles.
-pub(crate) fn select_show_storage_for_source(source: &Path) {
-    let failover =
-        nightfall::failover_data_dir().is_some_and(|failover_dir| source.starts_with(failover_dir));
-    nightfall::set_show_storage_failover(failover);
-}
-
-/// Stores a newly created show with this computer's own showfiles.
-pub(crate) fn select_library_show_storage() {
-    nightfall::set_show_storage_failover(false);
 }
 
 /// Reject names already occupied by this computer's shows, including case variants.
