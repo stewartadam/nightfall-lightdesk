@@ -6,6 +6,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+import { API_BASE } from "../lib/api-path";
+import { GdtfShareProblemCode } from "../types";
 import {
   expect,
   frontendOnlyTest,
@@ -31,29 +33,40 @@ test("signs in to GDTF Share from Settings and out again", async ({
   page,
 }, testInfo) => {
   const signIns: unknown[] = [];
-  await page.route("**/api/gdtf-share/account", async (route) => {
-    const method = route.request().method();
-    if (method === "POST") {
-      const body = route.request().postDataJSON();
-      signIns.push(body);
-      if (body.password !== "correct horse") {
+  await page.route(
+    `**${API_BASE}/gdtf-share/account/sign-in`,
+    async (route) => {
+      const method = route.request().method();
+      if (method === "POST") {
+        const body = route.request().postDataJSON();
+        signIns.push(body);
+        if (body.password !== "correct horse") {
+          await route.fulfill({
+            status: 422,
+            contentType: "application/problem+json",
+            json: {
+              type: "about:blank",
+              title: "Unprocessable Entity",
+              code: GdtfShareProblemCode.Credentials,
+              status: 422,
+              detail:
+                "GDTF Share did not accept the username and password: No valid user or password provided.",
+            },
+          });
+          return;
+        }
         await route.fulfill({
-          status: 422,
-          body: "GDTF Share did not accept the username and password: No valid user or password provided.",
+          json: {
+            user: body.user,
+            source: "keychain",
+            keychain_available: true,
+          },
         });
         return;
       }
-      await route.fulfill({
-        json: {
-          user: body.user,
-          source: "keychain",
-          keychain_available: true,
-        },
-      });
-      return;
-    }
-    await route.continue();
-  });
+      await route.continue();
+    },
+  );
 
   await page.goto("/?e2e=1");
   await waitForDockviewApp(page);

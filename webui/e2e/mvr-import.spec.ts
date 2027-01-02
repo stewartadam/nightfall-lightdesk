@@ -10,6 +10,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { API_BASE } from "../lib/api-path";
 import type { GdtfShareFixture } from "../types";
+import { GdtfShareProblemCode } from "../types";
 import { boxGlb, storedZip } from "./archive-fixture";
 import { prepareFreshBackendShowfile } from "./backend-showfile";
 import { libraryAssetEtag, testGdtfArchive } from "./gdtf-archive";
@@ -657,7 +658,7 @@ async function standInForGdtfShare(
     installGate: Promise<void>;
   },
 ) {
-  await page.route("**/api/gdtf-share/fixtures/match", (route) => {
+  await page.route(`**${API_BASE}/gdtf-share/fixtures/match`, (route) => {
     const names = (
       route.request().postDataJSON() as {
         fixtures: { manufacturer: string; fixture: string }[];
@@ -675,12 +676,18 @@ async function standInForGdtfShare(
     });
   });
   await page.route(
-    `**/api/gdtf-share/fixtures/${SHARED_WASH.rid}/install`,
+    `**${API_BASE}/gdtf-share/fixtures/${SHARED_WASH.rid}/install`,
     async (route) => {
       if (!options.signedIn()) {
         return route.fulfill({
           status: 428,
-          body: "Sign in to GDTF Share in Settings first.",
+          contentType: "application/problem+json",
+          json: {
+            status: 428,
+            code: GdtfShareProblemCode.SignedOut,
+            title: "Precondition Required",
+            detail: "Sign in to GDTF Share in Settings first.",
+          },
         });
       }
       await options.installGate;
