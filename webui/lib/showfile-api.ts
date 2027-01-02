@@ -6,6 +6,11 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+/**
+ * Builds URLs for named showfiles and checks whether a new show can use a name.
+ * Only a confirmed missing showfile makes the name available.
+ */
+
 import { ShowfileProblemCode } from "../types";
 import { apiUrl, decodeApiProblem } from "./api";
 

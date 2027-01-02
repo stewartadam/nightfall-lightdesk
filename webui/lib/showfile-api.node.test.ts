@@ -6,6 +6,11 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+/**
+ * Checks that show names stay within one URL segment and that a failed lookup
+ * cannot make an existing show name appear available.
+ */
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { HttpProblemCode, ShowfileProblemCode } from "../types";
