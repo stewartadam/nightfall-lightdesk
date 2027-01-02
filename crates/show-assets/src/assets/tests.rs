@@ -6,6 +6,10 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+use nightfall_showfile_storage::{
+    MANIFEST, read_current_showfile_manifest_from_dir, write_folder_snapshot,
+};
+
 use super::*;
 
 /// Create a show folder and return it with the files of its working draft.
@@ -215,18 +219,20 @@ fn the_list_shares_the_manifest() {
     let (show, assets) = draft();
     let folder = show.path().join(DRAFT_DIR);
     fs::create_dir_all(&folder).unwrap();
-    update_folder_manifest(&folder, |fields| {
-        fields.insert("state_hash".into(), "state".into());
-    })
-    .unwrap();
+    write_folder_snapshot(&folder, 1, Some(1), true, |_| Ok(())).unwrap();
+    let before = read_current_showfile_manifest_from_dir(&folder).unwrap();
     assets.add("fixtures/a.gdtf", &b"a"[..]).unwrap();
-    let fields = read_folder_manifest(&folder).unwrap();
-    assert_eq!(fields["state_hash"], "state");
-    assert!(fields.contains_key(ASSETS_KEY));
+    assert_eq!(
+        read_current_showfile_manifest_from_dir(&folder).unwrap(),
+        before
+    );
+    assert_eq!(assets.stored().unwrap().len(), 1);
     assets.remove("fixtures/a.gdtf").unwrap();
-    let fields = read_folder_manifest(&folder).unwrap();
-    assert_eq!(fields["state_hash"], "state");
-    assert!(!fields.contains_key(ASSETS_KEY));
+    assert_eq!(
+        read_current_showfile_manifest_from_dir(&folder).unwrap(),
+        before
+    );
+    assert!(assets.stored().unwrap().is_empty());
 }
 
 /// A draft whose manifest cannot be read is still copied, without its stored files and with a

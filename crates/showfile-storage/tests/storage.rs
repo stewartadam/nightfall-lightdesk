@@ -13,8 +13,9 @@ use std::{
 };
 
 use nightfall_showfile_storage::{
-    Asset, Assets, DRAFT_DIR, PreparedDraft, RevisionContents, SaveParams, ShowStorage,
-    ShowStorageWriter, reader_digest,
+    Asset, Assets, DRAFT_DIR, PreparedDraft, REVISIONS, RevisionContents, RevisionId, SNAPSHOT,
+    SaveParams, ShowStorage, ShowStorageWriter, reader_digest, set_folder_assets,
+    write_folder_snapshot,
 };
 
 /// Name one stored file as the show's only track.
@@ -68,7 +69,7 @@ fn cue_edits_preserve_one_asset_and_reopen() -> io::Result<()> {
     assert_eq!(before.len(), size);
     assert_eq!(before.modified()?, fs::metadata(path)?.modified()?);
     let (newest, manifest) = storage.newest().unwrap();
-    assert_eq!(storage.snapshot(newest)?, [10]);
+    assert_eq!(storage.snapshot(RevisionId::Saved(newest))?, [10]);
     assert_eq!(manifest.snapshot_size, 1);
     assert_eq!(manifest.state_hash, "state");
     Ok(())
@@ -378,7 +379,7 @@ fn importing_again_repairs_a_damaged_track() -> io::Result<()> {
         h.extract(h.manifest(&id)?, &dir.path().join("out"))
             .is_err()
     );
-    assert_eq!(h.snapshot(&id)?, b"one");
+    assert_eq!(h.snapshot(RevisionId::Saved(&id))?, b"one");
     assert_eq!(
         h.assets()
             .put("timeline-audio/t1/music.wav", &b"track"[..])?,
@@ -456,7 +457,7 @@ fn revisions_without_a_manifest_are_skipped() -> io::Result<()> {
     let mut h = ShowStorageWriter::open(&root)?;
     assert_eq!(h.saved().collect::<Vec<_>>(), [ids[1].as_str()]);
     assert_eq!(h.skipped(), [ids[2].clone()]);
-    assert!(h.snapshot(&ids[2]).is_err());
+    assert!(h.snapshot(RevisionId::Saved(&ids[2])).is_err());
     let next = save(&mut h, b"ten", Assets::new(), 1)?;
     h.collect(Default::default())?;
     assert_eq!(
@@ -468,5 +469,54 @@ fn revisions_without_a_manifest_are_skipped() -> io::Result<()> {
     save(&mut h, b"end", Assets::new(), 1)?;
     assert!(!revisions.join(&ids[1]).exists());
     assert!(revisions.join(&ids[2]).join("showfile.json.gz").is_file());
+    Ok(())
+}
+
+/// Checking out an older save replaces only the draft. Uploads and autosaves each
+/// change their part of the manifest, and an outdated sidecar cannot describe new bytes.
+#[test]
+fn checkout_and_update_draft() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::tempdir()?;
+    let mut writer = ShowStorageWriter::open(root.path())?;
+    let track = writer
+        .assets()
+        .put("timeline-audio/t1/music.wav", &b"audio"[..])?;
+    let first = save(&mut writer, b"first", audio(&track), 0)?;
+    save(&mut writer, b"second", Assets::new(), 0)?;
+    drop(writer);
+
+    let show = ShowStorage::open(root.path())?;
+    let saved = RevisionId::Saved(&first);
+    let draft = PreparedDraft::for_checkout(root.path())?;
+    let missing = draft.stage_contents(show.assets(), show.contents(saved)?, 1, true)?;
+    assert!(missing.is_empty());
+    draft.commit()?;
+    let contents = show.contents(RevisionId::Draft)?;
+    assert_eq!(contents.snapshot, b"first");
+    assert_eq!(contents.assets, audio(&track));
+
+    let folder = root.path().join(DRAFT_DIR);
+    write_folder_snapshot(&folder, 2, Some(1), true, |file| {
+        std::io::Write::write_all(file, b"edit")
+    })?;
+    assert_eq!(
+        show.revision_manifest(RevisionId::Draft)?.assets(),
+        &audio(&track)
+    );
+    set_folder_assets(&folder, &Assets::new())?;
+    let edited = show.contents(RevisionId::Draft)?;
+    assert_eq!(edited.snapshot, b"edit");
+    assert!(edited.assets.is_empty());
+    fs::write(folder.join(SNAPSHOT), b"stale")?;
+    assert!(show.contents(RevisionId::Draft).is_err());
+
+    let published = root.path().join(REVISIONS).join(&first);
+    assert!(write_folder_snapshot(&published, 2, None, true, |_| Ok(())).is_err());
+    assert!(set_folder_assets(&published, &Assets::new()).is_err());
+    assert_eq!(show.contents(saved)?.snapshot, b"first");
+    fs::remove_file(published.join(SNAPSHOT))?;
+    let reopened = ShowStorage::open(root.path())?;
+    assert_eq!(reopened.revision_manifest(saved)?.assets(), &audio(&track));
+    assert!(reopened.contents(saved).is_err());
     Ok(())
 }

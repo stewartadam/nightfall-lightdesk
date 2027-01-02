@@ -207,7 +207,7 @@ fn validate_assets<'a>(
 /// milliseconds since the Unix epoch.
 fn save_time_ms(id: &str) -> Option<u64> {
     let time =
-        jiff::civil::DateTime::strptime("%Y%m%dT%H%M%SZ", super::revisions::save_time(id)).ok()?;
+        jiff::civil::DateTime::strptime("%Y%m%dT%H%M%SZ", ShowStorage::save_time(id)).ok()?;
     let time = time
         .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .ok()?
@@ -277,7 +277,7 @@ pub(super) fn validate_show(
             })
     };
     if *target == ValidationTarget::Latest
-        && let Some(unreadable) = super::revisions::unreadable_latest(&storage)
+        && let Some(unreadable) = storage.unreadable_latest()
     {
         tracing::warn!(
             "The save {unreadable} of {} cannot be read",
@@ -307,7 +307,8 @@ pub(super) fn validate_show(
     let earlier_save = earlier(Some(id.as_str()));
     let save = if manifest.showfile_version > CURRENT_SHOWFILE_VERSION {
         SaveState::Newer
-    } else if let Err(error) = storage.snapshot(&id) {
+    } else if let Err(error) = storage.snapshot(nightfall_showfile_storage::RevisionId::Saved(&id))
+    {
         tracing::warn!(
             "The save {id} of {} is damaged: {error}",
             show_dir.display()

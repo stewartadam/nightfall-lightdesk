@@ -75,7 +75,12 @@ fn migrate_the_real_schema_19_demo_and_preserve_original_bytes() {
         storage.manifest(&saved).unwrap().showfile_version,
         CURRENT_SHOWFILE_VERSION
     );
-    assert_eq!(storage.snapshot(&id).unwrap(), &demo[..]);
+    assert_eq!(
+        storage
+            .snapshot(nightfall_showfile_storage::RevisionId::Saved(&id))
+            .unwrap(),
+        &demo[..]
+    );
 }
 
 /// A revision this build cannot read can still be recovered as a standalone folder.

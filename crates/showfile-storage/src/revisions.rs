@@ -24,6 +24,29 @@ pub const REVISIONS: &str = "revisions";
 /// Compressed snapshot inside a revision folder.
 pub const SNAPSHOT: &str = "showfile.json.gz";
 
+/// Select the working revision or one immutable save in this show.
+#[derive(Clone, Copy, Debug)]
+pub enum RevisionId<'a> {
+    Draft,
+    Saved(&'a str),
+}
+
+/// A save's verified metadata or the current draft's sidecar and file references.
+pub enum RevisionManifest<'a> {
+    Draft(crate::ShowfileManifest, Assets),
+    Saved(&'a Manifest),
+}
+
+impl RevisionManifest<'_> {
+    /// Inspect the referenced files without opening any of them.
+    pub fn assets(&self) -> &Assets {
+        match self {
+            Self::Draft(_, assets) => assets,
+            Self::Saved(manifest) => &manifest.assets,
+        }
+    }
+}
+
 /// Read access to a show's revisions as they were when it was opened.
 pub struct ShowStorage {
     pub(crate) root: PathBuf,
@@ -87,7 +110,36 @@ pub fn valid_revision_id(id: &str) -> bool {
 }
 
 impl ShowStorage {
-    /// Return the show that owns the selected save and its stored files.
+    /// Return the part of a save's folder name that gives its save time, such as `20261224T100947Z`.
+    pub fn save_time(id: &str) -> &str {
+        id.split('-').next().unwrap_or_default()
+    }
+
+    /// Return the folder name of the show's latest save when its description cannot be read.
+    ///
+    /// Such a save is not among the show's saves and has no number to order it by, so its folder
+    /// name decides: it starts with the save time. A save from the same second as the newest
+    /// readable one counts as later, because an unneeded message costs less than a save that is
+    /// skipped without one.
+    pub fn unreadable_latest(&self) -> Option<&str> {
+        let newest = self.newest().map_or("", |(id, _)| Self::save_time(id));
+        self.damaged()
+            .iter()
+            .rfind(|damaged| Self::save_time(damaged) >= newest)
+            .map(String::as_str)
+    }
+
+    /// Resolve a show folder or a save within it. Plain folders and drafts use their own files.
+    pub fn saved_location(path: &Path) -> Option<(&Path, Option<&str>)> {
+        if Self::is_show(path) {
+            return Some((path, None));
+        }
+        let parent = path.parent().filter(|path| path.ends_with(REVISIONS))?;
+        let root = parent.parent()?;
+        Self::is_show(root).then(|| (root, path.file_name().and_then(|name| name.to_str())))
+    }
+
+    /// Return the show folder that owns these revisions and their shared files.
     pub fn root(&self) -> &Path {
         &self.root
     }
@@ -177,6 +229,13 @@ impl ShowStorage {
             .map(|(id, manifest)| (id.as_str(), manifest))
     }
 
+    /// Visit saved revisions in sequence order without searching by ID for each one.
+    pub fn saves(&self) -> impl DoubleEndedIterator<Item = (&str, &Manifest, PathBuf)> {
+        self.revisions
+            .iter()
+            .map(|(id, manifest)| (id.as_str(), manifest, self.root.join(REVISIONS).join(id)))
+    }
+
     /// Return the manifest of a revision this show keeps.
     pub fn manifest(&self, id: &str) -> io::Result<&Manifest> {
         self.revisions
@@ -186,16 +245,57 @@ impl ShowStorage {
             .ok_or_else(|| invalid("unknown revision"))
     }
 
-    /// Read a revision's compressed snapshot and check it against the digest in its manifest. Its
-    /// assets are not read, so a missing or damaged track never keeps a show from opening.
-    pub fn snapshot(&self, id: &str) -> io::Result<Vec<u8>> {
-        let manifest = self.manifest(id)?;
-        let folder = self.root.join(REVISIONS).join(id);
-        directory(&folder)?;
-        let path = folder.join(SNAPSHOT);
+    /// Check the draft's file identity or look up a verified save without reading payloads.
+    pub fn revision_manifest(&self, id: RevisionId<'_>) -> io::Result<RevisionManifest<'_>> {
+        match id {
+            RevisionId::Saved(id) => self.manifest(id).map(RevisionManifest::Saved),
+            RevisionId::Draft => {
+                let folder = self.root.join(crate::DRAFT_DIR);
+                directory(&folder)?;
+                let metadata = crate::read_current_showfile_manifest_from_dir(&folder)
+                    .map_err(io::Error::other)?;
+                Ok(RevisionManifest::Draft(metadata, folder_assets(&folder)?))
+            }
+        }
+    }
+
+    /// Read the snapshot and its references together. Leave media in the show's asset store.
+    pub fn contents(&self, id: RevisionId<'_>) -> io::Result<RevisionContents<Vec<u8>>> {
+        let manifest = self.revision_manifest(id)?;
+        let snapshot = self.read_snapshot(id, &manifest)?;
+        let assets = match manifest {
+            RevisionManifest::Saved(saved) => saved.assets.clone(),
+            RevisionManifest::Draft(_, assets) => assets,
+        };
+        Ok(RevisionContents { snapshot, assets })
+    }
+
+    /// Verify a snapshot without opening any media or copying a save's asset list.
+    pub fn snapshot(&self, id: RevisionId<'_>) -> io::Result<Vec<u8>> {
+        self.read_snapshot(id, &self.revision_manifest(id)?)
+    }
+
+    /// Saved bytes must match their digest. A draft uses file size and modification time.
+    fn read_snapshot(
+        &self,
+        id: RevisionId<'_>,
+        manifest: &RevisionManifest<'_>,
+    ) -> io::Result<Vec<u8>> {
+        let path = match id {
+            RevisionId::Draft => {
+                crate::showfile_snapshot_path_in_dir(&self.root.join(crate::DRAFT_DIR))
+            }
+            RevisionId::Saved(id) => {
+                let folder = self.root.join(REVISIONS).join(id);
+                directory(&folder)?;
+                folder.join(SNAPSHOT)
+            }
+        };
         regular(&path)?;
         let bytes = fs::read(path)?;
-        if digest(&bytes) != manifest.snapshot_sha256 {
+        if let RevisionManifest::Saved(saved) = manifest
+            && digest(&bytes) != saved.snapshot_sha256
+        {
             return Err(invalid("snapshot checksum mismatch"));
         }
         Ok(bytes)
@@ -204,7 +304,7 @@ impl ShowStorage {
     /// Recover a standalone show folder from a revision. The compressed snapshot is copied
     /// verbatim without invoking the current deserializer, so an older build can open it.
     pub fn recover(&self, id: &str, destination: &Path) -> io::Result<()> {
-        let bytes = self.snapshot(id)?;
+        let bytes = self.snapshot(RevisionId::Saved(id))?;
         self.extract(self.manifest(id)?, destination)?;
         let mut snapshot = File::create_new(destination.join(SNAPSHOT))?;
         snapshot.write_all(&bytes)?;

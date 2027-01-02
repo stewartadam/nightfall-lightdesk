@@ -8,7 +8,7 @@
 
 use nightfall_engine::prelude::{PanelLayouts, register_settings_section};
 use nightfall_showfile::current_showfile_metadata;
-use nightfall_showfile_storage::ShowStorage;
+use nightfall_showfile_storage::{RevisionId, ShowStorage};
 
 use super::super::snapshot::write_showfile_snapshot_with_manifest_to_dir;
 use super::*;
@@ -45,7 +45,7 @@ fn extract_files(show: &Path) -> tempfile::TempDir {
     let storage = ShowStorage::open(show).unwrap();
     assert_eq!(storage.saved().len(), 1);
     let (id, manifest) = storage.newest().unwrap();
-    storage.snapshot(id).unwrap();
+    storage.snapshot(RevisionId::Saved(id)).unwrap();
     for asset in manifest.assets.values() {
         storage.assets().verify(asset).unwrap();
         assert!(!asset.library_copy);

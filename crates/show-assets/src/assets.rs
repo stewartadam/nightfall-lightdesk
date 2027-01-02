@@ -17,18 +17,9 @@ use std::{
 
 use nightfall::prelude::*;
 use nightfall_showfile_storage::{
-    ASSETS_KEY, Asset, AssetStore, Assets, DRAFT_DIR, LockedStore, MANIFEST, PreparedDraft, Staged,
-    check_names, read_folder_manifest, storable_name, update_folder_manifest,
+    Asset, AssetStore, Assets, DRAFT_DIR, LockedStore, PreparedDraft, SHOW_DATA_FILES, Staged,
+    folder_assets, set_folder_assets, storable_name,
 };
-
-/// Files of a show folder that hold the show's data and are not among its assets.
-const SHOW_DATA_FILES: [&str; 5] = [
-    "showfile.json",
-    "showfile.json.gz",
-    MANIFEST,
-    "showfile-manifest.json",
-    "metadata.json",
-];
 
 /// Collect the names of the files that a show folder holds under their own names, sorted.
 ///
@@ -189,12 +180,7 @@ impl ShowAssets {
         if self.store.is_none() {
             return Ok(Assets::new());
         }
-        let Some(list) = read_folder_manifest(&self.folder)?.remove(ASSETS_KEY) else {
-            return Ok(Assets::new());
-        };
-        let stored = serde_json::from_value(list)?;
-        check_names(&stored)?;
-        Ok(stored)
+        folder_assets(&self.folder)
     }
 
     /// Return the file in the folder itself that has this name, if there is one. A link that
@@ -327,14 +313,7 @@ impl ShowAssets {
         };
         let result = edit(&mut writer)?;
         if writer.stored != before {
-            let list = serde_json::to_value(&writer.stored)?;
-            update_folder_manifest(&self.folder, |fields| {
-                if writer.stored.is_empty() {
-                    fields.remove(ASSETS_KEY);
-                } else {
-                    fields.insert(ASSETS_KEY.to_owned(), list);
-                }
-            })?;
+            set_folder_assets(&self.folder, &writer.stored)?;
         }
         for name in &writer.obsolete {
             self.remove_loose(name)?;

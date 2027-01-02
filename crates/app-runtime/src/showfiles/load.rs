@@ -9,7 +9,7 @@
 //! Load show data into a new or existing world and choose the show's working draft.
 
 use nightfall_show_assets::prelude::*;
-use nightfall_showfile_storage::{AssetStore, PreparedDraft};
+use nightfall_showfile_storage::PreparedDraft;
 
 use super::{snapshot::write_showfile_snapshot_with_manifest_to_dir, *};
 
@@ -124,24 +124,24 @@ fn stage_working_draft(
     let saved_dir = target.parent().ok_or("Missing show directory")?;
     let draft = PreparedDraft::for_checkout(saved_dir).map_err(|e| e.to_string())?;
     let staged_dir = draft.staging_dir();
-    let store = draft.asset_store_root();
     let source_hash = hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata)?;
     if let Some(id) = show.saved_id {
         let same_show = assets::paths_refer_to_same_file(source_dir, saved_dir);
-        revisions::checkout(
-            &AssetStore::new(source_dir),
-            &show.contents.assets,
-            same_show,
-            &staged_dir,
-            store,
-        )
-        .map_err(|error| format!("Cannot prepare the working draft: {error}"))?;
-        write_showfile_snapshot_with_manifest_to_dir(
-            snapshot,
-            &staged_dir,
-            source_hash,
-            Some(source_hash),
-        )?;
+        let encoded = snapshot::EncodedSnapshot::new(snapshot)?;
+        let missing = draft
+            .stage_contents(
+                &nightfall_showfile_storage::AssetStore::new(source_dir),
+                nightfall_showfile_storage::RevisionContents {
+                    snapshot: encoded.bytes(),
+                    assets: show.contents.assets,
+                },
+                source_hash,
+                same_show,
+            )
+            .map_err(|error| format!("Cannot prepare the working draft: {error}"))?;
+        for (name, error) in missing {
+            tracing::warn!("Opened the show without {name}: {error}");
+        }
         if same_show {
             manifest::set_draft_base_revision(&staged_dir, &id)?;
         }

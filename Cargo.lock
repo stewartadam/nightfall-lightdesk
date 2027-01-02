@@ -5766,7 +5766,6 @@ dependencies = [
  "nightfall",
  "nightfall-showfile-storage",
  "nightfall-workspace-hack",
- "serde_json",
  "tempfile",
  "tracing",
 ]

@@ -24,7 +24,6 @@ use nightfall_showfile::{parse_showfile_snapshot_json, serialize_showfile_snapsh
 
 use super::{
     ShowfileMetadata, ShowfileSnapshot,
-    manifest::write_showfile_manifest_to_dir,
     paths::{
         SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME, SHOWFILE_SNAPSHOT_FILENAME,
         showfile_snapshot_path_from_path,
@@ -78,7 +77,7 @@ pub(super) fn write_encoded_snapshot_to_dir(
     state_hash: u64,
     based_on_state_hash: Option<u64>,
 ) -> Result<(), String> {
-    publish_snapshot(
+    nightfall_showfile_storage::write_folder_snapshot(
         show_data_dir,
         state_hash,
         based_on_state_hash,
@@ -107,7 +106,7 @@ fn write_snapshot_to_dir(
             MAX_SHOWFILE_JSON_BYTES,
         ));
     }
-    publish_snapshot(
+    nightfall_showfile_storage::write_folder_snapshot(
         show_data_dir,
         state_hash,
         based_on_state_hash,
@@ -123,52 +122,6 @@ fn write_snapshot_to_dir(
             }
         },
     )
-}
-
-/// Close the writer before rename, then retire the alternate encoding and publish the sidecar.
-fn publish_snapshot(
-    show_data_dir: &Path,
-    state_hash: u64,
-    based_on_state_hash: Option<u64>,
-    compressed: bool,
-    write_payload: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
-) -> Result<(), String> {
-    std::fs::create_dir_all(show_data_dir).map_err(|error| {
-        format!(
-            "failed to create showfile directory {}: {}",
-            show_data_dir.display(),
-            error
-        )
-    })?;
-    let (filename, alternate) = if compressed {
-        (
-            SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME,
-            SHOWFILE_SNAPSHOT_FILENAME,
-        )
-    } else {
-        (
-            SHOWFILE_SNAPSHOT_FILENAME,
-            SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME,
-        )
-    };
-    let path = show_data_dir.join(filename);
-    let write = || -> Result<(), std::io::Error> {
-        let mut temporary = tempfile::NamedTempFile::new_in(show_data_dir)?;
-        write_payload(temporary.as_file_mut())?;
-        // A crash after the rename must not leave an empty or partial snapshot under its name.
-        temporary.as_file().sync_all()?;
-        temporary
-            .into_temp_path()
-            .persist(&path)
-            .map_err(|error| error.error)?;
-        match std::fs::remove_file(show_data_dir.join(alternate)) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(error),
-        }
-    };
-    write().map_err(|error| format!("failed to write showfile {}: {error}", path.display()))?;
-    write_showfile_manifest_to_dir(show_data_dir, state_hash, based_on_state_hash)
 }
 
 /// A single save's compressed payload, tied to the immutable state used for asset validation.

@@ -41,7 +41,7 @@ pub(crate) fn read_and_validate_showfile(requested_dir: &Path) -> Result<Decoded
     let mut source_dir = requested_dir.to_owned();
     let selected = if revisions::managed(requested_dir) {
         let storage = revisions::open(requested_dir)?;
-        if let Some(unreadable) = revisions::unreadable_latest(&storage) {
+        if let Some(unreadable) = storage.unreadable_latest() {
             tracing::warn!(
                 "The newest save {unreadable} of {} cannot be read. The show was not opened",
                 requested_dir.display()
