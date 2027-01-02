@@ -8,6 +8,7 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { API_BASE } from "../lib/api-path";
 import { expect, type Page, test } from "./playwright-fixtures";
 import { waitForDockviewApp } from "./showfile-startup";
 
@@ -90,7 +91,7 @@ test("external control binds All and a selected interface, then returns to local
 
     // A failed replacement keeps the current PIN and explains why below it.
     const currentPin = await pin.textContent();
-    await page.route("**/api/pairing/pin", (route) =>
+    await page.route(`**${API_BASE}/devices/pairing/pin/regenerate`, (route) =>
       route.request().method() === "POST"
         ? route.fulfill({ status: 500, body: "unavailable" })
         : route.fallback(),
@@ -104,7 +105,7 @@ test("external control binds All and a selected interface, then returns to local
       animations: "disabled",
       path: testInfo.outputPath("remote-access-pin-error.png"),
     });
-    await page.unroute("**/api/pairing/pin");
+    await page.unroute(`**${API_BASE}/devices/pairing/pin/regenerate`);
     await section.getByRole("button", { name: "New PIN" }).click();
     await expect(pinError).toHaveCount(0);
     await expect(pin).not.toHaveText(currentPin ?? "");

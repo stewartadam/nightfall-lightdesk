@@ -71,8 +71,10 @@ pub struct RemotePairingPin {
     pub pin: String,
 }
 
-/// Endpoint a device uses to learn whether it must pair and to submit the PIN.
-pub(crate) const PAIRING_PATH: &str = "/api/pairing";
+/// Unpaired callers can discover whether a PIN is required.
+pub(crate) const PAIRING_STATUS: &str = "/devices/pairing/status";
+/// Exchange a PIN for a temporary cookie, including during backup bootstrap.
+pub const PAIRING_AUTHORIZE: &str = "/devices/pairing/authorize";
 
 /// Prefix of routes any device on the network may read without pairing. They report facts
 /// other Nightfall hosts need before pairing, such as a backup's role, and never control the
@@ -80,7 +82,9 @@ pub(crate) const PAIRING_PATH: &str = "/api/pairing";
 pub const PUBLIC_API_PREFIX: &str = "/api/public/";
 
 /// Loopback-only endpoint that shows or regenerates the PIN for the operator.
-pub(crate) const PAIRING_PIN_PATH: &str = "/api/pairing/pin";
+pub(crate) const PAIRING_PIN_PATH: &str = "/devices/pairing/pin";
+/// Rotate the PIN and terminate paired device sessions.
+pub(crate) const REGENERATE_PIN: &str = "/devices/pairing/pin/regenerate";
 
 /// Misses allowed from one address before it has to wait between attempts.
 const FREE_ATTEMPTS: u32 = 5;
@@ -278,15 +282,16 @@ enum Access {
 fn access(method: &Method, path: &str) -> Access {
     if let Some(route) = path.strip_prefix(crate::routes::API_BASE) {
         return match (method, route) {
-            (&Method::GET, "/devices/pairing/status" | "/failover/status")
-            | (&Method::POST, "/devices/pairing/authorize") => Access::Public,
+            (&Method::GET, PAIRING_STATUS | "/failover/status")
+            | (&Method::POST, PAIRING_AUTHORIZE) => Access::Public,
             (&Method::POST, "/failover/step-down" | "/failover/unpair") => Access::Peer,
-            (&Method::GET | &Method::HEAD, "/devices/pairing/pin")
-            | (&Method::POST, "/devices/pairing/pin/regenerate") => Access::Local,
+            (&Method::GET | &Method::HEAD, PAIRING_PIN_PATH) | (&Method::POST, REGENERATE_PIN) => {
+                Access::Local
+            }
             _ => Access::Paired,
         };
     }
-    if path == PAIRING_PATH || path.starts_with(PUBLIC_API_PREFIX) {
+    if path.starts_with(PUBLIC_API_PREFIX) {
         return Access::Public;
     }
     if path == "/ws" || path.starts_with("/ws/") || path == "/api" || path.starts_with("/api/") {
@@ -296,19 +301,27 @@ fn access(method: &Method, path: &str) -> Access {
     }
 }
 
-/// Device authentication failures reported by the pairing gate.
+/// Device authentication and PIN management failures.
 #[typeshare::typeshare]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum PairingProblemCode {
     #[serde(rename = "pairing_required")]
     Required,
+    #[serde(rename = "pairing.incorrect_pin")]
+    IncorrectPin,
+    #[serde(rename = "pairing.rate_limited")]
+    RateLimited,
+    #[serde(rename = "pairing.local_only")]
+    LocalOnly,
 }
 
 impl crate::problem::ProblemCode for PairingProblemCode {
     /// Pair each public code with its only valid HTTP status.
     fn status(&self) -> StatusCode {
         match self {
-            Self::Required => StatusCode::UNAUTHORIZED,
+            Self::Required | Self::IncorrectPin => StatusCode::UNAUTHORIZED,
+            Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
+            Self::LocalOnly => StatusCode::FORBIDDEN,
         }
     }
 }
@@ -352,13 +365,17 @@ pub(crate) async fn pairing_status(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     uri: Uri,
     headers: HeaderMap,
-) -> Json<RemotePairingStatus> {
+) -> Response {
     let required = !is_local_client(Some(peer), &headers, &uri);
     let paired = !required
         || state
             .pairing
             .token_valid(state.pairing.token_from(&headers).as_deref());
-    Json(RemotePairingStatus { required, paired })
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(RemotePairingStatus { required, paired }),
+    )
+        .into_response()
 }
 
 /// Checks a submitted PIN and, when it matches, stores a session token in the browser.
@@ -375,20 +392,26 @@ pub(crate) async fn submit_pairing_pin(
             tracing::info!(%peer, "Remote device paired");
             (
                 StatusCode::NO_CONTENT,
-                [(header::SET_COOKIE, state.pairing.cookie(&token))],
+                [
+                    (header::SET_COOKIE, state.pairing.cookie(&token)),
+                    (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+                ],
             )
                 .into_response()
         }
         PairingOutcome::Incorrect => {
             tracing::debug!(%peer, "Remote pairing PIN rejected");
-            (StatusCode::UNAUTHORIZED, "Incorrect PIN.").into_response()
+            crate::problem::ApiProblem::new(PairingProblemCode::IncorrectPin, "Incorrect PIN.")
+                .into_response()
         }
         PairingOutcome::RateLimited(wait) => {
             let seconds = wait.as_secs_f64().ceil() as u64;
             (
-                StatusCode::TOO_MANY_REQUESTS,
                 [(header::RETRY_AFTER, HeaderValue::from(seconds))],
-                format!("Too many incorrect PINs. Try again in {seconds} s."),
+                crate::problem::ApiProblem::new(
+                    PairingProblemCode::RateLimited,
+                    format!("Too many incorrect PINs. Try again in {seconds} s."),
+                ),
             )
                 .into_response()
         }
@@ -405,10 +428,7 @@ pub(crate) async fn show_pairing_pin(
     if !is_local_client(Some(peer), &headers, &uri) {
         return operator_only();
     }
-    Json(RemotePairingPin {
-        pin: state.pairing.pin(),
-    })
-    .into_response()
+    pin_response(state.pairing.pin()).into_response()
 }
 
 /// Replaces the PIN and disconnects every paired device; other devices are refused.
@@ -424,16 +444,25 @@ pub(crate) async fn regenerate_pairing_pin(
     let pin = state.pairing.regenerate();
     crate::websocket::disconnect_remote_clients(&state.clients);
     tracing::info!("Remote pairing PIN regenerated; paired devices signed out");
-    Json(RemotePairingPin { pin }).into_response()
+    pin_response(pin)
+}
+
+/// Keep the operator's PIN out of HTTP caches on both display and rotation.
+fn pin_response(pin: String) -> Response {
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(RemotePairingPin { pin }),
+    )
+        .into_response()
 }
 
 /// Response for PIN management attempted from another device.
 fn operator_only() -> Response {
-    (
-        StatusCode::FORBIDDEN,
+    crate::problem::ApiProblem::new(
+        PairingProblemCode::LocalOnly,
         "The pairing PIN can only be managed on the computer running Nightfall.",
     )
-        .into_response()
+    .into_response()
 }
 
 #[cfg(test)]
@@ -583,7 +612,7 @@ mod tests {
     /// Only backend routes other than the pairing endpoint and public routes are gated.
     #[test]
     fn gate_covers_backend_routes_only() {
-        for path in ["/ws", "/api/showfiles", "/api", PAIRING_PIN_PATH] {
+        for path in ["/ws", "/api/showfiles", "/api", "/api/pairing"] {
             assert_eq!(access(&Method::GET, path), Access::Paired, "{path}");
         }
         for path in [
@@ -591,7 +620,6 @@ mod tests {
             "/index.html",
             "/assets/index-abc.js",
             "/cues",
-            PAIRING_PATH,
             "/api/public/backup/status",
         ] {
             assert_eq!(access(&Method::GET, path), Access::Public, "{path}");

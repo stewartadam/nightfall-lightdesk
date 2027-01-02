@@ -58,7 +58,7 @@ pub(crate) const PEER_CHECK_INTERVAL: Duration = Duration::from_secs(2);
 /// would misread, what this build sends. That includes renaming a field of a forwarded command or
 /// of a crate's live state. Hosts with different numbers refuse to pair. The showfile schema
 /// travels beside it in [`PairProtocol`], so a schema change needs no new number.
-pub const PAIR_PROTOCOL_VERSION: u32 = 3;
+pub const PAIR_PROTOCOL_VERSION: u32 = 4;
 
 /// What two hosts must have in common to work as a pair.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
