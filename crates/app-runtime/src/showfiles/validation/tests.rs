@@ -304,6 +304,7 @@ fn show_with_only_an_unreadable_save_is_listed() {
     assert_eq!(listed[0].name, "Tour");
     assert!(listed[0].has_saved_snapshot);
 
+    let show = std::path::PathBuf::from(&listed[0].path);
     let validation = validate_show(&show, &ValidationTarget::Latest, |_, _| {
         ControlFlow::Continue(())
     })

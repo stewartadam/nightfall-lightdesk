@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import {
+  libraryShowSync,
   readSavedShowfileJsonSync,
   showfileHasSaveSync,
 } from "../../scripts/showfile-storage.mjs";
@@ -47,11 +48,7 @@ async function verifyIsolatedBackendSlot(
   backendSlot: BackendSlot,
   testId: string,
 ) {
-  const defaultShowfileDir = join(
-    backendSlot.dataDir,
-    "shows",
-    "default.nightfall-show",
-  );
+  const defaultShowfileDir = libraryShowSync(backendSlot.dataDir, "default");
   await expect.poll(() => showfileHasSaveSync(defaultShowfileDir)).toBe(true);
   const settings = JSON.parse(
     readSavedShowfileJsonSync(defaultShowfileDir),

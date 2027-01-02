@@ -17,7 +17,7 @@ test("incomplete seeds bootstrap the sample show", () => {
     sampleDataBootstrapEnvironment({ seedDataAvailable: false }),
     {
       NIGHTFALL_SAMPLE_DATA: "1",
-      NIGHTFALL_STARTUP_CMDS: "save sample; save default",
+      NIGHTFALL_STARTUP_CMDS: "save default; save sample",
     },
   );
 });

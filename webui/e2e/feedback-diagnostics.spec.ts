@@ -15,6 +15,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import type { LogLevel } from "loglayer";
+import { libraryShowSync } from "../../scripts/showfile-storage.mjs";
 import { prepareFreshBackendShowfile } from "./backend-showfile";
 import { installDiagnosticNativeMock } from "./diagnostics-native";
 import { expect, test } from "./playwright-fixtures";
@@ -297,9 +298,7 @@ test("downloads browser diagnostics with selected showfile references", async ({
   expect(created.outcome.type).toBe("Succeeded");
   await waitForDockviewApp(page);
   const source = join(
-    backendSlot.dataDir,
-    "shows",
-    "browser-diagnostics.nightfall-show",
+    libraryShowSync(backendSlot.dataDir, "browser-diagnostics"),
     "draft",
   );
   writeFileSync(join(source, "extra.txt"), "local diagnostic reference");

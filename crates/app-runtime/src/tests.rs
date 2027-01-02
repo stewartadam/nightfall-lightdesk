@@ -101,7 +101,7 @@ fn normalize_command_input_trims_values() {
 }
 
 /// Verifies semicolon- and line-separated startup input saves every named showfile, as the
-/// Playwright sample-data bootstrap relies on `save sample; save default` and piped stdin
+/// Playwright sample-data bootstrap relies on `save default; save sample` and piped stdin
 /// keeps one command per line.
 #[tokio::test]
 async fn startup_commands_run_each_semicolon_and_line_separated_statement() {
@@ -122,24 +122,18 @@ async fn startup_commands_run_each_semicolon_and_line_separated_statement() {
     queue_startup_command(
         &mut app,
         "test",
-        "save sample; save default\nsave piped".to_owned(),
+        "save default; save sample\nsave piped".to_owned(),
     );
     for _ in 0..10 {
         app.update();
     }
 
     for name in ["sample", "default", "piped"] {
+        let show = crate::showfiles::test_show_path(name).unwrap();
         assert!(
-            root.path()
-                .join("shows")
-                .join(format!("{name}.nightfall-show/revisions"))
-                .is_dir(),
+            show.join("revisions").is_dir(),
             "startup statement `save {name}` should write its showfile"
         );
-        let show = root
-            .path()
-            .join("shows")
-            .join(format!("{name}.nightfall-show"));
         let history = nightfall_showfile_storage::ShowStorage::open(&show).unwrap();
         let (_, manifest) = history.newest().unwrap();
         for asset in crate::sample_data::SAMPLE_AUDIO {
@@ -630,27 +624,24 @@ fn world_factory_named_empty_bootstrap_persists_initial_draft() {
 
     assert_eq!(lifecycle_state(&app), AppState::Ready);
     assert!(
-        root.path()
-            .join("shows")
-            .join("test2.nightfall-show")
+        crate::showfiles::test_show_path("test2")
+            .unwrap()
             .join("draft")
             .join("showfile.json.gz")
             .is_file(),
         "expected initial draft snapshot for named showfile"
     );
     assert!(
-        root.path()
-            .join("shows")
-            .join("test2.nightfall-show")
+        crate::showfiles::test_show_path("test2")
+            .unwrap()
             .join("draft")
             .join("manifest.json")
             .is_file(),
         "expected initial draft manifest for named showfile"
     );
     let saves = std::fs::read_dir(
-        root.path()
-            .join("shows")
-            .join("test2.nightfall-show")
+        crate::showfiles::test_show_path("test2")
+            .unwrap()
             .join("revisions"),
     )
     .expect("a new show has a folder for its saves");
@@ -674,10 +665,8 @@ async fn last_client_disconnect_saves_dirty_draft() {
             showfile_name: Some("tour".to_string()),
         })
         .expect("named empty world factory build");
-    let draft_snapshot = root
-        .path()
-        .join("shows")
-        .join("tour.nightfall-show")
+    let draft_snapshot = crate::showfiles::test_show_path("tour")
+        .unwrap()
         .join("draft")
         .join("showfile.json.gz");
     let initial_draft = std::fs::read(&draft_snapshot).expect("read initial draft");
@@ -735,10 +724,8 @@ async fn world_swap_saves_the_outgoing_show_draft() {
             showfile_name: Some("tour".to_string()),
         })
         .expect("named empty world factory build");
-    let draft_snapshot = root
-        .path()
-        .join("shows")
-        .join("tour.nightfall-show")
+    let draft_snapshot = crate::showfiles::test_show_path("tour")
+        .unwrap()
         .join("draft")
         .join("showfile.json.gz");
     let initial_draft = std::fs::read(&draft_snapshot).expect("read initial draft");
@@ -795,10 +782,8 @@ async fn world_swap_records_a_failed_outgoing_draft_save() {
             "unsaved",
             nightfall::prelude::VariableValue::String("lost".to_string()),
         );
-    let draft = root
-        .path()
-        .join("shows")
-        .join("tour.nightfall-show")
+    let draft = crate::showfiles::test_show_path("tour")
+        .unwrap()
         .join("draft");
     std::fs::remove_dir_all(&draft).expect("remove draft folder");
     std::fs::write(&draft, b"not a folder").expect("block draft folder");
@@ -1984,10 +1969,9 @@ fn startup_world_leaves_the_default_show_draft_alone() {
         .expect("create default sample show");
     crate::world_factory::persist_pending_sample_draft(&mut app).expect("persist sample draft");
     drop(app);
-    let draft = root
-        .path()
-        .join("shows")
-        .join("default.nightfall-show/draft");
+    let draft = crate::showfiles::test_show_path("default")
+        .unwrap()
+        .join("draft");
     let fixture_count = crate::showfiles::read_showfile_snapshot_from_path(&draft)
         .expect("decode default draft")
         .fixtures
@@ -2049,10 +2033,9 @@ fn named_sample_show_is_standalone_and_recoverable() {
             .iter(app.world())
             .all(|generator| !generator.state.is_active)
     );
-    let draft = root
-        .path()
-        .join("shows")
-        .join("Sample Tour.nightfall-show/draft");
+    let draft = crate::showfiles::test_show_path("Sample Tour")
+        .unwrap()
+        .join("draft");
     let snapshot =
         crate::showfiles::read_showfile_snapshot_from_path(&draft).expect("decode sample draft");
     assert!(!snapshot.fixtures.is_empty());
@@ -2204,9 +2187,8 @@ fn named_sample_show_is_standalone_and_recoverable() {
         );
     }
     let saves = std::fs::read_dir(
-        root.path()
-            .join("shows")
-            .join("Sample Tour.nightfall-show")
+        crate::showfiles::test_show_path("Sample Tour")
+            .unwrap()
             .join("revisions"),
     )
     .expect("a new show has a folder for its saves");
@@ -2286,19 +2268,12 @@ fn unnamed_sample_show_installs_bundled_audio_before_runtime() {
             showfile_name: None,
         })
         .expect("in-memory sample world");
-    assert!(
-        !root
-            .path()
-            .join("shows")
-            .join("default.nightfall-show/draft")
-            .exists()
-    );
+    assert!(crate::showfiles::test_show_path("default").is_err());
     crate::world_factory::persist_pending_sample_draft(&mut app)
         .expect("install runtime sample assets");
-    let draft = root
-        .path()
-        .join("shows")
-        .join("default.nightfall-show/draft");
+    let draft = crate::showfiles::test_show_path("default")
+        .unwrap()
+        .join("draft");
     assert!(draft.join("showfile.json.gz").is_file());
     for asset in crate::sample_data::SAMPLE_AUDIO {
         assert_eq!(
@@ -2349,10 +2324,9 @@ fn sample_audio_resources_can_change_without_recompilation() {
             .unwrap();
     }
     for name in ["First", "Second"] {
-        let draft = root
-            .path()
-            .join("shows")
-            .join(format!("{name}.nightfall-show/draft"));
+        let draft = crate::showfiles::test_show_path(name)
+            .unwrap()
+            .join("draft");
         let files = ShowAssets::at(&draft);
         for asset in crate::sample_data::SAMPLE_AUDIO {
             assert_eq!(
@@ -2373,13 +2347,7 @@ fn sample_audio_resources_can_change_without_recompilation() {
             })
             .is_err()
     );
-    assert!(
-        !root
-            .path()
-            .join("shows")
-            .join("Pointer.nightfall-show/draft")
-            .exists()
-    );
+    assert!(crate::showfiles::test_show_path("Pointer").is_err());
     std::fs::remove_dir_all(&audio).unwrap();
     assert!(
         factory
@@ -2388,13 +2356,7 @@ fn sample_audio_resources_can_change_without_recompilation() {
             })
             .is_err()
     );
-    assert!(
-        !root
-            .path()
-            .join("shows")
-            .join("Missing.nightfall-show/draft")
-            .exists()
-    );
+    assert!(crate::showfiles::test_show_path("Missing").is_err());
     let _ = factory
         .build(WorldBootstrap::Empty {
             showfile_name: Some("Empty".into()),
@@ -2403,7 +2365,9 @@ fn sample_audio_resources_can_change_without_recompilation() {
     let _ = factory
         .build(WorldBootstrap::Showfile {
             name: Some("First".into()),
-            source: root.path().join("shows").join("First.nightfall-show/draft"),
+            source: crate::showfiles::test_show_path("First")
+                .unwrap()
+                .join("draft"),
         })
         .unwrap();
     nightfall::clear_active_show_data_dir();

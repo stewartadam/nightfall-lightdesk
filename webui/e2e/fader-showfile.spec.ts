@@ -9,7 +9,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { showfileRevisionsSync } from "../../scripts/showfile-storage.mjs";
+import {
+  libraryShowSync,
+  showfileRevisionsSync,
+} from "../../scripts/showfile-storage.mjs";
 import { prepareFreshBackendShowfile } from "./backend-showfile";
 import { expect, type Page, test } from "./playwright-fixtures";
 import { waitForDockviewApp } from "./showfile-startup";
@@ -120,10 +123,9 @@ test("fader assignments survive saving and loading a showfile", async ({
     }),
   );
   expect(saved.outcome.type).toBe("Succeeded");
-  const savedDirectory = join(
+  const savedDirectory = libraryShowSync(
     backendSlot.dataDir,
-    "shows",
-    "fader-roundtrip.nightfall-show",
+    "fader-roundtrip",
   );
   const newestSave = showfileRevisionsSync(savedDirectory).at(-1)!;
   const compressed = readFileSync(join(newestSave.dir, "showfile.json.gz"));

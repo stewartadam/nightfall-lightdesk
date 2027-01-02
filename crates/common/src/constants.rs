@@ -8,7 +8,8 @@
 
 pub const APP_LOG_FILE_NAME: &str = "nightfall.log";
 
-pub static SHOW_DATA_DIR: &str = "default.nightfall-show";
+/// Scratch files for a world without a mounted show. This folder is outside discovery.
+pub static SHOW_DATA_DIR: &str = ".unmounted";
 
 /// Folder under the data directory that holds this computer's own showfiles, with their drafts,
 /// backups and trash.

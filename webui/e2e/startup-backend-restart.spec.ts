@@ -14,6 +14,7 @@ import {
   startPlaywrightTestBackend,
   stopPlaywrightTestBackend,
 } from "../../scripts/playwright-backend-pool.mjs";
+import { libraryShowSync } from "../../scripts/showfile-storage.mjs";
 import { expect, test } from "./playwright-fixtures";
 import {
   openStartupShowfileIfPrompted,
@@ -56,8 +57,16 @@ test("reveals the dock after reopening a showfile on a restarted backend", async
       command: actions.saveNamedShowfileCommand(name),
     });
   }, SHOWFILE_NAME);
-  const saved = join(backendSlot.dataDir, "shows", SHOWFILE_FOLDER);
-  await expect.poll(() => existsSync(saved)).toBe(true);
+  await expect
+    .poll(() => {
+      try {
+        return existsSync(libraryShowSync(backendSlot.dataDir, SHOWFILE_NAME));
+      } catch {
+        return false;
+      }
+    })
+    .toBe(true);
+  const saved = libraryShowSync(backendSlot.dataDir, SHOWFILE_NAME);
   const stash = await mkdtemp(join(tmpdir(), "nightfall-restart-"));
   await cp(saved, join(stash, SHOWFILE_FOLDER), { recursive: true });
 

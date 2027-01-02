@@ -8,7 +8,10 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { showfileRevisionsSync } from "../../scripts/showfile-storage.mjs";
+import {
+  libraryShowSync,
+  showfileRevisionsSync,
+} from "../../scripts/showfile-storage.mjs";
 import { expect, test } from "./playwright-fixtures";
 
 const SHOWFILE_FIXTURE_PATH =
@@ -79,11 +82,7 @@ test("startup converts shows of an earlier version after asking", async ({
   ).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("converted.png") });
 
-  const showDir = join(
-    backendSlot.dataDir,
-    "shows",
-    `${SHOW_NAME}.nightfall-show`,
-  );
+  const showDir = libraryShowSync(backendSlot.dataDir, SHOW_NAME);
   expect(showfileRevisionsSync(showDir)).toHaveLength(2);
   expect(existsSync(join(showDir, "draft", "showfile.json"))).toBe(true);
   expect(existsSync(join(backendSlot.dataDir, "backups"))).toBe(false);

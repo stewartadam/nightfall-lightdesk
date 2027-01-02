@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  libraryShowSync,
   readShowfileJsonSync,
   savedShowfileAssetPathSync,
 } from "../../scripts/showfile-storage.mjs";
@@ -53,9 +54,7 @@ test("new show optionally includes standalone sample data", async ({
   const snapshot = JSON.parse(
     readShowfileJsonSync(
       join(
-        backendSlot.dataDir,
-        "shows",
-        "Sample Tour.nightfall-show",
+        libraryShowSync(backendSlot.dataDir, "Sample Tour"),
         "draft",
         "showfile.json",
       ),
@@ -90,7 +89,7 @@ test("new show optionally includes standalone sample data", async ({
         audioPath.split("/").at(-1)!,
       ),
     );
-    const show = join(backendSlot.dataDir, "shows/Sample Tour.nightfall-show");
+    const show = libraryShowSync(backendSlot.dataDir, "Sample Tour");
     const { assets: draftFiles } = JSON.parse(
       readFileSync(join(show, "draft/manifest.json"), "utf8"),
     );
@@ -211,6 +210,8 @@ test("new show optionally includes standalone sample data", async ({
         params: { initialTimelineUid: uid },
         position: { referencePanel: "panel-Visualizer", direction: "within" },
       });
+      // Keep the beatgrid controls visible outside the compact toolbar's overflow menu.
+      api.getPanel(panelId)?.api.maximize();
       api.getPanel(panelId)?.focus();
     }, timeline.identifiers.uid);
     await expect(
@@ -239,11 +240,7 @@ test("new show optionally includes standalone sample data", async ({
   );
   expect(saveResult.outcome.type).toBe("Succeeded");
   // The open draft reads its assets from the saved show's stored files.
-  const savedShow = join(
-    backendSlot.dataDir,
-    "shows",
-    "Sample Tour.nightfall-show",
-  );
+  const savedShow = libraryShowSync(backendSlot.dataDir, "Sample Tour");
   for (const timeline of snapshot.timelines) {
     const response = await page.request.get(
       `/api/showfiles/current/${timeline.audio_path}`,
@@ -269,9 +266,7 @@ test("new show optionally includes standalone sample data", async ({
   await expect(samples).not.toBeChecked();
   const originalDraft = readShowfileJsonSync(
     join(
-      backendSlot.dataDir,
-      "shows",
-      "Sample Tour.nightfall-show",
+      libraryShowSync(backendSlot.dataDir, "Sample Tour"),
       "draft",
       "showfile.json",
     ),
@@ -297,9 +292,7 @@ test("new show optionally includes standalone sample data", async ({
   expect(
     readShowfileJsonSync(
       join(
-        backendSlot.dataDir,
-        "shows",
-        "Sample Tour.nightfall-show",
+        libraryShowSync(backendSlot.dataDir, "Sample Tour"),
         "draft",
         "showfile.json",
       ),
@@ -324,9 +317,7 @@ test("new show optionally includes standalone sample data", async ({
   const empty = JSON.parse(
     readShowfileJsonSync(
       join(
-        backendSlot.dataDir,
-        "shows",
-        "Empty Tour.nightfall-show",
+        libraryShowSync(backendSlot.dataDir, "Empty Tour"),
         "draft",
         "showfile.json",
       ),

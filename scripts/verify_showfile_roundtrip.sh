@@ -47,7 +47,8 @@ else
           ;;
       esac
     fi
-    show_dir="${data_dir}/shows/default.nightfall-show"
+    default_id=$(jq -er '.default' "${data_dir}/shows/library.json")
+    show_dir="${data_dir}/shows/${default_id}.nightfall-show"
   fi
 
   # Compare the newest save with the one before it. Each save is a folder in revisions/ whose

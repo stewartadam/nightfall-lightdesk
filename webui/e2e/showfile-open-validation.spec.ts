@@ -9,6 +9,7 @@
 import { mkdirSync, readFileSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  createLibraryShowSync,
   showfileRevisionsSync,
   writeShowfileRevisionSync,
 } from "../../scripts/showfile-storage.mjs";
@@ -21,11 +22,6 @@ const SHOWFILE_FIXTURE_PATH =
 const OPEN_SHOW_NAME = "Main Stage";
 
 test.setTimeout(90_000);
-
-/** Returns the folder of a show under the backend data root. */
-function showDir(dataRoot: string, name: string): string {
-  return join(dataRoot, "shows", `${name}.nightfall-show`);
-}
 
 /** Starts the app on a fresh show saved as "Main Stage", so messages can name the open show. */
 async function openAppOnMainStage(page: Page, backendPort: number) {
@@ -72,7 +68,7 @@ test("a damaged latest save offers the earlier save", async ({
   backendSlot,
   page,
 }) => {
-  const tour = showDir(backendSlot.dataDir, "Tour");
+  const tour = createLibraryShowSync(backendSlot.dataDir, "Tour");
   const snapshot = readFileSync(SHOWFILE_FIXTURE_PATH, "utf8");
   writeShowfileRevisionSync(tour, snapshot);
   writeShowfileRevisionSync(tour, snapshot);
@@ -127,7 +123,7 @@ test("an unreadable latest save is not skipped silently", async ({
   backendSlot,
   page,
 }) => {
-  const arena = showDir(backendSlot.dataDir, "Arena");
+  const arena = createLibraryShowSync(backendSlot.dataDir, "Arena");
   const snapshot = readFileSync(SHOWFILE_FIXTURE_PATH, "utf8");
   writeShowfileRevisionSync(arena, snapshot);
   writeShowfileRevisionSync(arena, snapshot);
@@ -165,7 +161,7 @@ test("a missing file is listed and the show can open anyway", async ({
   backendSlot,
   page,
 }) => {
-  const club = showDir(backendSlot.dataDir, "Club");
+  const club = createLibraryShowSync(backendSlot.dataDir, "Club");
   writeShowfileRevisionSync(club, readFileSync(SHOWFILE_FIXTURE_PATH, "utf8"), {
     "timeline-audio/intro.mp3": {
       file: "intro-0a1b2c3d.mp3",
@@ -207,7 +203,7 @@ test("a missing file is listed and the show can open anyway", async ({
 
 /** Writes the show Festival with one audio file of `bytes`, so that validating it takes a while. */
 function writeShowWithLargeAudio(dataRoot: string, bytes: number) {
-  const festival = showDir(dataRoot, "Festival");
+  const festival = createLibraryShowSync(dataRoot, "Festival");
   // A sparse file takes no disk space and still has to be read in full.
   mkdirSync(join(festival, "assets", "audio"), { recursive: true });
   const stored = join(festival, "assets", "audio", "set-0a1b2c3d.wav");

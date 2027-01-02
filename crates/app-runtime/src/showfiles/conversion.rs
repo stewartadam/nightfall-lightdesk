@@ -41,8 +41,7 @@ use super::{
     paths::{
         SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME, SHOWFILE_FOLDER_EXTENSION,
         SHOWFILE_SNAPSHOT_FILENAME, SHOWFILE_TRASH_DIR, draft_dir_in_show,
-        free_showfile_name_in_root, showfile_folder_name, showfile_name_stem,
-        showfile_snapshot_path_in_dir,
+        free_showfile_name_in_root, showfile_name_stem, showfile_snapshot_path_in_dir,
     },
     trash,
 };
@@ -510,43 +509,28 @@ fn stage_show(old_root: &Path, show: &OldShow, shows_root: &Path) -> Result<Path
 /// is free, otherwise the next free numbered name.
 fn publish_staged_show(shows_root: &Path, staging: &Path, name: &str) -> Result<String, String> {
     let final_name = free_showfile_name_in_root(shows_root, name)?;
-    let destination = shows_root.join(showfile_folder_name(Some(&final_name))?);
-    std::fs::rename(staging, &destination).map_err(|error| {
-        format!(
-            "Cannot move {} to {}: {error}",
-            staging.display(),
-            destination.display()
-        )
-    })?;
+    let destination =
+        super::library::Library::open(shows_root)?.publish(staging, &final_name, None)?;
     let _ = std::fs::remove_file(destination.join(STAGED_MARKER));
     Ok(final_name)
 }
 
-/// Convert one show of the earlier layout into the show folder `destination`, which must not
-/// exist yet. The show's old folders below `old_root` stay as they are.
+/// Convert an earlier show into the library under a free display name, leaving the original intact.
 pub(super) fn convert_old_show(
     old_root: &Path,
     show: &OldShow,
-    destination: &Path,
+    shows_root: &Path,
+    name: &str,
 ) -> Result<(), String> {
-    let shows_root = destination
-        .parent()
-        .ok_or_else(|| format!("{} has no parent folder", destination.display()))?;
     let _converting = CONVERTING
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     // A staging folder with this name belongs to another conversion of a show with this name.
     let _ = std::fs::remove_dir_all(staging_dir(shows_root, &show.name));
     let staging = stage_show(old_root, show, shows_root)?;
-    let published = std::fs::rename(&staging, destination).map_err(|error| {
-        format!(
-            "Cannot move {} to {}: {error}",
-            staging.display(),
-            destination.display()
-        )
-    });
+    let published = super::library::Library::open(shows_root)?.publish(&staging, name, None);
     match published {
-        Ok(()) => {
+        Ok(destination) => {
             let _ = std::fs::remove_file(destination.join(STAGED_MARKER));
             Ok(())
         }

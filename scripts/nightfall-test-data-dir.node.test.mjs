@@ -26,6 +26,8 @@ import {
   sanitizePlaywrightShowfile,
 } from "./nightfall-test-data-dir.mjs";
 import {
+  createLibraryShowSync,
+  libraryShowSync,
   readSavedShowfileJsonSync,
   showfileRevisionsSync,
   writeShowfileRevisionSync,
@@ -56,6 +58,40 @@ const SEED_SHOW_JSON = JSON.stringify({
     network_output_enabled: true,
     usb_output_enabled: true,
   },
+});
+
+/** UUID seed folders keep the same identities across sanitized and per-test clones. */
+test("Playwright copies migrated shows and their default selection", () => {
+  const root = mkdtempSync(join(tmpdir(), "nightfall-seed-id-"));
+  try {
+    mkdirSync(join(root, "shows"));
+    const seed = readFileSync(REPOSITORY_SEED_SHOWFILE, "utf8");
+    for (const name of ["default", "sample", "other"])
+      writeShowfileRevisionSync(createLibraryShowSync(root, name), seed);
+    const { id } = JSON.parse(
+      readFileSync(
+        join(libraryShowSync(root, "default"), "manifest.json"),
+        "utf8",
+      ),
+    );
+    writeFileSync(
+      join(root, "shows", "library.json"),
+      JSON.stringify({ format_version: 1, default: id }),
+    );
+    const { runDataDir } = preparePlaywrightDataDir(root);
+    try {
+      assert.equal(playwrightSeedDataAvailable(runDataDir), true);
+      assert.equal(
+        libraryShowSync(runDataDir, "default"),
+        join(runDataDir, "shows", `${id}.nightfall-show`),
+      );
+      assert.throws(() => libraryShowSync(runDataDir, "other"));
+    } finally {
+      rmSync(runDataDir, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 /** Writes a small file beneath the requested seed directory. */

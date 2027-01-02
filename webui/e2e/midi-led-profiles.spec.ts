@@ -6,8 +6,10 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { join } from "node:path";
-import { saveEditedShowfileSync } from "../../scripts/showfile-storage.mjs";
+import {
+  libraryShowSync,
+  saveEditedShowfileSync,
+} from "../../scripts/showfile-storage.mjs";
 import {
   globalMaster,
   makeGlobalMasterToggle,
@@ -44,7 +46,7 @@ async function saveLaunchpadDevice(page: Page, dataDir: string): Promise<void> {
     name,
   );
   expect(saved.outcome.type).toBe("Succeeded");
-  const show = join(dataDir, "shows", `${name}.nightfall-show`);
+  const show = libraryShowSync(dataDir, name);
   saveEditedShowfileSync(show, (showfile: any) => {
     showfile.midi_devices = [{ id: LAUNCHPAD_ID, model: LAUNCHPAD, number: 1 }];
   });
