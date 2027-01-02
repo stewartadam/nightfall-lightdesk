@@ -43,9 +43,6 @@ pub mod prelude {
     };
 }
 
-/// Primary route that pairs a device with its PIN.
-pub const PAIRING_PATH: &str = "/api/pairing";
-
 /// Primary route that reports the revision of its live show.
 pub const SHOWFILE_REVISION_PATH: &str = "/api/showfiles/current/revision";
 
