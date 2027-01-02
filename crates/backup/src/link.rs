@@ -33,8 +33,8 @@ use tokio::sync::watch;
 
 use crate::{
     BackupLinkStatus, EXPORT_SOURCE_HEADER, EXPORT_SOURCE_LIVE, FORWARDED_COMMANDS_PATH,
-    LIVE_STATE_PATH, LIVE_STATE_WAIT_HEADER, PAIRING_PATH, SHOWFILE_EXPORT_PATH,
-    SHOWFILE_REVISION_PATH, ShowfileRevision,
+    LIVE_STATE_PATH, LIVE_STATE_WAIT_HEADER, SHOWFILE_EXPORT_PATH, SHOWFILE_REVISION_PATH,
+    ShowfileRevision,
     failover::{
         self, BACKUP_PORT_HEADER, HEARTBEAT_INTERVAL, HOST_STATUS_PATH, HostStatus,
         PAIR_PROTOCOL_HEADER, PEER_CHECK_INTERVAL, STATUS_TIMEOUT, own_protocol,
@@ -1342,7 +1342,10 @@ async fn pair(
     pin: &str,
 ) -> Result<String, LinkError> {
     let response = client
-        .post(format!("{base}{PAIRING_PATH}"))
+        .post(format!(
+            "{base}{}",
+            nightfall_websocket::routes::api_path(nightfall_websocket::PAIRING_AUTHORIZE)
+        ))
         .header(header::CONTENT_TYPE, "application/json")
         .body(serde_json::json!({ "pin": pin }).to_string())
         .send()
@@ -1350,7 +1353,7 @@ async fn pair(
         .map_err(|error| LinkError::from_request(&error))?;
     let status = response.status();
     if status == StatusCode::UNAUTHORIZED || status == StatusCode::TOO_MANY_REQUESTS {
-        let message = response.text().await.unwrap_or_default();
+        let message = problem_detail(response).await;
         return Err(LinkError::Unauthorized(non_empty_or(
             message,
             "The primary rejected the pairing PIN.",
@@ -1369,6 +1372,18 @@ async fn pair(
         .filter_map(|value| value.to_str().ok())
         .find_map(|value| cookie_value(value, &cookie_name))
         .ok_or_else(|| LinkError::Failed("The primary did not return a pairing token.".into()))
+}
+
+/// Show only the public detail of a versioned error, never the raw response body.
+async fn problem_detail(response: reqwest::Response) -> String {
+    #[derive(serde::Deserialize)]
+    struct Problem {
+        detail: String,
+    }
+    let body = response.bytes().await.unwrap_or_default();
+    serde_json::from_slice::<Problem>(&body)
+        .map(|problem| problem.detail)
+        .unwrap_or_default()
 }
 
 /// Extracts a cookie's value from one `Set-Cookie` header.
