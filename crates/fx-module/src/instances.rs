@@ -164,7 +164,7 @@ pub fn evaluate_fx_module(
     clip_bindings: Res<FxModuleClipBindings>,
     mut attachments: MessageWriter<EventEnvelope<ClipInstanceAttachment>>,
     mut notifications: MessageWriter<NotificationEnvelope<FxModuleRuntimeNotification>>,
-    existing_layers: Query<(Option<&Layer>, Option<&ReleaseMarker>), With<ActiveFxModuleLayer>>,
+    existing_layers: Query<&Layer, With<ActiveFxModuleLayer>>,
     mut instance_clocks: Query<&mut InstanceClock>,
 ) {
     let active_ids: Vec<u32> = active_fx_module_ids.0.iter().copied().collect();
@@ -285,8 +285,6 @@ pub fn evaluate_fx_module(
             }
         }
 
-        let existing_layer = existing_layers.get(state.layer_entity).ok();
-
         for binding in clip_bindings.0.values() {
             if binding.fx_module_id == fx_module_id {
                 let mut entity_commands = commands.entity(state.layer_entity);
@@ -398,10 +396,8 @@ pub fn evaluate_fx_module(
             &fixture_data_provider,
             FX_MODULE_PLAYBACK_PRIORITY,
         );
-        if !recreated {
-            if let Some((Some(existing_layer), _)) = existing_layer {
-                layer.activation_time = existing_layer.activation_time;
-            }
+        if !recreated && let Ok(existing_layer) = existing_layers.get(state.layer_entity) {
+            layer.activation_time = existing_layer.activation_time;
         }
 
         let marker = ObjectRefMarker(ObjectRef::ByUid {
@@ -409,7 +405,6 @@ pub fn evaluate_fx_module(
             uid: definition.identifiers.uid,
         });
         let mut entity_commands = commands.entity(state.layer_entity);
-        entity_commands.remove::<ReleaseMarker>();
         entity_commands.insert((
             layer,
             marker,
@@ -629,13 +624,38 @@ pub fn evaluate_preview_fx_module(
     }
 }
 
-/// Mark inactive fx module layers for release and tear down their runtimes.
+/// Stop guest rendering before fading the final frame, whether the module or its
+/// playback instance was stopped. Only a timed restart can reclaim a releasing layer.
 pub fn cleanup_inactive_fx_module(
     mut commands: Commands,
-    active_fx_module_ids: Res<ActiveFxModuleIds>,
+    mut active_fx_module_ids: ResMut<ActiveFxModuleIds>,
+    mut timings: Option<ResMut<ActiveFxModuleTimings>>,
+    mut bindings: ResMut<FxModuleClipBindings>,
     mut runtime_states: NonSendMut<FxModuleRuntimeStates>,
+    releasing: Query<Option<&LayerCompositingContext>, With<ReleaseMarker>>,
     mut layers: Query<(&mut Layer, Option<&InstanceClock>)>,
 ) {
+    for (&id, state) in &runtime_states.states {
+        let Ok(context) = releasing.get(state.layer_entity) else {
+            continue;
+        };
+        if context.is_some_and(|context| context.released_at.is_some())
+            && active_fx_module_ids.0.contains(&id)
+            && timings
+                .as_ref()
+                .is_some_and(|pending| pending.0.contains_key(&id))
+        {
+            commands
+                .entity(state.layer_entity)
+                .remove::<ReleaseMarker>();
+            continue;
+        }
+        active_fx_module_ids.0.remove(&id);
+        if let Some(timings) = timings.as_deref_mut() {
+            timings.0.remove(&id);
+        }
+    }
+
     let inactive_ids: Vec<u32> = runtime_states
         .states
         .keys()
@@ -643,6 +663,11 @@ pub fn cleanup_inactive_fx_module(
         .filter(|id| !active_fx_module_ids.0.contains(id))
         .collect();
 
+    if !inactive_ids.is_empty() {
+        bindings
+            .0
+            .retain(|_, binding| active_fx_module_ids.0.contains(&binding.fx_module_id));
+    }
     for inactive_id in inactive_ids {
         let Some(state) = runtime_states.states.remove(&inactive_id) else {
             continue;
@@ -663,7 +688,7 @@ pub fn cleanup_inactive_fx_module(
             };
 
         let mut entity_commands = commands.entity(state.layer_entity);
-        entity_commands.insert(ReleaseMarker::default());
+        entity_commands.insert_if_new(ReleaseMarker::default());
         entity_commands.insert(LayerCompositingContext {
             position: compositing_context_position,
             released_at: Some(release_position),
@@ -782,6 +807,7 @@ fn instantiate_runtime_state(
             fx_module_uid: definition.identifiers.uid,
         },
         instance_id,
+        nightfall_clips::SharedClipPlayback,
         InstanceMetadata::new(InstanceKind::Fx)
             .with_display_kind(InstanceDisplayKind::ModuleFx)
             .with_name(definition.identifiers.label.clone()),
@@ -1130,8 +1156,12 @@ mod tests {
     use bevy_ecs::{message::Messages, schedule::Schedule};
     use fixture::test_component_bytes;
     use moonshine_kind::prelude::Instance;
+    use nightfall_clips::{InstanceIndex, playback::instance_events::handle_playback_commands};
     use nightfall_dmx::prelude::ParameterValue;
     use nightfall_fixture_model::prelude::*;
+    use nightfall_instances::{
+        ClipInstanceStartContext, InstanceCommand, PlaybackReleaseOperation,
+    };
     use uuid::Uuid;
 
     use super::*;
@@ -1609,6 +1639,204 @@ mod tests {
         });
     }
 
+    /// Restart clip 31 as a sequence after its guest has rendered, optionally sharing it with 32.
+    fn check_sequence_retarget(shared: bool) {
+        use nightfall_clips::{
+            Clip, ClipOperation, ClipSourceAppExt, ClipSourceDomain, ClipSourceKind,
+            MaterializedClip, Source,
+            playback::clip_events::{
+                handle_clip_playback_attachments, route_clip_playback_actions,
+            },
+        };
+
+        with_test_module_data_dir("sparkle", |module_name| {
+            let mut app = setup_playback_app(module_name);
+            app.world_mut()
+                .resource_mut::<ActiveFxModuleIds>()
+                .0
+                .clear();
+            app.init_resource::<EngineOperationRouter>()
+                .init_resource::<CommandTracker>()
+                .add_message::<CommandResult>()
+                .add_message::<CommandReply>()
+                .add_message::<FinishedCommand>()
+                .add_message::<CommandNoticeReply>()
+                .add_message::<EngineOperationEnvelope<ClipOperation>>()
+                .add_systems(
+                    Update,
+                    (
+                        route_clip_playback_actions,
+                        crate::events::handle_clip_commands,
+                    )
+                        .chain()
+                        .before(cleanup_inactive_fx_module),
+                )
+                .add_systems(
+                    Update,
+                    cleanup_released_fx_module_layers
+                        .after(cleanup_inactive_fx_module)
+                        .before(evaluate_fx_module),
+                )
+                .add_systems(bevy_app::PostUpdate, handle_clip_playback_attachments);
+            for (kind, playback_kind, handles_clip_operations) in [
+                (ClipSourceKind::FxModule, InstanceKind::Fx, false),
+                (ClipSourceKind::Sequence, InstanceKind::Sequence, true),
+            ] {
+                app.register_clip_source(
+                    kind,
+                    ClipSourceDomain {
+                        playback_kind,
+                        handles_clip_operations,
+                        restarts_on_go: false,
+                    },
+                );
+            }
+            let uid = app
+                .world()
+                .resource::<DataProvider<StoredFxModule>>()
+                .from_id(1)
+                .unwrap()
+                .identifiers
+                .uid;
+            let mut first = Clip::default();
+            first.identifiers.id = 31;
+            first.identifiers.uid = Uuid::from_u128(31);
+            first.source = Some(Source::FxModule(uid));
+            let clip = app.world_mut().spawn(first.clone()).id();
+            if shared {
+                first.identifiers.id = 32;
+                first.identifiers.uid = Uuid::from_u128(32);
+                app.world_mut().spawn(first);
+                app.world_mut()
+                    .write_message(EngineOperationEnvelope::detached(ClipOperation::Start(
+                        IdExpr::Single(32),
+                    )));
+            }
+            let start =
+                || EngineOperationEnvelope::detached(ClipOperation::Start(IdExpr::Single(31)));
+            app.world_mut().write_message(start());
+            app.update();
+            assert_eq!(active_layer_absolute_value(&mut app), 5.0);
+            let runtime = &app.world().non_send::<FxModuleRuntimeStates>().states[&1];
+            let (layer, instance) = (runtime.layer_entity, runtime.instance_id);
+            app.world_mut().get_mut::<Clip>(clip).unwrap().source =
+                Some(Source::Sequence(Uuid::from_u128(99)));
+            app.world_mut().write_message(start());
+            app.update();
+            let bindings = &app.world().resource::<FxModuleClipBindings>().0;
+            assert!(!bindings.contains_key(&31));
+            assert_eq!(bindings.contains_key(&32), shared);
+            let mut links = app.world_mut().query::<&MaterializedClip>();
+            assert!(
+                !links
+                    .iter(app.world())
+                    .any(|link| link.clip_id == 31 && link.attached_instance == instance)
+            );
+            if shared {
+                assert!(
+                    links
+                        .iter(app.world())
+                        .any(|link| link.clip_id == 32 && link.attached_instance == instance)
+                );
+                assert_eq!(active_layer_absolute_value(&mut app), 6.0);
+                app.world_mut()
+                    .write_message(EngineOperationEnvelope::detached(ClipOperation::Stop(
+                        IdExpr::Single(32),
+                    )));
+                app.update();
+            }
+            for _ in 0..2 {
+                assert!(app.world().get_entity(layer).is_err());
+                assert!(app.world().resource::<ActiveFxModuleIds>().0.is_empty());
+                assert!(
+                    app.world()
+                        .non_send::<FxModuleRuntimeStates>()
+                        .states
+                        .is_empty()
+                );
+                app.update();
+            }
+        });
+    }
+
+    /// A second clip keeps the same guest and its next frame after the first changes domains.
+    #[test]
+    fn sequence_retarget_keeps_another_clips_module_running() {
+        check_sequence_retarget(true);
+    }
+
+    /// Switching the only owner to a sequence releases the guest and its old clip link.
+    #[test]
+    fn sequence_retarget_releases_the_last_module_owner() {
+        check_sequence_retarget(false);
+    }
+
+    /// A stopped module must stay released on subsequent renders after a clip source edit.
+    #[test]
+    fn stop_clip_after_retarget_does_not_reattach_the_rendered_module() {
+        use nightfall_clips::{ClipSourceOperation, Source};
+        use nightfall_instances::ClipInstanceStartContext;
+
+        with_test_module_data_dir("sparkle", |module_name| {
+            let mut app = setup_playback_app(module_name);
+            app.add_message::<EngineOperationEnvelope<ClipSourceOperation>>();
+            app.add_systems(
+                Update,
+                crate::events::handle_clip_commands.before(cleanup_inactive_fx_module),
+            );
+            let uid = app
+                .world()
+                .resource::<DataProvider<StoredFxModule>>()
+                .from_id(1)
+                .unwrap()
+                .identifiers
+                .uid;
+            app.world_mut()
+                .write_message(EngineOperationEnvelope::detached(
+                    ClipSourceOperation::Start {
+                        source: Source::FxModule(uid),
+                        context: ClipInstanceStartContext {
+                            clip_id: 31,
+                            clip_uid: Uuid::new_v4(),
+                            priority: Default::default(),
+                            timing: None,
+                            instance_options: None,
+                            attached_instance: None,
+                            auto_release_on_stop: false,
+                        },
+                    },
+                ));
+            app.update();
+            assert_eq!(active_layer_absolute_value(&mut app), 5.0);
+            let attachment = app
+                .world_mut()
+                .resource_mut::<Messages<EventEnvelope<ClipInstanceAttachment>>>()
+                .drain()
+                .next()
+                .expect("the first render should attach the module")
+                .event;
+
+            app.world_mut()
+                .write_message(EngineOperationEnvelope::detached(
+                    ClipSourceOperation::Stop {
+                        clip_id: 31,
+                        source: Some(Source::Fx(Uuid::new_v4())),
+                        attached_instances: vec![attachment.instance_id],
+                        timing: None,
+                    },
+                ));
+            for _ in 0..2 {
+                app.update();
+                assert!(
+                    app.world()
+                        .resource::<Messages<EventEnvelope<ClipInstanceAttachment>>>()
+                        .is_empty()
+                );
+                assert!(app.world_mut().query_filtered::<&Layer, (With<ActiveFxModuleLayer>, Without<ReleaseMarker>)>().iter(app.world()).next().is_none());
+            }
+        });
+    }
+
     /// Verifies moving a live runtime preserves its guest state and layer entity.
     #[test]
     fn moved_runtime_preserves_state_and_layer() {
@@ -1857,6 +2085,176 @@ mod tests {
             app.update();
 
             assert_eq!(active_layer_absolute_value(&mut app), 0.0);
+        });
+    }
+
+    /// Run a real instance command against the guest layer, including deferred release markers.
+    fn stop_playing_module(app: &mut App, command: InstanceCommand) {
+        app.init_resource::<InstanceIndex>()
+            .init_resource::<CommandTracker>()
+            .add_message::<CommandEnvelope<InstanceCommand>>()
+            .add_message::<CommandResult>()
+            .add_message::<CommandReply>()
+            .add_message::<FinishedCommand>()
+            .add_message::<CommandNoticeReply>()
+            .add_message::<EngineOperationEnvelope<PlaybackReleaseOperation>>()
+            .add_systems(
+                Update,
+                (
+                    handle_playback_commands.before(cleanup_inactive_fx_module),
+                    cleanup_released_fx_module_layers
+                        .after(cleanup_inactive_fx_module)
+                        .before(evaluate_fx_module),
+                ),
+            );
+        let envelope = CommandEnvelope::new(command, CommandOrigin::WebUi, ReplyTarget::Detached);
+        app.world_mut()
+            .resource_mut::<CommandTracker>()
+            .register(&envelope)
+            .unwrap();
+        app.world_mut().write_message(envelope);
+        app.update();
+    }
+
+    /// Each status stop must end guest playback immediately and fade just the final output.
+    #[test]
+    fn instance_stops_release_the_last_frame_once() {
+        with_test_module_data_dir("sparkle", |module_name| {
+            for stop in [
+                InstanceCommand::Stop,
+                |_| InstanceCommand::StopByKind(InstanceKind::Fx),
+                |_| InstanceCommand::StopAll,
+            ] {
+                let mut app = setup_playback_app(module_name);
+                let position = Duration::from_millis(500);
+                app.insert_resource(ActiveFxModuleTimings(HashMap::from([(
+                    1,
+                    active_fx_module_test_clock(Duration::ZERO, position),
+                )])));
+                app.world_mut()
+                    .resource_mut::<FxModuleClipBindings>()
+                    .0
+                    .insert(
+                        31,
+                        crate::FxModuleClipBinding {
+                            fx_module_id: 1,
+                            start_context: ClipInstanceStartContext {
+                                clip_id: 31,
+                                clip_uid: Uuid::new_v4(),
+                                priority: Default::default(),
+                                timing: None,
+                                instance_options: None,
+                                attached_instance: None,
+                                auto_release_on_stop: false,
+                            },
+                        },
+                    );
+                app.update();
+                let runtime = &app.world().non_send::<FxModuleRuntimeStates>().states[&1];
+                let entity = runtime.layer_entity;
+                let instance_id = runtime.instance_id;
+                // The sample guest emits an immediate assertion. Give that frame a 100 ms release.
+                let mut layer = app.world_mut().get_mut::<Layer>(entity).unwrap();
+                layer.absolute.values_mut().next().unwrap().1 = Some(MaterializedTransition::from(
+                    MaterializedTransitionDescriptor {
+                        delay_in: Duration::ZERO,
+                        fade_in: Duration::ZERO,
+                        curve_in: FadeCurve::Linear,
+                        delay_out: Duration::ZERO,
+                        fade_out: Duration::from_millis(100),
+                        curve_out: FadeCurve::Linear,
+                        start_position: Duration::ZERO,
+                        release_position: None,
+                    },
+                ));
+                stop_playing_module(&mut app, stop(instance_id));
+                assert!(app.world().resource::<ActiveFxModuleIds>().0.is_empty());
+                assert!(app.world().resource::<FxModuleClipBindings>().0.is_empty());
+                assert!(
+                    app.world()
+                        .non_send::<FxModuleRuntimeStates>()
+                        .states
+                        .is_empty()
+                );
+                app.world_mut()
+                    .get_mut::<InstanceClock>(entity)
+                    .unwrap()
+                    .position = position + Duration::from_millis(50);
+                app.update();
+                let released = app.world().entity(entity);
+                assert!(released.contains::<ReleaseMarker>());
+                assert_eq!(
+                    released
+                        .get::<LayerCompositingContext>()
+                        .unwrap()
+                        .released_at,
+                    Some(position)
+                );
+                let layer = released.get::<Layer>().unwrap();
+                assert_eq!(
+                    layer
+                        .absolute
+                        .values()
+                        .next()
+                        .unwrap()
+                        .1
+                        .as_ref()
+                        .unwrap()
+                        .release_position(),
+                    Some(position)
+                );
+                app.world_mut()
+                    .get_mut::<InstanceClock>(entity)
+                    .unwrap()
+                    .position = position + Duration::from_millis(101);
+                app.update();
+                app.update();
+                assert!(app.world().get_entity(entity).is_err());
+                assert!(
+                    app.world_mut()
+                        .query_filtered::<Entity, With<ActiveFxModuleLayer>>()
+                        .iter(app.world())
+                        .next()
+                        .is_none()
+                );
+
+                app.world_mut()
+                    .resource_mut::<ActiveFxModuleIds>()
+                    .0
+                    .insert(1);
+                app.update();
+                let restarted = app
+                    .world_mut()
+                    .query_filtered::<&InstanceId, With<ActiveFxModuleLayer>>()
+                    .single(app.world())
+                    .unwrap();
+                assert_ne!(*restarted, instance_id);
+            }
+        });
+    }
+
+    /// A layer with no fade can disappear in the command frame without a later guest render.
+    #[test]
+    fn instance_stops_remove_immediate_layers() {
+        with_test_module_data_dir("sparkle", |module_name| {
+            let mut app = setup_playback_app(module_name);
+            app.update();
+            stop_playing_module(&mut app, InstanceCommand::StopAll);
+            app.update();
+            assert!(app.world().resource::<ActiveFxModuleIds>().0.is_empty());
+            assert!(
+                app.world()
+                    .non_send::<FxModuleRuntimeStates>()
+                    .states
+                    .is_empty()
+            );
+            assert!(
+                app.world_mut()
+                    .query_filtered::<Entity, With<ActiveFxModuleLayer>>()
+                    .iter(app.world())
+                    .next()
+                    .is_none()
+            );
         });
     }
 

@@ -40,6 +40,7 @@ type ClipPlaybackData = (
     &'static InstanceMetadata,
     Option<&'static InstanceControls>,
     Option<&'static ReleaseMarker>,
+    Has<crate::SharedClipPlayback>,
 );
 
 /// Speed commands waiting for their target clip playback to materialize.
@@ -746,13 +747,14 @@ pub fn route_clip_playback_actions(
                     if domain_reports_clip(clip, &registry) {
                         completion.defer_to_reporting_domain();
                     }
-                    let attached_instance = attached_instance_for_clip(id, &materialized_clips);
-                    release_cross_domain_retarget_playback(
+                    let attached_instance = prepare_clip_start(
                         &mut commands,
+                        event,
                         clip,
-                        attached_instance,
+                        &materialized_clips,
                         &instance_query,
                         &registry,
+                        &mut source_actions,
                     );
                     if let Err(error) = route_start_action(
                         event,
@@ -781,13 +783,14 @@ pub fn route_clip_playback_actions(
                     if !restarts_on_go {
                         continue;
                     }
-                    let attached_instance = attached_instance_for_clip(id, &materialized_clips);
-                    release_cross_domain_retarget_playback(
+                    let attached_instance = prepare_clip_start(
                         &mut commands,
+                        event,
                         clip,
-                        attached_instance,
+                        &materialized_clips,
                         &instance_query,
                         &registry,
+                        &mut source_actions,
                     );
                     if let Err(error) = route_start_action(
                         event,
@@ -932,12 +935,10 @@ fn attached_instances_from_reporting_domain(
     instance_query: &Query<ClipPlaybackData>,
     registry: &ClipSourceRegistry,
 ) -> bool {
-    instance_query.iter().any(
-        |(_entity, instance_id, metadata, _controls, _release_marker)| {
-            attached_instances.contains(instance_id)
-                && registry.playback_kind_handles_clip_operations(&metadata.kind)
-        },
-    )
+    instance_query.iter().any(|(_, instance_id, metadata, ..)| {
+        attached_instances.contains(instance_id)
+            && registry.playback_kind_handles_clip_operations(&metadata.kind)
+    })
 }
 
 /// Applies domain playback attachment results to desk-owned materialized clip state.
@@ -1033,34 +1034,45 @@ fn routed_playback_action<T>(
     )
 }
 
-/// Marks an attached playback for release when a clip start retargets across domains.
-fn release_cross_domain_retarget_playback(
+/// Finds the current playback and detaches the old owner on a cross-domain restart.
+fn prepare_clip_start(
     commands: &mut Commands,
+    event: &EngineOperationEnvelope<ClipOperation>,
     clip: &Clip,
-    attached_instance: Option<InstanceId>,
+    materialized_clips: &Query<(Entity, &MaterializedClip)>,
     instance_query: &Query<ClipPlaybackData>,
     registry: &ClipSourceRegistry,
-) {
-    let Some(attached_instance) = attached_instance else {
-        return;
-    };
-    let Some(target_kind) = registry
-        .domain_for(clip.source.as_ref())
-        .map(|domain| domain.playback_kind.clone())
+    source_actions: &mut MessageWriter<EngineOperationEnvelope<ClipSourceOperation>>,
+) -> Option<InstanceId> {
+    let target = registry.domain_for(clip.source.as_ref())?;
+    let (link, owner) = materialized_clips
+        .iter()
+        .find(|(_, owner)| owner.clip_id == clip.identifiers.id)?;
+    let attached = owner.attached_instance;
+    let Some((entity, _, metadata, controls, release_marker, shared)) =
+        instance_query.iter().find(|(_, id, ..)| **id == attached)
     else {
-        return;
+        return Some(attached);
     };
-    let Some((entity, _instance_id, metadata, controls, release_marker)) =
-        instance_query.iter().find(
-            |(_entity, instance_id, _metadata, _controls, _release_marker)| {
-                **instance_id == attached_instance
-            },
-        )
-    else {
-        return;
-    };
-    if metadata.kind == target_kind {
-        return;
+    if metadata.kind == target.playback_kind {
+        return Some(attached);
+    }
+    if shared {
+        // Routed starts replace their own binding. A domain that handles starts itself
+        // creates a new link and sends no routed start, so tell the old domain to detach.
+        if target.handles_clip_operations {
+            commands.entity(link).try_despawn();
+            source_actions.write(routed_playback_action(
+                event,
+                ClipSourceOperation::Stop {
+                    clip_id: owner.clip_id,
+                    source: None,
+                    attached_instances: vec![attached],
+                    timing: None,
+                },
+            ));
+        }
+        return None;
     }
     let mut entity_commands = commands.entity(entity);
     if release_marker.is_none() {
@@ -1071,17 +1083,7 @@ fn release_cross_domain_retarget_playback(
         resumed_controls.speed = 1.0;
         entity_commands.insert(resumed_controls);
     }
-}
-
-/// Returns the first playback attached to an clip.
-fn attached_instance_for_clip(
-    clip_id: u32,
-    materialized_clips: &Query<(Entity, &MaterializedClip)>,
-) -> Option<InstanceId> {
-    materialized_clips
-        .iter()
-        .find(|(_, mexec)| mexec.clip_id == clip_id)
-        .map(|(_, mexec)| mexec.attached_instance)
+    Some(attached)
 }
 
 /// Returns all instances attached to an clip.

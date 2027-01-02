@@ -104,6 +104,10 @@ impl ClipSourceRegistry {
     }
 }
 
+/// The playback domain tracks clip owners and releases this instance when the last one leaves.
+#[derive(Component)]
+pub struct SharedClipPlayback;
+
 /// Clip playback work routed to the domain that plays the clip's source.
 #[derive(Debug, Clone)]
 pub enum ClipSourceOperation {

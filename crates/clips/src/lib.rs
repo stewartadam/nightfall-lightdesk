@@ -52,6 +52,6 @@ pub use playback::ClipsPlugin;
 pub use source_reference::UnsupportedClipSource;
 pub use source_routing::{
     ClipSourceAppExt, ClipSourceDomain, ClipSourceKind, ClipSourceOperation, ClipSourceRegistry,
-    register_clip_source_routing,
+    SharedClipPlayback, register_clip_source_routing,
 };
 pub use undo::{ClipSourceSnapshot, RestoreClipSource};
