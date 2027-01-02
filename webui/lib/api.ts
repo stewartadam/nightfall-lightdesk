@@ -13,6 +13,7 @@
 import {
   ArchiveProblemCode,
   AssetProblemCode,
+  GdtfShareProblemCode,
   HttpProblemCode,
   OriginProblemCode,
   PairingProblemCode,
@@ -34,6 +35,7 @@ const problemCodes = [
   ...Object.values(ShowfileProblemCode),
   ...Object.values(AssetProblemCode),
   ...Object.values(ArchiveProblemCode),
+  ...Object.values(GdtfShareProblemCode),
   ...Object.values(HttpProblemCode),
   ...Object.values(OriginProblemCode),
   ...Object.values(PairingProblemCode),

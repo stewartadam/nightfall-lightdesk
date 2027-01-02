@@ -6,7 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { getBackendUrl } from "../../lib/api";
+import { apiUrl, decodeApiProblem } from "../../lib/api";
 
 /** Status the engine answers when no GDTF Share account is signed in. */
 export const GDTF_SHARE_SIGNED_OUT_STATUS = 428;
@@ -35,7 +35,7 @@ export class GdtfShareRequestError extends Error {
  * Rejects like {@link sendGdtfShare}.
  */
 export async function requestGdtfShare<T>(
-  path: string,
+  path: `/${string}`,
   init: RequestInit = {},
 ): Promise<T> {
   return (await (await sendGdtfShare(path, init)).json()) as T;
@@ -50,12 +50,12 @@ export async function requestGdtfShare<T>(
  * with the browser's `AbortError` unchanged.
  */
 export async function sendGdtfShare(
-  path: string,
+  path: `/${string}`,
   init: RequestInit = {},
 ): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(`${getBackendUrl()}${path}`, {
+    response = await fetch(apiUrl(path), {
       cache: "no-store",
       ...init,
     });
@@ -67,7 +67,7 @@ export async function sendGdtfShare(
   }
   if (!response.ok) {
     const message =
-      (await response.text()) ||
+      (await decodeApiProblem(response))?.detail ||
       (response.status === 404
         ? "GDTF Share is unavailable on this backend."
         : "Could not contact GDTF Share.");
