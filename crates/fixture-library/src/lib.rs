@@ -26,12 +26,12 @@ pub mod gdtf_repair;
 pub mod gdtf_write;
 pub mod http_routes;
 pub mod manager;
-pub mod mesh;
 pub mod plugin;
 pub mod scanner;
 pub mod watcher;
 pub mod websocket;
-pub mod wheel_media;
+#[cfg(test)]
+mod wheel_media;
 
 pub use definition_file::DefinitionFile;
 pub use gdtf_metadata::GdtfMetadata;

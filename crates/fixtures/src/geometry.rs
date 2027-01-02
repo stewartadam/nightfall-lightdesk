@@ -202,6 +202,28 @@ pub struct MeshResource {
     pub path: String,
 }
 
+/// A verified member with the decoder the renderer should use.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[typeshare::typeshare]
+pub struct MeshCandidate {
+    /// Decoder for these bytes.
+    pub format: MeshFormat,
+    /// Backend-relative URL including the verified archive revision.
+    pub url: String,
+}
+
+/// Transient delivery URLs indexed by the names the fixture description uses.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[typeshare::typeshare]
+pub struct FixtureMedia {
+    /// Candidates in preference order, by model file name.
+    pub models: HashMap<String, Vec<MeshCandidate>>,
+    /// PNG URLs by wheel slot media name.
+    pub wheels: HashMap<String, String>,
+    /// Approved PNG preview, when present.
+    pub thumbnail: Option<String>,
+}
+
 /// Complete geometry tree for a fixture.
 ///
 /// Contains all geometry nodes in a flat array with parent/child indices,
@@ -216,8 +238,11 @@ pub struct FixtureGeometry {
     /// Available mesh resources keyed by model name.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub mesh_resources: HashMap<String, MeshResource>,
-    /// Path to source GDTF file for mesh loading.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Only library geometry supplies URLs. A saved show cannot inject one.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub media: Option<FixtureMedia>,
+    /// Local source for engine-side operations.
+    #[serde(skip)]
     pub gdtf_path: Option<String>,
     /// Content fingerprint of the source archive; versions resource URLs so
     /// a revised archive at the same path is not served from stale caches.
@@ -324,6 +349,7 @@ impl ShowFixtureGeometries {
             return Some(saved.clone());
         }
         let mut geometry = library_geometry_of_own_revision(fixture, library?)?;
+        geometry.media = None;
         geometry.gdtf_path = None;
         geometry.gdtf_revision = None;
         Some(geometry)
@@ -347,6 +373,7 @@ impl ShowFixtureGeometries {
         if let Some(from_library) =
             library.and_then(|library| library_geometry_of_own_revision(fixture, library))
         {
+            geometry.media = from_library.media;
             geometry.gdtf_path = from_library.gdtf_path;
             geometry.gdtf_revision = from_library.gdtf_revision;
         }
