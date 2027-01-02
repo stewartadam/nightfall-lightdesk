@@ -6,7 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { getBackendUrl } from "./api";
+import { apiUrl } from "./api";
 import { shorten } from "./bug-report";
 import { whenEngineStarted } from "./desktop-engine-start";
 import { getLogger } from "./logger";
@@ -16,7 +16,7 @@ import type { UncaughtErrorReport } from "./uncaught-error-reporter";
 const log = getLogger(import.meta.url);
 
 /** Engine endpoint that turns web UI failures into error reports. */
-const CLIENT_ERROR_PATH = "/api/telemetry/client-error";
+const CLIENT_ERROR_PATH = "/telemetry/errors/report";
 /**
  * Longest stack sent; the engine keeps only the frames it can use. With the
  * other fields capped too, the body stays under the 64 KB keepalive limit.
@@ -40,7 +40,7 @@ export function forwardUncaughtError(
     if (isEmbeddedDemoRuntime()) return;
     void whenEngineStarted()
       .then(() =>
-        fetch(`${getBackendUrl()}${CLIENT_ERROR_PATH}`, {
+        fetch(apiUrl(CLIENT_ERROR_PATH), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           keepalive: true,

@@ -42,7 +42,7 @@ const HOST_DEVICE_CONTEXTS: &[&str] = &["os", "device"];
 /// Registers the endpoint the web UI posts uncaught errors to. Like every `/api` route it is
 /// limited to the engine machine and paired devices.
 pub(crate) fn register_routes(registry: &mut HttpRouteRegistry) {
-    registry.register("/api/telemetry/client-error", post(report_client_error));
+    registry.register_api("/telemetry/errors/report", post(report_client_error));
 }
 
 /// An uncaught failure as the web UI describes it.

@@ -328,12 +328,17 @@ export function SettingsOverlay() {
   };
   onCleanup($ioSettings.listen(showSacnPriority));
 
-  /** Refresh cached model information on entry and stop polling when settings closes. */
+  /** Resume status polling when the download dialog closes, including while a transfer finishes. */
   createEffect(
-    () => isSettingsOpen() && capabilities()?.runtime_mode !== "EmbeddedDemo",
-    (polling) => {
-      if (polling) void modelDownload.refresh();
-      else modelDownload.close();
+    () =>
+      isSettingsOpen() && capabilities()?.runtime_mode !== "EmbeddedDemo"
+        ? modelDownload.isOpen()
+          ? "dialog"
+          : "settings"
+        : "closed",
+    (view) => {
+      if (view === "settings") void modelDownload.refresh();
+      else if (view === "closed") modelDownload.close();
     },
   );
 

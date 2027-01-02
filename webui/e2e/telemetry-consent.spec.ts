@@ -8,6 +8,7 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { API_BASE } from "../lib/api-path";
 import { expect, type Locator, type Page, test } from "./playwright-fixtures";
 import { waitForDockviewApp } from "./showfile-startup";
 
@@ -209,7 +210,7 @@ test("uncaught page errors are forwarded to the engine", async ({ page }) => {
   const forwarded = page.waitForRequest(
     (request) =>
       request.method() === "POST" &&
-      request.url().endsWith("/api/telemetry/client-error"),
+      request.url().endsWith(`${API_BASE}/telemetry/errors/report`),
   );
   await page.evaluate(() =>
     setTimeout(() => {
