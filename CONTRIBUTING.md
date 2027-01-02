@@ -75,7 +75,7 @@ Install Git, [Git LFS](https://git-lfs.com/), [rustup](https://rustup.rs/), **No
 
 Rustup reads `rust-toolchain.toml`, which pins the nightly compiler and installs rustfmt, Clippy, and the `wasm32-unknown-unknown` target. Do not substitute a stable compiler or set `RUSTUP_TOOLCHAIN` when validating a change. Update the pin deliberately with native and WASM validation.
 
-`pnpm run setup`, described in [Nightfall setup](#nightfall-setup), installs the pinned Cargo tools: the type generator used by `pnpm run typeshare`, the Rust test runner used by the push hook, the workspace-hack manager and unused-dependency checker used by the commit hooks, the license collector used by distribution builds, wasm-pack for the WebAssembly packages, and mdBook for the documentation. To install or update only these tools, run:
+`pnpm run setup`, described in [Nightfall setup](#nightfall-setup), installs the pinned Cargo tools: the type generator used by `pnpm run typeshare`, the Rust test runner used by the push hook, the workspace-hack manager and unused-dependency checker used by the commit hooks, the license collector used by distribution builds, wasm-pack for the WebAssembly packages, mdBook for the documentation, and Worktrunk (`wt`) for Git worktrees. To install or update only these tools, run:
 
 ```sh
 pnpm run setup:tools
@@ -180,7 +180,7 @@ Beatgrid detection uses a Rust mel-spectrogram frontend and the MIT-licensed Bea
 
 A clean clone does not include a personal fixture or object library. Put compatible fixture definitions in the application's data directory, as described in the [Fixture Library guide](docs/src/user-guide/panels/fixture-library.md). Set `NIGHTFALL_DATA_DIR` in `.env` to an isolated writable directory for development. Use `NIGHTFALL_SAMPLE_DATA=1` when you intentionally want the engine's generated sample show data; do not enable it against a show you intend to preserve unchanged.
 
-Worktrunk is optional. `wt switch --create <branch>` runs the repository hooks to create the environment, install packages, generate types/assets, and seed build and application data from the main worktree. These hooks assume the general prerequisites above are installed. Check their output before starting services; a background build may still be running.
+Setup installs Worktrunk (`wt`) locally and in cloud sessions. To install it on its own, run `pnpm run setup:tools worktrunk`. `wt switch --create <branch>` runs the repository hooks to create the environment, install packages, generate types/assets, and seed build and application data from the main worktree. These hooks assume the general prerequisites above are installed. Check their output before starting services; a background build may still be running.
 
 When a branch's work has landed, run `wt done` in its worktree, or
 `wt done <branch ...>` from another worktree. A branch whose commits are already

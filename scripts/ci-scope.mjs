@@ -118,6 +118,7 @@ const cargoToolScopes = {
   "typeshare-cli": ["app"],
   "cargo-about": ["app", "packaging"],
   "wasm-pack": ["app", "packaging"],
+  worktrunk: [], // Only local and cloud checkout setup use wt.
 };
 
 /**
