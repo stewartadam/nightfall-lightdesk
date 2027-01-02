@@ -49,7 +49,8 @@ The server answers these routes:
 |------|-------|-------------|
 | `/ws` | `websocket` crate | The websocket endpoint. All commands, updates, and state frames use it. |
 | `/api/pairing` and `/api/pairing/pin` | `websocket` crate | Pairing status, PIN entry, and PIN management for devices on the network. |
-| `/api/showfiles/...` | `app-runtime` | Showfile listing, name validation, export, drafts, board button image uploads, and files inside the current showfile. |
+| `/api/v1/showfiles`, `/api/v1/showfile-library/...` and `/api/v1/current-showfile/export` | `app-runtime` | [Show discovery, validation, draft metadata, conversion, restore and export](showfiles.md). |
+| `/api/showfiles/current/...` | `app-runtime` | Board button image uploads, mounted files and the live replication fingerprint. |
 | `/api/showfiles/current/timeline-audio/{timeline_uid}` | `timeline` | Audio for a timeline. |
 | `/api/mesh/...` and `/api/gdtf-wheel/...` | `fixture-library` | 3D meshes and wheel images from fixture profiles. |
 | `/api/object-model/{object_path}` | `object-library` | 3D models for scene objects. |
@@ -75,14 +76,26 @@ Define a `ProblemCode` enum in the crate that owns the handler. Derive Serde ser
 
 Remote requests need pairing by default. Only GET pairing status, POST authorization and GET failover status allow discovery or bootstrap. The two POST operations for step-down and unpair require the remembered peer and key in the handler. PIN display and regeneration require a local client. Each exception matches the method and full path.
 
-### Unversioned route inventory
+### HTTP routes
 
-During beta, each feature keeps its existing routes until its callers and tests move together. Remove the old registration at that point. The 41 original method and path pairs below omit the common `/api` prefix. The pairing endpoint and `/public/` keep their legacy exceptions during this transition.
+Paths below start at `/api/v1`. Paired access also accepts local clients. Local access requires both a loopback connection and a local destination. Peer requests prove the remembered address and durable key without a browser session. Public access covers only the method shown. Axum also answers HEAD for GET handlers, subject to the access rules above.
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| GET | `/showfiles` | Paired | List shows for startup and the show picker. |
+| GET | `/showfiles/{name}` | Paired | Read metadata or check name availability. Only a missing-show error means a valid name is available. |
+| POST | `/showfiles/{name}/validate` | Paired | Stream checks for the selected draft or saved revision. |
+| GET | `/showfiles/{name}/revisions/draft` | Paired | Read draft metadata. |
+| POST | `/showfile-library/convert` | Paired | Convert shows from earlier versions. |
+| POST | `/showfile-library/deleted/{id}/restore` | Paired | Restore a deletion, optionally under another name. |
+| POST | `/current-showfile/export` | Paired | Stream a ZIP for a browser download or full backup mirror. |
+
+### Unversioned routes
+
+These routes use the `/api` prefix until their callers move to v1.
 
 | Feature | Method and path | Consumers |
 |---|---|---|
-| Show library | GET `/showfiles`, `/showfiles/validate-new-name`, `/showfiles/validate`, `/showfiles/{showfile_name}/draft` | Startup, new and open dialogs, validation, Playwright startup helpers and the readiness probe in `scripts/playwright-backend-pool.mjs` |
-| Show operations | POST `/showfiles/convert`, `/showfiles/trash/restore`, `/showfiles/current/export` | Show actions, browser export and backup mirror |
 | Mounted media | POST `/showfiles/current/board-images`, `/showfiles/current/timeline-audio/{timeline_uid}`, GET `/showfiles/current/{*resource_path}` | Boards, timeline, show resources and the fader test that reads persisted JSON |
 | Archives | GET `/mesh/{gdtf_path}/{model_name}`, `/gdtf-wheel/{gdtf_path}/{media_name}`, `/object-model/{object_path}` | Visualizer, previews and object library |
 | GDTF Share account | GET and POST `/gdtf-share/account`, POST `/gdtf-share/account/sign-out` | Account settings |
