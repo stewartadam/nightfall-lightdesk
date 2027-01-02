@@ -6,6 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+import { API_BASE } from "../lib/api-path";
 import { createSilentWavBuffer } from "./audio-fixture";
 import { prepareFreshBackendShowfile } from "./backend-showfile";
 import { expect, type Locator, test } from "./playwright-fixtures";
@@ -733,7 +734,7 @@ async function prepareOwnedOperatorBackend(
     command: { type: "StoreTimecode", data: ownedOperatorTimecode() },
   });
   const audioResponse = await page.request.post(
-    `/api/showfiles/current/timeline-audio/${TIMELINE_UID}`,
+    `${API_BASE}/current-showfile/assets`,
     {
       multipart: {
         file: {
@@ -745,12 +746,20 @@ async function prepareOwnedOperatorBackend(
     },
   );
   expect(audioResponse.ok()).toBe(true);
-  const audio = await audioResponse.json();
+  const { asset_id, upload_id, url } = await audioResponse.json();
+  expect((await page.request.get(url)).status()).toBe(404);
   await sendOwnedOperatorCommand(page, {
     module: "TimelineCommand",
     command: {
       type: "StoreTimeline",
-      data: ownedOperatorTimeline(audio.audio_path),
+      data: ownedOperatorTimeline(""),
+    },
+  });
+  await sendOwnedOperatorCommand(page, {
+    module: "MediaCommand",
+    command: {
+      type: "AttachTimelineAudio",
+      data: { timeline_uid: TIMELINE_UID, ticket: { asset_id, upload_id } },
     },
   });
   await expect

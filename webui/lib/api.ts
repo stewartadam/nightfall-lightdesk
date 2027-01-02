@@ -11,6 +11,7 @@
  */
 
 import {
+  AssetProblemCode,
   HttpProblemCode,
   OriginProblemCode,
   PairingProblemCode,
@@ -30,6 +31,7 @@ export function apiUrl(path: `/${string}`): string {
 /** The engine owns the wire values. Only recognize codes exported through Typeshare. */
 const problemCodes = [
   ...Object.values(ShowfileProblemCode),
+  ...Object.values(AssetProblemCode),
   ...Object.values(HttpProblemCode),
   ...Object.values(OriginProblemCode),
   ...Object.values(PairingProblemCode),

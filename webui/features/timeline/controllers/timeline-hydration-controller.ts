@@ -9,6 +9,7 @@
 import { createMemo, untrack } from "solid-js";
 import { resyncComplete } from "../../../lib/engine-runtime";
 import { getLogger } from "../../../lib/logger";
+import { showMedia } from "../../../lib/showfile-resources";
 import { createEffect } from "../../../lib/solid-compat";
 import { resolveTimelineAudioUrl } from "../../../lib/timeline-audio";
 import { useStore } from "../../../lib/use-nanostore";
@@ -65,6 +66,15 @@ export function createTimelineHydrationController(
       $timelines()?.[options.timelineUid]?.trigger_mode === "Manual",
     loopRange: options.state.loopRange,
     commands: options.playbackCommands,
+  });
+
+  /** Update the waveform when the engine publishes the resolved media after hydration. */
+  createEffect(showMedia, () => {
+    const timeline = untrack(options.edits.timeline);
+    if (timeline)
+      options.state.setAudioPath(
+        resolveTimelineAudioUrl(timeline.audio_path ?? ""),
+      );
   });
 
   /** Clears local editing state when the selected timeline is unavailable. */
