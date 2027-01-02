@@ -320,7 +320,8 @@ impl Plugin for FxModulePlugin {
                 events::handle_clip_commands.after(DeskEventSet::ClipRouting),
                 notifications::forward_fx_module_runtime_notifications,
                 events::handle_preview_commands,
-                instances::cleanup_inactive_fx_module,
+                instances::cleanup_inactive_fx_module.after(DeskEventSet::InstancePlayback),
+                instances::cleanup_released_fx_module_layers,
                 instances::cleanup_preview_fx_module_runtimes,
             )
                 .chain()
@@ -339,10 +340,6 @@ impl Plugin for FxModulePlugin {
         app.add_systems(
             Render,
             instances::evaluate_preview_fx_module.in_set(LayerGeneration),
-        );
-        app.add_systems(
-            ApplyCommands,
-            instances::cleanup_released_fx_module_layers.in_set(EventHandling),
         );
     }
 }

@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use bevy_ecs::{prelude::*, system::SystemParam};
 use nightfall::prelude::{ObjectRef, ObjectType, SpatialSelection};
-use nightfall_clips::{ClipSourceOperation, Source};
+use nightfall_clips::{Clip, ClipSourceOperation, Source};
 use nightfall_compositor::prelude::{ObjectRefMarker, ReleaseMarker};
 use nightfall_engine::prelude::*;
 use nightfall_fx::prelude::{Fx, FxCommand, StepFx};
@@ -364,6 +364,10 @@ pub fn handle_events(
                     }
                 } else {
                     management.active_ids.0.remove(&fx_id);
+                    management
+                        .clip_bindings
+                        .0
+                        .retain(|_, binding| binding.fx_module_id != fx_id);
                     if let Some(timings) = management.active_timings.as_deref_mut() {
                         timings.0.remove(&fx_id);
                     }
@@ -431,75 +435,94 @@ pub fn handle_domain_playback_reconstruction_requests(
     }
 }
 
-/// Starts and stops stored fx modules for clips routed to the fx module domain.
-///
-/// Acts only on clips whose source is an fx module; other routed sources belong to other
-/// domains.
+impl FxModuleClipBindings {
+    /// Keep the runtime links keyed by the current clip number across renames.
+    /// Apply moves together so reusing an old number cannot overwrite another binding.
+    fn sync_clip_numbers(&mut self, changed_clips: &Query<&Clip, Changed<Clip>>) {
+        let mut moved = Vec::new();
+        for clip in changed_clips {
+            let new_id = clip.identifiers.id;
+            let uid = clip.identifiers.uid;
+            if let Some((&old_id, _)) = self.0.iter().find(|(_, b)| b.start_context.clip_uid == uid)
+                && old_id != new_id
+                && let Some(mut binding) = self.0.remove(&old_id)
+            {
+                binding.start_context.clip_id = new_id;
+                moved.push((new_id, binding));
+            }
+        }
+        self.0.extend(moved);
+    }
+
+    /// Detach this clip and return its module only if the last clip owner left.
+    fn detach(&mut self, clip_id: u32) -> Option<u32> {
+        let module_id = self.0.remove(&clip_id)?.fx_module_id;
+        (!self
+            .0
+            .values()
+            .any(|binding| binding.fx_module_id == module_id))
+        .then_some(module_id)
+    }
+}
+
+/// Starts use the requested source. Stops and replacements release the clip's runtime binding.
 pub fn handle_clip_commands(
     fx_module_data_provider: Res<DataProvider<StoredFxModule>>,
     mut active_fx_module_ids: ResMut<ActiveFxModuleIds>,
     mut active_fx_module_timings: Option<ResMut<ActiveFxModuleTimings>>,
     mut clip_bindings: ResMut<FxModuleClipBindings>,
+    changed_clips: Query<&Clip, Changed<Clip>>,
     mut events: MessageReader<EngineOperationEnvelope<ClipSourceOperation>>,
 ) {
+    if !clip_bindings.0.is_empty() && !changed_clips.is_empty() {
+        clip_bindings.sync_clip_numbers(&changed_clips);
+    }
     for event in events.read() {
-        match &event.operation {
+        let (clip_id, start) = match &event.operation {
             ClipSourceOperation::Start {
-                source: Source::FxModule(fx_module_uid),
+                source: Source::FxModule(uid),
                 context,
             } => {
-                let context = *context;
-                let Ok(definition) = fx_module_data_provider.get(*fx_module_uid) else {
+                let Ok(definition) = fx_module_data_provider.get(*uid) else {
                     tracing::warn!(
                         clip_id = context.clip_id,
-                        fx_module_uid = %fx_module_uid,
-                        "Failed to start clip: fx module source not found"
+                        fx_module_uid = %uid,
+                        "Skipping clip start because the FX module source is missing"
                     );
                     continue;
                 };
-
-                active_fx_module_ids.0.insert(definition.identifiers.id);
-                clip_bindings.0.insert(
+                (
                     context.clip_id,
-                    FxModuleClipBinding {
+                    Some(FxModuleClipBinding {
                         fx_module_id: definition.identifiers.id,
-                        start_context: context,
-                    },
-                );
-                if let Some(timings) = active_fx_module_timings.as_deref_mut() {
-                    if let Some(timing) = context.timing {
-                        timings.0.insert(
-                            definition.identifiers.id,
-                            fx_module_clock_from_reconstruction_timing(timing),
-                        );
-                    } else {
-                        timings.0.remove(&definition.identifiers.id);
-                    }
+                        start_context: *context,
+                    }),
+                )
+            }
+            ClipSourceOperation::Start { context, .. } => (context.clip_id, None),
+            ClipSourceOperation::Stop { clip_id, .. } => (*clip_id, None),
+        };
+
+        if let Some(id) = clip_bindings.detach(clip_id) {
+            active_fx_module_ids.0.remove(&id);
+            if let Some(timings) = active_fx_module_timings.as_deref_mut() {
+                timings.0.remove(&id);
+            }
+        }
+
+        if let Some(binding) = start {
+            let id = binding.fx_module_id;
+            active_fx_module_ids.0.insert(id);
+            clip_bindings.0.insert(clip_id, binding);
+            if let Some(timings) = active_fx_module_timings.as_deref_mut() {
+                if let Some(timing) = binding.start_context.timing {
+                    timings
+                        .0
+                        .insert(id, fx_module_clock_from_reconstruction_timing(timing));
+                } else {
+                    timings.0.remove(&id);
                 }
             }
-            ClipSourceOperation::Stop {
-                clip_id,
-                source: Some(Source::FxModule(fx_module_uid)),
-                ..
-            } => {
-                clip_bindings.0.remove(clip_id);
-                match fx_module_data_provider.get(*fx_module_uid) {
-                    Ok(definition) => {
-                        active_fx_module_ids.0.remove(&definition.identifiers.id);
-                        if let Some(timings) = active_fx_module_timings.as_deref_mut() {
-                            timings.0.remove(&definition.identifiers.id);
-                        }
-                    }
-                    Err(_) => {
-                        tracing::warn!(
-                            clip_id,
-                            fx_module_uid = %fx_module_uid,
-                            "Failed to stop clip: fx module source not found"
-                        );
-                    }
-                }
-            }
-            ClipSourceOperation::Start { .. } | ClipSourceOperation::Stop { .. } => {}
         }
     }
 }
@@ -561,7 +584,7 @@ mod tests {
     fn test_start_context(clip_id: u32, auto_release_on_stop: bool) -> ClipInstanceStartContext {
         ClipInstanceStartContext {
             clip_id,
-            clip_uid: Uuid::from_u128(0x200),
+            clip_uid: Uuid::from_u128(0x200 + u128::from(clip_id)),
             priority: Default::default(),
             timing: None,
             instance_options: None,
@@ -728,6 +751,151 @@ mod tests {
                 .0
                 .contains_key(&31)
         );
+    }
+
+    /// Runs a single routed operation in its own frame.
+    fn route_clip(app: &mut App, operation: ClipSourceOperation) {
+        app.world_mut()
+            .write_message(EngineOperationEnvelope::detached(operation));
+        app.update();
+    }
+
+    /// A source edit changes the next launch without transferring ownership of the current one.
+    #[test]
+    fn stop_clip_after_retarget_only_stops_the_original_module() {
+        let original = Uuid::from_u128(0x101);
+        let replacement = Uuid::from_u128(0x102);
+        for source in [
+            Some(Source::Fx(replacement)),
+            Some(Source::FxModule(replacement)),
+            None,
+        ] {
+            let mut app = setup_app(original);
+            let mut other = test_module(replacement);
+            other.identifiers.id = 7;
+            app.world_mut()
+                .resource_mut::<DataProvider<StoredFxModule>>()
+                .add(other)
+                .unwrap();
+            app.world_mut()
+                .resource_mut::<ActiveFxModuleIds>()
+                .0
+                .insert(7);
+            route_clip(
+                &mut app,
+                ClipSourceOperation::Start {
+                    source: Source::FxModule(original),
+                    context: test_start_context(31, true),
+                },
+            );
+
+            for _ in 0..2 {
+                route_clip(
+                    &mut app,
+                    ClipSourceOperation::Stop {
+                        clip_id: 31,
+                        source: source.clone(),
+                        attached_instances: Vec::new(),
+                        timing: None,
+                    },
+                );
+                let active = &app.world().resource::<ActiveFxModuleIds>().0;
+                assert!(!active.contains(&6));
+                assert!(active.contains(&7));
+                assert!(app.world().resource::<FxModuleClipBindings>().0.is_empty());
+            }
+        }
+    }
+
+    /// Two clips may share one runtime until the last bound clip stops.
+    #[test]
+    fn stop_clip_keeps_the_module_active_for_another_clip() {
+        let uid = Uuid::from_u128(0x101);
+        let mut app = setup_app(uid);
+        for clip_id in [31, 32] {
+            route_clip(
+                &mut app,
+                ClipSourceOperation::Start {
+                    source: Source::FxModule(uid),
+                    context: test_start_context(clip_id, true),
+                },
+            );
+        }
+        for clip_id in [31, 32] {
+            route_clip(
+                &mut app,
+                ClipSourceOperation::Stop {
+                    clip_id,
+                    source: Some(Source::FxModule(uid)),
+                    attached_instances: Vec::new(),
+                    timing: None,
+                },
+            );
+            let bindings = &app.world().resource::<FxModuleClipBindings>().0;
+            assert!(!bindings.contains_key(&clip_id));
+            assert_eq!(bindings.contains_key(&32), clip_id == 31);
+            assert_eq!(
+                app.world().resource::<ActiveFxModuleIds>().0.contains(&6),
+                clip_id == 31
+            );
+        }
+    }
+
+    /// Renumbering a clip must preserve its binding even when the source changes too.
+    #[test]
+    fn stop_clip_after_renumber_uses_the_same_runtime() {
+        let uid = Uuid::from_u128(0x101);
+        let mut app = setup_app(uid);
+        let context = test_start_context(31, true);
+        let mut clip = nightfall_clips::Clip::default();
+        clip.identifiers.id = context.clip_id;
+        clip.identifiers.uid = context.clip_uid;
+        clip.source = Some(Source::FxModule(uid));
+        let entity = app.world_mut().spawn(clip).id();
+        route_clip(
+            &mut app,
+            ClipSourceOperation::Start {
+                source: Source::FxModule(uid),
+                context,
+            },
+        );
+        app.world_mut()
+            .get_mut::<nightfall_clips::Clip>(entity)
+            .unwrap()
+            .identifiers
+            .id = 42;
+        app.update();
+        let bindings = &app.world().resource::<FxModuleClipBindings>().0;
+        assert_eq!(bindings[&42].start_context.clip_id, 42);
+        assert!(!bindings.contains_key(&31));
+        route_clip(
+            &mut app,
+            ClipSourceOperation::Stop {
+                clip_id: 42,
+                source: None,
+                attached_instances: Vec::new(),
+                timing: None,
+            },
+        );
+        assert!(app.world().resource::<ActiveFxModuleIds>().0.is_empty());
+    }
+
+    /// A new launch replaces the old module owner even when both sources share the FX kind.
+    #[test]
+    fn starting_another_source_detaches_the_old_module() {
+        let uid = Uuid::from_u128(0x101);
+        let mut app = setup_app(uid);
+        for source in [Source::FxModule(uid), Source::Fx(Uuid::from_u128(0x102))] {
+            route_clip(
+                &mut app,
+                ClipSourceOperation::Start {
+                    source,
+                    context: test_start_context(31, true),
+                },
+            );
+        }
+        assert!(app.world().resource::<ActiveFxModuleIds>().0.is_empty());
+        assert!(app.world().resource::<FxModuleClipBindings>().0.is_empty());
     }
 
     /// Verify generic FX move commands update stored module and active runtime IDs together.

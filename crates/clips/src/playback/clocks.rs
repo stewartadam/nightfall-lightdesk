@@ -33,11 +33,16 @@ pub fn add_missing_instance_clocks(
     }
 }
 
+/// A final frame that must finish fading even when its live playback speed is zero.
+#[derive(Component)]
+pub struct AdvancePausedRelease;
+
 /// Query data for playback clocks advanced by [`advance_realtime_instance_clocks`].
 type AdvancedClockData = (
     &'static mut InstanceClock,
     Option<&'static InstanceControls>,
     Option<Ref<'static, Timebase>>,
+    Has<AdvancePausedRelease>,
 );
 
 /// Advances playback clocks that are driven by wall-clock frame deltas or the show tempo.
@@ -80,9 +85,16 @@ pub fn advance_realtime_instance_clocks(
     };
     *last_beat_position = beat_position;
 
-    for (mut clock, controls, timebase) in clocks.iter_mut() {
+    for (mut clock, controls, timebase, advance_release) in clocks.iter_mut() {
         if let Some(controls) = controls {
-            clock.set_speed(controls.effective_speed());
+            let speed = controls.effective_speed();
+            let resume = advance_release
+                && speed == 0.0
+                && matches!(
+                    clock.source,
+                    InstanceClockSource::Realtime | InstanceClockSource::Tempo
+                );
+            clock.set_speed(if resume { 1.0 } else { speed });
         }
 
         let started_beat_timed = timebase.as_ref().is_some_and(Ref::is_added);
