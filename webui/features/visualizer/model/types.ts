@@ -109,6 +109,8 @@ export interface FixtureInstance {
  * Contains all static properties needed for visualization.
  */
 export interface RenderableSceneObject {
+  /** Transient GLB address selected by the active engine. */
+  modelUrl?: string;
   /** Unique scene object identifier */
   uid: string;
   /** Scene object numeric ID used by backend scene-object commands */

@@ -9,7 +9,7 @@
 //! Object library manager
 
 use std::collections::HashMap;
-use std::io::{Read, Write as IoWrite};
+use std::io::Write as IoWrite;
 use std::path::{Path, PathBuf};
 
 use bevy_ecs::prelude::*;
@@ -234,7 +234,7 @@ impl ObjectLibraryManager {
 
 /// Compute a deterministic content fingerprint for an object bundle file.
 pub fn object_bundle_version(bundle_path: &Path) -> Result<String> {
-    let bytes = std::fs::read(bundle_path)?;
+    let bytes = nightfall_archive_delivery::snapshot(bundle_path)?;
     Ok(fnv1a64_hex(&bytes))
 }
 
@@ -308,17 +308,20 @@ pub fn extract_model_from_bundle(bundle_path: &Path) -> Result<Vec<u8>> {
         .map_err(|e| ObjectLibraryError::Archive(format!("Failed to open archive: {}", e)))?;
 
     // Look for model.glb
-    let mut model_file = archive
+    let model_file = archive
         .by_name("model.glb")
         .map_err(|_| ObjectLibraryError::ModelNotFound("model.glb".to_string()))?;
 
-    let mut data = Vec::with_capacity(model_file.size() as usize);
-    model_file.read_to_end(&mut data)?;
-
-    Ok(data)
+    const LIMIT: u64 = 128 << 20;
+    if model_file.size() > LIMIT {
+        return Err(ObjectLibraryError::Archive(
+            "Object model is too large".into(),
+        ));
+    }
+    Ok(nightfall_archive_delivery::bounded(model_file, LIMIT)?)
 }
 
-/// Encode a library object path for use in URLs (base64url encoding).
+/// Encode the library reference stored in scene object properties.
 pub fn encode_object_path(path: &Path) -> String {
     let bundle_filename = path
         .file_name()

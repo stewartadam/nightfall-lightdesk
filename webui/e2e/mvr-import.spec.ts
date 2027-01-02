@@ -8,6 +8,7 @@
 
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { API_BASE } from "../lib/api-path";
 import type { GdtfShareFixture } from "../types";
 import { boxGlb, storedZip } from "./archive-fixture";
 import { prepareFreshBackendShowfile } from "./backend-showfile";
@@ -501,6 +502,12 @@ test("imports trusses and scenery as scene objects", async ({
   backendSlot,
   page,
 }) => {
+  const models = new Set<string>();
+  page.on("response", (response) => {
+    const path = new URL(response.url()).pathname;
+    if (response.ok() && path.startsWith(`${API_BASE}/object-models/`))
+      models.add(path);
+  });
   // The waits for the slow headless visualizer push this past the default timeout.
   test.setTimeout(120_000);
   await prepareFreshBackendShowfile(backendSlot.backendPort);
@@ -554,6 +561,9 @@ test("imports trusses and scenery as scene objects", async ({
   await expect
     .poll(() => importedFixtureIds(page))
     .toEqual([FIRST_ID, SECOND_ID]);
+  await expect.poll(() => models.size, { timeout: 30000 }).toBe(2);
+  for (const path of models)
+    expect(path).toMatch(/\/[a-f0-9]{64}\/model\.glb$/);
   // The headless visualizer renders only a few frames a second, so give it time to draw
   // the loaded models before the screenshot.
   await page.waitForTimeout(15_000);
