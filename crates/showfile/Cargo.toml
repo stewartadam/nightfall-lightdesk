@@ -34,7 +34,7 @@ typeshare.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-flate2 = "1.1"
+flate2 = "1.2"
 nightfall-builtin-fixtures = { path = "../builtin-fixtures" }
 
 [[example]]
