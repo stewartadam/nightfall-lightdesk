@@ -7,8 +7,10 @@
  */
 
 use nightfall_engine::prelude::{PanelLayouts, register_settings_section};
-use nightfall_showfile::{current_showfile_metadata, parse_showfile_snapshot_json};
+use nightfall_showfile::current_showfile_metadata;
+use nightfall_showfile_storage::ShowStorage;
 
+use super::super::snapshot::write_showfile_snapshot_with_manifest_to_dir;
 use super::*;
 
 /// Supplies a current-schema snapshot with unsaved state distinct from any stored source.
@@ -34,11 +36,25 @@ fn unsaved_marker(snapshot: &ShowfileSnapshot) -> Option<&str> {
 
 /// Reads an exported snapshot through the same parser used by normal showfile loading.
 fn read_export(prepared: &PreparedShowfileExport) -> ShowfileSnapshot {
-    parse_showfile_snapshot_json(
-        &std::fs::read_to_string(prepared.path().join("showfile.json")).unwrap(),
-        "export",
-    )
-    .unwrap()
+    super::super::snapshot::read_showfile_snapshot_from_path(&prepared.path()).unwrap()
+}
+
+/// Verify the single save and expand its assets for consumers that expect logical filenames.
+fn extract_files(show: &Path) -> tempfile::TempDir {
+    assert!(ShowStorage::is_show(show));
+    let storage = ShowStorage::open(show).unwrap();
+    assert_eq!(storage.saved().len(), 1);
+    let (id, manifest) = storage.newest().unwrap();
+    storage.snapshot(id).unwrap();
+    for asset in manifest.assets.values() {
+        storage.assets().verify(asset).unwrap();
+        assert!(!asset.library_copy);
+    }
+    let files = tempfile::tempdir().unwrap();
+    storage
+        .extract(manifest, &files.path().join("files"))
+        .unwrap();
+    files
 }
 
 /// Browser ZIPs contain loadable live state, supporting files, empty directories, and separate warnings.
@@ -62,11 +78,16 @@ fn zip_exports_preserve_named_show_contents_and_warning_details() {
     drop(prepared);
     let mut zip = zip::ZipArchive::new(zip.reopen().unwrap()).unwrap();
     assert!(zip.by_name("Tour.nightfall-show/showfile.json.gz").is_err());
+    let snapshot = zip
+        .file_names()
+        .map(Result::unwrap)
+        .find(|name| name.ends_with("/showfile.json.gz"))
+        .unwrap()
+        .into_owned();
+    assert!(snapshot.starts_with("Tour.nightfall-show/revisions/"));
     assert_eq!(
-        zip.by_name("Tour.nightfall-show/showfile.json")
-            .unwrap()
-            .compression(),
-        zip::CompressionMethod::Deflated
+        zip.by_name(&snapshot).unwrap().compression(),
+        zip::CompressionMethod::Stored
     );
     let destination = tempfile::tempdir().unwrap();
     zip.extract(destination.path()).unwrap();
@@ -74,10 +95,10 @@ fn zip_exports_preserve_named_show_contents_and_warning_details() {
     let loaded = super::super::snapshot::read_showfile_snapshot_from_path(&show).unwrap();
     assert_eq!(unsaved_marker(&loaded), Some(UNSAVED_MARKER));
     assert_eq!(
-        std::fs::read(show.join("asset.bin")).unwrap(),
+        std::fs::read(extract_files(&show).path().join("files/asset.bin")).unwrap(),
         b"asset contents"
     );
-    assert!(show.join("manifest.json").is_file());
+    assert!(!show.join(".writer").exists());
     let warnings: Vec<String> = serde_json::from_slice(
         &std::fs::read(destination.path().join("export-warnings.json")).unwrap(),
     )
@@ -104,13 +125,12 @@ fn published_showfiles_survive_staging_and_have_current_manifests() {
         .unwrap();
     drop(prepared);
     assert_eq!(path, destination.path().join("Tour.nightfall-show"));
-    assert!(path.join("showfile.json.gz").is_file());
+    assert!(ShowStorage::is_show(&path));
     assert!(!path.join("showfile.json").exists());
     let loaded = super::super::snapshot::read_showfile_snapshot_from_path(&path).unwrap();
     assert_eq!(unsaved_marker(&loaded), Some(UNSAVED_MARKER));
-    super::super::manifest::read_current_showfile_manifest_from_dir(&path).unwrap();
     assert_eq!(
-        std::fs::read(path.join("extra.bin")).unwrap(),
+        std::fs::read(extract_files(&path).path().join("files/extra.bin")).unwrap(),
         b"show asset"
     );
     assert_eq!(std::fs::read_dir(destination.path()).unwrap().count(), 1);
@@ -172,9 +192,11 @@ fn policies_preserve_live_state_and_directory_contents_without_saving() {
             unsaved_marker(&read_export(&prepared)),
             Some(UNSAVED_MARKER)
         );
-        super::super::manifest::read_current_showfile_manifest_from_dir(&prepared.path()).unwrap();
         assert_eq!(
-            prepared.path().join("unknown/extra.bin").exists(),
+            extract_files(&prepared.path())
+                .path()
+                .join("files/unknown/extra.bin")
+                .exists(),
             policy != ShowfileExportPolicy::ShowfileOnly
         );
     }
@@ -251,7 +273,12 @@ fn copied_links_are_omitted_before_writing_the_snapshot() {
     )
     .unwrap();
     assert_eq!(prepared.warnings.len(), 2);
-    assert!(!prepared.path().join("escape").exists());
+    assert!(
+        !extract_files(&prepared.path())
+            .path()
+            .join("files/escape")
+            .exists()
+    );
     assert_eq!(std::fs::read(private).unwrap(), b"do not modify");
     read_export(&prepared);
 }
@@ -403,8 +430,10 @@ fn all_references_reload_without_the_original_libraries() {
             .as_deref(),
         Some(UNSAVED_MARKER)
     );
+    let extracted = extract_files(&prepared.path());
+    let files = extracted.path().join("files");
     assert_eq!(
-        std::fs::read(prepared.path().join(&loaded.timelines[0].audio_path)).unwrap(),
+        std::fs::read(files.join(&loaded.timelines[0].audio_path)).unwrap(),
         b"external audio"
     );
     let SceneObjectProperties::Custom(properties) = &loaded.scene_objects[0].properties else {
@@ -413,36 +442,26 @@ fn all_references_reload_without_the_original_libraries() {
     let model = decode_object_path(&properties.model_path).unwrap();
     assert!(matches!(model.scope, ObjectModelPathScope::ShowfileData));
     assert_eq!(
-        std::fs::read(
-            prepared
-                .path()
-                .join("scene-objects")
-                .join(model.bundle_filename)
-        )
-        .unwrap(),
+        std::fs::read(files.join("scene-objects").join(model.bundle_filename)).unwrap(),
         b"model and textures"
     );
     let empty = tempfile::tempdir().unwrap();
     for module in &loaded.fx_module {
         let path = nightfall_fx_module::instances::fx_module_path_in(
             &module.module_name,
-            Some(&prepared.path()),
+            Some(&files),
             empty.path(),
         )
         .unwrap();
         assert_eq!(std::fs::read(path).unwrap(), b"component bytes");
     }
     assert_eq!(
-        std::fs::read_dir(prepared.path().join("fx-modules"))
-            .unwrap()
-            .count(),
+        std::fs::read_dir(files.join("fx-modules")).unwrap().count(),
         1
     );
-    let mut library = FixtureLibraryManager::read_from_directories(
-        empty.path().to_owned(),
-        Some(prepared.path()),
-    )
-    .unwrap();
+    let mut library =
+        FixtureLibraryManager::read_from_directories(empty.path().to_owned(), Some(files.clone()))
+            .unwrap();
     let geometry = library
         .geometry_for_fixture(&export_fixture_ref())
         .expect("packaged GDTF geometry");
@@ -461,9 +480,7 @@ fn all_references_reload_without_the_original_libraries() {
             .is_none()
     );
     write_gdtf(&empty.path().join("installed.gdtf"));
-    library
-        .set_showfile_directory(Some(prepared.path()))
-        .unwrap();
+    library.set_showfile_directory(Some(files.clone())).unwrap();
     assert!(
         library
             .find_fixture("Export Test", "Export Fixture")
@@ -471,7 +488,7 @@ fn all_references_reload_without_the_original_libraries() {
             .file
             .path()
             .unwrap()
-            .starts_with(prepared.path())
+            .starts_with(&files)
     );
     library.set_showfile_directory(None).unwrap();
     assert!(
@@ -496,9 +513,13 @@ fn all_references_reload_without_the_original_libraries() {
         exported_again.warnings
     );
     assert_eq!(
-        std::fs::read_dir(exported_again.path().join("fixtures"))
-            .unwrap()
-            .count(),
+        std::fs::read_dir(
+            extract_files(&exported_again.path())
+                .path()
+                .join("files/fixtures")
+        )
+        .unwrap()
+        .count(),
         1
     );
 }
@@ -552,9 +573,11 @@ fn ofl_profiles_preserve_identity_across_exports() {
     let empty = tempfile::tempdir().unwrap();
     let mut prepared = prepared;
     for _ in 0..2 {
+        let extracted = extract_files(&prepared.path());
+        let files = extracted.path().join("files");
         let library = FixtureLibraryManager::read_from_directories(
             empty.path().to_owned(),
-            Some(prepared.path()),
+            Some(files.clone()),
         )
         .unwrap();
         for model in ["Installed Spot", "Local Spot"] {
@@ -565,9 +588,7 @@ fn ofl_profiles_preserve_identity_across_exports() {
             assert_eq!(fixture.model, model);
         }
         assert_eq!(
-            std::fs::read_dir(prepared.path().join("fixtures"))
-                .unwrap()
-                .count(),
+            std::fs::read_dir(files.join("fixtures")).unwrap().count(),
             2
         );
         let loaded = read_export(&prepared);
@@ -633,19 +654,17 @@ fn exports_package_each_revision_of_one_mode() {
     .unwrap();
     assert!(prepared.warnings.is_empty(), "{:?}", prepared.warnings);
     original.close().unwrap();
+    let extracted = extract_files(&prepared.path());
+    let files = extracted.path().join("files");
     assert_eq!(
-        std::fs::read_dir(prepared.path().join("fixtures"))
-            .unwrap()
-            .count(),
+        std::fs::read_dir(files.join("fixtures")).unwrap().count(),
         2
     );
     let loaded = read_export(&prepared);
     let empty = tempfile::tempdir().unwrap();
-    let library = FixtureLibraryManager::read_from_directories(
-        empty.path().to_owned(),
-        Some(prepared.path()),
-    )
-    .unwrap();
+    let library =
+        FixtureLibraryManager::read_from_directories(empty.path().to_owned(), Some(files.clone()))
+            .unwrap();
     let mut packaged: Vec<String> = loaded
         .fixtures
         .iter()
@@ -653,7 +672,7 @@ fn exports_package_each_revision_of_one_mode() {
             let profile = library
                 .profile_for_fixture(fixture)
                 .expect("packaged revision");
-            assert!(profile.file.path().unwrap().starts_with(prepared.path()));
+            assert!(profile.file.path().unwrap().starts_with(&files));
             assert_eq!(Some(&profile.revision), fixture.library_asset_etag.as_ref());
             profile.revision.clone()
         })

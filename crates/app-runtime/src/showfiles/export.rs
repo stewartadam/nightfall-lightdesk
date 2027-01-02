@@ -16,15 +16,15 @@ use std::{
 
 use nightfall_show_assets::prelude::*;
 use nightfall_showfile::ShowfileSnapshot;
+use nightfall_showfile_storage::{ASSETS, Assets, REVISIONS, ShowStorageWriter, storable_name};
 use nightfall_timeline::prelude::TIMELINE_AUDIO_DIR;
 use serde::{Deserialize, Serialize};
 
 use super::{
     folders::copy_directory_recursive,
-    snapshot::{
-        hash_showfile_snapshot_with_metadata, write_showfile_json_with_manifest_to_dir,
-        write_showfile_snapshot_with_manifest_to_dir,
-    },
+    manifest::snapshot_hash_label,
+    revisions::publish_snapshot,
+    snapshot::{EncodedSnapshot, hash_showfile_snapshot_with_metadata},
 };
 
 #[cfg(test)]
@@ -93,9 +93,6 @@ impl PreparedShowfileExport {
         let staging = tempfile::tempdir_in(parent).map_err(|error| error.to_string())?;
         let staged_show = staging.path().join(&folder);
         copy_directory_recursive(&self.path(), &staged_show)?;
-        let snapshot = super::snapshot::read_showfile_snapshot_from_path(&staged_show)?;
-        let hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata)?;
-        write_showfile_snapshot_with_manifest_to_dir(&snapshot, &staged_show, hash, None)?;
         if destination
             .try_exists()
             .map_err(|error| error.to_string())?
@@ -167,7 +164,7 @@ pub fn prepare_showfile_export(
         temporary: tempfile::tempdir().map_err(|error| error.to_string())?,
         warnings: Vec::new(),
     };
-    let destination = prepared.path();
+    let destination = prepared.temporary.path().join("files");
     if policy != ShowfileExportPolicy::ShowfileOnly && source.exists() {
         if let Some((storage, id)) = super::revisions::selected(source)? {
             let manifest = storage.manifest(&id).map_err(|error| error.to_string())?;
@@ -204,9 +201,49 @@ pub fn prepare_showfile_export(
         collect_modules(&mut collector, &snapshot, &destination, app_data)?;
         collect_fixtures(&mut collector, &snapshot, &destination, app_data)?;
     }
-    let hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata)?;
-    write_showfile_json_with_manifest_to_dir(&snapshot, &destination, hash)?;
+    publish_export(&mut prepared, &snapshot, &destination)?;
     Ok(prepared)
+}
+
+/// Publish a single independent save after collecting references. Only move the
+/// store and saves into the export, leaving the writer lock in temporary storage.
+fn publish_export(
+    prepared: &mut PreparedShowfileExport,
+    snapshot: &ShowfileSnapshot,
+    files: &Path,
+) -> Result<(), String> {
+    let root = prepared.temporary.path().join("store");
+    let mut writer = ShowStorageWriter::open(&root).map_err(|error| error.to_string())?;
+    let mut assets = Assets::new();
+    for name in loose_files(files).map_err(|error| error.to_string())? {
+        if !storable_name(&name) {
+            prepared
+                .warnings
+                .push(format!("Cannot store {name} in a show"));
+            continue;
+        }
+        let stored = std::fs::File::open(files.join(&name))
+            .and_then(|file| writer.assets().put(&name, file))
+            .map_err(|error| format!("Cannot export {name}: {error}"))?;
+        assets.insert(name, stored);
+    }
+    let hash = hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata)?;
+    publish_snapshot(
+        &mut writer,
+        &EncodedSnapshot::new(snapshot)?,
+        &snapshot_hash_label(hash),
+        assets,
+        None,
+        0,
+    )?;
+    drop(writer);
+    let export = prepared.path();
+    std::fs::create_dir(&export).map_err(|error| error.to_string())?;
+    for folder in [ASSETS, REVISIONS] {
+        std::fs::rename(root.join(folder), export.join(folder))
+            .map_err(|error| format!("Cannot finish exporting {folder}: {error}"))?;
+    }
+    Ok(())
 }
 
 /// Reports the symbolic links in a show, which exports leave out because they can lead anywhere.

@@ -62,6 +62,7 @@ pub(super) fn write_showfile_snapshot_with_manifest_to_dir(
 }
 
 /// Write plain JSON for interchange and archives that provide their own compression.
+#[cfg(test)]
 pub(super) fn write_showfile_json_with_manifest_to_dir(
     snapshot: &ShowfileSnapshot,
     directory: &Path,

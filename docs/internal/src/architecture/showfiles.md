@@ -68,7 +68,7 @@ Code never builds a path to a show's file. It asks `ShowAssets`, in the `nightfa
 - **Look a file up each time you open it.** A name can get other contents, and saving under a new name moves the show to another folder. Keep the name, not the path. The fixture library does this for the show's own profiles. It keeps the path of profiles from the shared library.
 - **Files nobody uses are removed by the next save.** Discarding a draft can leave files in `assets/` that no save uses. The show's next save deletes them.
 
-A file that you put into the draft folder by hand is found under its path in the folder, and wins over a stored file with that name. The next save stores it, unless its name has a colon or a backslash, which Windows can't hold. The save then leaves the file out and tells the user. An exported show has no `assets/` folder and holds its files under their own names, and `ShowAssets` reads those the same way.
+A file that you put into the draft folder by hand is found under its path in the folder, and wins over a stored file with that name. The next save stores it, unless its name has a colon or a backslash, which Windows can't hold. The save then leaves the file out and tells the user.
 
 ### What the format guarantees
 
@@ -90,7 +90,9 @@ There is no index of saves. The engine lists the folders under `revisions/` and 
 
 The engine skips a folder under `revisions/` that has no manifest, so you can delete a save's folder by hand. If the newest save is gone, the show opens at the one before it.
 
-A folder with a snapshot and no `revisions/` folder is a plain show folder: the snapshot and its files under their own names. Exports have this layout, and so does the failover mirror. The engine opens a plain folder from any path, and the first save under a name creates that name's show folder.
+An export contains a standard show folder with one save, its manifest and the files included by the export options. The backup receives this same folder in a ZIP and opens it from the failover mirror.
+
+A plain show folder holds a snapshot and its files under their own names. The engine opens a plain folder from any path, and the first save under a name creates that name's show folder.
 
 ### Copies of library files
 
@@ -100,7 +102,7 @@ The engine thread copies the library files into the show when it captures the sn
 
 When the show stops using a copy, the next save leaves it out. The draft keeps it so that undo can bring it back, and opening the show again drops it. Earlier saves keep their copies, and the stored file is deleted with the last save that lists it.
 
-A show can also hold profiles and modules that Nightfall didn't copy from a library, such as profiles from an MVR import and files you placed in the show folder. The show can have the only copy of such a file, so a save never leaves it out. To tell the two apart, the manifests of saves and drafts set `library_copy` on each copy. A file with other contents under the same name counts as yours. Exports don't carry the mark, so every file in an exported show counts as the show's own.
+A show can also hold profiles and modules that Nightfall didn't copy from a library, such as profiles from an MVR import and files you placed in the show folder. The show can have the only copy of such a file, so a save never leaves it out. To tell the two apart, the manifests of saves and drafts set `library_copy` on each copy. A file with other contents under the same name counts as yours. Exports clear this mark, so every file in an exported show counts as the show's own.
 
 Only the fixture library can tell which profile a fixture uses, and the engine reads a resumed draft before the library does. A resumed draft therefore drops unused modules right away and keeps unused profiles until the show is opened from a save.
 
@@ -119,7 +121,7 @@ A conversion copies and hashes every file of every show, so it doesn't run as a 
 
 A computer that follows a primary as its failover backup stores the primary's show under `failover/`, so it never adds to or overwrites its own showfiles. Its draft, autosaves, and saves stay there while it runs that show, including after a takeover. Saving under a new name makes it one of the computer's own showfiles again. The show list, trash, imports, and saves always use the computer's own showfiles. [ADR 4](https://github.com/stewartadam/nightfall-lightdesk/blob/develop/docs/adr/0004-failover-primary-and-backup.md) records the failover design.
 
-The engine writes the snapshot gzip-compressed. It also reads a plain `showfile.json`, which is what a zip export contains, and prefers the compressed file when both exist. A snapshot can be at most 1 GiB uncompressed.
+The engine writes the snapshot gzip-compressed. It also reads a plain `showfile.json` from an older show, and prefers the compressed file when both exist. A snapshot can be at most 1 GiB uncompressed.
 
 Files that a show refers to live inside its folder, and the snapshot refers to them by relative path. A timeline stores the path of its audio file, such as `timeline-audio/<timeline-uid>/<timestamp>-track.wav`. A save lists only the audio files, scene object copies, and board images that its snapshot refers to, plus any other files in the draft. The draft keeps unused ones so that undo can bring them back, until the next load of that draft starts a new undo history and removes them.
 

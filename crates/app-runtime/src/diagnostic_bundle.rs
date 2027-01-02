@@ -287,7 +287,10 @@ mod tests {
         let result = write_test_bundle(&downloads, root, request, None).unwrap();
         let all = contents(&result);
         assert_eq!(all["logs/nightfall.log"], raw.as_bytes());
-        assert!(!all.contains_key("showfile.nightfall-show/showfile.json"));
+        assert!(
+            !all.keys()
+                .any(|name| name.starts_with("showfile.nightfall-show/"))
+        );
         assert!(result.warnings.is_empty());
         let recent = contents(
             &write_test_bundle(
@@ -356,14 +359,19 @@ mod tests {
                 assert_eq!(files.len(), 3);
                 continue;
             }
-            let json =
-                std::str::from_utf8(&files["showfile.nightfall-show/showfile.json"]).unwrap();
-            let loaded =
-                nightfall_showfile::parse_showfile_snapshot_json(json, "exported show").unwrap();
+            let (name, bytes) = files
+                .iter()
+                .find(|(name, _)| name.ends_with("/showfile.json.gz"))
+                .unwrap();
+            let revision = name.strip_suffix("/showfile.json.gz").unwrap();
+            assert!(revision.starts_with("showfile.nightfall-show/revisions/"));
+            let manifest: nightfall_showfile_storage::Manifest =
+                serde_json::from_slice(&files[&format!("{revision}/manifest.json")]).unwrap();
+            let loaded: nightfall_showfile::ShowfileSnapshot =
+                serde_json::from_reader(flate2::read::GzDecoder::new(&bytes[..])).unwrap();
             assert_eq!(loaded.settings["audio"]["output_device"], "unsaved device");
-            assert!(files.contains_key("showfile.nightfall-show/manifest.json"));
             assert_eq!(
-                files.contains_key("showfile.nightfall-show/arbitrary/nested/asset.bin"),
+                manifest.assets.contains_key("arbitrary/nested/asset.bin"),
                 mode != ShowfileMode::ShowfileOnly
             );
             assert!(result.warnings.is_empty());
