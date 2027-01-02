@@ -23,12 +23,32 @@ use axum::{
     Json,
     extract::State,
     http::StatusCode,
-    routing::{delete, get},
+    routing::{delete, get, post},
 };
 use nightfall_beat_detection::model as beat_model;
-use nightfall_websocket::prelude::HttpRouteRegistry;
+use nightfall_websocket::prelude::{ApiProblem, HttpRouteRegistry};
 use serde::Serialize;
 use tokio::{io::AsyncWriteExt, sync::watch};
+
+/// Installation and removal failures for the optional beat detection model.
+#[typeshare::typeshare]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum BeatModelProblemCode {
+    #[serde(rename = "beat_detection.busy")]
+    Busy,
+    #[serde(rename = "beat_detection.storage")]
+    Storage,
+}
+
+impl nightfall_websocket::prelude::ProblemCode for BeatModelProblemCode {
+    /// Pair each public code with its only valid HTTP status.
+    fn status(&self) -> StatusCode {
+        match self {
+            Self::Busy => StatusCode::CONFLICT,
+            Self::Storage => StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
+}
 
 const NOTICE: &str = include_str!("../../../webui/assets/models/beat-this/NOTICE.md");
 
@@ -134,13 +154,13 @@ impl ModelManager {
     }
 
     /// Start one explicit download and retain cancellation until its cleanup completes.
-    fn start(self: &Arc<Self>) -> Result<ModelStatus, (StatusCode, String)> {
+    fn start(self: &Arc<Self>) -> Result<ModelStatus, ApiProblem<BeatModelProblemCode>> {
         let mut installation = self.installation.lock().expect("model status mutex");
         match installation.status.phase {
             Phase::Unchecked | Phase::Checking | Phase::Cancelling | Phase::Deleting => {
-                return Err((
-                    StatusCode::CONFLICT,
-                    "Model availability is still being checked".into(),
+                return Err(ApiProblem::new(
+                    BeatModelProblemCode::Busy,
+                    "Model availability is still being checked",
                 ));
             }
             Phase::Ready | Phase::Downloading => return Ok(installation.status.clone()),
@@ -182,7 +202,7 @@ impl ModelManager {
     }
 
     /// Remove cached weights off the executor while excluding downloads and verification.
-    fn remove(self: &Arc<Self>) -> Result<ModelStatus, (StatusCode, String)> {
+    fn remove(self: &Arc<Self>) -> Result<ModelStatus, ApiProblem<BeatModelProblemCode>> {
         let mut installation = self.installation.lock().expect("model status mutex");
         if matches!(
             installation.status.phase,
@@ -192,15 +212,20 @@ impl ModelManager {
                 | Phase::Cancelling
                 | Phase::Deleting
         ) {
-            return Err((
-                StatusCode::CONFLICT,
-                "Model operation already in progress".into(),
+            return Err(ApiProblem::new(
+                BeatModelProblemCode::Busy,
+                "Model operation already in progress",
             ));
         }
         let destination = self
             .destination
             .as_ref()
-            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.clone()))?
+            .map_err(|_| {
+                ApiProblem::new(
+                    BeatModelProblemCode::Storage,
+                    "Could not access the beat detection model.",
+                )
+            })?
             .clone();
         let previous_phase = installation.status.phase;
         installation.status.phase = Phase::Deleting;
@@ -295,16 +320,21 @@ impl ModelManager {
 /// Register installation controls without fetching any remote data at app startup.
 pub(crate) fn register_routes(registry: &mut HttpRouteRegistry) {
     let manager = ModelManager::new();
-    registry.register(
-        "/api/beat-detection/model/cache",
-        delete(remove).with_state(manager.clone()),
+    registry.register_api(
+        "/content/beat-detection/status",
+        get(status).with_state(manager.clone()),
     );
-    registry.register(
-        "/api/beat-detection/model",
-        get(status)
-            .post(download)
-            .delete(cancel)
-            .with_state(manager),
+    registry.register_api(
+        "/content/beat-detection/download",
+        post(download).with_state(manager.clone()),
+    );
+    registry.register_api(
+        "/content/beat-detection/cancel",
+        post(cancel).with_state(manager.clone()),
+    );
+    registry.register_api(
+        "/content/beat-detection",
+        delete(remove).with_state(manager),
     );
 }
 
@@ -317,7 +347,7 @@ async fn status(State(manager): State<Arc<ModelManager>>) -> Json<ModelStatus> {
 /// Explicit user consent starts or joins the backend's single model download.
 async fn download(
     State(manager): State<Arc<ModelManager>>,
-) -> Result<Json<ModelStatus>, (StatusCode, String)> {
+) -> Result<Json<ModelStatus>, ApiProblem<BeatModelProblemCode>> {
     manager.start().map(Json)
 }
 
@@ -329,7 +359,7 @@ async fn cancel(State(manager): State<Arc<ModelManager>>) -> Json<ModelStatus> {
 /// Delete only the optional cached weights, preserving attribution and other application data.
 async fn remove(
     State(manager): State<Arc<ModelManager>>,
-) -> Result<Json<ModelStatus>, (StatusCode, String)> {
+) -> Result<Json<ModelStatus>, ApiProblem<BeatModelProblemCode>> {
     manager.remove().map(Json)
 }
 

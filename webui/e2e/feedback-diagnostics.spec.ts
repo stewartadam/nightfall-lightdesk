@@ -16,6 +16,8 @@ import {
 import { join } from "node:path";
 import type { LogLevel } from "loglayer";
 import { libraryShowSync } from "../../scripts/showfile-storage.mjs";
+import { API_BASE } from "../lib/api-path";
+import { DiagnosticProblemCode } from "../types";
 import { prepareFreshBackendShowfile } from "./backend-showfile";
 import { installDiagnosticNativeMock } from "./diagnostics-native";
 import { expect, test } from "./playwright-fixtures";
@@ -409,8 +411,17 @@ test("downloads browser diagnostics with selected showfile references", async ({
   await expect(dialog.getByRole("status")).toContainText(
     `${warningCount + 1} file(s) could not be included; see manifest.json`,
   );
-  await page.route("**/api/diagnostics/export", (route) =>
-    route.fulfill({ status: 503, body: "Diagnostic export unavailable" }),
+  await page.route(`**${API_BASE}/diagnostics/export`, (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "application/problem+json",
+      json: {
+        status: 503,
+        code: DiagnosticProblemCode.Unavailable,
+        title: "Service Unavailable",
+        detail: "Diagnostic export unavailable",
+      },
+    }),
   );
   await dialog.getByRole("button", { name: "Download Diagnostics" }).click();
   await expect(dialog.getByRole("status")).toContainText(
@@ -419,7 +430,7 @@ test("downloads browser diagnostics with selected showfile references", async ({
   await expect(
     dialog.getByRole("button", { name: "Download Diagnostics" }),
   ).toBeEnabled();
-  await page.unroute("**/api/diagnostics/export");
+  await page.unroute(`**${API_BASE}/diagnostics/export`);
   await showfile.getByRole("radio", { name: "None", exact: true }).check();
   await dialog
     .getByRole("group", { name: "Logs to include" })
