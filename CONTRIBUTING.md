@@ -259,7 +259,8 @@ After you source the cloud settings, run `pnpm test` or `node --test` as
 usual. Checkout setup installs a Node launcher in `/workspace/.local/bin`.
 When `tail` runs as PID 1, the launcher runs `node --test` under Tini so
 orphaned processes disappear after they exit. Other Node commands run
-directly.
+directly. [openai/codex#72195](https://github.com/openai/codex/issues/72195)
+tracks the container bug that makes Tini necessary.
 
 **Optional HTTP signing in Codex Cloud**
 
