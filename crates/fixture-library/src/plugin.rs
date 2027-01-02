@@ -40,26 +40,14 @@ impl Plugin for FixtureLibraryPlugin {
         register_fixture_library_commands(app);
         crate::editor::register_fixture_editor(app);
 
-        // Register HTTP routes for mesh and wheel image serving, restricted to
-        // archives the library indexes.
         let archives = crate::http_routes::IndexedArchives::default();
-        app.insert_resource(archives.clone());
-        let mut routes = app
-            .world_mut()
-            .resource_mut::<nightfall_websocket::prelude::HttpRouteRegistry>();
-        let mesh_archives = archives.clone();
-        routes.register(
-            "/api/mesh/{gdtf_path}/{model_name}",
-            axum::routing::get(move |path| {
-                crate::http_routes::serve_mesh(path, mesh_archives.clone())
-            }),
+        archives.delivery.register(
+            &mut app
+                .world_mut()
+                .resource_mut::<nightfall_websocket::prelude::HttpRouteRegistry>(),
+            "gdtf",
         );
-        routes.register(
-            "/api/gdtf-wheel/{gdtf_path}/{media_name}",
-            axum::routing::get(move |path| {
-                crate::http_routes::serve_wheel_media(path, archives.clone())
-            }),
-        );
+        app.insert_resource(archives);
 
         // Watch the directory the manager already scanned (optional - may fail if it is unavailable)
         let library_path = app
@@ -153,32 +141,18 @@ impl nightfall_fixtures::prelude::GeometryProvider for LibraryGeometryProvider {
     }
 }
 
-/// Returns the files the archive resource routes may open: indexed GDTF archives only.
-///
-/// OFL definitions are indexed files too, but they are not archives, so a
-/// mesh or wheel-media request naming one is refused at the gate instead of
-/// failing later during GDTF parsing.
-fn servable_archives(
-    library: &FixtureLibraryManager,
-) -> impl Iterator<Item = crate::DefinitionFile> + '_ {
-    library
-        .list_fixtures()
-        .into_iter()
-        .filter(|profile| matches!(profile.source, crate::manager::FixtureSource::Gdtf(_)))
-        .map(|profile| profile.file.clone())
-}
-
 /// Refreshes fixture geometry lookup and the servable archive set when the library or selected showfile package changes.
 fn register_geometry_provider(
     mut commands: Commands,
     library: Res<FixtureLibraryManager>,
-    archives: Option<Res<crate::http_routes::IndexedArchives>>,
+    mut archives: Option<ResMut<crate::http_routes::IndexedArchives>>,
 ) {
-    if !library.is_changed() {
+    if library.is_changed() {
+        if let Some(index) = archives.as_mut() {
+            index.start(&library);
+        }
+    } else if !archives.as_mut().is_some_and(|index| index.publish()) {
         return;
-    }
-    if let Some(archives) = archives {
-        archives.replace(servable_archives(&library));
     }
     let library_arc = std::sync::Arc::new(std::sync::RwLock::new(library.clone()));
 
@@ -237,9 +211,12 @@ mod tests {
             "the OFL definition should be indexed"
         );
 
-        let archives = crate::http_routes::IndexedArchives::default();
-        archives.replace(servable_archives(&library));
-        assert!(archives.get(&archive.to_string_lossy()).is_some());
-        assert!(archives.get(&ofl.to_string_lossy()).is_none());
+        let sources: Vec<_> = library
+            .list_fixtures()
+            .into_iter()
+            .filter(|p| matches!(p.source, crate::FixtureSource::Gdtf(_)))
+            .flat_map(|p| library.definition_copies(p))
+            .collect();
+        assert_eq!(sources, [crate::DefinitionFile::Library(archive)]);
     }
 }

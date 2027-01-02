@@ -17,13 +17,13 @@
 //! that table when you add or remove one.
 
 use std::fs::File;
-use std::io::{Cursor, Read};
+use std::io::{Cursor, Seek};
 use std::path::Path;
 
 use quick_xml::events::{BytesEnd, BytesStart, Event};
 use quick_xml::{Reader, Writer};
 
-use crate::gdtf_write::{DESCRIPTION_ENTRY, rebuild_archive};
+use crate::gdtf_write::{checked_description, rebuild_archive};
 
 /// Archive entries a repaired archive is rebuilt with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,7 +59,11 @@ fn open_gdtf_with(
     path: &Path,
     contents: RepairedContents,
 ) -> Result<(gdtf::GdtfFile, Vec<String>), String> {
-    let file = File::open(path).map_err(|error| error.to_string())?;
+    let mut file = File::open(path).map_err(|error| error.to_string())?;
+    let mut zip = zip::ZipArchive::new(&mut file).map_err(|error| error.to_string())?;
+    checked_description(&mut zip)?;
+    drop(zip);
+    file.rewind().map_err(|error| error.to_string())?;
     let original = match gdtf::GdtfFile::new(file) {
         Ok(parsed) => return Ok((parsed, Vec::new())),
         Err(error) => error.to_string(),
@@ -85,12 +89,7 @@ fn open_gdtf_with(
 /// Other entries are raw-copied only for [`RepairedContents::WithResources`].
 fn repaired_archive(path: &Path, contents: RepairedContents) -> Option<(Vec<u8>, Vec<String>)> {
     let mut source = zip::ZipArchive::new(File::open(path).ok()?).ok()?;
-    let mut description = String::new();
-    source
-        .by_name(DESCRIPTION_ENTRY)
-        .ok()?
-        .read_to_string(&mut description)
-        .ok()?;
+    let description = checked_description(&mut source).ok()?;
     let (repaired, repairs) = repair_description(&description)?;
     if repairs.is_empty() {
         return None;
@@ -333,6 +332,7 @@ mod tests {
     use std::io::Write;
 
     use super::*;
+    use crate::gdtf_write::DESCRIPTION_ENTRY;
 
     /// Verifies well-formed descriptions need no repair.
     #[test]

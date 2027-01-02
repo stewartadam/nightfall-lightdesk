@@ -67,10 +67,8 @@ export interface EmitterData {
    * focus), inherited through the geometry hierarchy.
    */
   opticalParameters?: readonly OpticalParameterBinding[];
-  /** Source archive for resolving wheel media during setup. */
-  gdtfPath?: string;
-  /** Library revision of `gdtfPath`, versioning wheel media URLs. */
-  gdtfRevision?: string;
+  /** Approved wheel URLs keyed by the imported slot name. */
+  wheelUrls?: Record<string, string>;
   /** The mesh used to render this emitter */
   mesh: Mesh;
   /** Element name this emitter belongs to (for DMX mapping) */
@@ -102,6 +100,8 @@ export interface FixtureInstance {
   elementLabels?: string[];
   /** Photometry revision used when deciding whether fixture resources need rebuilding. */
   physicalSignature?: string;
+  /** Geometry and media available at construction time. */
+  geometrySignature?: string;
 }
 
 /**

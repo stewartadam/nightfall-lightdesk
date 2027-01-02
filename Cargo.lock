@@ -4646,6 +4646,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "nightfall-archive-delivery"
+version = "0.1.0-beta.2"
+dependencies = [
+ "axum",
+ "nightfall-showfile-storage",
+ "nightfall-websocket",
+ "nightfall-workspace-hack",
+ "percent-encoding",
+ "serde",
+ "tempfile",
+ "tokio",
+ "typeshare",
+ "zip",
+]
+
+[[package]]
 name = "nightfall-audio"
 version = "0.1.0-beta.2"
 dependencies = [
@@ -5037,14 +5053,14 @@ name = "nightfall-fixture-library"
 version = "0.1.0-beta.2"
 dependencies = [
  "async-channel",
- "axum",
- "base64 0.23.1",
  "bevy_app",
  "bevy_ecs",
+ "bevy_tasks",
  "gdtf",
  "jiff 1.1.1",
  "minicbor-serde",
  "nightfall",
+ "nightfall-archive-delivery",
  "nightfall-builtin-fixtures",
  "nightfall-dmx",
  "nightfall-engine",
