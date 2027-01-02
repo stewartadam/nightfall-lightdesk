@@ -5518,7 +5518,6 @@ dependencies = [
  "axum",
  "bevy_app",
  "bevy_ecs",
- "futures-util",
  "gltf",
  "nightfall",
  "nightfall-engine",

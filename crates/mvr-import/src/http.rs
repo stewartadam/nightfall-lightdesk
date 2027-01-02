@@ -12,114 +12,184 @@
 //! websocket command, so the client uploads the file here and gets back a session ID to
 //! preview and import with.
 
-use std::io::Write;
-
 use axum::{
     Json,
-    body::Body,
-    extract::{DefaultBodyLimit, Query},
+    extract::{DefaultBodyLimit, Multipart, multipart::MultipartError},
     http::StatusCode,
-    response::{IntoResponse, Response},
     routing::post,
 };
-use futures_util::StreamExt;
-use nightfall_websocket::prelude::HttpRouteRegistry;
+use nightfall_websocket::prelude::{ApiProblem, HttpRouteRegistry};
+use tokio::io::AsyncWriteExt;
 
 use crate::preview::RigUploadResponse;
 use crate::rig::read_rig_file;
 use crate::sessions::RigImportSessions;
 
+/// Failures while receiving and reading an MVR file.
+#[typeshare::typeshare]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum MvrImportProblemCode {
+    #[serde(rename = "mvr.multipart")]
+    Multipart,
+    #[serde(rename = "mvr.invalid")]
+    Invalid,
+    #[serde(rename = "mvr.storage")]
+    Storage,
+    #[serde(rename = "mvr.upload")]
+    Upload,
+    #[serde(rename = "mvr.too_large")]
+    TooLarge,
+}
+
+impl nightfall_websocket::prelude::ProblemCode for MvrImportProblemCode {
+    /// Pair each public code with its only valid HTTP status.
+    fn status(&self) -> StatusCode {
+        match self {
+            Self::Multipart | Self::Upload => StatusCode::BAD_REQUEST,
+            Self::Invalid => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::Storage => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+        }
+    }
+}
+
 /// Path of the upload route.
-pub const UPLOAD_PATH: &str = "/api/mvr-import";
+pub const UPLOAD_PATH: &str = "/mvr/import";
 
 /// Largest MVR file accepted, in bytes.
 pub const UPLOAD_LIMIT_BYTES: usize = 1024 * 1024 * 1024;
 
-/// Query string of an upload: the file's name, shown in the preview.
-#[derive(serde::Deserialize)]
-struct UploadQuery {
-    /// Name of the uploaded file.
-    name: Option<String>,
-}
-
-/// Registers the upload route, which stores rigs in `sessions`.
+/// Allow bounded multipart framing in addition to the per-file limit.
 pub fn register_rig_import_routes(registry: &mut HttpRouteRegistry, sessions: RigImportSessions) {
-    registry.register(
+    registry.register_api(
         UPLOAD_PATH,
-        post(move |query: Query<UploadQuery>, body: Body| {
-            upload_rig(query, body, sessions.clone())
-        })
-        .layer(DefaultBodyLimit::disable()),
+        post(move |body: Multipart| upload_rig(body, sessions.clone()))
+            .layer(DefaultBodyLimit::max(UPLOAD_LIMIT_BYTES + (64 << 10))),
     );
 }
 
-/// Streams the request body to a temporary file, reads it as an MVR file off the async
-/// runtime, and keeps the result under a new session.
+/// Publish a session only after receiving exactly one complete file and parsing it off-thread.
 async fn upload_rig(
-    Query(query): Query<UploadQuery>,
-    body: Body,
+    body: Multipart,
     sessions: RigImportSessions,
-) -> Response {
-    let file_name = query
-        .name
-        .filter(|name| !name.trim().is_empty())
-        .unwrap_or_else(|| "rig.mvr".to_string());
-    let temp = match receive_body(body).await {
-        Ok(temp) => temp,
-        Err((status, message)) => return error_response(status, message),
-    };
-    let read = tokio::task::spawn_blocking(move || read_rig_file(temp.path(), &file_name)).await;
-    match read {
-        Ok(Ok(rig)) => {
-            let session = sessions.insert(rig);
-            Json(RigUploadResponse { session }).into_response()
-        }
-        Ok(Err(error)) => error_response(StatusCode::UNPROCESSABLE_ENTITY, error.to_string()),
-        Err(error) => {
-            tracing::warn!(%error, "Reading an uploaded rig failed");
-            error_response(StatusCode::INTERNAL_SERVER_ERROR, "Reading the file failed")
-        }
-    }
+) -> Result<Json<RigUploadResponse>, ApiProblem<MvrImportProblemCode>> {
+    let (temp, file_name) = receive_body(body, UPLOAD_LIMIT_BYTES).await?;
+    let rig = tokio::task::spawn_blocking(move || read_rig_file(temp.path(), &file_name))
+        .await
+        .map_err(storage_error)?
+        .map_err(|error| ApiProblem::new(MvrImportProblemCode::Invalid, error.to_string()))?;
+    Ok(Json(RigUploadResponse {
+        session: sessions.insert(rig),
+    }))
 }
 
-/// Writes a request body to a temporary file as it arrives, refusing bodies over
-/// [`UPLOAD_LIMIT_BYTES`]. Fails with the status and message to answer with.
-async fn receive_body(body: Body) -> Result<tempfile::NamedTempFile, (StatusCode, String)> {
-    let server_error =
-        |error: std::io::Error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
-    let mut temp = tempfile::Builder::new()
+/// Keep local paths out of upload failures.
+fn storage_error(error: impl std::fmt::Display) -> ApiProblem<MvrImportProblemCode> {
+    tracing::warn!(%error,"Cannot stage the MVR file, cancelling import");
+    ApiProblem::new(
+        MvrImportProblemCode::Storage,
+        "Could not read the uploaded file.",
+    )
+}
+
+/// Retain the request size rejection even when the limit is reached inside a part.
+fn multipart_error(error: MultipartError) -> ApiProblem<MvrImportProblemCode> {
+    ApiProblem::new(
+        match error.status() {
+            StatusCode::PAYLOAD_TOO_LARGE => MvrImportProblemCode::TooLarge,
+            StatusCode::INTERNAL_SERVER_ERROR => MvrImportProblemCode::Storage,
+            _ => MvrImportProblemCode::Multipart,
+        },
+        "Could not read the multipart upload.",
+    )
+}
+
+/// Treat the name as a display label only, never as a filesystem path.
+fn invalid_upload() -> ApiProblem<MvrImportProblemCode> {
+    ApiProblem::new(
+        MvrImportProblemCode::Upload,
+        "Upload one nonempty MVR file with a file name.",
+    )
+}
+
+/// Bound the actual file independently of the declared request length or multipart framing.
+async fn receive_body(
+    mut body: Multipart,
+    limit: usize,
+) -> Result<(tempfile::NamedTempFile, String), ApiProblem<MvrImportProblemCode>> {
+    let mut field = body
+        .next_field()
+        .await
+        .map_err(multipart_error)?
+        .ok_or_else(invalid_upload)?;
+    if field.name() != Some("file") {
+        return Err(invalid_upload());
+    }
+    let name = field
+        .file_name()
+        .and_then(|name| name.rsplit(['/', '\\']).next())
+        .filter(|name| !name.trim().is_empty() && !name.chars().any(char::is_control))
+        .ok_or_else(invalid_upload)?
+        .to_owned();
+    let temp = tempfile::Builder::new()
         .prefix("nightfall-rig-upload-")
         .suffix(".mvr")
         .tempfile()
-        .map_err(server_error)?;
-    let mut stream = body.into_data_stream();
-    let mut received = 0usize;
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|error| {
-            (
-                StatusCode::BAD_REQUEST,
-                format!("The upload was interrupted: {error}"),
-            )
-        })?;
-        received += chunk.len();
-        if received > UPLOAD_LIMIT_BYTES {
-            return Err((
-                StatusCode::PAYLOAD_TOO_LARGE,
-                "The file is larger than 1 GiB".to_string(),
+        .map_err(storage_error)?;
+    let mut output = tokio::fs::File::from_std(temp.reopen().map_err(storage_error)?);
+    let mut received = 0;
+    while let Some(chunk) = field.chunk().await.map_err(multipart_error)? {
+        if chunk.len() > limit - received {
+            return Err(ApiProblem::new(
+                MvrImportProblemCode::TooLarge,
+                "The file is larger than 1 GiB.",
             ));
         }
-        temp.write_all(&chunk).map_err(server_error)?;
+        received += chunk.len();
+        output.write_all(&chunk).await.map_err(storage_error)?;
     }
-    if received == 0 {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            "The uploaded file is empty".to_string(),
-        ));
+    drop(field);
+    if received == 0 || body.next_field().await.map_err(multipart_error)?.is_some() {
+        return Err(invalid_upload());
     }
-    Ok(temp)
+    output.flush().await.map_err(storage_error)?;
+    Ok((temp, name))
 }
 
-/// Builds a plain-text error response.
-fn error_response(status: StatusCode, message: impl Into<String>) -> Response {
-    (status, message.into()).into_response()
+#[cfg(test)]
+mod tests {
+    use axum::{body::Body, extract::FromRequest, http::Request, response::IntoResponse};
+
+    use super::*;
+
+    /// Feed a file without a Content-Length header, including an ignored query name.
+    async fn multipart(parts: &[&str]) -> Multipart {
+        let mut data = String::new();
+        for payload in parts {
+            data.push_str(&format!("--rig\r\nContent-Disposition: form-data; name=\"file\"; filename=\"stage.mvr\"\r\n\r\n{payload}\r\n"));
+        }
+        data.push_str("--rig--\r\n");
+        let request = Request::builder()
+            .uri("/?name=other.mvr")
+            .header("content-type", "multipart/form-data; boundary=rig")
+            .body(Body::from(data))
+            .unwrap();
+        Multipart::from_request(request, &()).await.unwrap()
+    }
+
+    /// Accept exactly the limit and discard the temporary file on any invalid upload.
+    #[tokio::test]
+    async fn file_limit_and_filename_come_from_the_part() {
+        let (file, name) = receive_body(multipart(&["1234"]).await, 4).await.unwrap();
+        assert_eq!(name, "stage.mvr");
+        assert_eq!(std::fs::read(file.path()).unwrap(), b"1234");
+        for (parts, status) in [
+            (vec!["12345"], StatusCode::PAYLOAD_TOO_LARGE),
+            (vec![""], StatusCode::BAD_REQUEST),
+            (vec!["a", "b"], StatusCode::BAD_REQUEST),
+        ] {
+            let error = receive_body(multipart(&parts).await, 4).await.unwrap_err();
+            assert_eq!(error.into_response().status(), status);
+        }
+    }
 }

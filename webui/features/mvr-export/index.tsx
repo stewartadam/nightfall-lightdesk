@@ -27,7 +27,7 @@ import { Checkbox, NativeSelect } from "../../components/ui/form-controls";
 import { SegmentedTabs } from "../../components/ui/segmented-tabs";
 import { Table } from "../../components/ui/table";
 import { Button } from "../../components/ui/visual-language/button";
-import { getBackendUrl } from "../../lib/api";
+import { apiUrl, decodeApiProblem } from "../../lib/api";
 import { hasDiskStorage } from "../../lib/disk-storage";
 import { currentShowfileName } from "../../lib/showfile-loading";
 import { isTauriRuntime } from "../../lib/tauri";
@@ -104,7 +104,7 @@ function ExportDialog() {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
   const controller = new AbortController();
-  const endpoint = `${getBackendUrl()}/api/mvr-export`;
+  const endpoint = apiUrl("/mvr/export");
   const show = currentShowfileName.get() || "";
   const key = `nightfall.mvr-export.v1.${show}`;
   /** Cancel requests if the user dismisses the dialog. */
@@ -112,11 +112,15 @@ function ExportDialog() {
   /** Request the review only once per open. */
   onMount(async () => {
     try {
-      const response = await fetch(`${endpoint}/review`, {
+      const response = await fetch(`${endpoint}/preview`, {
         method: "POST",
         signal: controller.signal,
       });
-      if (!response.ok) throw new Error("Could not read the current rig.");
+      if (!response.ok)
+        throw new Error(
+          (await decodeApiProblem(response))?.detail ||
+            "Could not read the current rig.",
+        );
       setReview(await response.json());
     } catch (e) {
       setError(String(e));
@@ -138,7 +142,9 @@ function ExportDialog() {
         signal: controller.signal,
       });
       if (!response.ok)
-        throw new Error((await response.text()) || "Export failed");
+        throw new Error(
+          (await decodeApiProblem(response))?.detail || "Export failed",
+        );
       if (!(await save(response, show))) return;
       try {
         localStorage.setItem(key, JSON.stringify(settings));
