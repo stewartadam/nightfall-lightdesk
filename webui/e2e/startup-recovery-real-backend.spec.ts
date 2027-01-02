@@ -6,10 +6,17 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import {
   createLibraryShowSync,
+  libraryShowSync,
   writeShowfileRevisionSync,
 } from "../../scripts/showfile-storage.mjs";
 import { prepareFreshBackendShowfile } from "./backend-showfile";
@@ -18,7 +25,7 @@ import { expect, type Page, test } from "./playwright-fixtures";
 const SHOWFILE_FIXTURE_PATH =
   "crates/app-runtime/tests/data/procedural-showfile-parse-data.json";
 const SHOWFILE_SNAPSHOT_FILENAME = "showfile.json";
-const CURRENT_SHOWFILE_STORAGE_KEY = "nightfall.currentShowfileName";
+const CURRENT_SHOWFILE_STORAGE_KEY = "nightfall.currentShowfileId";
 
 type SeededStartupDraft = {
   name: string;
@@ -63,16 +70,16 @@ function seedStartupDraft(dataRoot: string, name: string): SeededStartupDraft {
 }
 
 /** Prepare the browser to start on a specific recoverable draft showfile. */
-async function setStartupShowfile(
-  page: Page,
-  showfileName: string,
-): Promise<void> {
+async function setStartupShowfile(page: Page, savedDir: string): Promise<void> {
+  const { id } = JSON.parse(
+    readFileSync(join(savedDir, "manifest.json"), "utf8"),
+  );
   await page.addInitScript(
     ({ key, value }) => {
       window.localStorage.clear();
       window.localStorage.setItem(key, value);
     },
-    { key: CURRENT_SHOWFILE_STORAGE_KEY, value: showfileName },
+    { key: CURRENT_SHOWFILE_STORAGE_KEY, value: id },
   );
 }
 
@@ -82,7 +89,7 @@ test("loads the app shell after choosing a real startup draft", async ({
   page,
 }) => {
   const seed = seedStartupDraft(backendSlot.dataDir, "real-load-draft");
-  await setStartupShowfile(page, seed.name);
+  await setStartupShowfile(page, seed.savedDir);
 
   await page.goto("/?startup:draftRecovery=true");
   const dialog = page.getByRole("dialog", {
@@ -103,7 +110,10 @@ test("keeps world-swap phases owned while the old world is Ready", async ({
   const showfileName = await prepareFreshBackendShowfile(
     backendSlot.backendPort,
   );
-  await setStartupShowfile(page, showfileName);
+  await setStartupShowfile(
+    page,
+    libraryShowSync(backendSlot.dataDir, showfileName),
+  );
   await page.goto("/");
   await expect(page.locator("button[title='Menu']")).toBeVisible();
 
@@ -143,6 +153,7 @@ for (const scenario of [
   "saved-only",
   "draft-only",
   "neither",
+  "name-reused",
 ] as const) {
   /** Checks welcome actions against real snapshot deletion and loads the available default. */
   test(`startup availability: ${scenario}`, async ({
@@ -150,9 +161,11 @@ for (const scenario of [
     page,
   }, testInfo) => {
     const seed = seedStartupDraft(backendSlot.dataDir, `startup-${scenario}`);
-    await setStartupShowfile(page, seed.name);
-    if (scenario === "neither") {
+    await setStartupShowfile(page, seed.savedDir);
+    if (scenario === "neither" || scenario === "name-reused") {
       rmSync(seed.savedDir, { recursive: true });
+      if (scenario === "name-reused")
+        seedStartupDraft(backendSlot.dataDir, seed.name);
     } else if (scenario === "draft-only") {
       // A show that was never saved keeps an empty folder for its saves.
       const revisions = join(seed.savedDir, "revisions");
@@ -165,7 +178,7 @@ for (const scenario of [
     const dialog = page.getByRole("dialog", {
       name: `Resume your work on ${seed.name}?`,
     });
-    if (scenario === "neither") {
+    if (scenario === "neither" || scenario === "name-reused") {
       await expect(dialog).toBeHidden();
       await expect(
         page.getByRole("dialog", { name: "Open Showfile", exact: true }),
@@ -175,7 +188,7 @@ for (const scenario of [
           name: `Show revisions for ${seed.name}`,
           exact: true,
         }),
-      ).toBeHidden();
+      ).toHaveCount(scenario === "name-reused" ? 1 : 0);
     } else {
       await expect(dialog).toBeVisible();
       const saved = dialog.getByRole("button", { name: "Keep Saved" });
@@ -192,10 +205,53 @@ for (const scenario of [
       path: testInfo.outputPath(`startup-${scenario}.png`),
       animations: "disabled",
     });
-    if (scenario !== "neither") {
+    if (scenario !== "neither" && scenario !== "name-reused") {
       await page.keyboard.press("Enter");
       await expect(dialog).toBeHidden();
       await expect(page.locator("button[title='Menu']")).toBeVisible();
     }
   });
 }
+
+/** Importing a manual folder copy keeps both histories and leaves the original selection intact. */
+test("repairs a copied folder without replacing the original show", async ({
+  page,
+  backendSlot,
+}, testInfo) => {
+  const root = backendSlot.dataDir;
+  const original = seedStartupDraft(root, "Summer Tour");
+  const copied = join(root, "shows", "Summer backup.nightfall-show");
+  cpSync(original.savedDir, copied, { recursive: true });
+  await setStartupShowfile(page, original.savedDir);
+  await page.goto("/?startup:draftRecovery=true");
+  const picker = page.getByRole("dialog", { name: "Open Showfile" });
+  await expect(picker).toBeVisible();
+  const action = picker.getByRole("button", { name: "Import as copy" });
+  await expect(action).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("copied-folders.png") });
+  await action.click();
+  const dialog = page.getByRole("dialog", {
+    name: "Import as independent copy",
+  });
+  await expect(dialog).toContainText("Summer backup.nightfall-show");
+  const input = dialog.getByLabel("New show name");
+  await input.fill("summer tour");
+  await dialog.getByRole("button", { name: "Import copy" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("already exists");
+  await input.fill("Autumn Tour");
+  await page.screenshot({ path: testInfo.outputPath("import-copy.png") });
+  await dialog.getByRole("button", { name: "Import copy" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    picker.getByRole("button", { name: "Show revisions for Autumn Tour" }),
+  ).toBeVisible();
+  await picker
+    .getByRole("button", { name: "Show revisions for Summer Tour" })
+    .click();
+  await expect(
+    picker.getByRole("button", { name: "Load draft for Summer Tour" }),
+  ).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("independent-shows.png") });
+  expect(libraryShowSync(root, original.name)).toBe(original.savedDir);
+  expect(libraryShowSync(root, "Autumn Tour")).not.toBe(original.savedDir);
+});

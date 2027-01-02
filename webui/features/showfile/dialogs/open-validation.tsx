@@ -191,6 +191,7 @@ async function settleSelection(
   }
   if (!result || result === "skip") return selection;
   if (result === "cancel") return null;
+  if (selection.type === "new") return selection;
   const { showName, validation } = result;
   const draftChosen = selection.type === "draft";
 
@@ -200,7 +201,7 @@ async function settleSelection(
   ): Promise<OpenShowfileSelection | null> | null => {
     if (answer === "draft") {
       return settleSelection(
-        { type: "draft", showfileName: showName },
+        { id: selection.id, type: "draft", showfileName: showName },
         onReturnToShow,
       );
     }
@@ -208,6 +209,7 @@ async function settleSelection(
       return settleSelection(
         {
           type: "revision",
+          id: selection.id,
           showfileName: showName,
           revisionName: validation.earlier_save.revision,
         },

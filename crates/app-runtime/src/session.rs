@@ -276,6 +276,10 @@ pub(super) fn complete_and_publish_world_swap_success(
 
 /// Queue a backend-confirmed current showfile change after a successful world swap.
 pub(super) fn queue_current_showfile_changed(bevy_app: &mut App, _request: &PendingWorldSwap) {
+    let id = bevy_app
+        .world()
+        .get_resource::<crate::showfiles::CurrentShowfile>()
+        .and_then(|show| show.id());
     let current_showfile = bevy_app
         .world()
         .get_resource::<crate::showfiles::CurrentShowfile>()
@@ -288,7 +292,8 @@ pub(super) fn queue_current_showfile_changed(bevy_app: &mut App, _request: &Pend
         return;
     };
 
-    pending_ui_notifications.push(UiNotification::current_showfile_changed(current_showfile));
+    pending_ui_notifications
+        .push(UiNotification::current_showfile_changed(current_showfile).with_showfile_id(id));
 }
 
 /// Tells connected clients that the world behind their unchanged connection was replaced.

@@ -86,6 +86,9 @@ test("showfile load timing", async ({ page }, testInfo) => {
         .layoutReadiness;
       const marks: Record<string, number> = {};
       const longTasks: { start: number; duration: number }[] = [];
+      const id = await (
+        await window.__nightfallHarness.load("app")
+      ).timingShowId("load-timing");
       const t0 = performance.now();
       const observer = new PerformanceObserver((list) => {
         for (const entry of list.getEntries())
@@ -97,7 +100,7 @@ test("showfile load timing", async ({ page }, testInfo) => {
       observer.observe({ type: "longtask", buffered: false });
       const layoutRevision = layout.dockviewLayoutShowfileRevision.get();
       const resyncGeneration = runtime.resyncGeneration();
-      actions.loadShowfileName("load-timing");
+      void actions.loadLibraryShow(id);
       await new Promise<void>((resolve) => {
         /** Samples connection, resync, layout, and veil state once per frame. */
         const tick = () => {

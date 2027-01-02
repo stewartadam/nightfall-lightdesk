@@ -71,6 +71,8 @@ pub enum UiNotification {
     },
     /// Update the frontend's remembered current showfile name.
     CurrentShowfileChanged {
+        /// Permanent identity, absent while the engine has no mounted library show.
+        id: Option<nightfall::prelude::ShowfileId>,
         name: Option<String>,
         change_id: Uuid,
         /// The previous name when the open show was saved under a new name rather than replaced,
@@ -118,10 +120,19 @@ impl UiNotification {
     /// Identifies a confirmed showfile change so clients can deduplicate resync replays.
     pub fn current_showfile_changed(name: Option<String>) -> Self {
         Self::CurrentShowfileChanged {
+            id: None,
             name,
             change_id: Uuid::new_v4(),
             renamed_from: None,
         }
+    }
+
+    /// Attach the storage identity confirmed by the host to a change notification.
+    pub fn with_showfile_id(mut self, current: Option<nightfall::prelude::ShowfileId>) -> Self {
+        if let Self::CurrentShowfileChanged { id, .. } = &mut self {
+            *id = current;
+        }
+        self
     }
 
     /// Reports that the open show was saved under a new name without replacing its contents.
@@ -129,6 +140,7 @@ impl UiNotification {
     /// `previous` is `None` for the default show.
     pub fn current_showfile_renamed(name: Option<String>, previous: Option<&str>) -> Self {
         Self::CurrentShowfileChanged {
+            id: None,
             name,
             change_id: Uuid::new_v4(),
             renamed_from: Some(previous.unwrap_or("default").to_string()),

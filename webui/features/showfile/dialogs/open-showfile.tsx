@@ -31,6 +31,7 @@ import {
   DialogFooter,
 } from "../../../components/ui/dialog";
 import { EmptyState } from "../../../components/ui/empty-state";
+import { Input } from "../../../components/ui/form-controls";
 import { SearchPickerOption } from "../../../components/ui/search-picker";
 import Tooltip from "../../../components/ui/tooltip";
 import { Button } from "../../../components/ui/visual-language/button";
@@ -44,12 +45,10 @@ import {
   emptyShowfileTrashAndAwait,
   type OpenShowfileSelection,
   promptForNewShowfile,
+  repairShowfile,
   restoreDeletedShowfileAndAwait,
 } from "../../../lib/showfile-actions";
-import {
-  currentShowfileName,
-  normalizedShowfileName,
-} from "../../../lib/showfile-loading";
+import { currentShowfileId } from "../../../lib/showfile-loading";
 import { createEffect } from "../../../lib/solid-compat";
 import { useStore } from "../../../lib/use-nanostore";
 import { pushToast } from "../../../state/appStores";
@@ -64,7 +63,7 @@ import {
   formatModifiedTime,
   hasSavedShowfileRevision,
   modifiedTimeMs,
-  mostRecentlyUpdatedShowfileNames,
+  mostRecentlyUpdatedShowfileIds,
   newestDeletedShowfile,
   type PendingShowfileConversion,
   savedShowfileRevisionName,
@@ -152,7 +151,47 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
   const [isConfirmingEmptyTrash, setConfirmingEmptyTrash] = createSignal(false);
   const [isLoading, setIsLoading] = createSignal(false);
   const [error, setError] = createSignal<string | undefined>();
-  const openShowfileName = useStore(currentShowfileName);
+  const openId = useStore(currentShowfileId);
+  const [repair, setRepair] = createSignal<AvailableShowfile | null>(null);
+  const [repairName, setRepairName] = createSignal("");
+  const [repairing, setRepairing] = createSignal(false);
+  const [repairError, setRepairError] = createSignal("");
+  /** Submit the exact location originally displayed and keep a rejected repair editable. */
+  const confirmRepair = async () => {
+    const show = repair();
+    if (repairing() || !show?.folder || !repairName().trim()) return;
+    const name = repairName().trim();
+    if (
+      showfiles().some(
+        (entry) => entry.name.toLowerCase() === name.toLowerCase(),
+      )
+    ) {
+      setRepairError(
+        `A show named "${name}" already exists. Choose a different name.`,
+      );
+      return;
+    }
+    setRepairing(true);
+    try {
+      await repairShowfile({
+        id: show.id,
+        folder: show.folder,
+        name,
+        independent_copy: !!show.conflict,
+      });
+      setRepair(null);
+      await loadShowfiles();
+    } catch (error) {
+      if (error instanceof CommandFailedError) return;
+      setRepairError(
+        error instanceof Error
+          ? error.message
+          : "Could not repair this folder.",
+      );
+    } finally {
+      setRepairing(false);
+    }
+  };
   let abortController: AbortController | undefined;
 
   /** Fetch showfiles and recently deleted shows from the backend discovery endpoint. */
@@ -239,7 +278,7 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
 
   /** Returns whether a listed show is the one currently loaded by the backend. */
   const isOpenShowfile = (showfile: AvailableShowfile) =>
-    normalizedShowfileName(openShowfileName()) === showfile.name;
+    openId() === showfile.id;
 
   /**
    * Reports a failed trash operation as a toast so the list stays usable, even from Undo.
@@ -291,13 +330,13 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
     setPendingDelete(null);
     if (!showfile) return;
     try {
-      await deleteShowfileAndAwait(showfile.name);
+      await deleteShowfileAndAwait(showfile.id);
     } catch (caught) {
       reportTrashError(caught, "Could not delete showfile.");
       return;
     }
     await loadShowfiles();
-    const entry = newestDeletedShowfile(trash(), showfile.name);
+    const entry = newestDeletedShowfile(trash(), showfile.id);
     pushToast(
       "success",
       `Moved "${showfile.name}" to Recently deleted`,
@@ -330,7 +369,9 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
 
   /** Tracks the showfile groups with the newest known saved, draft, or revision update. */
   const mostRecentShowfiles = createMemo(() =>
-    mostRecentlyUpdatedShowfileNames(showfiles()),
+    mostRecentlyUpdatedShowfileIds(
+      showfiles().filter((show) => !show.conflict),
+    ),
   );
 
   return (
@@ -409,49 +450,92 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
                 {(showfile) => (
                   <div class="border-t border-gray-800 first:border-t-0">
                     <div class="group flex w-full items-stretch hover:bg-gray-800 focus-within:bg-gray-800">
-                      <SearchPickerOption
-                        type="button"
-                        class="min-w-0 flex-1"
-                        aria-label={
-                          expandedShowfiles().has(showfile.name)
-                            ? `Hide revisions for ${showfile.name}`
-                            : `Show revisions for ${showfile.name}`
+                      <Show
+                        when={!showfile.conflict}
+                        fallback={
+                          <div class="flex min-w-0 flex-1 flex-col gap-1 px-4 py-3">
+                            <span class="text-sm font-semibold text-gray-100">
+                              {showfile.name}
+                            </span>
+                            <span class="break-all text-xs text-gray-400">
+                              {showfile.folder}
+                            </span>
+                            <span class="text-xs text-amber-300">
+                              {showfile.can_import
+                                ? "This copy shares another folder’s show ID."
+                                : "Resolve the folder conflict before opening this show."}
+                            </span>
+                          </div>
                         }
-                        onClick={() => toggleExpanded(showfile.name)}
                       >
-                        <span class="flex w-4 shrink-0 items-center justify-center text-gray-400">
-                          <Dynamic
-                            component={
-                              expandedShowfiles().has(showfile.name)
-                                ? CaretDownIcon
-                                : CaretRightIcon
-                            }
-                            class="size-4"
-                            aria-hidden
-                          />
-                        </span>
-                        <span class="flex min-w-0 flex-1 flex-col gap-1">
-                          <span class="flex min-w-0 flex-wrap items-center gap-2">
-                            <span class="inline-flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold text-gray-100">
-                              <FolderOpenIcon
-                                class="size-4 shrink-0 text-gray-400"
-                                aria-hidden
-                              />
-                              <span class="truncate">{showfile.name}</span>
+                        <SearchPickerOption
+                          type="button"
+                          class="min-w-0 flex-1"
+                          aria-label={
+                            expandedShowfiles().has(showfile.path)
+                              ? `Hide revisions for ${showfile.label ?? showfile.name}`
+                              : `Show revisions for ${showfile.label ?? showfile.name}`
+                          }
+                          onClick={() => toggleExpanded(showfile.path)}
+                        >
+                          <span class="flex w-4 shrink-0 items-center justify-center text-gray-400">
+                            <Dynamic
+                              component={
+                                expandedShowfiles().has(showfile.path)
+                                  ? CaretDownIcon
+                                  : CaretRightIcon
+                              }
+                              class="size-4"
+                              aria-hidden
+                            />
+                          </span>
+                          <span class="flex min-w-0 flex-1 flex-col gap-1">
+                            <span class="flex min-w-0 flex-wrap items-center gap-2">
+                              <span class="inline-flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold text-gray-100">
+                                <FolderOpenIcon
+                                  class="size-4 shrink-0 text-gray-400"
+                                  aria-hidden
+                                />
+                                <span class="truncate">
+                                  {showfile.label ?? showfile.name}
+                                </span>
+                              </span>
+                            </span>
+                            <span class="truncate text-xs text-gray-400">
+                              {formatModifiedTime(
+                                showfileGroupModifiedTimeMs(showfile),
+                              )}
                             </span>
                           </span>
-                          <span class="truncate text-xs text-gray-400">
-                            {formatModifiedTime(
-                              showfileGroupModifiedTimeMs(showfile),
-                            )}
-                          </span>
-                        </span>
-                        <Show when={mostRecentShowfiles().has(showfile.name)}>
-                          <Badge tone="info" uppercase class="self-center">
-                            Most recent
-                          </Badge>
-                        </Show>
-                      </SearchPickerOption>
+                          <Show when={mostRecentShowfiles().has(showfile.id)}>
+                            <Badge tone="info" uppercase class="self-center">
+                              Most recent
+                            </Badge>
+                          </Show>
+                        </SearchPickerOption>
+                      </Show>
+                      <Show
+                        when={
+                          showfile.can_import ||
+                          (!showfile.conflict &&
+                            showfile.label &&
+                            showfile.label !== showfile.name)
+                        }
+                      >
+                        <Button
+                          variant="subtle"
+                          size="compact"
+                          class="mr-3 self-center"
+                          type="button"
+                          onClick={() => {
+                            setRepairName("");
+                            setRepairError("");
+                            setRepair(showfile);
+                          }}
+                        >
+                          {showfile.conflict ? "Import as copy" : "Rename"}
+                        </Button>
+                      </Show>
                       <Show when={showfileLoadError(showfile)}>
                         {(loadError) => (
                           <span class="inline-flex shrink-0 items-center py-3 pr-4 pl-2">
@@ -459,30 +543,39 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
                           </span>
                         )}
                       </Show>
-                      <span class="inline-flex shrink-0 items-center pr-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                        <Tooltip
-                          content={() =>
-                            isOpenShowfile(showfile)
-                              ? "Open another show first"
-                              : "Delete show"
-                          }
-                        >
-                          <span>
-                            <Button
-                              size="icon"
-                              variant="subtle"
-                              type="button"
-                              aria-label={`Delete showfile ${showfile.name}`}
-                              disabled={isOpenShowfile(showfile)}
-                              onClick={() => setPendingDelete(showfile)}
-                            >
-                              <TrashIcon class="size-4" aria-hidden />
-                            </Button>
-                          </span>
-                        </Tooltip>
-                      </span>
+                      <Show when={!showfile.conflict}>
+                        <span class="inline-flex shrink-0 items-center pr-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                          <Tooltip
+                            content={() =>
+                              isOpenShowfile(showfile)
+                                ? "Open another show first"
+                                : "Delete show"
+                            }
+                          >
+                            <span>
+                              <Button
+                                size="icon"
+                                variant="subtle"
+                                type="button"
+                                aria-label={`Delete showfile ${showfile.label ?? showfile.name}`}
+                                disabled={
+                                  showfile.conflict || isOpenShowfile(showfile)
+                                }
+                                onClick={() => setPendingDelete(showfile)}
+                              >
+                                <TrashIcon class="size-4" aria-hidden />
+                              </Button>
+                            </span>
+                          </Tooltip>
+                        </span>
+                      </Show>
                     </div>
-                    <Show when={expandedShowfiles().has(showfile.name)}>
+                    <Show
+                      when={
+                        !showfile.conflict &&
+                        expandedShowfiles().has(showfile.path)
+                      }
+                    >
                       <div class="border-t border-gray-800 bg-gray-950/60 py-1 pl-10">
                         <Show
                           when={
@@ -502,11 +595,12 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
                                 <SearchPickerOption
                                   type="button"
                                   class="min-w-0 flex-1"
-                                  aria-label={`Load draft for ${showfile.name}`}
+                                  aria-label={`Load draft for ${showfile.label ?? showfile.name}`}
                                   disabled={Boolean(showfileLoadError(draft()))}
                                   onClick={() =>
                                     void openSelection({
                                       type: "draft",
+                                      id: showfile.id,
                                       showfileName: draftShowfileName(
                                         draft(),
                                         showfile.name,
@@ -552,13 +646,14 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
                                 class="min-w-0 flex-1"
                                 aria-label={
                                   showfile.draft
-                                    ? `Revert to saved showfile ${showfile.name}`
-                                    : `Open saved showfile ${showfile.name}`
+                                    ? `Revert to saved showfile ${showfile.label ?? showfile.name}`
+                                    : `Open saved showfile ${showfile.label ?? showfile.name}`
                                 }
                                 disabled={Boolean(showfileLoadError(showfile))}
                                 onClick={() =>
                                   void openSelection({
                                     type: "showfile",
+                                    id: showfile.id,
                                     name: showfile.name,
                                     discardDraft: Boolean(showfile.draft),
                                   })
@@ -597,13 +692,14 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
                                 <SearchPickerOption
                                   type="button"
                                   class="min-w-0 flex-1"
-                                  aria-label={`Load backup ${revision.name} for ${showfile.name}`}
+                                  aria-label={`Load backup ${revision.name} for ${showfile.label ?? showfile.name}`}
                                   disabled={Boolean(
                                     showfileLoadError(revision),
                                   )}
                                   onClick={() =>
                                     void openSelection({
                                       type: "revision",
+                                      id: showfile.id,
                                       showfileName: showfile.name,
                                       revisionName: revision.name,
                                     })
@@ -701,6 +797,54 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
           void loadShowfiles();
         }}
       />
+      <Dialog
+        kind="task"
+        isOpen={repair() !== null}
+        title={
+          repair()?.conflict ? "Import as independent copy" : "Rename show"
+        }
+        onDismiss={() => setRepair(null)}
+        onSubmit={() => void confirmRepair()}
+        class="max-w-lg"
+        blockBackgroundKeys
+      >
+        <DialogBody>
+          <p class="break-all text-sm text-neutral-300">{repair()?.folder}</p>
+          <Show when={repair()?.conflict}>
+            <p class="text-sm text-neutral-200">
+              The copy keeps its saved revisions and gets a new show ID. The
+              original stays unchanged.
+            </p>
+          </Show>
+          <label class="flex flex-col gap-2 text-sm font-medium text-neutral-200">
+            New show name
+            <Input
+              value={repairName()}
+              aria-invalid={Boolean(repairError())}
+              onInput={(event) => {
+                setRepairName(event.currentTarget.value);
+                setRepairError("");
+              }}
+            />
+          </label>
+          <Show when={repairError()}>
+            <p role="alert" class="text-sm text-red-400">
+              {repairError()}
+            </p>
+          </Show>
+        </DialogBody>
+        <DialogFooter>
+          <DialogCancelButton />
+          <Button
+            type="button"
+            variant="primary"
+            disabled={repairing() || !repairName().trim()}
+            onClick={() => void confirmRepair()}
+          >
+            {repair()?.conflict ? "Import copy" : "Rename"}
+          </Button>
+        </DialogFooter>
+      </Dialog>
       <DeleteConfirmModal
         isOpen={pendingDelete() !== null}
         title="Delete Showfile"

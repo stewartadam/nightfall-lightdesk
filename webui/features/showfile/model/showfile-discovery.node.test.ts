@@ -16,7 +16,7 @@ import {
   draftShowfileName,
   hasSavedShowfileRevision,
   modifiedTimeMs,
-  mostRecentlyUpdatedShowfileNames,
+  mostRecentlyUpdatedShowfileIds,
   newestDeletedShowfile,
   savedShowfileRevisionName,
   showfileGroupModifiedTimeMs,
@@ -27,6 +27,7 @@ import {
 /** Verifies group recency includes saved, draft, and backup timestamps. */
 test("showfile group recency uses its newest represented revision", () => {
   const showfile: AvailableShowfile = {
+    id: "id-tour",
     name: "tour",
     path: "/shows/tour.nightfall-show",
     modified_ms: 10,
@@ -41,13 +42,13 @@ test("showfile group recency uses its newest represented revision", () => {
 /** Verifies most-recent badges include every showfile tied at the newest time. */
 test("most recent showfile names preserve timestamp ties", () => {
   const showfiles: AvailableShowfile[] = [
-    { name: "default", path: "/default", modified_ms: 10 },
-    { name: "tour", path: "/tour", modified_ms: 20 },
-    { name: "backup", path: "/backup", modified_ms: 20 },
+    { id: "id-default", name: "default", path: "/default", modified_ms: 10 },
+    { id: "id-tour", name: "tour", path: "/tour", modified_ms: 20 },
+    { id: "id-backup", name: "backup", path: "/backup", modified_ms: 20 },
   ];
-  assert.deepEqual([...mostRecentlyUpdatedShowfileNames(showfiles)].sort(), [
-    "backup",
-    "tour",
+  assert.deepEqual([...mostRecentlyUpdatedShowfileIds(showfiles)].sort(), [
+    "id-backup",
+    "id-tour",
   ]);
 });
 
@@ -63,6 +64,7 @@ test("showfile discovery normalizes response field spellings", () => {
   );
   assert.equal(
     hasSavedShowfileRevision({
+      id: "id-tour",
       name: "tour",
       path: "/tour",
       has_saved_snapshot: false,
@@ -94,6 +96,7 @@ test("showfile revision labels compact filesystem paths", () => {
   );
   assert.equal(
     savedShowfileRevisionName({
+      id: "id-tour",
       name: "tour",
       path: "/data/tour.nightfall-show/showfile.json",
     }),
@@ -118,14 +121,15 @@ test("deleted showfile label marks shows from before their conversion", () => {
   );
 });
 
-/** Verifies undo targets the latest trash entry for a name when it was deleted repeatedly. */
-test("newest deleted showfile picks the latest entry for a name", () => {
+/** Verifies undo targets the latest trash entry for one identity after name reuse. */
+test("newest deleted showfile picks the latest entry for one identity", () => {
   const trash = [
     { id: "tour-1", name: "tour", deleted_at_ms: 10, expires_at_ms: 20 },
     { id: "tour-2", name: "tour", deleted_at_ms: 30, expires_at_ms: 40 },
-    { id: "other", name: "other", deleted_at_ms: 50, expires_at_ms: 60 },
+    { id: "other", name: "tour", deleted_at_ms: 50, expires_at_ms: 60 },
   ].map((entry) => ({
     ...entry,
+    showfile_id: entry.id === "other" ? "other" : "tour",
     restore_name: entry.name,
     before_conversion: false,
   }));
@@ -136,11 +140,12 @@ test("newest deleted showfile picks the latest entry for a name", () => {
 /** Verifies the delete prompt names the draft and backups that move with the show. */
 test("delete showfile message lists what moves to the trash", () => {
   assert.equal(
-    deleteShowfileMessage({ name: "tour", path: "/tour" }),
+    deleteShowfileMessage({ id: "id-tour", name: "tour", path: "/tour" }),
     '"tour" will move to Recently deleted. You can restore it for 7 days.',
   );
   assert.equal(
     deleteShowfileMessage({
+      id: "id-tour",
       name: "tour",
       path: "/tour",
       draft: { name: "tour", path: "/tour/draft" },

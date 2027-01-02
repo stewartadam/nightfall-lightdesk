@@ -7,6 +7,7 @@
  */
 
 use bevy_ecs::prelude::*;
+use nightfall::prelude::*;
 use nightfall_engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -136,6 +137,33 @@ pub struct DeletedShowfileRestore {
     pub restore_as: Option<String>,
 }
 
+/// Select a show at a stable library address and optionally an earlier save or its draft.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[typeshare::typeshare]
+pub struct LibrarySelection {
+    /// Identity returned by discovery, independent of the current display name.
+    pub id: ShowfileId,
+    /// Resume working storage instead of a saved revision.
+    #[serde(default)]
+    pub draft: bool,
+    /// Earlier save to check out. Omit both selectors for the newest save.
+    pub revision: Option<String>,
+}
+
+/// Explicitly resolve a copied folder or matching display names without discarding a show.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[typeshare::typeshare]
+pub struct ShowfileRepair {
+    /// Identity read from the selected folder before repair.
+    pub id: ShowfileId,
+    /// Exact directory entry to distinguish literal copies of a show.
+    pub folder: String,
+    /// Free display name for the selected folder.
+    pub name: String,
+    /// Allocate a fresh ID for a duplicate. Renaming alone keeps the original ID.
+    pub independent_copy: bool,
+}
+
 /// Identifies one timestamped backup revision and its owning showfile.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[typeshare::typeshare]
@@ -217,8 +245,10 @@ pub enum ShowfileCommand {
     SaveNamedShowfile(String),
     /// Save a recoverable draft for the current showfile when it is dirty.
     SaveDraftShowfile,
-    /// Save a recoverable draft for a named `.nightfall-show` folder.
-    SaveNamedDraftShowfile(String),
+    /// Open a library entry selected by a client.
+    OpenLibraryShow(LibrarySelection),
+    /// Repair a show selected by its identity and physical location.
+    RepairShowfile(ShowfileRepair),
     /// Load showfile
     LoadShowfile,
     /// Load a named `.nightfall-show` folder.
@@ -228,9 +258,9 @@ pub enum ShowfileCommand {
     /// Load a backup revision into working state without replacing the saved showfile.
     LoadShowfileRevision(ShowfileRevisionSelection),
     /// Delete a draft from the app data drafts folder.
-    DiscardDraftShowfile(String),
+    DiscardDraftShowfile(ShowfileId),
     /// Move a show that is not currently loaded, with its saves and draft, into the trash.
-    DeleteShowfile(String),
+    DeleteShowfile(ShowfileId),
     /// Restore a deleted show from its trash entry, optionally under another name.
     RestoreDeletedShowfile(DeletedShowfileRestore),
     /// Permanently remove every deleted show from the trash.

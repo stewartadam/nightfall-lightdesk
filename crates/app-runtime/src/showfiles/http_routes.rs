@@ -27,7 +27,7 @@ use super::{
     conversion::pending_conversion,
     listing::{
         AvailableShowfileDraftResponse, AvailableShowfilesResponse,
-        available_showfile_draft_for_name_in_root, list_available_showfiles_in_root,
+        available_showfile_draft_in_root, list_available_showfiles_in_root,
     },
     paths::{show_data_dir_path, showfile_library_root_path},
     trash::{list_deleted_showfiles_in_root, now_ms},
@@ -58,7 +58,7 @@ pub(crate) fn register_showfile_http_routes(registry: &mut HttpRouteRegistry) {
         get(serve_current_showfile_resource),
     );
     registry.register(
-        "/api/showfiles/{showfile_name}/draft",
+        "/api/showfiles/{id}/draft",
         get(get_available_showfile_draft),
     );
 }
@@ -119,8 +119,8 @@ async fn restore_deleted_showfile(
 /// What the client is about to open.
 #[derive(serde::Deserialize)]
 struct ShowfileValidationQuery {
-    /// Name of the show.
-    name: String,
+    /// Stable identity of the selected show.
+    id: nightfall::prelude::ShowfileId,
     /// Name of one earlier save, as the list of shows gives it. The newest save is validated when
     /// this is left out.
     revision: Option<String>,
@@ -152,18 +152,25 @@ const VALIDATION_PROGRESS_STEP_BYTES: u64 = 4 * 1024 * 1024;
 /// The validation runs on a blocking thread, so the show that is open keeps running. It stops
 /// reading when the client ends the request.
 async fn validate_showfile(Query(query): Query<ShowfileValidationQuery>) -> Response {
-    let show_dir = match super::paths::library_showfile_dir_path(Some(&query.name)) {
-        Ok(show_dir) => show_dir,
-        Err(error) => return showfile_resource_error(StatusCode::BAD_REQUEST, error),
+    if query.draft && query.revision.is_some() {
+        return showfile_resource_error(StatusCode::BAD_REQUEST, "Select a draft or a revision.");
+    }
+    let show_dir = match tokio::task::spawn_blocking(move || {
+        let library = super::library::Library::open(&showfile_library_root_path()?)?;
+        library.by_id(query.id).map(|entry| entry.path.clone())
+    })
+    .await
+    {
+        Ok(Ok(show_dir)) => show_dir,
+        Ok(Err(error)) => return showfile_resource_error(StatusCode::NOT_FOUND, error),
+        Err(error) => {
+            return showfile_resource_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
+        }
     };
     let target = match (query.draft, query.revision) {
         (true, _) => ValidationTarget::Draft,
         (false, Some(revision)) => {
-            let selection = nightfall_showfile::ShowfileRevisionSelection {
-                showfile_name: query.name.clone(),
-                revision_name: revision,
-            };
-            let id = super::revisions::resolve_showfile_revision_directory(&selection)
+            let id = super::revisions::selected_revision(&show_dir, &revision)
                 .ok()
                 .and_then(|path| Some(path.file_name()?.to_str()?.to_owned()));
             match id {
@@ -447,10 +454,11 @@ async fn list_available_showfiles() -> Response {
 }
 
 /// Return lightweight available-draft metadata for one requested showfile.
-async fn get_available_showfile_draft(AxumPath(showfile_name): AxumPath<String>) -> Response {
+async fn get_available_showfile_draft(
+    AxumPath(id): AxumPath<nightfall::prelude::ShowfileId>,
+) -> Response {
     match tokio::task::spawn_blocking(move || {
-        showfile_library_root_path()
-            .and_then(|root| available_showfile_draft_for_name_in_root(&root, &showfile_name))
+        showfile_library_root_path().and_then(|root| available_showfile_draft_in_root(&root, id))
     })
     .await
     {

@@ -64,6 +64,16 @@ async function installFakeWebsocketWorker(
             window.setTimeout(() => {
               this.emitWorkerMessage({ type: "status", status: "connected" });
               this.emitWorkerMessage({ type: "connected" });
+              // Supply the role snapshot so startup never needs the five-second backup timeout.
+              this.emitBackendMessage({
+                type: "BackupState",
+                data: {
+                  available: true,
+                  link: "Off",
+                  epoch: 0,
+                  auto_take_over: true,
+                },
+              });
               this.emitBackendMessage({ type: "AppState", data: appState });
               this.emitBackendMessage({ type: "ResyncComplete" });
               this.flush();
@@ -72,8 +82,7 @@ async function installFakeWebsocketWorker(
           }
 
           const worldSwapCommands = new Set([
-            "LoadDraftShowfile",
-            "LoadNamedShowfile",
+            "OpenLibraryShow",
             "LoadShowfile",
             "NewNamedShowfile",
             "NewShowfile",
@@ -115,9 +124,9 @@ async function installFakeWebsocketWorker(
                 ) => void;
               }
             ).__nightfallCompleteWorldSwap = (confirmedShowfileName) => {
+              const requestedId = (command?.data as { id?: string })?.id;
               const showfileName =
-                confirmedShowfileName ??
-                (typeof command?.data === "string" ? command.data : "default");
+                confirmedShowfileName ?? requestedId?.slice(3) ?? "default";
               this.emitWorkerMessage({ type: "status", status: "connected" });
               this.emitWorkerMessage({ type: "connected" });
               this.emitBackendMessage({
@@ -126,6 +135,9 @@ async function installFakeWebsocketWorker(
                   type: "CurrentShowfileChanged",
                   data: {
                     name: showfileName,
+                    id: confirmedShowfileName
+                      ? `id-${confirmedShowfileName}`
+                      : requestedId,
                     change_id: confirmedShowfileName
                       ? crypto.randomUUID()
                       : changeId,
@@ -416,13 +428,20 @@ test("startup splash stays visible for at least one second", async ({
   await page.goto("/?startup:draftRecovery=true&e2e=1");
   const splash = page.getByTestId("startup-splash");
   await expect(splash).toBeVisible();
-  // Lets the fake worker's zero-delay connection timer fire.
-  await page.clock.runFor(1);
+  // Allow for the connection timer and the frames that deliver the initial messages.
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Boolean((window as any).__nightfallFakeWorkers?.length),
+      ),
+    )
+    .toBe(true);
+  await page.clock.runFor(64);
   await expect(
     page.getByRole("dialog", { name: "Open Showfile" }),
   ).toBeVisible();
 
-  await page.clock.runFor(998);
+  await page.clock.runFor(935);
   await expect(splash).toBeVisible();
 
   await page.clock.runFor(400);
@@ -443,6 +462,7 @@ for (const succeedWorldSwap of [false, true]) {
         body: JSON.stringify({
           showfiles: [
             {
+              id: "id-tour",
               name: "tour",
               path: "/tmp/tour.nightfall-show",
               modified_ms: 1_700_000_000_000,
@@ -599,6 +619,7 @@ test("reveals the shell after reopening a showfile once the backend restarts", a
       body: JSON.stringify({
         showfiles: [
           {
+            id: "id-tour",
             name: "tour",
             path: "/tmp/tour.nightfall-show",
             modified_ms: 1_700_000_000_000,

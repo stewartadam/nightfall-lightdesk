@@ -46,3 +46,17 @@ export * as layoutSwitcher from "../../state/layout-switcher";
 export * as panelComponentLoads from "../../state/panel-component-loads";
 export * as settings from "../../state/settings";
 export * as types from "../../types";
+
+/** Resolve a seeded show before the timing probe starts its measurement. */
+export async function timingShowId(name: string): Promise<string> {
+  const { fetchAvailableShowfiles } = await import(
+    "../../components/shell/startup/controller"
+  );
+  const { showfiles } = await fetchAvailableShowfiles();
+  const matches = showfiles.filter(
+    (show) => show.name === name && !show.conflict,
+  );
+  if (matches.length !== 1)
+    throw new Error("Expected a unique timing fixture.");
+  return matches[0].id;
+}

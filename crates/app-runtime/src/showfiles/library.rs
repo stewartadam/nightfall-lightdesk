@@ -118,7 +118,24 @@ pub(super) struct Entry {
     pub show: ShowManifest,
     pub path: PathBuf,
     pub conflict: bool,
+    pub can_import: bool,
     pub label: String,
+}
+
+/// Distinguish shows with matching names without changing their stored names.
+pub(super) fn distinct_label(name: &str, id: ShowfileId, group: &[ShowfileId]) -> String {
+    if group.len() < 2 {
+        return name.to_owned();
+    }
+    let digits = id.digits();
+    let length = (8..=32)
+        .find(|&len| {
+            group
+                .iter()
+                .all(|other| *other == id || !other.digits().starts_with(&digits[..len]))
+        })
+        .unwrap_or(32);
+    format!("{name} ({})", &digits[..length])
 }
 
 /// An index held under the library writer lock. Drop it before reading show contents.
@@ -228,6 +245,7 @@ impl Library {
                 show,
                 path,
                 conflict: false,
+                can_import: false,
                 label: String::new(),
             });
         }
@@ -239,6 +257,7 @@ impl Library {
                 move_folder(&entry.path, &target)?;
                 entry.path = target.clone();
             }
+            entry.can_import = duplicate && entry.path != target;
             entry.conflict = duplicate || entry.path != target;
             let group = &groups[&show.name.to_lowercase()];
             entry.label = if entry.conflict {
@@ -247,19 +266,75 @@ impl Library {
                     show.name,
                     entry.path.file_name().unwrap().to_string_lossy()
                 )
-            } else if group.len() > 1 {
-                let id = show.id.digits();
-                let length = (8..=32)
-                    .find(|&len| {
-                        group.iter().all(|other| {
-                            other == &show.id || !other.digits().starts_with(&id[..len])
-                        })
-                    })
-                    .unwrap_or(32);
-                format!("{} ({})", show.name, &id[..length])
             } else {
-                show.name.clone()
+                distinct_label(&show.name, show.id, group)
             };
+        }
+        Ok(())
+    }
+
+    /// Resolve a client selection without ever redirecting a stale ID to another show.
+    pub fn by_id(&self, id: ShowfileId) -> Result<&Entry, String> {
+        let entry = self
+            .entries
+            .iter()
+            .find(|entry| entry.show.id == id)
+            .ok_or_else(|| format!("Show {id} is no longer available."))?;
+        if entry.conflict {
+            return Err(format!(
+                "Repair the conflicting folders for {} before opening it.",
+                entry.show.name
+            ));
+        }
+        Ok(entry)
+    }
+
+    /// Change only the manifest of the selected folder. After a crash the scan can
+    /// finish the move from that manifest, including after importing a duplicate.
+    pub fn repair(self, request: &nightfall_showfile::ShowfileRepair) -> Result<(), String> {
+        let entry = self
+            .entries
+            .iter()
+            .find(|entry| {
+                entry.show.id == request.id
+                    && entry.path.file_name().and_then(|s| s.to_str())
+                        == Some(request.folder.as_str())
+            })
+            .ok_or("The selected folder changed. Refresh the show list.")?;
+        if nightfall::active_show_data_dir().is_some_and(|path| path.starts_with(&entry.path)) {
+            return Err("Open another show before repairing this folder.".into());
+        }
+        if request.name.trim().is_empty() {
+            return Err("Enter a new show name.".into());
+        }
+        let name = showfile_name_stem(Some(&request.name))?;
+        self.check_name(&name)?;
+        let mut manifest = entry.show.clone();
+        if request.independent_copy {
+            if !self
+                .entries
+                .iter()
+                .any(|other| other.show.id == request.id && other.path != entry.path)
+            {
+                return Err("This folder has no duplicate. Refresh the show list.".into());
+            }
+            if entry.path == self.root.join(folder(request.id)) {
+                return Err(
+                    "Select the duplicate folder to import it as an independent copy.".into(),
+                );
+            }
+            manifest.id = ShowfileId::allocate();
+        } else {
+            self.by_id(request.id)?;
+        }
+        manifest.name = name;
+        let destination = self.root.join(folder(manifest.id));
+        if destination != entry.path && !vacant(&destination)? {
+            return Err("The destination folder already exists.".into());
+        }
+        manifest.write(&entry.path)?;
+        if destination != entry.path {
+            move_folder(&entry.path, &destination)?;
         }
         Ok(())
     }

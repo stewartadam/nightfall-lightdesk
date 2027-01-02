@@ -65,13 +65,7 @@ test("startup converts shows of an earlier version after asking", async ({
     "Converted 1 show. The originals are in Recently deleted for 7 days.",
   );
 
-  const resume = page.getByRole("dialog", {
-    name: `Resume your work on ${SHOW_NAME}?`,
-  });
-  await expect(
-    resume.getByRole("button", { name: "Load Draft" }),
-  ).toBeEnabled();
-  await resume.getByRole("button", { name: "Manage showfiles" }).click();
+  // A name recorded before migration cannot authorize a new selection.
   const picker = page.getByRole("dialog", { name: "Open Showfile" });
   await expect(
     picker.getByRole("button", { name: `Show revisions for ${SHOW_NAME}` }),

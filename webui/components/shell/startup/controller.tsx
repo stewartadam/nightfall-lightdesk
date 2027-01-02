@@ -18,7 +18,7 @@ import {
   resyncComplete,
 } from "../../../lib/engine-runtime";
 import { getLogger } from "../../../lib/logger";
-import { expectedStartupShowfileName } from "../../../lib/showfile-loading";
+import { expectedStartupShowfileId } from "../../../lib/showfile-loading";
 import { selectStartupDraftRecovery } from "../../../lib/showfile-startup";
 import { createEffect } from "../../../lib/solid-compat";
 import { useStore } from "../../../lib/use-nanostore";
@@ -88,7 +88,7 @@ function askForConversion(
 }
 
 /** Fetches the shows the backend can open, with what waits in the trash or for conversion. */
-async function fetchAvailableShowfiles(): Promise<AvailableShowfilesResponse> {
+export async function fetchAvailableShowfiles(): Promise<AvailableShowfilesResponse> {
   const response = await fetch(`${getBackendUrl()}/api/showfiles`);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return (await response.json()) as AvailableShowfilesResponse;
@@ -118,7 +118,7 @@ export function StartupController(props: StartupControllerProps) {
     draftCheckInFlight = true;
     transitionAppLifecycle({ type: "checking-drafts" });
     try {
-      const expectedShowfileName = expectedStartupShowfileName();
+      const expectedShowfileId = expectedStartupShowfileId();
       let body = await fetchAvailableShowfiles();
       // Shows of an earlier version are not listed until they are converted, so ask first.
       if (body.conversion) {
@@ -127,7 +127,7 @@ export function StartupController(props: StartupControllerProps) {
       }
       const recovery = selectStartupDraftRecovery(
         body.showfiles,
-        expectedShowfileName,
+        expectedShowfileId,
       );
       if (!recovery) {
         transitionAppLifecycle({ type: "showfile-prompt" });

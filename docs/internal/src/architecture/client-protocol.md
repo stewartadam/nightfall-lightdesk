@@ -49,7 +49,7 @@ The server answers these routes:
 |------|-------|-------------|
 | `/ws` | `websocket` crate | The websocket endpoint. All commands, updates, and state frames use it. |
 | `/api/pairing` and `/api/pairing/pin` | `websocket` crate | Pairing status, PIN entry, and PIN management for devices on the network. |
-| `/api/showfiles/...` | `app-runtime` | Showfile listing, name validation, export, drafts, board button image uploads, and files inside the current showfile. |
+| `/api/showfiles/...` | `app-runtime` | Showfile listing, name validation, validation by ID, export, drafts, board button image uploads, and files inside the current showfile. |
 | `/api/showfiles/current/timeline-audio/{timeline_uid}` | `timeline` | Audio for a timeline. |
 | `/api/mesh/...` and `/api/gdtf-wheel/...` | `fixture-library` | 3D meshes and wheel images from fixture profiles. |
 | `/api/object-model/{object_path}` | `object-library` | 3D models for scene objects. |
@@ -81,7 +81,7 @@ During beta, each feature keeps its existing routes until its callers and tests 
 
 | Feature | Method and path | Consumers |
 |---|---|---|
-| Show library | GET `/showfiles`, `/showfiles/validate-new-name`, `/showfiles/validate`, `/showfiles/{showfile_name}/draft` | Startup, new and open dialogs, validation, Playwright startup helpers and the readiness probe in `scripts/playwright-backend-pool.mjs` |
+| Show library | GET `/showfiles`, `/showfiles/validate-new-name`, `/showfiles/validate`, `/showfiles/{id}/draft` | Startup, new and open dialogs, validation, Playwright startup helpers and the readiness probe in `scripts/playwright-backend-pool.mjs` |
 | Show operations | POST `/showfiles/convert`, `/showfiles/trash/restore`, `/showfiles/current/export` | Show actions, browser export and backup mirror |
 | Mounted media | POST `/showfiles/current/board-images`, `/showfiles/current/timeline-audio/{timeline_uid}`, GET `/showfiles/current/{*resource_path}` | Boards, timeline, show resources and the fader test that reads persisted JSON |
 | Archives | GET `/mesh/{gdtf_path}/{model_name}`, `/gdtf-wheel/{gdtf_path}/{media_name}`, `/object-model/{object_path}` | Visualizer, previews and object library |

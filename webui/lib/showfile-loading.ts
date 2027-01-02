@@ -7,10 +7,28 @@
  */
 
 import { atom } from "nanostores";
-import type * as types from "../types";
+
 import { getLogger } from "./logger";
 
 const log = getLogger(import.meta.url);
+
+const ID_KEY = "nightfall.currentShowfileId";
+
+/** Read the durable selection without using the label to resolve an absent ID. */
+export function expectedStartupShowfileId(): string | null {
+  try {
+    return localStorage.getItem(ID_KEY);
+  } catch (error) {
+    log.warn(
+      "Cannot read the last show ID. Startup will show the picker.",
+      error,
+    );
+    return null;
+  }
+}
+
+/** The active selection is confirmed by the host on every resync. */
+export const currentShowfileId = atom<string | null>(null);
 
 const CURRENT_SHOWFILE_STORAGE_KEY = "nightfall.currentShowfileName";
 
@@ -38,9 +56,20 @@ let lastConfirmedShowfileChangeId: string | null = null;
 export function applyConfirmedShowfileChange(
   name: string | null | undefined,
   changeId: string,
+  id: string | null | undefined,
 ): void {
   const changed = lastConfirmedShowfileChangeId !== changeId;
   lastConfirmedShowfileChangeId = changeId;
+  currentShowfileId.set(id ?? null);
+  try {
+    if (id) localStorage.setItem(ID_KEY, id);
+    else localStorage.removeItem(ID_KEY);
+  } catch (error) {
+    log.warn(
+      "Cannot remember the current show ID. Startup may show the picker.",
+      error,
+    );
+  }
   persistCurrentShowfileName(name);
   if (changed) {
     currentShowfileRevision.set(currentShowfileRevision.get() + 1);
@@ -70,32 +99,4 @@ export function persistCurrentShowfileName(
   } catch (error) {
     log.warn("failed to persist current showfile name", error);
   }
-}
-
-/**
- * Reads the showfile name expected to be loaded when the frontend starts.
- */
-export function expectedStartupShowfileName(): string {
-  return storedCurrentShowfileName();
-}
-
-/**
- * Builds the showfile command that loads the requested showfile name.
- */
-export function showfileLoadCommandForName(name: string): {
-  command: types.ShowfileCommand;
-  showfileName: string;
-} {
-  const showfileName = normalizedShowfileName(name);
-  if (showfileName === "default") {
-    return {
-      command: { type: "LoadShowfile" },
-      showfileName,
-    };
-  }
-
-  return {
-    command: { type: "LoadNamedShowfile", data: showfileName },
-    showfileName,
-  };
 }

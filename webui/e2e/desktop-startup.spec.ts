@@ -64,7 +64,9 @@ test("desktop startup can access a backend on another origin", async ({
   await expect(page.getByTestId("startup-splash")).toBeHidden();
 
   const results = await page.evaluate(async (baseUrl) => {
-    const draft = await fetch(`${baseUrl}/api/showfiles/default/draft`);
+    const draft = await fetch(
+      `${baseUrl}/api/showfiles/${localStorage.getItem("nightfall.currentShowfileId")}/draft`,
+    );
     const draftBody = await draft.json();
     // The snapshot is decoded from gzip and always returned whole, so ranged
     // reads target a plain file that every saved showfile carries.

@@ -26,7 +26,7 @@ use super::{
     ShowfileMetadata, ShowfileSnapshot,
     manifest::write_showfile_manifest_to_dir,
     paths::{
-        SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME, SHOWFILE_SNAPSHOT_FILENAME, showfile_dir_path,
+        SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME, SHOWFILE_SNAPSHOT_FILENAME,
         showfile_snapshot_path_from_path,
     },
     validate_showfile_asset_versions,
@@ -168,11 +168,6 @@ fn publish_snapshot(
     };
     write().map_err(|error| format!("failed to write showfile {}: {error}", path.display()))?;
     write_showfile_manifest_to_dir(show_data_dir, state_hash, based_on_state_hash)
-}
-
-/// Read and parse the newest save of the canonical or a named show.
-pub(super) fn read_showfile_snapshot(name: Option<&str>) -> Result<ShowfileSnapshot, String> {
-    read_showfile_snapshot_from_path(&showfile_dir_path(name)?)
 }
 
 /// A single save's compressed payload, tied to the immutable state used for asset validation.

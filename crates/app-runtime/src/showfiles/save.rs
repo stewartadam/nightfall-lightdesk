@@ -24,6 +24,7 @@ pub(super) struct ShowSaveOutcome {
 pub(super) struct ShowSaveJob {
     snapshot: ShowfileSnapshot,
     showfile_name: Option<String>,
+    id: Option<ShowfileId>,
     retention: u32,
     /// Library files the show uses, which the save copies into the show.
     library_files: library_files::LibraryFiles,
@@ -48,11 +49,18 @@ impl ShowSaveJob {
             unused_profiles: Default::default(),
             snapshot,
             showfile_name: showfile_name.map(str::to_string),
+            id: None,
             retention: showfile_save_state.showfile_settings.as_deref().map_or(
                 nightfall_showfile::DEFAULT_SHOWFILE_BACKUP_RETENTION,
                 |settings| settings.backup_retention,
             ),
         }
+    }
+
+    /// Pin an in-place save to the origin world even when a name is reused.
+    pub(super) fn for_show(mut self, id: Option<ShowfileId>) -> Self {
+        self.id = id;
+        self
     }
 
     /// Adds the library files of the fixture profiles the show uses to the files the save copies,
@@ -94,7 +102,7 @@ impl ShowSaveJob {
     ///
     /// The show first takes its own copy of each library file it uses and doesn't hold yet.
     pub(super) fn run(self) -> Result<ShowSaveOutcome, String> {
-        let draft_dir = prepare_working_draft_for_save(self.showfile_name.as_deref())?;
+        let draft_dir = prepare_working_draft_for_save(self.showfile_name.as_deref(), self.id)?;
         let saved_dir = draft_dir.parent().ok_or("The draft has no show folder.")?;
         self.write(saved_dir, &draft_dir)
     }
@@ -163,10 +171,10 @@ pub(super) fn update_clean_snapshot_hash(
 /// so a show saved by an older build or one with fewer settings is not dirty as soon as it loads.
 pub(super) fn update_clean_snapshot_hash_from_saved_show(
     clean_snapshot_hash: &mut ShowfileCleanSnapshotHash,
-    showfile_name: Option<&str>,
+    saved_dir: &std::path::Path,
     settings_registry: Option<&SettingsRegistry>,
 ) -> Result<(), String> {
-    match read_showfile_snapshot(showfile_name) {
+    match read_showfile_snapshot_from_path(saved_dir) {
         Ok(mut snapshot) => {
             if let Some(registry) = settings_registry {
                 snapshot.settings = registry.canonical_saved(&snapshot.settings);
@@ -206,6 +214,9 @@ pub(crate) fn persist_new_showfile_draft_from_world(
         initial_assets,
     )?;
 
+    world
+        .get_resource_or_init::<CurrentShowfile>()
+        .bind_draft()?;
     let mut clean_snapshot_hash = world
         .get_resource_mut::<ShowfileCleanSnapshotHash>()
         .ok_or_else(|| "showfile clean hash resource is missing".to_string())?;
@@ -218,12 +229,12 @@ pub(crate) fn refresh_clean_snapshot_hash_after_showfile_bootstrap(
     showfile_name: Option<&str>,
     source: &std::path::Path,
 ) -> Result<(), String> {
-    let saved_dir = showfile_dir_path(showfile_name)?;
+    let saved_dir = save_folder(showfile_name, state::mounted_show_id()?)?;
     // A copy received from a primary sits inside the show's folder in the failover folder. It is
     // the saved state of that show until this computer saves the show itself.
     let received_copy = nightfall::show_storage_is_failover()
         && !revisions::managed(&saved_dir)
-        && source != showfile_draft_dir_path(showfile_name)?
+        && source != draft_dir_in_show(&saved_dir)
         && source
             .parent()
             .is_some_and(|parent| assets::paths_refer_to_same_file(parent, &saved_dir));
@@ -237,7 +248,7 @@ pub(crate) fn refresh_clean_snapshot_hash_after_showfile_bootstrap(
             |world, mut clean_snapshot_hash: Mut<ShowfileCleanSnapshotHash>| {
                 update_clean_snapshot_hash_from_saved_show(
                     &mut clean_snapshot_hash,
-                    showfile_name,
+                    &saved_dir,
                     world.get_resource::<SettingsRegistry>(),
                 )
             },

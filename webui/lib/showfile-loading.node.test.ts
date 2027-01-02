@@ -32,15 +32,16 @@ test("confirmed showfile identity deduplicates resync replays", async () => {
     const revision = currentShowfileRevision.get();
     persistCurrentShowfileName("Tour");
     assert.equal(currentShowfileRevision.get(), revision);
-    applyConfirmedShowfileChange("Tour", "first-load");
+    applyConfirmedShowfileChange("Tour", "first-load", "id-1");
     assert.equal(currentShowfileRevision.get(), revision + 1);
     persistCurrentShowfileName("Tour");
     assert.equal(currentShowfileRevision.get(), revision + 1);
     storage.clear();
-    applyConfirmedShowfileChange("Tour", "first-load");
+    applyConfirmedShowfileChange("Tour", "first-load", "id-1");
     assert.equal(storage.get("nightfall.currentShowfileName"), "Tour");
     assert.equal(currentShowfileRevision.get(), revision + 1);
-    applyConfirmedShowfileChange("Tour", "second-load");
+    applyConfirmedShowfileChange("Tour", "second-load", "id-2");
+    assert.equal(storage.get("nightfall.currentShowfileId"), "id-2");
     assert.equal(currentShowfileRevision.get(), revision + 2);
   } finally {
     if (originalStorage) {

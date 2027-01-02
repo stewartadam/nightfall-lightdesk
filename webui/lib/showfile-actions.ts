@@ -10,18 +10,19 @@ import type * as types from "../types";
 import { getBackendUrl } from "./api";
 import { requireCommandSuccess } from "./command-result";
 import { commandClient } from "./engine-commands";
-import {
-  persistCurrentShowfileName,
-  showfileLoadCommandForName,
-} from "./showfile-loading";
 
 export { promptForNewShowfile } from "./new-showfile-name-prompt";
 
 export type OpenShowfileSelection =
   | ({ type: "new" } & types.NewShowfileOptions)
-  | { type: "showfile"; name: string; discardDraft?: boolean }
-  | { type: "draft"; showfileName: string }
-  | { type: "revision"; showfileName: string; revisionName: string };
+  | { type: "showfile"; id: string; name: string; discardDraft?: boolean }
+  | { type: "draft"; id: string; showfileName: string }
+  | {
+      type: "revision";
+      id: string;
+      showfileName: string;
+      revisionName: string;
+    };
 
 /** Sends a ShowfileCommand through the websocket showfile action service. */
 function sendShowfileCommand(command: types.ShowfileCommand): void {
@@ -85,64 +86,33 @@ export function importShowfile(options: types.ShowfileImportOptions): void {
   sendShowfileCommand({ type: "ImportShowfile", data: options });
 }
 
-/** Sends a showfile load command for the selected showfile name. */
-export function loadShowfileName(name: string): void {
-  const { command } = showfileLoadCommandForName(name);
-  sendShowfileCommand(command);
-}
-
-/** Loads a showfile and resolves after the backend confirms the load completed. */
-export async function loadShowfileNameAndAwait(name: string): Promise<void> {
-  const { command, showfileName } = showfileLoadCommandForName(name);
-  await sendShowfileCommandAndAwait(command);
-  persistCurrentShowfileName(showfileName);
-}
-
-/** Loads a recoverable draft showfile through the backend. */
-export function loadDraftShowfile(showfileName: string): void {
-  sendShowfileCommand({
-    type: "LoadDraftShowfile",
-    data: showfileName,
-  });
-}
-
-/** Loads a recoverable draft and resolves after the backend confirms the load. */
-export async function loadDraftShowfileAndAwait(
-  showfileName: string,
+/** Select only the UUID originally shown in discovery. */
+export async function loadLibraryShow(
+  id: string,
+  draft = false,
+  revision?: string,
 ): Promise<void> {
   await sendShowfileCommandAndAwait({
-    type: "LoadDraftShowfile",
-    data: showfileName,
-  });
-  persistCurrentShowfileName(showfileName);
-}
-
-/** Discards a recoverable draft showfile through the backend. */
-export function discardDraftShowfile(showfileName: string): void {
-  sendShowfileCommand({
-    type: "DiscardDraftShowfile",
-    data: showfileName,
+    type: "OpenLibraryShow",
+    data: { id, draft, revision },
   });
 }
 
-/** Discards a recoverable draft and resolves after the backend confirms deletion. */
-export async function discardDraftShowfileAndAwait(
-  showfileName: string,
+/** Discard only the originally selected draft. */
+export async function discardDraftShowfileAndAwait(id: string): Promise<void> {
+  await sendShowfileCommandAndAwait({ type: "DiscardDraftShowfile", data: id });
+}
+
+/** Move a selected library identity to the trash. */
+export async function deleteShowfileAndAwait(id: string): Promise<void> {
+  await sendShowfileCommandAndAwait({ type: "DeleteShowfile", data: id });
+}
+
+/** Explicitly choose which conflicting folder to repair. */
+export async function repairShowfile(
+  request: types.ShowfileRepair,
 ): Promise<void> {
-  await sendShowfileCommandAndAwait({
-    type: "DiscardDraftShowfile",
-    data: showfileName,
-  });
-}
-
-/** Moves a show that is not open, with its draft and backups, into the backend trash. */
-export async function deleteShowfileAndAwait(
-  showfileName: string,
-): Promise<void> {
-  await sendShowfileCommandAndAwait({
-    type: "DeleteShowfile",
-    data: showfileName,
-  });
+  await sendShowfileCommandAndAwait({ type: "RepairShowfile", data: request });
 }
 
 /**
@@ -210,42 +180,16 @@ export async function emptyShowfileTrashAndAwait(): Promise<void> {
   await sendShowfileCommandAndAwait({ type: "EmptyShowfileTrash" });
 }
 
-/** Load a backup revision into working state without replacing its saved showfile. */
-export async function loadShowfileRevisionAndAwait(
-  showfileName: string,
-  revisionName: string,
-): Promise<void> {
-  await sendShowfileCommandAndAwait({
-    type: "LoadShowfileRevision",
-    data: { showfile_name: showfileName, revision_name: revisionName },
-  });
-  persistCurrentShowfileName(showfileName);
-}
-
-/** Open the selected showfile, draft, or backup revision. */
+/** Open a selection without resolving its name a second time. */
 export async function openShowfileSelection(
   selection: OpenShowfileSelection,
 ): Promise<void> {
-  if (selection.type === "new") {
-    newShowfile(selection);
-    return;
-  }
-
-  if (selection.type === "draft") {
-    loadDraftShowfile(selection.showfileName);
-    return;
-  }
-
-  if (selection.type === "revision") {
-    await loadShowfileRevisionAndAwait(
-      selection.showfileName,
-      selection.revisionName,
-    );
-    return;
-  }
-
-  if (selection.discardDraft) {
-    discardDraftShowfile(selection.name);
-  }
-  loadShowfileName(selection.name);
+  if (selection.type === "new") return newShowfileAndAwait(selection);
+  if (selection.type === "showfile" && selection.discardDraft)
+    await discardDraftShowfileAndAwait(selection.id);
+  await loadLibraryShow(
+    selection.id,
+    selection.type === "draft",
+    selection.type === "revision" ? selection.revisionName : undefined,
+  );
 }

@@ -54,22 +54,32 @@ test("selections map to what is validated before they open", () => {
     null,
   );
   assert.deepEqual(
-    validationTargetForSelection({ type: "showfile", name: "Tour" }),
+    validationTargetForSelection({
+      id: "id-1",
+      type: "showfile",
+      name: "Tour",
+    }),
     {
+      id: "id-1",
       name: "Tour",
     },
   );
   assert.deepEqual(
-    validationTargetForSelection({ type: "draft", showfileName: "Tour" }),
-    { name: "Tour", draft: true },
+    validationTargetForSelection({
+      id: "id-1",
+      type: "draft",
+      showfileName: "Tour",
+    }),
+    { id: "id-1", name: "Tour", draft: true },
   );
   assert.deepEqual(
     validationTargetForSelection({
+      id: "id-1",
       type: "revision",
       showfileName: "Tour",
       revisionName: "20260520T224000Z-0a1b2c3d",
     }),
-    { name: "Tour", revision: "20260520T224000Z-0a1b2c3d" },
+    { id: "id-1", name: "Tour", revision: "20260520T224000Z-0a1b2c3d" },
   );
 });
 

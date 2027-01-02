@@ -11,9 +11,9 @@ import {
   hasSavedShowfileRevision,
   modifiedTimeMs,
 } from "../features/showfile/model/showfile-discovery";
-import { normalizedShowfileName } from "./showfile-loading";
 
 export type StartupDraftRecovery = {
+  id: string;
   showfileName: string;
   hasSavedSnapshot: boolean;
   hasDraft: boolean;
@@ -24,12 +24,10 @@ export type StartupDraftRecovery = {
 /** Selects the last-used showfile when a saved snapshot or recoverable draft exists. */
 export function selectStartupDraftRecovery(
   showfiles: AvailableShowfile[],
-  expectedShowfileName: string,
+  id: string | null,
 ): StartupDraftRecovery | null {
-  const showfile = showfiles.find(
-    (showfile) =>
-      normalizedShowfileName(showfile.name) === expectedShowfileName,
-  );
+  if (!id) return null;
+  const showfile = showfiles.find((show) => show.id === id && !show.conflict);
   if (!showfile) return null;
 
   const hasSavedSnapshot = hasSavedShowfileRevision(showfile);
@@ -37,6 +35,7 @@ export function selectStartupDraftRecovery(
   if (!hasSavedSnapshot && !hasDraft) return null;
 
   return {
+    id,
     showfileName: showfile.name,
     hasSavedSnapshot,
     hasDraft,

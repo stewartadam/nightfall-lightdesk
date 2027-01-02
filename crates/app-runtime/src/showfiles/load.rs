@@ -132,13 +132,7 @@ pub fn load_showfile_into_world(
         .map_err(|error| format!("failed to run showfile load system: {}", error))?;
     load_result?;
 
-    if let Some(mut current_showfile) = world.get_resource_mut::<CurrentShowfile>() {
-        current_showfile.set_name(loaded_showfile_name.as_deref())?;
-    } else {
-        world.insert_resource(CurrentShowfile {
-            name: current_showfile_name(loaded_showfile_name.as_deref())?,
-        });
-    }
-
-    Ok(())
+    let mut current = world.get_resource_or_init::<CurrentShowfile>();
+    current.set_name(loaded_showfile_name.as_deref())?;
+    current.bind_draft()
 }

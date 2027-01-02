@@ -6,6 +6,12 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+import { readFileSync } from "node:fs";
+import { basename } from "node:path";
+import {
+  createLibraryShowSync,
+  writeShowfileRevisionSync,
+} from "../../scripts/showfile-storage.mjs";
 import { prepareFreshBackendShowfile } from "./backend-showfile";
 import { expect, type Page, test } from "./playwright-fixtures";
 import { waitForDockviewApp } from "./showfile-startup";
@@ -28,6 +34,66 @@ async function confirmPrompt(page: Page, title: string, label: string) {
   await prompt.getByRole("button", { name: label, exact: true }).click();
   await expect(prompt).toBeHidden();
 }
+
+/** Two shows deleted under the same name can be restored by their distinct labels. */
+test("trash labels distinguish shows that shared a name", async ({
+  backendSlot,
+  page,
+}) => {
+  await page.goto("/?startup:draftRecovery=false");
+  await waitForDockviewApp(page);
+  const snapshot = readFileSync(
+    "crates/app-runtime/tests/data/procedural-showfile-parse-data.json",
+    "utf8",
+  );
+  const ids: string[] = [];
+  for (let i = 0; i < 2; i++) {
+    const folder = createLibraryShowSync(backendSlot.dataDir, "Tour");
+    writeShowfileRevisionSync(folder, snapshot);
+    ids.push(basename(folder, ".nightfall-show"));
+    const dialog = await openShowfileDialog(page);
+    await dialog
+      .getByRole("button", { name: "Delete showfile Tour", exact: true })
+      .click();
+    await confirmPrompt(page, "Delete Showfile", "Delete");
+    await expect(
+      dialog.getByRole("button", { name: "Delete showfile Tour" }),
+    ).toHaveCount(0);
+    await dialog
+      .getByRole("button", { name: "Close open showfile dialog" })
+      .click();
+  }
+  const dialog = await openShowfileDialog(page);
+  const trash = dialog.getByRole("region", { name: "Recently deleted" });
+  const buttons = ids.map((id) =>
+    trash.getByRole("button", {
+      name: `Restore showfile Tour (${id.slice(0, 8)})`,
+      exact: true,
+    }),
+  );
+  for (const button of buttons) await expect(button).toBeVisible();
+  await page.screenshot({
+    path: test.info().outputPath("distinct-deletions.png"),
+  });
+  await buttons[0].click();
+  await expect(
+    dialog.getByRole("button", {
+      name: "Show revisions for Tour",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    trash.getByRole("button", { name: "Restore showfile Tour", exact: true }),
+  ).toBeVisible();
+  expect(
+    JSON.parse(
+      readFileSync(
+        `${backendSlot.dataDir}/shows/${ids[0]}.nightfall-show/manifest.json`,
+        "utf8",
+      ),
+    ),
+  ).toMatchObject({ id: ids[0], name: "Tour" });
+});
 
 /** Verifies deleting, restoring, and emptying the trash against a real backend. */
 test("deletes, restores, and empties showfile trash", async ({

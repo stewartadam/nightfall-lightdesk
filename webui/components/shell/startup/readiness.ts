@@ -16,12 +16,12 @@ import {
   resyncComplete,
   resyncGeneration,
 } from "../../../lib/engine-runtime";
-import { loadDraftShowfileAndAwait } from "../../../lib/showfile-actions";
+import { loadLibraryShow } from "../../../lib/showfile-actions";
 import {
+  currentShowfileId,
   currentShowfileName,
   currentShowfileRevision,
   normalizedShowfileName,
-  persistCurrentShowfileName,
 } from "../../../lib/showfile-loading";
 import * as types from "../../../types";
 
@@ -30,7 +30,7 @@ const E2E_AUTO_OPEN_STARTUP_SHOWFILE_KEY =
   "nightfall.e2eAutoOpenStartupShowfile";
 
 type StartupDraftLoadOperation = {
-  showfileName: string;
+  id: string;
   promise: Promise<void>;
 };
 
@@ -99,6 +99,7 @@ function waitForBackendShowfileConfirmation(
   expectedShowfileName: string,
   minimumShowfileRevision: number,
   timeoutMs: number,
+  id?: string,
 ): Promise<void> {
   if (bypassBackendReadinessForE2E()) return Promise.resolve();
   const expectedName = normalizedShowfileName(expectedShowfileName);
@@ -109,7 +110,9 @@ function waitForBackendShowfileConfirmation(
     const checkConfirmation = () => {
       if (
         currentShowfileRevision.get() > minimumShowfileRevision &&
-        currentShowfileName.get() === expectedName
+        (id
+          ? currentShowfileId.get() === id
+          : currentShowfileName.get() === expectedName)
       ) {
         resolve();
         return;
@@ -133,6 +136,7 @@ export async function waitForStartupWorldSwapCommand(
   command: Promise<unknown>,
   timeoutMs: number,
   expectedShowfileName: string,
+  id?: string,
 ): Promise<void> {
   const generationBeforeWorldSwap = resyncGeneration();
   const showfileRevisionBeforeWorldSwap = currentShowfileRevision.get();
@@ -146,35 +150,38 @@ export async function waitForStartupWorldSwapCommand(
     expectedShowfileName,
     showfileRevisionBeforeWorldSwap,
     timeoutMs,
+    id,
   );
 }
 
 /** Loads a startup draft and waits for canonical backend state to resync. */
 async function loadStartupDraftAndAwaitResync(
   showfileName: string,
+  id: string,
   timeoutMs: number,
 ): Promise<void> {
   await waitForBackendConnection(timeoutMs);
   markResyncPending();
   await waitForStartupWorldSwapCommand(
-    loadDraftShowfileAndAwait(showfileName),
+    loadLibraryShow(id, true),
     timeoutMs,
     showfileName,
+    id,
   );
-  persistCurrentShowfileName(showfileName);
 }
 
 /** Reuses an in-flight draft load so preload and user acceptance cannot overlap. */
 export function loadStartupDraftOnce(
   showfileName: string,
+  id: string,
   timeoutMs: number,
 ): Promise<void> {
-  if (startupDraftLoadOperation?.showfileName === showfileName) {
+  if (startupDraftLoadOperation?.id === id) {
     return startupDraftLoadOperation.promise;
   }
 
-  const promise = loadStartupDraftAndAwaitResync(showfileName, timeoutMs);
-  startupDraftLoadOperation = { showfileName, promise };
+  const promise = loadStartupDraftAndAwaitResync(showfileName, id, timeoutMs);
+  startupDraftLoadOperation = { id, promise };
 
   /** Clears the shared operation only when this request still owns it. */
   const clearOperation = () => {

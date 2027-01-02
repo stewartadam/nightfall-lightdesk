@@ -49,6 +49,41 @@ pub(super) fn library_path(root: &Path, name: Option<&str>) -> Result<PathBuf, S
         .ok_or_else(|| format!("Show not found: {stem}"))
 }
 
+/// A selection inside the library must still have its original identity when the
+/// engine prepares the swap. Only external sources need a new destination.
+pub(super) fn session_folder(source: &Path, name: Option<&str>) -> Result<PathBuf, String> {
+    let root = showfile_root_dir_path()?;
+    if let Ok(relative) = source.strip_prefix(&root)
+        && let Some(Component::Normal(folder)) = relative.components().next()
+        && Path::new(folder)
+            .extension()
+            .is_some_and(|ext| ext == SHOWFILE_FOLDER_EXTENSION)
+        && !nightfall::show_storage_is_failover()
+    {
+        let path = root.join(folder);
+        let manifest =
+            super::library::ShowManifest::read(&path)?.ok_or("The selected show is missing.")?;
+        let library = super::library::Library::open(&root)?;
+        if library.by_id(manifest.id)?.path != path {
+            return Err("The selected folder changed. Refresh the show list.".into());
+        }
+        return Ok(path);
+    }
+    writable_show_dir(name)
+}
+
+/// Keep saves addressed to their original folder and reject a missing or copied ID.
+pub(super) fn save_folder(
+    name: Option<&str>,
+    id: Option<nightfall::prelude::ShowfileId>,
+) -> Result<PathBuf, String> {
+    if let Some(id) = id {
+        let library = super::library::Library::open(&showfile_root_dir_path()?)?;
+        return Ok(library.by_id(id)?.path.clone());
+    }
+    writable_show_dir(name)
+}
+
 /// Allocate a new folder only when a write has no existing destination.
 pub(super) fn writable_show_dir(name: Option<&str>) -> Result<PathBuf, String> {
     if nightfall::show_storage_is_failover() {

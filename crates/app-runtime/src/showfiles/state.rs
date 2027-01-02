@@ -13,10 +13,22 @@ use super::*;
 /// Name of the showfile currently loaded in the runtime.
 #[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
 pub struct CurrentShowfile {
+    pub(super) id: Option<ShowfileId>,
     pub(super) name: Option<String>,
 }
 
 impl CurrentShowfile {
+    /// Return the durable identity of the show mounted in this world.
+    pub fn id(&self) -> Option<ShowfileId> {
+        self.id
+    }
+
+    /// Bind this world to the manifest of its actual mounted draft.
+    pub(super) fn bind_draft(&mut self) -> Result<(), String> {
+        self.id = mounted_show_id()?;
+        Ok(())
+    }
+
     /// Return the current named showfile, or `None` for the default showfile.
     pub fn name(&self) -> Option<&str> {
         self.name.as_deref()
@@ -34,4 +46,13 @@ impl CurrentShowfile {
 pub struct ShowfileCleanSnapshotHash {
     pub(super) hash: Option<u64>,
     pub(super) metadata: ShowfileMetadata,
+}
+
+/// Read the mounted identity directly, without looking up a possibly reused name.
+pub(super) fn mounted_show_id() -> Result<Option<ShowfileId>, String> {
+    let draft = show_data_dir_path()?;
+    if !draft.ends_with(SHOWFILE_DRAFT_DIR) {
+        return Ok(None);
+    }
+    Ok(library::ShowManifest::read(draft.parent().ok_or("Missing show folder")?)?.map(|s| s.id))
 }
