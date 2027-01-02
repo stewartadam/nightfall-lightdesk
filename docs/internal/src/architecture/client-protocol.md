@@ -54,7 +54,7 @@ The server answers these routes:
 | `/api/showfiles/current/revision` | `app-runtime` | Live replication fingerprint. |
 | `/api/v1/gdtf/{revision}/{*path}` | `fixture-library` | Declared meshes, wheel images and PNG thumbnails. The renderer uses the URLs in fixture geometry and tries each supplied mesh format in order. |
 | `/api/v1/object-models/{revision}/{*path}` | `object-library` | Only `model.glb` from an indexed object bundle. The ObjectModels feed maps saved references to URLs, including the actual library revision used when a show copy is missing. |
-| `/api/mvr-import`, `/api/mvr-export/review` and `/api/mvr-export` | `mvr-import` | Upload, review and download of MVR files. |
+| `/api/v1/mvr/import`, `/api/v1/mvr/export/preview` and `/api/v1/mvr/export` | `mvr-import` | POST a multipart file with its original name for import. POST for an export preview, then download the reviewed selection by session. |
 | `/api/v1/gdtf-share/...` | `gdtf-share` | Read account status with GET. Only the local operator can POST to account/sign-in and account/sign-out. GET fixtures/updates checks the active library and show alongside fixture search, matching and installs. |
 | `/api/backup/...` and `/api/public/backup/...` | `app-runtime` | Primary and backup pairing, live state, forwarded commands, host status, and step-down and leave requests. |
 | `/api/diagnostics/export`, `/api/telemetry/client-error`, `/api/beat-detection/model...` | `app-runtime` | Diagnostics, client error reports, and the beat detection model. |
@@ -107,6 +107,9 @@ Paths below start at `/api/v1`. Paired access also accepts local clients. Local 
 | POST | `/gdtf-share/fixtures/match` | Paired | Match fixture names to catalog entries. |
 | POST | `/gdtf-share/fixtures/{rid}/install` | Paired | Install a numeric revision ID. |
 | GET | `/gdtf-share/fixtures/updates` | Paired | Check installed library and show fixtures for updates. |
+| POST | `/mvr/import` | Paired | Import a multipart file with its original filename. |
+| POST | `/mvr/export/preview` | Paired | Review a snapshot and start an export session. |
+| POST | `/mvr/export` | Paired | Download a reviewed selection. |
 
 ### Unversioned routes
 
@@ -114,7 +117,6 @@ These routes use the `/api` prefix until their callers move to v1.
 
 | Feature | Method and path | Consumers |
 |---|---|---|
-| MVR | POST `/mvr-import`, `/mvr-export/review`, `/mvr-export` | Import and export dialogs |
 | Beat detection | GET, POST and DELETE `/beat-detection/model`, DELETE `/beat-detection/model/cache` | Model download controls |
 | Reporting | POST `/diagnostics/export`, `/telemetry/client-error` | Diagnostic downloads and client error forwarding |
 | Devices | GET and POST `/pairing` and `/pairing/pin` | Browser bootstrap, external control settings and backup authorization |
