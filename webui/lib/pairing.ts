@@ -20,7 +20,7 @@ import type {
   RemotePairingPin,
   RemotePairingStatus,
 } from "../types";
-import { getBackendUrl } from "./api";
+import { apiUrl, decodeApiProblem } from "./api";
 
 /** URL fragment key a shared link uses to carry the PIN. */
 const PIN_FRAGMENT_KEY = "pin";
@@ -41,7 +41,7 @@ export type PairingResult =
 
 /** Asks the backend whether this device must enter the PIN before connecting. */
 export async function fetchPairingStatus(): Promise<RemotePairingStatus> {
-  const response = await fetch(`${getBackendUrl()}/api/pairing`);
+  const response = await fetch(apiUrl("/devices/pairing/status"));
   if (!response.ok) {
     throw new Error(`Pairing status request failed (${response.status})`);
   }
@@ -51,7 +51,7 @@ export async function fetchPairingStatus(): Promise<RemotePairingStatus> {
 /** Submits a PIN and maps the backend's answer to a result the prompt can show. */
 export async function submitPairingPin(pin: string): Promise<PairingResult> {
   const attempt: RemotePairingAttempt = { pin };
-  const response = await fetch(`${getBackendUrl()}/api/pairing`, {
+  const response = await fetch(apiUrl("/devices/pairing/authorize"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(attempt),
@@ -68,7 +68,11 @@ export async function submitPairingPin(pin: string): Promise<PairingResult> {
       retryAfterSeconds: Number.isFinite(retryAfter) ? retryAfter : 1,
     };
   }
-  return { kind: "failed", message: await response.text() };
+  return {
+    kind: "failed",
+    message:
+      (await decodeApiProblem(response))?.detail ?? "Pairing request failed.",
+  };
 }
 
 /**
@@ -76,18 +80,24 @@ export async function submitPairingPin(pin: string): Promise<PairingResult> {
  * not read it, and throws when the backend cannot be reached.
  */
 export async function fetchPairingPin(): Promise<string | null> {
-  const response = await fetch(`${getBackendUrl()}/api/pairing/pin`);
+  const response = await fetch(apiUrl("/devices/pairing/pin"));
   if (response.status === 401 || response.status === 403) return null;
-  if (!response.ok) throw new Error(await response.text());
+  if (!response.ok)
+    throw new Error(
+      (await decodeApiProblem(response))?.detail ?? "Pairing request failed.",
+    );
   return ((await response.json()) as RemotePairingPin).pin;
 }
 
 /** Replaces the PIN and signs out every paired device, returning the new PIN. */
 export async function regeneratePairingPin(): Promise<string> {
-  const response = await fetch(`${getBackendUrl()}/api/pairing/pin`, {
+  const response = await fetch(apiUrl("/devices/pairing/pin/regenerate"), {
     method: "POST",
   });
-  if (!response.ok) throw new Error(await response.text());
+  if (!response.ok)
+    throw new Error(
+      (await decodeApiProblem(response))?.detail ?? "Pairing request failed.",
+    );
   return ((await response.json()) as RemotePairingPin).pin;
 }
 

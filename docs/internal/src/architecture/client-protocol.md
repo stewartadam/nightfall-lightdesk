@@ -48,7 +48,7 @@ The server answers these routes:
 | Path | Owner | Description |
 |------|-------|-------------|
 | `/ws` | `websocket` crate | The websocket endpoint. All commands, updates, and state frames use it. |
-| `/api/pairing` and `/api/pairing/pin` | `websocket` crate | Pairing status, PIN entry, and PIN management for devices on the network. |
+| `/api/v1/devices/pairing/...` | `websocket` crate | Pairing status, PIN entry, and PIN management for devices on the network. |
 | `/api/v1/showfiles`, `/api/v1/showfile-library/...` and `/api/v1/current-showfile/export` | `app-runtime` | [Show discovery, validation, draft metadata, conversion, restore and export](showfiles.md). |
 | `/api/v1/current-showfile/assets` and `/api/v1/current-showfile/assets/{asset_id}` | `app-runtime` | Upload media and read referenced board images and timeline audio. |
 | `/api/showfiles/current/revision` | `app-runtime` | Live replication fingerprint. |
@@ -116,6 +116,10 @@ Paths below start at `/api/v1`. Paired access also accepts local clients. Local 
 | DELETE | `/content/beat-detection` | Paired | Remove installed weights. |
 | POST | `/diagnostics/export` | Local | Download a diagnostic ZIP with selected show content. |
 | POST | `/telemetry/errors/report` | Paired | Accept a client error. Valid reports return 204 even when consent or throttling prevents forwarding. |
+| GET | `/devices/pairing/status` | Public | Check whether this client must pair. |
+| POST | `/devices/pairing/authorize` | Public | Exchange a PIN for a temporary session cookie. |
+| GET | `/devices/pairing/pin` | Local | Display the PIN. |
+| POST | `/devices/pairing/pin/regenerate` | Local | Rotate the PIN and disconnect temporary sessions. |
 
 ### Unversioned routes
 
@@ -123,7 +127,6 @@ These routes use the `/api` prefix until their callers move to v1.
 
 | Feature | Method and path | Consumers |
 |---|---|---|
-| Devices | GET and POST `/pairing` and `/pairing/pin` | Browser bootstrap, external control settings and backup authorization |
 | Failover | GET `/public/backup/status`, POST `/public/backup/step-down`, `/public/backup/leave`, `/backup/pair-key` | Host discovery, takeover and pairing |
 | Replication | GET `/showfiles/current/revision`, `/backup/live-state`, `/backup/commands` | Backup fingerprint, checkpoints and command replay |
 
@@ -405,7 +408,7 @@ During the fade, the programmer keeps intensity at 50%, so the intensity slot's 
 Two checks run before any route, including `/ws`:
 
 - The **origin check** turns away browser pages from other sites. A request that carries an `Origin` header is admitted only from the desktop shell's own origins, or from a page served by the same host name the browser used to reach the backend, on any port. That host name must be a local name, such as `localhost`, an IP address, a single-label name, or a name under `.local`, `.localhost`, `.lan`, `.home.arpa`, or `.internal`. A request without `Origin` must also address the backend by a local name. Without this check, any website open in a browser on the operator's computer could open the websocket and drive the show.
-- **PIN pairing** protects the backend from other devices on the network. A client counts as local only when it connects from a loopback address and addressed the backend by a loopback name. Every other client, including a phone relayed through the Vite dev server, must pair before it may use `/ws` or any `/api` route other than `/api/pairing` and the routes under `/api/public/`. Other Nightfall hosts use those without pairing, such as a backup checking its primary's status. The routes that change a host, such as asking a primary to step down, accept only the remembered backup with the key the two hosts share. The web UI files stay public so a new device can load the page that asks for the PIN.
+- **PIN pairing** protects the backend from other devices on the network. A client counts as local only when it connects from a loopback address and addressed the backend by a loopback name. Every other client, including a phone relayed through the Vite dev server, must pair before it may use `/ws` or any `/api` route other than GET pairing status, POST pairing authorization and the routes under `/api/public/`. Other Nightfall hosts use those without pairing, such as a backup checking its primary's status. The routes that change a host, such as asking a primary to step down, accept only the remembered backup with the key the two hosts share. The web UI files stay public so a new device can load the page that asks for the PIN.
 
 The engine picks a six-digit PIN when it starts and keeps it for the whole app session. A correct PIN earns the browser a random token in an `HttpOnly`, `SameSite=Strict` cookie named after the backend port, and the browser sends it with every request and websocket upgrade. Tokens live only in memory, so restarting the app signs every device out. Regenerating the PIN on the operator's computer also signs every device out and closes their websocket sessions. After five wrong PINs from one address, the address must wait before each further attempt, starting at one second and doubling up to five minutes.
 

@@ -775,17 +775,28 @@ impl SwappableRoutes {
 /// that have not paired are turned away inside CORS, so the browser can read the refusal.
 fn websocket_router(state: AxumAppState, routes: SwappableRoutes) -> Router {
     use crate::pairing::{
-        PAIRING_PATH, PAIRING_PIN_PATH, pairing_status, regenerate_pairing_pin, require_pairing,
-        show_pairing_pin, submit_pairing_pin,
+        PAIRING_AUTHORIZE, PAIRING_PIN_PATH, PAIRING_STATUS, REGENERATE_PIN, pairing_status,
+        regenerate_pairing_pin, require_pairing, show_pairing_pin, submit_pairing_pin,
     };
 
     // Core routes own the socket and pairing; plugin routes resolve against the active world.
     let core_routes = Router::new()
         .route("/ws", get(handle_socket))
-        .route(PAIRING_PATH, get(pairing_status).post(submit_pairing_pin))
         .route(
-            PAIRING_PIN_PATH,
-            get(show_pairing_pin).post(regenerate_pairing_pin),
+            &crate::routes::api_path(PAIRING_STATUS),
+            get(pairing_status),
+        )
+        .route(
+            &crate::routes::api_path(PAIRING_AUTHORIZE),
+            axum::routing::post(submit_pairing_pin),
+        )
+        .route(
+            &crate::routes::api_path(PAIRING_PIN_PATH),
+            get(show_pairing_pin),
+        )
+        .route(
+            &crate::routes::api_path(REGENERATE_PIN),
+            axum::routing::post(regenerate_pairing_pin),
         )
         .with_state(state.clone())
         .fallback(move |request: Request| routes.clone().call(request));
@@ -1532,6 +1543,9 @@ mod tests {
             async move {
                 let response = call.await.unwrap();
                 let status = response.status();
+                if status == StatusCode::TOO_MANY_REQUESTS {
+                    assert!(response.headers().contains_key(header::RETRY_AFTER));
+                }
                 let set_cookie = response
                     .headers()
                     .get(header::SET_COOKIE)
@@ -1566,18 +1580,60 @@ mod tests {
             send(local, Method::GET, "/api/marker", None, None).await.0,
             StatusCode::OK
         );
-        let (_, _, body) = send(phone, Method::GET, "/api/pairing", None, None).await;
+        let (_, _, body) = send(
+            phone,
+            Method::GET,
+            &crate::routes::api_path("/devices/pairing/status"),
+            None,
+            None,
+        )
+        .await;
         assert_eq!(body, r#"{"required":true,"paired":false}"#);
-        for method in [Method::GET, Method::POST] {
+        for (method, path) in [
+            (Method::GET, "/devices/pairing/pin"),
+            (Method::POST, "/devices/pairing/pin/regenerate"),
+        ] {
             assert_eq!(
-                send(phone, method, "/api/pairing/pin", None, None).await.0,
-                StatusCode::UNAUTHORIZED
+                send(phone, method, &crate::routes::api_path(path), None, None)
+                    .await
+                    .0,
+                StatusCode::FORBIDDEN
             );
         }
 
         let attempt = |pin: &str| Some(format!(r#"{{"pin":"{pin}"}}"#));
-        let (status, set_cookie, _) =
-            send(phone, Method::POST, "/api/pairing", None, attempt(&pin)).await;
+        let authorize = crate::routes::api_path(crate::PAIRING_AUTHORIZE);
+        for _ in 0..5 {
+            let (status, cookie, body) = send(
+                [192, 168, 1, 51],
+                Method::POST,
+                &authorize,
+                None,
+                attempt("invalid"),
+            )
+            .await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+            assert!(cookie.is_none());
+            assert!(body.contains("pairing.incorrect_pin"));
+        }
+        let (status, _, body) = send(
+            [192, 168, 1, 51],
+            Method::POST,
+            &authorize,
+            None,
+            attempt(&pin),
+        )
+        .await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+        assert!(body.contains("pairing.rate_limited"));
+        let (status, set_cookie, _) = send(
+            phone,
+            Method::POST,
+            &crate::routes::api_path("/devices/pairing/authorize"),
+            None,
+            attempt(&pin),
+        )
+        .await;
         assert_eq!(status, StatusCode::NO_CONTENT);
         let cookie = set_cookie.unwrap().split(';').next().unwrap().to_string();
         assert_eq!(
@@ -1613,7 +1669,7 @@ mod tests {
         let (_, _, body) = send(
             phone,
             Method::GET,
-            "/api/pairing",
+            &crate::routes::api_path("/devices/pairing/status"),
             Some(cookie.clone()),
             None,
         )
@@ -1623,7 +1679,7 @@ mod tests {
             send(
                 phone,
                 Method::POST,
-                "/api/pairing/pin",
+                &crate::routes::api_path("/devices/pairing/pin/regenerate"),
                 Some(cookie.clone()),
                 None
             )
@@ -1632,7 +1688,14 @@ mod tests {
             StatusCode::FORBIDDEN
         );
 
-        let (status, _, body) = send(local, Method::POST, "/api/pairing/pin", None, None).await;
+        let (status, _, body) = send(
+            local,
+            Method::POST,
+            &crate::routes::api_path("/devices/pairing/pin/regenerate"),
+            None,
+            None,
+        )
+        .await;
         assert_eq!(status, StatusCode::OK);
         assert!(body.starts_with(r#"{"pin":""#), "{body}");
         assert_eq!(
@@ -1718,7 +1781,11 @@ mod tests {
             .unwrap();
         assert!(local.next().await.unwrap().unwrap().is_binary());
 
-        let response = raw_loopback_post(port, "/api/pairing/pin").await;
+        let response = raw_loopback_post(
+            port,
+            &crate::routes::api_path("/devices/pairing/pin/regenerate"),
+        )
+        .await;
         assert!(response.starts_with("HTTP/1.1 200"), "{response}");
         let closed = tokio::time::timeout(Duration::from_secs(5), async {
             loop {
