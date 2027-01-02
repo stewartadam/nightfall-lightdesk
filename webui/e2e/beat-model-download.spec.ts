@@ -6,6 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+import { API_BASE } from "../lib/api-path";
 import {
   expect,
   type Page,
@@ -56,9 +57,12 @@ test("first detection offers a licensed model download and reuses the installed 
   let phase = "missing";
   let downloads = 0;
   let requests = 0;
-  await page.route("**/api/beat-detection/model", async (route) => {
+  await page.route(`**${API_BASE}/content/beat-detection/*`, async (route) => {
     requests++;
-    if (route.request().method() === "POST") {
+    if (
+      route.request().url().endsWith("/download") &&
+      route.request().method() === "POST"
+    ) {
       downloads++;
       phase = "downloading";
     }
@@ -132,12 +136,19 @@ test("settings supports download failure, cancellation, retry, and offline readi
 }, testInfo) => {
   let phase = "missing";
   let downloads = 0;
-  await page.route("**/api/beat-detection/model", async (route) => {
-    if (route.request().method() === "POST") {
+  await page.route(`**${API_BASE}/content/beat-detection/*`, async (route) => {
+    if (
+      route.request().url().endsWith("/download") &&
+      route.request().method() === "POST"
+    ) {
       downloads++;
       phase = downloads === 1 ? "failed" : "downloading";
     }
-    if (route.request().method() === "DELETE") phase = "cancelled";
+    if (
+      route.request().url().endsWith("/cancel") &&
+      route.request().method() === "POST"
+    )
+      phase = "cancelled";
     await route.fulfill({
       json: {
         phase,
@@ -200,7 +211,7 @@ test("installed detection remains silent while availability is checked", async (
   page,
 }) => {
   let checks = 0;
-  await page.route("**/api/beat-detection/model", async (route) => {
+  await page.route(`**${API_BASE}/content/beat-detection/*`, async (route) => {
     checks++;
     await route.fulfill({
       json: {
@@ -243,12 +254,12 @@ test("settings displays and deletes an installed model inline", async ({
 }, testInfo) => {
   let phase = "ready";
   let deletions = 0;
-  await page.route("**/api/beat-detection/model", async (route) => {
+  await page.route(`**${API_BASE}/content/beat-detection/*`, async (route) => {
     await route.fulfill({
       json: { phase, received_bytes: 0, total_bytes: 83077778, error: null },
     });
   });
-  await page.route("**/api/beat-detection/model/cache", async (route) => {
+  await page.route(`**${API_BASE}/content/beat-detection`, async (route) => {
     expect(route.request().method()).toBe("DELETE");
     deletions++;
     phase = "missing";

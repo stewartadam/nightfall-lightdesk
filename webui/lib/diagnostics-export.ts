@@ -6,7 +6,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-import { getBackendUrl } from "./api";
+import { apiUrl, decodeApiProblem } from "./api";
 import type { DiagnosticLogMode, DiagnosticShowfileMode } from "./diagnostics";
 import { isTauriRuntime } from "./tauri";
 
@@ -22,7 +22,7 @@ export async function exportDiagnostics(
   options: DiagnosticBundleOptions,
 ): Promise<string> {
   if (!isTauriRuntime()) {
-    const response = await fetch(`${getBackendUrl()}/api/diagnostics/export`, {
+    const response = await fetch(apiUrl("/diagnostics/export"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -32,7 +32,8 @@ export async function exportDiagnostics(
     });
     if (!response.ok)
       throw new Error(
-        (await response.text()) || "Could not export diagnostics.",
+        (await decodeApiProblem(response))?.detail ||
+          "Could not export diagnostics.",
       );
     const url = URL.createObjectURL(await response.blob());
     const anchor = document.createElement("a");

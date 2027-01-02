@@ -18,13 +18,40 @@ use axum::{
     response::Response,
     routing::post,
 };
-use nightfall_websocket::prelude::HttpRouteRegistry;
+use nightfall_websocket::prelude::{ApiProblem, HttpRouteRegistry, is_local_client};
 
 use crate::diagnostic_bundle::{BundleOptions, ShowfileMode, build_bundle};
 
+/// Failures while collecting a local diagnostics bundle.
+#[typeshare::typeshare]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum DiagnosticProblemCode {
+    #[serde(rename = "diagnostics.local_only")]
+    LocalOnly,
+    #[serde(rename = "diagnostics.unavailable")]
+    Unavailable,
+    #[serde(rename = "diagnostics.show_unavailable")]
+    ShowUnavailable,
+    #[serde(rename = "diagnostics.worker")]
+    Worker,
+    #[serde(rename = "diagnostics.archive")]
+    Archive,
+}
+
+impl nightfall_websocket::prelude::ProblemCode for DiagnosticProblemCode {
+    /// Pair each public code with its only valid HTTP status.
+    fn status(&self) -> StatusCode {
+        match self {
+            Self::LocalOnly => StatusCode::FORBIDDEN,
+            Self::Unavailable | Self::ShowUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Worker | Self::Archive => StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
+}
+
 /// Registers the browser download endpoint before the shared HTTP server starts.
 pub(crate) fn register_routes(registry: &mut HttpRouteRegistry) {
-    registry.register("/api/diagnostics/export", post(export_diagnostics));
+    registry.register_api("/diagnostics/export", post(export_diagnostics));
 }
 
 /// Browser collection includes system information and optional show content; native logs are desktop-only.
@@ -41,17 +68,19 @@ struct BrowserBundleOptions {
 /// are refused.
 async fn export_diagnostics(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: axum::http::HeaderMap,
+    uri: axum::http::Uri,
     Json(options): Json<BrowserBundleOptions>,
-) -> Result<Response, (StatusCode, String)> {
-    if !peer.ip().is_loopback() {
-        return Err((
-            StatusCode::FORBIDDEN,
+) -> Result<Response, ApiProblem<DiagnosticProblemCode>> {
+    if !is_local_client(Some(peer), &headers, &uri) {
+        return Err(ApiProblem::new(
+            DiagnosticProblemCode::LocalOnly,
             "Diagnostics can only be collected on the computer running Nightfall.".to_string(),
         ));
     }
     let app_data = nightfall::nightfall_data_dir().ok_or_else(|| {
-        (
-            StatusCode::SERVICE_UNAVAILABLE,
+        ApiProblem::new(
+            DiagnosticProblemCode::Unavailable,
             "Application data directory unavailable".to_string(),
         )
     })?;
@@ -61,7 +90,12 @@ async fn export_diagnostics(
         Some(
             crate::diagnostic_showfile::capture_showfile()
                 .await
-                .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error))?,
+                .map_err(|_| {
+                    ApiProblem::new(
+                        DiagnosticProblemCode::ShowUnavailable,
+                        "Could not capture the current show.",
+                    )
+                })?,
         )
     };
     let (file, warnings) = tokio::task::spawn_blocking(move || {
@@ -78,8 +112,18 @@ async fn export_diagnostics(
         )
     })
     .await
-    .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
-    .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
+    .map_err(|_| {
+        ApiProblem::new(
+            DiagnosticProblemCode::Worker,
+            "Could not collect diagnostics.",
+        )
+    })?
+    .map_err(|_| {
+        ApiProblem::new(
+            DiagnosticProblemCode::Archive,
+            "Could not create the diagnostics archive.",
+        )
+    })?;
     let stream = tokio_util::io::ReaderStream::new(tokio::fs::File::from_std(file.into_file()));
     Ok(Response::builder()
         .header(header::CONTENT_TYPE, "application/zip")
@@ -102,6 +146,26 @@ mod tests {
     use super::{BrowserBundleOptions, export_diagnostics};
     use crate::diagnostic_bundle::ShowfileMode;
 
+    /// A proxy that forwards a remote host name cannot gain local diagnostic access.
+    #[tokio::test]
+    async fn refuses_forwarded_hosts() {
+        use axum::response::IntoResponse;
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert("x-forwarded-host", "desk.example".parse().unwrap());
+        let response = export_diagnostics(
+            ConnectInfo(SocketAddr::from((Ipv4Addr::LOCALHOST, 3030))),
+            headers,
+            axum::http::Uri::from_static("/"),
+            Json(BrowserBundleOptions {
+                system_info: String::new(),
+                showfile_mode: ShowfileMode::None,
+            }),
+        )
+        .await
+        .into_response();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+
     /// Devices reaching the backend over the network cannot pull logs or the show.
     #[tokio::test]
     async fn refuses_network_peers() {
@@ -110,9 +174,17 @@ mod tests {
             system_info: String::new(),
             showfile_mode: ShowfileMode::None,
         };
-        let Err((status, _)) = export_diagnostics(ConnectInfo(peer), Json(options)).await else {
+        use axum::response::IntoResponse;
+        let Err(problem) = export_diagnostics(
+            ConnectInfo(peer),
+            Default::default(),
+            axum::http::Uri::from_static("/"),
+            Json(options),
+        )
+        .await
+        else {
             panic!("a network peer exported diagnostics");
         };
-        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(problem.into_response().status(), StatusCode::FORBIDDEN);
     }
 }

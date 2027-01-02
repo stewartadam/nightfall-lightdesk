@@ -13,6 +13,8 @@
 import {
   ArchiveProblemCode,
   AssetProblemCode,
+  BeatModelProblemCode,
+  DiagnosticProblemCode,
   GdtfShareProblemCode,
   HttpProblemCode,
   MvrExportProblemCode,
@@ -40,6 +42,8 @@ const problemCodes = [
   ...Object.values(GdtfShareProblemCode),
   ...Object.values(MvrImportProblemCode),
   ...Object.values(MvrExportProblemCode),
+  ...Object.values(DiagnosticProblemCode),
+  ...Object.values(BeatModelProblemCode),
   ...Object.values(HttpProblemCode),
   ...Object.values(OriginProblemCode),
   ...Object.values(PairingProblemCode),
