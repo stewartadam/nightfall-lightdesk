@@ -34,6 +34,7 @@ const HANDLED_MESSAGE_TYPES: AnyWsMessage["type"][] = [
   "BoardDefinitions",
   "BoardStates",
   "ShowMedia",
+  "ObjectModels",
   "ClientActionInvocation",
   "ClipCommand",
   "ClipDefinitions",

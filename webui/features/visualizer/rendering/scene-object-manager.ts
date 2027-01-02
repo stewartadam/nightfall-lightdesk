@@ -25,7 +25,7 @@ import {
   type Scene,
   Vector3,
 } from "three/webgpu";
-import { getBackendUrl } from "../../../lib/api";
+
 import { createLogger } from "../../../lib/logger";
 import { disposeObjectResources } from "../../../lib/three-dispose";
 import type {
@@ -166,6 +166,7 @@ export class SceneObjectManager {
         group = this.buildCustomObject(
           sceneObject.properties.data as CustomProperties,
           sceneObject.uid,
+          sceneObject.modelUrl,
         );
         break;
       default:
@@ -454,15 +455,19 @@ export class SceneObjectManager {
 
   /**
    * Build a custom scene object.
-   * If modelPath is available, loads the GLB model asynchronously.
+   * If modelUrl is available, loads the GLB model asynchronously.
    * Shows a placeholder while loading or if no model is specified.
    */
-  private buildCustomObject(props: CustomProperties, uid?: string): Group {
+  private buildCustomObject(
+    props: CustomProperties,
+    uid: string,
+    modelUrl?: string,
+  ): Group {
     const group = new Group();
     const {
       scale,
       color_override: colorOverride,
-      model_path: modelPath,
+
       keep_model_origin: keepModelOrigin,
     } = props;
 
@@ -488,11 +493,11 @@ export class SceneObjectManager {
     placeholder.name = "placeholder";
     group.add(placeholder);
 
-    // If modelPath is available, load the GLB file
-    if (modelPath && uid) {
+    // If modelUrl is available, load the GLB file
+    if (modelUrl && uid) {
       this.loadCustomModel(
         uid,
-        modelPath,
+        modelUrl,
         scale,
         group,
         keepModelOrigin ?? false,
@@ -510,7 +515,7 @@ export class SceneObjectManager {
    */
   private loadCustomModel(
     uid: string,
-    modelPath: string,
+    modelUrl: string,
     scale: number,
     group: Group,
     keepModelOrigin: boolean,
@@ -522,8 +527,6 @@ export class SceneObjectManager {
 
     this.pendingModelLoads.set(uid, true);
 
-    // Construct the model URL from the backend
-    const modelUrl = `${getBackendUrl()}/api/object-model/${modelPath}`;
     log.debug(`Loading custom object model from: ${modelUrl}`);
 
     gltfLoader.load(
@@ -568,7 +571,10 @@ export class SceneObjectManager {
       undefined,
       (error) => {
         this.pendingModelLoads.delete(uid);
-        log.warn(`Failed to load custom object model for ${uid}:`, error);
+        log.warn(
+          `Failed to load custom object model for ${uid}, keeping its placeholder`,
+          error,
+        );
         // Keep placeholder visible on error
       },
     );
@@ -577,7 +583,7 @@ export class SceneObjectManager {
    * Compute a hash of scene object properties for change detection.
    */
   private computePropertiesHash(sceneObject: RenderableSceneObject): string {
-    return JSON.stringify(sceneObject.properties);
+    return JSON.stringify([sceneObject.properties, sceneObject.modelUrl]);
   }
 
   /**

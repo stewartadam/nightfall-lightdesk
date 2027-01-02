@@ -16,6 +16,7 @@
 
 import { getLogger } from "../../../lib/logger";
 import type { SelectionTarget } from "../../../lib/selection-targets";
+import { objectModelUrl } from "../../../lib/showfile-resources";
 import { createEffect } from "../../../lib/solid-compat";
 import { useWorkspaceActivity } from "../../../lib/workspace-activity";
 import { buildGeometrySignature } from "../model/geometry-signature";
@@ -244,8 +245,15 @@ export function useVisualizerRendererSync(
     );
   };
 
-  syncToRenderer(options.sceneObjects, (r, sceneObjects) =>
-    r.setSceneObjects(sceneObjects),
+  syncToRenderer(
+    () =>
+      options.sceneObjects().map((object) => {
+        const data = object.properties.data;
+        return "model_path" in data
+          ? { ...object, modelUrl: objectModelUrl(data.model_path) }
+          : object;
+      }),
+    (r, sceneObjects) => r.setSceneObjects(sceneObjects),
   );
   syncToRenderer(
     () => [...options.selectedUids()],
