@@ -22,6 +22,7 @@ import {
   stopPlaywrightTestBackend,
   stopPlaywrightWorkerSlot,
 } from "../../scripts/playwright-backend-pool.mjs";
+import { API_BASE } from "../lib/api-path";
 import type { FaderSnapshot } from "../types";
 import { prepareFreshBackendShowfile } from "./backend-showfile";
 import { type BackendSlot, expect, test } from "./playwright-fixtures";
@@ -397,10 +398,10 @@ test("backup follows the primary's playback and keeps it on takeover", async ({
 
 /** Reads how many commands the page's backend has recorded for its backup. */
 async function forwardedPosition(page: Page): Promise<number> {
-  return page.evaluate(async () => {
-    const response = await fetch("/api/backup/commands");
+  return page.evaluate(async (url) => {
+    const response = await fetch(url);
     return ((await response.json()) as { latest: number }).latest;
-  });
+  }, `${API_BASE}/failover/replication/commands`);
 }
 
 /** Reads the assignment and level the engine reports for one fader. */
@@ -428,6 +429,7 @@ test("backup replays the primary's fader moves as they happen", async ({
 }, testInfo) => {
   test.setTimeout(300_000);
   const primary = await startPrimary(backendSlot);
+  const relay = await startHostRelay(primary.backend.backendPort);
   try {
     const primaryPage = await openBackendPage(
       browser,
@@ -447,7 +449,7 @@ test("backup replays the primary's fader moves as they happen", async ({
     await page.goto("/?e2e=1");
     await waitForDockviewApp(page);
 
-    await followFromShowfiles(page, `127.0.0.1:${primary.backend.backendPort}`);
+    await followFromShowfiles(page, `127.0.0.1:${relay.port}`);
     const banner = page.getByTestId("backup-banner");
     await expect(banner).toContainText("synchronized", {
       timeout: 60_000,
@@ -455,8 +457,22 @@ test("backup replays the primary's fader moves as they happen", async ({
     await expect(page.getByTestId("startup-splash")).toHaveCount(0, {
       timeout: 30_000,
     });
-    // Give the backup a checkpoint to start replaying from.
-    await page.waitForTimeout(1_500);
+    // A stale session forces the primary to report a journal gap. Replaying resumes
+    // after a checkpoint without needing a second copy of the show.
+    await expect.poll(() => relay.polls, { timeout: 15000 }).toBeGreaterThan(0);
+    const copies = relay.copies;
+    expect(copies).toBeGreaterThan(0);
+    relay.staleCursor = true;
+    await expect.poll(() => relay.staleCursor, { timeout: 15000 }).toBe(false);
+    const polls = relay.polls;
+    const checkpoints = relay.checkpoints;
+    await expect
+      .poll(() => relay.checkpoints, { timeout: 15000 })
+      .toBeGreaterThan(checkpoints);
+    await expect
+      .poll(() => relay.polls, { timeout: 15000 })
+      .toBeGreaterThan(polls);
+    expect(relay.copies).toBe(copies);
 
     await expect
       .poll(() => faderSnapshot(page, fader))
@@ -500,8 +516,15 @@ test("backup replays the primary's fader moves as they happen", async ({
         timeout: 10_000,
       })
       .toBeCloseTo(0, 2);
+    // A structural edit must trigger a fresh live export.
+    await enterPriority(primaryPage, 150);
+    await expect
+      .poll(() => relay.copies, { timeout: 60000 })
+      .toBeGreaterThan(copies);
+    await expect.poll(() => storedPriority(page), { timeout: 60000 }).toBe(150);
     await primaryPage.context().close();
   } finally {
+    await relay.close();
     await stopPlaywrightTestBackend(primary.backend);
     stopPlaywrightWorkerSlot(primary.workerSlot);
   }
@@ -693,7 +716,7 @@ test("an unreachable primary is not followed", async ({ page }, testInfo) => {
 });
 
 /** Path every host answers with its role and the protocol it speaks. */
-const HOST_STATUS_PATH = "/api/public/backup/status";
+const HOST_STATUS_PATH = `${API_BASE}/failover/status`;
 
 /** Header in which a backup names the port its own server listens on. */
 const BACKUP_PORT_HEADER = "x-nightfall-backup-port";
@@ -750,6 +773,11 @@ type HostRelay = {
   machineName?: string;
   /** Whether the relay drops every request, as when the host stops. */
   silent: boolean;
+  /** Replace one session cursor so the real journal reports a gap. */
+  staleCursor: boolean;
+  polls: number;
+  checkpoints: number;
+  copies: number;
   /** Port to name in a backup's requests instead of its own, so its primary checks it here. */
   backupPort?: number;
   close: () => Promise<void>;
@@ -766,6 +794,10 @@ async function startHostRelay(targetPort: number): Promise<HostRelay> {
     port: 0,
     build: "same",
     silent: false,
+    staleCursor: false,
+    polls: 0,
+    checkpoints: 0,
+    copies: 0,
     close: () => new Promise((resolve) => server.close(() => resolve())),
   };
   const server = createServer((incoming, outgoing) => {
@@ -786,12 +818,29 @@ async function startHostRelay(targetPort: number): Promise<HostRelay> {
     if (relay.backupPort && headers[BACKUP_PORT_HEADER]) {
       headers[BACKUP_PORT_HEADER] = String(relay.backupPort);
     }
+    const url = new URL(incoming.url ?? "/", "http://localhost");
+    if (url.pathname === `${API_BASE}/showfiles/current/export`) relay.copies++;
+    if (url.pathname === `${API_BASE}/failover/replication/checkpoint`)
+      relay.checkpoints++;
+    if (
+      url.pathname === `${API_BASE}/failover/replication/commands` &&
+      url.searchParams.has("after")
+    ) {
+      relay.polls++;
+      if (relay.staleCursor) {
+        url.searchParams.set(
+          "session",
+          url.searchParams.get("session") === "0" ? "1" : "0",
+        );
+        relay.staleCursor = false;
+      }
+    }
     const forwarded = httpRequest(
       {
         host: "127.0.0.1",
         port: targetPort,
         method: incoming.method,
-        path: incoming.url,
+        path: url.pathname + url.search,
         headers,
       },
       (answer) => {
@@ -1143,10 +1192,10 @@ async function mountedShowId(page: Page) {
 
 /** Reads the open show's revision, the hash a backup compares to decide whether to copy it. */
 async function showRevision(page: Page): Promise<string> {
-  return page.evaluate(async () => {
-    const response = await fetch("/api/showfiles/current/revision");
+  return page.evaluate(async (url) => {
+    const response = await fetch(url);
     return (await response.json()).revision as string;
-  });
+  }, `${API_BASE}/failover/replication/revision`);
 }
 
 /**

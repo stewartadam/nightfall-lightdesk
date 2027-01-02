@@ -44,11 +44,11 @@ pub mod prelude {
 }
 
 /// Primary route that reports the revision of its live show.
-pub const SHOWFILE_REVISION_PATH: &str = "/api/showfiles/current/revision";
+pub const SHOWFILE_REVISION_PATH: &str = "/failover/replication/revision";
 
 /// Primary route that answers with a checkpoint of its live state: what is playing, at which
 /// level and position, the tempo and the programmer.
-pub const LIVE_STATE_PATH: &str = "/api/backup/live-state";
+pub const LIVE_STATE_PATH: &str = "/failover/replication/checkpoint";
 
 /// Response header on a live state checkpoint carrying how many milliseconds the primary waited
 /// for its engine before capturing it, so the backup leaves that wait out of the checkpoint's age.
@@ -58,7 +58,7 @@ pub const LIVE_STATE_WAIT_HEADER: &str = "x-nightfall-capture-wait-ms";
 pub const SHOWFILE_EXPORT_PATH: &str = "/showfiles/current/export";
 
 /// Primary route a backup long-polls for the commands the primary forwards as they happen.
-pub const FORWARDED_COMMANDS_PATH: &str = "/api/backup/commands";
+pub const FORWARDED_COMMANDS_PATH: &str = "/failover/replication/commands";
 
 /// Longest the primary holds a forwarded commands request open while nothing happens.
 pub const FORWARDED_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
@@ -660,13 +660,17 @@ fn finish_pending_follow(
 ///
 /// The primary becomes this host's only peer: a backup has no backup of its own to remember.
 fn follow_primary(address: String, key: Option<String>) -> RoleChange {
+    let path = preferences::preferences_path();
+    let _guard = failover::lock_peer();
+    let stored = match preferences::persist(path.as_deref(), |stored| {
+        stored.primary_address = Some(address.clone());
+        stored.pair_key = key.clone();
+        stored.backup_peer = None;
+    }) {
+        Ok(stored) => stored,
+        Err(error) => return (preferences::current(path.as_deref()).0, Some(error)),
+    };
     failover::note_joined_pair();
-    let (stored, save_error) =
-        preferences::update(preferences::preferences_path().as_deref(), |stored| {
-            stored.primary_address = Some(address.clone());
-            stored.pair_key = key.clone();
-            stored.backup_peer = None;
-        });
     failover::set_backup_peer(None);
     failover::share_pair_key(stored.pair_key.clone());
     tracing::info!(%address, "Following a primary as its backup");
@@ -675,7 +679,7 @@ fn follow_primary(address: String, key: Option<String>) -> RoleChange {
         address,
         token: key,
     }));
-    (stored, save_error)
+    (stored, None)
 }
 
 /// What becomes of the open show when this host leaves the pair.
@@ -701,6 +705,7 @@ fn leave_pair(show: LeftShow) -> RoleChange {
 /// Forgets the pair this host belongs to and returns the new role, without recording why. See
 /// [`leave_pair`] for what the host forgets.
 fn forget_pair(show: LeftShow) -> RoleChange {
+    let _guard = failover::lock_peer();
     let (stored, save_error) =
         preferences::update(preferences::preferences_path().as_deref(), |stored| {
             stored.primary_address = None;
@@ -766,6 +771,7 @@ pub fn leave_backup_role_for_show_load(
 /// host's backup peer, so if the old primary is still running, or comes back, it sees this
 /// takeover is newer and rejoins as this host's backup.
 fn take_over() -> RoleChange {
+    let _guard = failover::lock_peer();
     let link = link::process_backup_link();
     let primary_epoch = link.primary_epoch();
     let (stored, save_error) =
@@ -794,6 +800,7 @@ fn take_over() -> RoleChange {
 ///
 /// It follows with the key the two share, so it needs no PIN, even after either restarted.
 fn rejoin_as_backup(address: &str, epoch: u64) -> RoleChange {
+    let _guard = failover::lock_peer();
     failover::note_joined_pair();
     let (stored, save_error) =
         preferences::update(preferences::preferences_path().as_deref(), |stored| {
