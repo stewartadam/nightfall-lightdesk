@@ -36,6 +36,16 @@ async function sendShowfileCommandAndAwait(
   requireCommandSuccess(result);
 }
 
+/** Change the engine host's library, or restore its default with an empty path. */
+export function setShowfileFolderAndAwait(path: string): Promise<void> {
+  return sendShowfileCommandAndAwait({ type: "SetShowfileFolder", data: path });
+}
+
+/** Return all connected clients to show selection after saving the draft. */
+export function closeShowfileAndAwait(): Promise<void> {
+  return sendShowfileCommandAndAwait({ type: "CloseShowfile" });
+}
+
 /** Builds a plain showfile save command. */
 export function saveShowfileCommand(): types.ShowfileCommand {
   return { type: "SaveShowfile" };

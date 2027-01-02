@@ -17,6 +17,7 @@ import { configure as configureUiLogging, getLogger } from "../logger";
 import {
   applyConfirmedShowfileChange,
   normalizedShowfileName,
+  showfileFolderRevision,
 } from "../showfile-loading";
 import type { WsMessageHandlerRegistry } from "./message-registry";
 import type { AnyWsMessage } from "./types";
@@ -60,6 +61,9 @@ export function handleUiNotification(notification: types.UiNotification) {
   log.trace("Handling UiNotification:", notification);
 
   switch (notification.type) {
+    case "ShowfileFolderChanged":
+      showfileFolderRevision.set(showfileFolderRevision.get() + 1);
+      break;
     case "ShowToast": {
       const level = notification.data.level.toLowerCase();
       const actions = toastActionButtons(notification.data.actions);

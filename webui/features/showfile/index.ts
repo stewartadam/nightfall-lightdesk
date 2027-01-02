@@ -7,6 +7,7 @@
  */
 
 export { ConvertShowfilesDialog } from "./dialogs/convert-showfiles";
+export { DeskSettingsButton } from "./dialogs/desk-settings";
 export { default as ShowfileDialogs } from "./dialogs/host";
 export { OpenShowfileModal } from "./dialogs/open-showfile";
 export {

@@ -22,9 +22,9 @@ import {
 } from "./seed-data-dir-from-main.mjs";
 
 /**
- * Verifies that worktree data-dir seeding leaves show backups behind.
+ * Keep personal library paths and backups out of worktrees.
  */
-test("seed data dir copy filter excludes only show backups", async () => {
+test("seed data dir copy filter excludes show backups and library preferences", async () => {
   const tempRoot = await mkdtemp(join(tmpdir(), "nightfall-seed-data-dir-"));
   const sourceDataDir = join(tempRoot, "source");
   const targetDataDir = join(tempRoot, "target");
@@ -55,6 +55,13 @@ test("seed data dir copy filter excludes only show backups", async () => {
         shouldCopySeedDataDirEntry(sourceDataDir, sourcePath),
     });
 
+    assert.equal(
+      shouldCopySeedDataDirEntry(
+        sourceDataDir,
+        join(sourceDataDir, "showfile-folder.json"),
+      ),
+      false,
+    );
     assert.equal(
       shouldCopySeedDataDirEntry(sourceDataDir, join(sourceDataDir, "backups")),
       false,

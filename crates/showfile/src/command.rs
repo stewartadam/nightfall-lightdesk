@@ -207,6 +207,10 @@ fn is_revision_timestamp(timestamp: &str) -> bool {
 #[serde(tag = "type", content = "data")]
 #[serde(deny_unknown_fields)]
 pub enum ShowfileCommand {
+    /// Select an existing folder on the engine host. An empty path restores the default.
+    SetShowfileFolder(String),
+    /// Save the outgoing draft and return to show selection.
+    CloseShowfile,
     /// Create a fresh unnamed empty showfile.
     NewShowfile,
     /// Create a fresh showfile for a named `.nightfall-show` folder.

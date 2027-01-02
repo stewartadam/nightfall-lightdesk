@@ -24,6 +24,7 @@ import { hasDiskStorage } from "../../../lib/disk-storage";
 import { openDocumentation, openFeedbackPage } from "../../../lib/feedback";
 import { getLogger } from "../../../lib/logger";
 import {
+  closeShowfileAndAwait,
   newShowfile,
   promptForNewShowfile,
   saveShowfile,
@@ -34,7 +35,7 @@ import {
   TAURI_MENU_SHORTCUTS,
 } from "../../../lib/tauri-menu";
 import { useStore } from "../../../lib/use-nanostore";
-import { runtimeCapabilities } from "../../../state/appStores";
+import { pushToast, runtimeCapabilities } from "../../../state/appStores";
 import { useAppShell } from "../../providers/app-shell";
 import { useUiActionShortcutHint } from "../../providers/command-registry";
 import {
@@ -136,6 +137,21 @@ export default function AppMenu(props: {
           }}
         >
           Open Showfile
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          icon={FileTextIcon}
+          onClick={() => {
+            void closeShowfileAndAwait().catch((error: unknown) =>
+              pushToast(
+                "error",
+                error instanceof Error
+                  ? error.message
+                  : "Could not close the show.",
+              ),
+            );
+          }}
+        >
+          Close Showfile
         </DropdownMenuItem>
         <DropdownMenuItem
           icon={FileArrowDownIcon}

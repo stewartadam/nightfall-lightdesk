@@ -40,6 +40,8 @@ export type BackendSlot = WorkerSlot & {
 };
 
 type TestFixtures = {
+  /** Lock this isolated library through the engine environment. */
+  overrideShowfiles: boolean;
   experimentalFlows: boolean;
   /** Ignores installed shows and generates repository-owned sample data for this test. */
   sampleDataOnly: boolean;
@@ -81,6 +83,7 @@ function requiredEnvironment(name: string): string {
 }
 
 export const test = playwrightTest.extend<TestFixtures, WorkerFixtures>({
+  overrideShowfiles: [false, { option: true }],
   experimentalFlows: [false, { option: true }],
   sampleDataOnly: [false, { option: true }],
   telemetryUndecided: [false, { option: true }],
@@ -112,7 +115,13 @@ export const test = playwrightTest.extend<TestFixtures, WorkerFixtures>({
   /** Gives each test a freshly seeded backend and destroys it afterward. */
   backendSlot: [
     async (
-      { workerSlot, experimentalFlows, sampleDataOnly, telemetryUndecided },
+      {
+        workerSlot,
+        experimentalFlows,
+        sampleDataOnly,
+        telemetryUndecided,
+        overrideShowfiles,
+      },
       use,
       testInfo,
     ) => {
@@ -121,6 +130,7 @@ export const test = playwrightTest.extend<TestFixtures, WorkerFixtures>({
         : undefined;
       try {
         const backendSlot = await startPlaywrightTestBackend({
+          overrideShowfiles,
           experimentalFlows,
           telemetryUndecided,
           seedDataDir:

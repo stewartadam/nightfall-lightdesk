@@ -62,6 +62,10 @@ export function buildEnvLines({ port, projectRoot, mainWorktree, seed = "" }) {
 
   if (mainWorktree && mainWorktree !== projectRoot) {
     overrides.set("NIGHTFALL_DATA_DIR", nightfallTestDataDir(projectRoot));
+    overrides.set(
+      "NIGHTFALL_SHOWFILES_DIR",
+      join(nightfallTestDataDir(projectRoot), "shows"),
+    );
     overrides.set("NIGHTFALL_OUTPUT_SACN_ENABLED", "false");
     overrides.set("NIGHTFALL_OUTPUT_ARTNET", "false");
     overrides.set("NIGHTFALL_INPUT_SACN_ENABLED", "false");

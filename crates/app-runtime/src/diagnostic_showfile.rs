@@ -127,6 +127,9 @@ mod tests {
     #[test]
     fn queued_requests_follow_the_active_world_after_a_swap() {
         use nightfall_engine::prelude::{PanelLayouts, register_settings_section};
+        let _guard = crate::process_config_lock().lock().unwrap();
+        let assets = tempfile::tempdir().unwrap();
+        nightfall::set_active_show_data_dir(assets.path());
         let (sender, receiver) = mpsc::sync_channel(1);
         for device in ["unsaved first world", "replacement world"] {
             let mut world = bevy_ecs::prelude::World::new();
@@ -148,5 +151,6 @@ mod tests {
                 before
             );
         }
+        nightfall::clear_active_show_data_dir();
     }
 }

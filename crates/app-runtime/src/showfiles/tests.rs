@@ -2808,9 +2808,7 @@ fn named_new_showfile_event_is_deferred_when_swap_request_resource_exists() {
 /// Verifies load commands defer through the world swap queue with their optional name.
 #[test]
 fn load_showfile_event_is_deferred_when_swap_request_resource_exists() {
-    let _guard = crate::process_config_lock()
-        .lock()
-        .expect("process config lock");
+    let (_guard, _root) = managed_show_fixture();
     let mut world = setup_world();
     world.insert_resource(crate::PendingWorldSwapRequest::default());
     world.insert_resource(Messages::<CommandEnvelope<ShowfileCommand>>::default());
@@ -2841,14 +2839,13 @@ fn load_showfile_event_is_deferred_when_swap_request_resource_exists() {
             source: showfile_dir_path(Some("demo")).unwrap(),
         }]
     );
+    nightfall::set_nightfall_data_dir(None);
 }
 
 /// Verifies draft load commands defer through the same world swap queue as saved loads.
 #[test]
 fn load_draft_showfile_event_is_deferred_when_swap_request_resource_exists() {
-    let _guard = crate::process_config_lock()
-        .lock()
-        .expect("process config lock");
+    let (_guard, _root) = managed_show_fixture();
     let mut world = setup_world();
     world.insert_resource(crate::PendingWorldSwapRequest::default());
     world.insert_resource(Messages::<CommandEnvelope<ShowfileCommand>>::default());
@@ -2879,6 +2876,7 @@ fn load_draft_showfile_event_is_deferred_when_swap_request_resource_exists() {
             source: showfile_draft_dir_path(Some("demo")).unwrap(),
         }]
     );
+    nightfall::set_nightfall_data_dir(None);
 }
 
 /// Verifies direct saved loads succeed even when rebuildable manifest repair fails.
@@ -3436,9 +3434,7 @@ fn load_showfile_revision_event_preserves_saved_showfile_until_save() {
 
 #[test]
 fn mixed_world_swap_events_preserve_original_order() {
-    let _guard = crate::process_config_lock()
-        .lock()
-        .expect("process config lock");
+    let (_guard, _root) = managed_show_fixture();
     let mut world = setup_world();
     world.insert_resource(crate::PendingWorldSwapRequest::default());
     world.insert_resource(Messages::<CommandEnvelope<ShowfileCommand>>::default());
@@ -3486,6 +3482,7 @@ fn mixed_world_swap_events_preserve_original_order() {
             },
         ]
     );
+    nightfall::set_nightfall_data_dir(None);
 }
 
 /// Populate a test world with representative showfile definitions and runtime settings.

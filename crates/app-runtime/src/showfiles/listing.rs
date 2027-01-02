@@ -28,7 +28,7 @@ pub(super) enum AvailableShowfileValidationStatus {
     Unchecked,
 }
 
-/// Metadata for a showfile available in the app data directory.
+/// Metadata for a showfile available in the local library.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub(super) struct AvailableShowfile {
     pub(super) name: String,

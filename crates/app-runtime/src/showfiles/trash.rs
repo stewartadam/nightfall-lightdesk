@@ -370,12 +370,31 @@ pub(super) fn restore_trashed_showfile_in_root(
     Ok(showfile_name)
 }
 
-/// Remove every trash entry, including unreadable ones.
+/// A user-selected library can contain unrelated files. Only remove recognizable entries.
 pub(super) fn empty_showfile_trash_in_root(root: &Path) -> Result<(), String> {
     let trash_root = trash_root_dir(root);
-    match std::fs::remove_dir_all(&trash_root) {
+    let entries = match std::fs::read_dir(&trash_root) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(format!("Cannot read {}. {error}", trash_root.display())),
+    };
+    for entry in entries {
+        let path = entry.map_err(|error| error.to_string())?.path();
+        if read_trash_entry_metadata(&path).is_ok() {
+            std::fs::remove_dir_all(&path)
+                .map_err(|error| format!("Cannot remove {}. {error}", path.display()))?;
+        }
+    }
+    match std::fs::remove_dir(&trash_root) {
         Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::DirectoryNotEmpty
+            ) =>
+        {
+            Ok(())
+        }
         Err(error) => Err(format!(
             "failed to empty showfile trash {}: {}",
             trash_root.display(),
@@ -387,7 +406,7 @@ pub(super) fn empty_showfile_trash_in_root(root: &Path) -> Result<(), String> {
 /// Purge expired entries and return the remaining recoverable shows, newest deletion first.
 ///
 /// Entries whose metadata cannot be read are skipped rather than purged so a damaged entry is
-/// never removed by an automatic cleanup; emptying the trash still removes it.
+/// never removed by an automatic cleanup.
 pub(super) fn list_deleted_showfiles_in_root(
     root: &Path,
     now_ms: u64,
@@ -626,6 +645,16 @@ mod tests {
             [&new_id]
         );
         assert!(!root.path().join("trash").join(old_id).exists());
+    }
+
+    /// Other files can share the same folder when operators choose a library.
+    #[test]
+    fn empty_trash_keeps_unrelated_files() {
+        let root = tempfile::tempdir().unwrap();
+        let unrelated = root.path().join("trash").join("other");
+        std::fs::create_dir_all(&unrelated).unwrap();
+        empty_showfile_trash_in_root(root.path()).unwrap();
+        assert!(unrelated.exists());
     }
 
     /// Emptying the trash removes every entry immediately.

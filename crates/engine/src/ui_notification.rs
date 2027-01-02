@@ -57,6 +57,8 @@ pub enum ToastAction {
 #[serde(tag = "type", content = "data")]
 #[serde(deny_unknown_fields)]
 pub enum UiNotification {
+    /// Refresh show pickers on every device after the host switches libraries.
+    ShowfileFolderChanged,
     /// Show a toast/notification in the UI
     ShowToast {
         level: ToastLevel,

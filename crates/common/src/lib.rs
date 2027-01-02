@@ -143,10 +143,69 @@ pub fn clear_active_show_data_dir() {
     *guard = None;
 }
 
-/// Returns the folder that holds this computer's own showfiles, with their drafts, backups and
-/// trash.
+/// The native host publishes its selection before building the first world. An unresolved
+/// selection must stay unavailable until the operator repairs it.
+static SHOW_LIBRARY: RwLock<Option<Result<PathBuf, String>>> = RwLock::new(None);
+
+/// Publish the local library independently of the active draft and failover storage.
+pub fn set_showfile_library(path: Result<PathBuf, String>) {
+    *SHOW_LIBRARY.write().expect("show library lock poisoned") = Some(path);
+}
+
+/// Resolve the platform's localized or redirected Documents folder on the engine host.
+pub fn default_showfile_library() -> Result<PathBuf, String> {
+    directories::UserDirs::new()
+        .and_then(|dirs| dirs.document_dir().map(|dir| dir.join("Nightfall")))
+        .ok_or_else(|| "Cannot locate Documents. Choose a showfile folder in Desk Settings or set NIGHTFALL_SHOWFILES_DIR.".into())
+}
+
+/// Read the host selection without touching the disk, including unavailable paths.
+pub fn selected_showfile_library() -> Option<Result<PathBuf, String>> {
+    SHOW_LIBRARY
+        .read()
+        .expect("show library lock poisoned")
+        .clone()
+}
+
+/// Reject relative paths and disconnected drives before any operation can create folders.
+pub fn check_showfile_library(path: &std::path::Path) -> Result<(), String> {
+    if !path.is_absolute() {
+        return Err(format!(
+            "Choose an absolute showfile folder path. Got “{}”.",
+            path.display()
+        ));
+    }
+    std::fs::read_dir(path)
+        .map_err(|error| format!("Cannot open showfile folder {}. {error}", path.display()))?;
+    if let Some(private) = failover_data_dir()
+        && (path == private
+            || private
+                .canonicalize()
+                .is_ok_and(|dir| path.canonicalize().is_ok_and(|root| root == dir)))
+    {
+        return Err(format!(
+            "{} is reserved for failover. Choose another folder.",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+/// Standalone worlds without a host create their own isolated library on first save.
+pub fn showfile_library() -> Result<PathBuf, String> {
+    let Some(selection) = selected_showfile_library() else {
+        return configured_data_dir()
+            .map(|dir| dir.join(crate::constants::SHOWS_DIR))
+            .map_or_else(default_showfile_library, Ok);
+    };
+    let path = selection?;
+    check_showfile_library(&path)?;
+    Ok(path)
+}
+
+/// Returns the local library when the desk could resolve its location.
 pub fn showfile_library_dir() -> Option<PathBuf> {
-    nightfall_data_dir().map(|data_dir| data_dir.join(crate::constants::SHOWS_DIR))
+    showfile_library().ok()
 }
 
 /// Returns the folder that holds a failover pair's show and its assets, kept apart from this
@@ -157,11 +216,11 @@ pub fn failover_data_dir() -> Option<PathBuf> {
 
 /// Returns the folder that holds the open show's saved copy, working draft and backups: the
 /// failover folder while this computer runs a failover pair's show, otherwise its own showfiles.
-pub fn show_storage_root() -> Option<PathBuf> {
+pub fn show_storage_root() -> Result<PathBuf, String> {
     if show_storage_is_failover() {
-        failover_data_dir()
+        failover_data_dir().ok_or_else(|| "Cannot locate the failover folder.".into())
     } else {
-        showfile_library_dir()
+        showfile_library()
     }
 }
 

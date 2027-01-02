@@ -47,7 +47,17 @@ else
           ;;
       esac
     fi
-    show_dir="${data_dir}/shows/default.nightfall-show"
+    library="${NIGHTFALL_SHOWFILES_DIR:-}"
+    if [[ -z "$library" ]]; then
+      if [[ -f "${data_dir}/showfile-folder.json" ]]; then
+        library=$(jq -er 'select(type == "string" and length > 0)' "${data_dir}/showfile-folder.json")
+      elif [[ "$(uname -s)" == Linux ]] && command -v xdg-user-dir >/dev/null; then
+        library="$(xdg-user-dir DOCUMENTS)/Nightfall"
+      else
+        library="${HOME}/Documents/Nightfall"
+      fi
+    fi
+    show_dir="${library}/default.nightfall-show"
   fi
 
   # Compare the newest save with the one before it. Each save is a folder in revisions/ whose

@@ -8,6 +8,10 @@ This tutorial builds two looks, plays them from a clip, and saves the result. Us
 
 Install a build from [Downloads](https://nightfall.live/downloads) and launch Nightfall. In the startup showfile picker choose **New showfile**, or use the application menu's new-show action. Name it `First show`.
 
+Nightfall keeps your shows in `Documents/Nightfall` on the computer running the engine. To use another folder, choose **Close Showfile** in the application menu, then **Desk Settings** in the show picker. Enter the full path to an existing folder and choose **Use folder**. Nightfall leaves your previous shows in place. To see shows from an earlier installation, select its `shows` folder in the application data directory.
+
+If a drive is unavailable, reconnect it and choose **Retry**, or choose another folder in **Desk Settings**. If the path is read-only, check `NIGHTFALL_SHOWFILES_DIR` on the engine host. That environment variable overrides the saved folder until you remove it and restart Nightfall.
+
 Open **I/O Transports** through the Command Palette and leave **Network output** and **USB output** off while practicing. Open **Patch**, **Programmer**, **Properties**, **Sequences**, **Clips**, and **3D Visualizer** as you need them. You can return to the palette at any time with Ctrl+Shift+P / Cmd+Shift+P.
 
 ## 2. Add one fixture

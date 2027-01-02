@@ -78,6 +78,8 @@ async function resolveTargetDataDir(projectRoot) {
  */
 export function shouldCopySeedDataDirEntry(sourceDataDir, sourcePath) {
   const entryPath = resolve(sourcePath);
+  if (entryPath === resolve(sourceDataDir, "showfile-folder.json"))
+    return false;
   return ["backups", join("shows", "backups")].every((folder) => {
     const backupDir = resolve(sourceDataDir, folder);
     return (
@@ -224,12 +226,14 @@ async function main({ force = false, projectRoot: targetProjectRoot } = {}) {
       "INFO",
       `No source Nightfall data dir at ${sourceDataDir}; skipping seed`,
     );
+    await mkdir(join(targetDataDir, "shows"), { recursive: true });
     return;
   }
   if (!force && (await directoryHasEntries(targetDataDir))) {
     process.stdout.write(
       `INFO: Nightfall data dir already exists at ${targetDataDir}; skipping seed\n`,
     );
+    await mkdir(join(targetDataDir, "shows"), { recursive: true });
     return;
   }
 
@@ -237,6 +241,7 @@ async function main({ force = false, projectRoot: targetProjectRoot } = {}) {
     assertSafeReplacementTarget(projectRoot, targetDataDir);
   }
   await seedDataDirectory(sourceDataDir, targetDataDir, { force });
+  await mkdir(join(targetDataDir, "shows"), { recursive: true });
   process.stdout.write(
     `OK: ${force ? "Re-seeded" : "Seeded"} Nightfall data dir from ${sourceDataDir} to ${targetDataDir}\n`,
   );
