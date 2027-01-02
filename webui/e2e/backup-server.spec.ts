@@ -22,6 +22,7 @@ import {
   stopPlaywrightTestBackend,
   stopPlaywrightWorkerSlot,
 } from "../../scripts/playwright-backend-pool.mjs";
+import type { FaderSnapshot } from "../types";
 import { prepareFreshBackendShowfile } from "./backend-showfile";
 import { type BackendSlot, expect, test } from "./playwright-fixtures";
 import { waitForDockviewApp } from "./showfile-startup";
@@ -381,19 +382,16 @@ async function forwardedPosition(page: Page): Promise<number> {
   });
 }
 
-/** Reads the console value of the fader at `index` from the page's fader store. */
-async function faderValue(
+/** Reads the assignment and level the engine reports for one fader. */
+async function faderSnapshot(
   page: Page,
   index: number,
-): Promise<number | undefined> {
+): Promise<FaderSnapshot | undefined> {
   return page.evaluate(
     (index) =>
-      (
-        (window as any).appStores.faders.get() as {
-          index: number;
-          console_value: number;
-        }[]
-      ).find((fader) => fader.index === index)?.console_value,
+      ((window as any).appStores.faders.get() as FaderSnapshot[]).find(
+        (fader) => fader.index === index,
+      ),
     index,
   );
 }
@@ -415,6 +413,15 @@ test("backup replays the primary's fader moves as they happen", async ({
       backendSlot.baseURL,
       primary.backend.backendPort,
     );
+    // The engine ignores moves on unassigned faders. Include the assignment in the initial copy.
+    const fader = 3;
+    await sendCommand(primaryPage, "FaderCommand", {
+      type: "AssignClip",
+      data: { fader_index: fader, clip_id: 1 },
+    });
+    await expect
+      .poll(() => faderSnapshot(primaryPage, fader))
+      .toMatchObject({ assigned_clip_id: 1 });
     await page.setViewportSize({ width: 1600, height: 1000 });
     await page.goto("/?e2e=1");
     await waitForDockviewApp(page);
@@ -430,12 +437,9 @@ test("backup replays the primary's fader moves as they happen", async ({
     // Give the backup a checkpoint to start replaying from.
     await page.waitForTimeout(1_500);
 
-    const fader = await primaryPage.evaluate(
-      () =>
-        ((window as any).appStores.faders.get() as { index: number }[])[2]
-          ?.index,
-    );
-    expect(fader).toBeDefined();
+    await expect
+      .poll(() => faderSnapshot(page, fader))
+      .toMatchObject({ assigned_clip_id: 1 });
     const forwardedBefore = await forwardedPosition(primaryPage);
     await primaryPage.evaluate(
       (fader) =>
@@ -446,10 +450,14 @@ test("backup replays the primary's fader moves as they happen", async ({
       fader,
     );
     await expect
-      .poll(() => faderValue(primaryPage, fader as number))
+      .poll(
+        async () => (await faderSnapshot(primaryPage, fader))?.console_value,
+      )
       .toBeCloseTo(60, 1);
     await expect
-      .poll(() => faderValue(page, fader as number), { timeout: 10_000 })
+      .poll(async () => (await faderSnapshot(page, fader))?.console_value, {
+        timeout: 10_000,
+      })
       .toBeCloseTo(60, 1);
     expect(await forwardedPosition(primaryPage)).toBeGreaterThan(
       forwardedBefore,
@@ -467,7 +475,9 @@ test("backup replays the primary's fader moves as they happen", async ({
       fader,
     );
     await expect
-      .poll(() => faderValue(page, fader as number), { timeout: 10_000 })
+      .poll(async () => (await faderSnapshot(page, fader))?.console_value, {
+        timeout: 10_000,
+      })
       .toBeCloseTo(0, 2);
     await primaryPage.context().close();
   } finally {
@@ -502,6 +512,7 @@ test("a primary whose backup took over steps down and follows it", async ({
   test.setTimeout(300_000);
   const primary = await startPrimary(backendSlot);
   try {
+    await prepareFreshBackendShowfile(primary.backend.backendPort);
     await page.setViewportSize({ width: 1600, height: 1000 });
     await followPrimary(page, primary.backend.backendPort);
 
@@ -571,6 +582,7 @@ test("backup takes over on its own when the primary stops", async ({
   const primary = await startPrimary(backendSlot);
   let primaryRunning = true;
   try {
+    await prepareFreshBackendShowfile(primary.backend.backendPort);
     await page.setViewportSize({ width: 1600, height: 1000 });
     await followPrimary(page, primary.backend.backendPort);
 
@@ -946,6 +958,7 @@ test("a backup leaves the pair for the welcome screen, or opens a show instead",
   test.setTimeout(300_000);
   const primary = await startPrimary(backendSlot);
   try {
+    await prepareFreshBackendShowfile(primary.backend.backendPort);
     await page.setViewportSize({ width: 1600, height: 1000 });
     await followPrimary(page, primary.backend.backendPort);
     const banner = page.getByTestId("backup-banner");
@@ -1040,6 +1053,7 @@ test("a primary that leaves the pair releases its backup", async ({
   test.setTimeout(300_000);
   const primary = await startPrimary(backendSlot);
   try {
+    await prepareFreshBackendShowfile(primary.backend.backendPort);
     await page.setViewportSize({ width: 1600, height: 1000 });
     await followPrimary(page, primary.backend.backendPort);
 
@@ -1186,6 +1200,7 @@ test("a restarted pair picks its roles from the backup server dialog", async ({
   const firstAddress = `127.0.0.1:${first.backend.backendPort}`;
   const secondAddress = `127.0.0.1:${second.backend.backendPort}`;
   try {
+    await prepareFreshBackendShowfile(first.backend.backendPort);
     const secondPage = await openBackendPage(
       browser,
       backendSlot.baseURL,
