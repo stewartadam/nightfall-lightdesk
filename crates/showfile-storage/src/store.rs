@@ -39,6 +39,11 @@ pub struct Staged {
 }
 
 impl Staged {
+    /// Identify a pending write before the show gives it a logical name.
+    pub fn digest(&self) -> &str {
+        &self.sha256
+    }
+
     /// Write a stream to a temporary file in `folder`, which must be on the same disk as the
     /// file's final place, and make it durable.
     pub fn write(folder: &Path, input: impl Read) -> io::Result<Self> {
