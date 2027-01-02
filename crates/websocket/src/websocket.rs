@@ -1431,9 +1431,10 @@ mod tests {
             other => panic!("foreign origin upgraded: {:?}", other.map(|_| ())),
         }
 
+        let base = crate::routes::API_BASE;
         let preflight = |origin: &str| {
             format!(
-                "OPTIONS /api/showfile HTTP/1.1\r\nHost: localhost:{port}\r\nOrigin: {origin}\r\n\
+                "OPTIONS {base}/showfiles/current/export HTTP/1.1\r\nHost: localhost:{port}\r\nOrigin: {origin}\r\n\
                  Access-Control-Request-Method: POST\r\nConnection: close\r\n\r\n"
             )
         };
@@ -1447,7 +1448,7 @@ mod tests {
             // A same-origin GET from a rebound public domain carries no Origin at all.
             (
                 format!(
-                    "GET /api/showfiles HTTP/1.1\r\nHost: rebind.evil.example:{port}\r\n\
+                    "GET {base}/showfiles HTTP/1.1\r\nHost: rebind.evil.example:{port}\r\n\
                      Connection: close\r\n\r\n"
                 ),
                 "HTTP/1.1 403",

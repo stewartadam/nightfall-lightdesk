@@ -303,7 +303,7 @@ mod host_tests {
         app.add_plugins(WebsocketPlugin::new(port));
         app.world_mut()
             .resource_mut::<routes::HttpRouteRegistry>()
-            .register("/marker", axum::routing::get(move || async move { marker }));
+            .register_api("/marker", axum::routing::get(move || async move { marker }));
         app.update();
         app
     }
@@ -314,7 +314,13 @@ mod host_tests {
             .await
             .unwrap();
         stream
-            .write_all(b"GET /marker HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            .write_all(
+                format!(
+                    "GET {} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+                    crate::routes::api_path("/marker")
+                )
+                .as_bytes(),
+            )
             .await
             .unwrap();
         let mut response = String::new();
