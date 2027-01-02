@@ -621,6 +621,8 @@ fn run_worker(mut target_rx: watch::Receiver<Option<LinkTarget>>, shared: Arc<Mu
 fn host_client(timeout: Duration) -> reqwest::Result<reqwest::Client> {
     reqwest::Client::builder()
         .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .retry(reqwest::retry::never())
         .timeout(timeout)
         .build()
 }
@@ -655,7 +657,7 @@ async fn watch_backup_peer(shared: &Mutex<LinkShared>) {
             let base = format!("http://{peer}");
             let sent_at = Instant::now();
             let answer = fetch_host_status(&client, &base, "this host's backup").await;
-            if let Ok(status) = &answer {
+            if let Ok(Some(status)) = &answer {
                 latency = Some(sent_at.elapsed());
                 incompatible =
                     failover::incompatibility(status).map(|reason| (peer.clone(), reason));
@@ -668,7 +670,7 @@ async fn watch_backup_peer(shared: &Mutex<LinkShared>) {
                     // concern once the two are no longer a pair.
                     failover::PeerCheck::Idle
                 }
-                Ok(status) if failover::should_rejoin(own.epoch, &status) => {
+                Ok(Some(status)) if failover::should_rejoin(own.epoch, &status) => {
                     tracing::warn!(
                         %peer,
                         epoch = status.epoch,
@@ -677,8 +679,8 @@ async fn watch_backup_peer(shared: &Mutex<LinkShared>) {
                     rejoin = Some((peer.clone(), status.epoch));
                     failover::PeerCheck::Primary
                 }
-                Ok(status) if status.following => failover::PeerCheck::Following,
-                Ok(status) => {
+                Ok(Some(status)) if status.following => failover::PeerCheck::Following,
+                Ok(Some(status)) => {
                     if failover::should_ask_to_step_down(own.epoch, &status) {
                         ask_to_step_down(&client, &base, &peer, own.epoch).await;
                     }
@@ -688,6 +690,7 @@ async fn watch_backup_peer(shared: &Mutex<LinkShared>) {
                         failover::PeerCheck::Idle
                     }
                 }
+                Ok(None) => failover::PeerCheck::Unreachable,
                 Err(error) => {
                     tracing::debug!(?error, %peer, "backup_peer_check_failed");
                     failover::PeerCheck::Unreachable
@@ -728,7 +731,10 @@ async fn ask_to_step_down(client: &reqwest::Client, base: &str, peer: &str, epoc
         return;
     };
     let request = client
-        .post(format!("{base}{}", failover::STEP_DOWN_PATH))
+        .post(format!(
+            "{base}{}",
+            nightfall_websocket::routes::api_path(failover::STEP_DOWN_PATH)
+        ))
         .header(header::CONTENT_TYPE, "application/json")
         .body(
             serde_json::to_string(&failover::StepDownRequest { epoch, port, key })
@@ -759,7 +765,10 @@ async fn send_leave_notice(address: &str, port: u16, key: String) {
     let body = serde_json::to_string(&failover::LeaveRequest { port, key }).unwrap_or_default();
     for attempt in 1..=LEAVE_NOTICE_ATTEMPTS {
         let request = client
-            .post(format!("http://{address}{}", failover::LEAVE_PATH))
+            .post(format!(
+                "http://{address}{}",
+                nightfall_websocket::routes::api_path(failover::LEAVE_PATH)
+            ))
             .header(header::CONTENT_TYPE, "application/json")
             .body(body.clone());
         match request.send().await {
@@ -814,6 +823,8 @@ async fn probe_primary(address: &str, pin: Option<&str>) -> Result<Option<String
                 "{message} Check the address, and that External control is on at {address}."
             ),
         })?;
+    let status =
+        status.ok_or_else(|| format!("{address} could not report its role. Try again shortly."))?;
     if let Some(reason) = failover::incompatibility(&status) {
         return Err(reason);
     }
@@ -851,7 +862,10 @@ async fn request_pair_key(
     host: &str,
     cookie: Option<&str>,
 ) -> Result<String, LinkError> {
-    let mut request = client.post(format!("{base}{}", failover::PAIR_KEY_PATH));
+    let mut request = client.post(format!(
+        "{base}{}",
+        nightfall_websocket::routes::api_path(failover::PAIR_KEY_PATH)
+    ));
     if let Some(cookie) = cookie {
         request = request.header(header::COOKIE, cookie);
     }
@@ -860,40 +874,50 @@ async fn request_pair_key(
         .await
         .map_err(|error| LinkError::from_request_to(&error, host))?;
     let status = response.status();
-    let text = response.text().await.unwrap_or_default();
     if status == StatusCode::UNAUTHORIZED {
-        return Err(LinkError::Unauthorized(text));
+        return Err(LinkError::Unauthorized(
+            "Pair with the primary first.".into(),
+        ));
     }
-    if !status.is_success() || text.trim().is_empty() {
-        return Err(LinkError::Failed(non_empty_or(
-            text,
-            "The primary did not share a pair key.",
+    if status != StatusCode::OK {
+        return Err(LinkError::Failed(format!(
+            "The primary refused pairing ({status})."
         )));
     }
-    Ok(text.trim().to_string())
+    let key = response.text().await.unwrap_or_default();
+    if key.len() != 64 || !key.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(LinkError::Failed(
+            "The primary did not share a complete pair key.".into(),
+        ));
+    }
+    Ok(key)
 }
 
-/// Asks the host at `base`, called `host` in errors, for its role and epoch.
+/// Read role and epoch. A temporary HTTP failure proves liveness without establishing compatibility.
 async fn fetch_host_status(
     client: &reqwest::Client,
     base: &str,
     host: &str,
-) -> Result<HostStatus, LinkError> {
+) -> Result<Option<HostStatus>, LinkError> {
     let response = client
-        .get(format!("{base}{HOST_STATUS_PATH}"))
+        .get(format!(
+            "{base}{}",
+            nightfall_websocket::routes::api_path(HOST_STATUS_PATH)
+        ))
         .send()
         .await
         .map_err(|error| LinkError::from_request_to(&error, host))?;
-    let body = check_status(response)
-        .await?
-        .bytes()
-        .await
-        .map_err(|error| LinkError::from_request_to(&error, host))?;
-    serde_json::from_slice(&body).map_err(|error| {
-        LinkError::Failed(format!(
-            "The host sent a status this version cannot read: {error}"
-        ))
-    })
+    // A live HTTP server with no compatible heartbeat must never look like silence.
+    if response.status().is_server_error() || response.status() == StatusCode::TOO_MANY_REQUESTS {
+        return Ok(None);
+    }
+    if !response.status().is_success() {
+        return Ok(Some(HostStatus::default()));
+    }
+    let Ok(body) = response.bytes().await else {
+        return Ok(None);
+    };
+    Ok(Some(serde_json::from_slice(&body).unwrap_or_default()))
 }
 
 /// Sends the primary at `address` a heartbeat every [`HEARTBEAT_INTERVAL`] and records each
@@ -910,7 +934,16 @@ async fn follow_heartbeat(address: &str, base: &str, shared: &Mutex<LinkShared>)
     loop {
         let sent_at = Instant::now();
         match fetch_host_status(&client, base, "the primary").await {
-            Ok(status) => {
+            Ok(None) => {
+                // A response without a role must neither break the pair nor trigger takeover.
+                if let Ok(mut shared) = shared.lock()
+                    && shared.following.as_deref() == Some(address)
+                    && let Some((heard_at, _)) = shared.heartbeat.as_mut()
+                {
+                    *heard_at = Instant::now();
+                }
+            }
+            Ok(Some(status)) => {
                 let incompatible = failover::incompatibility(&status);
                 if let Ok(mut shared) = shared.lock()
                     && shared.following.as_deref() == Some(address)
@@ -1186,7 +1219,10 @@ async fn fetch_forwarded(
         format!("?session={}&after={}", cursor.session, cursor.after)
     });
     let mut request = client
-        .get(format!("{base}{FORWARDED_COMMANDS_PATH}{query}"))
+        .get(format!(
+            "{base}{}{query}",
+            nightfall_websocket::routes::api_path(FORWARDED_COMMANDS_PATH)
+        ))
         .timeout(FORWARDED_REQUEST_TIMEOUT);
     if let Some(cookie) = cookie {
         request = request.header(header::COOKIE, cookie);
@@ -1263,7 +1299,10 @@ async fn fetch_live_state(
     cookie: Option<&str>,
 ) -> Result<LiveStateAnswer, LinkError> {
     let mut request = client
-        .get(format!("{base}{LIVE_STATE_PATH}"))
+        .get(format!(
+            "{base}{}",
+            nightfall_websocket::routes::api_path(LIVE_STATE_PATH)
+        ))
         .header(PAIR_PROTOCOL_HEADER, own_protocol().header_value());
     if let Some(port) = failover::own_port() {
         request = request.header(BACKUP_PORT_HEADER, port);
@@ -1275,7 +1314,11 @@ async fn fetch_live_state(
         .send()
         .await
         .map_err(|error| LinkError::from_request(&error))?;
-    if response.status() == StatusCode::GONE {
+    // For a remote peer the pairing gate may reject a revoked cookie before the
+    // checkpoint handler can report departure. Either answer ends durable trust.
+    if response.status() == StatusCode::GONE
+        || (response.status() == StatusCode::UNAUTHORIZED && cookie.is_some())
+    {
         return Ok(LiveStateAnswer::LeftPair);
     }
     let response = check_status(response).await?;
@@ -1408,7 +1451,10 @@ async fn fetch_revision(
     cookie: Option<&str>,
 ) -> Result<ShowfileRevision, LinkError> {
     let mut request = client
-        .get(format!("{base}{SHOWFILE_REVISION_PATH}"))
+        .get(format!(
+            "{base}{}",
+            nightfall_websocket::routes::api_path(SHOWFILE_REVISION_PATH)
+        ))
         .header(PAIR_PROTOCOL_HEADER, own_protocol().header_value());
     if let Some(cookie) = cookie {
         request = request.header(header::COOKIE, cookie);
@@ -1499,7 +1545,7 @@ async fn check_status(response: reqwest::Response) -> Result<reqwest::Response, 
     if status.is_success() {
         return Ok(response);
     }
-    let message = response.text().await.unwrap_or_default();
+    let message = problem_detail(response).await;
     if status == StatusCode::UNAUTHORIZED {
         return Err(LinkError::Unauthorized(non_empty_or(
             message,
@@ -1598,6 +1644,53 @@ pub(crate) fn now_ms() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A missing status route is incompatible. Losing the issuance reply must not send
+    /// a second request that would silently replace the first key.
+    #[test]
+    fn rejects_unknown_status_and_never_retries_pairing() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            for (method, path) in [("GET", HOST_STATUS_PATH), ("POST", failover::PAIR_KEY_PATH)] {
+                let (mut socket, _) = listener.accept().unwrap();
+                socket
+                    .set_read_timeout(Some(Duration::from_secs(3)))
+                    .unwrap();
+                let mut buf = [0; 1024];
+                let n = socket.read(&mut buf).unwrap();
+                assert!(String::from_utf8_lossy(&buf[..n]).starts_with(&format!(
+                    "{method} {} ",
+                    nightfall_websocket::routes::api_path(path)
+                )));
+                if method == "GET" {
+                    socket.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+                }
+            }
+            listener
+        });
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let client = host_client(Duration::from_secs(2)).unwrap();
+                let status = fetch_host_status(&client, &base, "test").await.unwrap();
+                assert!(failover::incompatibility(&status.unwrap()).is_some());
+                assert!(
+                    request_pair_key(&client, &base, "test", None)
+                        .await
+                        .is_err()
+                );
+            });
+        let listener = server.join().unwrap();
+        listener.set_nonblocking(true).unwrap();
+        assert_eq!(
+            listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+    }
 
     /// The pairing token is read only from the cookie named for the primary's port.
     #[test]

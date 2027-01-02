@@ -43,8 +43,8 @@ pub use other_engine::{
     port_holders, request_engine_quit,
 };
 pub use pairing::{
-    PAIRING_AUTHORIZE, PUBLIC_API_PREFIX, RemotePairingAttempt, RemotePairingPin,
-    RemotePairingStatus, backup_pair_key, set_backup_pair_key,
+    PAIRING_AUTHORIZE, RemotePairingAttempt, RemotePairingPin, RemotePairingStatus,
+    backup_pair_key, set_backup_pair_key,
 };
 pub use port_check::{PortReservation, reserve_port, reserve_port_after_quit};
 pub use web_ui::{SharedWebUiAssets, WebUiAssets};

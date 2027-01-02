@@ -28,9 +28,42 @@ use nightfall_backup::{
 };
 use nightfall_engine::prelude::*;
 use nightfall_showfile::ShowfileCommand;
-use nightfall_websocket::prelude::HttpRouteRegistry;
+use nightfall_websocket::prelude::{ApiProblem, HttpRouteRegistry, is_local_client};
 
 use crate::swap_orchestrator::PendingWorldSwapRequest;
+
+/// Peer authorization and replication errors returned by the failover routes.
+#[typeshare::typeshare]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum FailoverProblemCode {
+    #[serde(rename = "failover.following")]
+    Following,
+    #[serde(rename = "failover.active_peer")]
+    ActivePeer,
+    #[serde(rename = "failover.unknown_peer")]
+    UnknownPeer,
+    #[serde(rename = "failover.storage")]
+    Storage,
+    #[serde(rename = "failover.incompatible")]
+    Incompatible,
+    #[serde(rename = "failover.left_pair")]
+    LeftPair,
+    #[serde(rename = "failover.not_paired")]
+    NotPaired,
+}
+
+impl nightfall_websocket::prelude::ProblemCode for FailoverProblemCode {
+    /// Pair each public code with its only valid HTTP status.
+    fn status(&self) -> StatusCode {
+        match self {
+            Self::Following | Self::UnknownPeer | Self::Incompatible => StatusCode::CONFLICT,
+            Self::ActivePeer => StatusCode::FORBIDDEN,
+            Self::Storage => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::LeftPair => StatusCode::GONE,
+            Self::NotPaired => StatusCode::UNAUTHORIZED,
+        }
+    }
+}
 
 /// Origin recorded for show loads the backup link starts.
 const BACKUP_LINK_ORIGIN: &str = "Backup link";
@@ -222,22 +255,22 @@ pub(crate) fn close_copied_shows(
 /// Registers the routes a backup polls: the revision of this host's live show, checkpoints of
 /// its live state, the commands it forwards, and the public status a backup sends heartbeats to.
 pub(crate) fn register_backup_http_routes(registry: &mut HttpRouteRegistry) {
-    registry.register(
+    registry.register_api(
         nightfall_backup::failover::HOST_STATUS_PATH,
         get(|| async { Json(nightfall_backup::failover::host_status()) }),
     );
-    registry.register(
+    registry.register_api(
         nightfall_backup::SHOWFILE_REVISION_PATH,
         get(current_showfile_revision),
     );
-    registry.register(nightfall_backup::LIVE_STATE_PATH, get(current_live_state));
-    registry.register(nightfall_backup::failover::STEP_DOWN_PATH, post(step_down));
-    registry.register(nightfall_backup::failover::LEAVE_PATH, post(backup_left));
-    registry.register(
+    registry.register_api(nightfall_backup::LIVE_STATE_PATH, get(current_live_state));
+    registry.register_api(nightfall_backup::failover::STEP_DOWN_PATH, post(step_down));
+    registry.register_api(nightfall_backup::failover::LEAVE_PATH, post(backup_left));
+    registry.register_api(
         nightfall_backup::failover::PAIR_KEY_PATH,
         post(issue_pair_key),
     );
-    registry.register(
+    registry.register_api(
         nightfall_backup::FORWARDED_COMMANDS_PATH,
         get(forwarded_commands),
     );
@@ -245,10 +278,36 @@ pub(crate) fn register_backup_http_routes(registry: &mut HttpRouteRegistry) {
 
 /// Issues the key this host will share with the backup that just paired with it. Pairing guards
 /// the route, so only a paired device or this computer can ask; a backup answers 409.
-async fn issue_pair_key() -> Response {
-    match nightfall_backup::failover::issue_pair_key() {
-        Ok(key) => key.into_response(),
-        Err(message) => (StatusCode::CONFLICT, message).into_response(),
+async fn issue_pair_key(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    uri: axum::http::Uri,
+) -> Result<Response, ApiProblem<FailoverProblemCode>> {
+    let local = is_local_client(Some(peer), &headers, &uri);
+    let key = nightfall_backup::failover::issue_pair_key(local, &headers).map_err(pair_problem)?;
+    Ok(([(axum::http::header::CACHE_CONTROL, "no-store")], key).into_response())
+}
+
+/// Describe trust failures without reflecting credentials or a preferences path.
+fn pair_problem(error: nightfall_backup::failover::PairError) -> ApiProblem<FailoverProblemCode> {
+    use nightfall_backup::failover::PairError;
+    match error {
+        PairError::Following => ApiProblem::new(
+            FailoverProblemCode::Following,
+            "This computer is a backup itself.",
+        ),
+        PairError::Forbidden => ApiProblem::new(
+            FailoverProblemCode::ActivePeer,
+            "Leave the existing pair before pairing a different backup.",
+        ),
+        PairError::UnknownPeer => ApiProblem::new(
+            FailoverProblemCode::UnknownPeer,
+            "This computer does not recognize the departing backup.",
+        ),
+        PairError::Storage => ApiProblem::new(
+            FailoverProblemCode::Storage,
+            "Could not save the pair. The existing credentials are unchanged.",
+        ),
     }
 }
 
@@ -257,12 +316,9 @@ async fn issue_pair_key() -> Response {
 async fn backup_left(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     Json(request): Json<nightfall_backup::failover::LeaveRequest>,
-) -> StatusCode {
-    if nightfall_backup::failover::request_leave(peer.ip(), &request) {
-        StatusCode::NO_CONTENT
-    } else {
-        StatusCode::CONFLICT
-    }
+) -> Result<StatusCode, ApiProblem<FailoverProblemCode>> {
+    nightfall_backup::failover::request_leave(peer.ip(), &request).map_err(pair_problem)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Steps down to follow the host that sent the request, when it carries the key the two share and
@@ -344,11 +400,11 @@ pub(crate) fn respond_to_live_state_requests(
 /// Refuses a backup whose Nightfall cannot pair with this one. The backup's own check of this
 /// host's status tells its operator which computer to update.
 fn incompatible_backup_response() -> Response {
-    (
-        StatusCode::CONFLICT,
+    ApiProblem::new(
+        FailoverProblemCode::Incompatible,
         "This computer runs a Nightfall version that cannot pair with this backup's.",
     )
-        .into_response()
+    .into_response()
 }
 
 /// Answers with a checkpoint of this host's live state, and remembers the backup asking for it.
@@ -361,14 +417,18 @@ async fn current_live_state(
     match nightfall_backup::failover::check_backup_request(&headers) {
         Ok(()) => {}
         Err(nightfall_backup::failover::BackupRefusal::LeftPair) => {
-            return (StatusCode::GONE, "This computer left the failover pair.").into_response();
+            return ApiProblem::new(
+                FailoverProblemCode::LeftPair,
+                "This computer left the failover pair.",
+            )
+            .into_response();
         }
         Err(nightfall_backup::failover::BackupRefusal::NotPaired) => {
-            return (
-                StatusCode::UNAUTHORIZED,
+            return ApiProblem::new(
+                FailoverProblemCode::NotPaired,
                 "This computer is not paired with this backup. Pair again with its PIN.",
             )
-                .into_response();
+            .into_response();
         }
         Err(nightfall_backup::failover::BackupRefusal::Incompatible) => {
             return incompatible_backup_response();
