@@ -96,6 +96,7 @@ export type AnyCommand =
   | types.AgentAccessCommand
   | types.AudioSettingsCommand
   | types.BlueprintCommand
+  | types.MediaCommand
   | types.BoardCommand
   | types.CueCommand
   | types.LogCommand
@@ -134,6 +135,7 @@ export type AnyWsMessage =
   | types.AgentAccessWsMessage
   | types.AudioWsMessage
   | types.BackupWsMessage
+  | types.MediaWsMessage
   | types.BoardWsMessage
   | types.ClipWsMessage
   | types.ControlsWsMessage

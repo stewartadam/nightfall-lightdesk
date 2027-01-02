@@ -187,6 +187,7 @@ pub(super) fn init_bevy_with_transport_policy(
             midi_input_port: runtime_config.midi_input_port.clone(),
         },
     });
+    crate::showfiles::media::install(&mut app);
     crate::showfiles::register_showfile_http_routes(
         &mut app
             .world_mut()

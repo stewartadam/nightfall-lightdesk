@@ -70,23 +70,12 @@ test("desktop startup can access a backend on another origin", async ({
         `${baseUrl}${api}/showfiles/${localStorage.getItem("nightfall.currentShowfileId")}/revisions/draft`,
       );
       const draftBody = await draft.json();
-      // The snapshot is decoded from gzip and always returned whole, so ranged
-      // reads target a plain file that every saved showfile carries.
-      const resource = await fetch(
-        `${baseUrl}/api/showfiles/current/manifest.json`,
-        {
-          headers: { Range: "bytes=0-31" },
-        },
-      );
       const missing = await fetch(
-        `${baseUrl}/api/showfiles/current/missing-resource`,
+        `${baseUrl}${api}/showfiles/current/assets/missing`,
       );
       return {
         draftStatus: draft.status,
         hasDraftMetadata: "draft" in draftBody,
-        resourceStatus: resource.status,
-        contentRange: resource.headers.get("Content-Range"),
-        resourceLength: (await resource.arrayBuffer()).byteLength,
         missingStatus: missing.status,
       };
     },
@@ -95,9 +84,6 @@ test("desktop startup can access a backend on another origin", async ({
   expect(results).toEqual({
     draftStatus: 200,
     hasDraftMetadata: true,
-    resourceStatus: 206,
-    contentRange: expect.stringMatching(/^bytes 0-31\/\d+$/),
-    resourceLength: 32,
     missingStatus: 404,
   });
 

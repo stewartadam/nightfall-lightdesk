@@ -13,15 +13,12 @@ use std::ops::ControlFlow;
 use axum::{
     Json,
     body::Body,
-    extract::{Path as AxumPath, Request},
+    extract::Path as AxumPath,
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use nightfall::prelude::is_board_image_asset;
-use nightfall_show_assets::prelude::*;
 use nightfall_websocket::prelude::*;
-use tower_http::services::ServeFile;
 
 use super::{
     conversion::pending_conversion,
@@ -29,7 +26,7 @@ use super::{
         AvailableShowfileDraftResponse, AvailableShowfilesResponse,
         list_available_showfiles_in_root,
     },
-    paths::{show_data_dir_path, showfile_library_root_path},
+    paths::showfile_library_root_path,
     trash::{list_deleted_showfiles_in_root, now_ms},
     validation::{ValidationTarget, validate_show},
 };
@@ -92,15 +89,6 @@ pub(crate) fn register_showfile_http_routes(registry: &mut HttpRouteRegistry) {
     registry.register_api(
         nightfall_backup::SHOWFILE_EXPORT_PATH,
         post(export_current_showfile),
-    );
-    registry.register(
-        "/api/showfiles/current/board-images",
-        post(super::board_images::upload_board_image)
-            .layer(super::board_images::board_image_upload_limit()),
-    );
-    registry.register(
-        "/api/showfiles/current/{*resource_path}",
-        get(serve_current_showfile_resource),
     );
     registry.register_api(
         "/showfiles/{id}/revisions/draft",
@@ -462,7 +450,7 @@ fn without_showfile_resource_cache(mut response: Response) -> Response {
 /// A board image's name is the hash of its contents, so a name never points at different bytes
 /// and clients can keep it across shows. The sandboxing policy stops an uploaded SVG from
 /// running script or loading anything if it is opened directly instead of through `<img>`.
-fn board_image_response(mut response: Response) -> Response {
+pub(super) fn board_image_response(mut response: Response) -> Response {
     let headers = response.headers_mut();
     headers.insert(
         header::CACHE_CONTROL,
@@ -479,95 +467,7 @@ fn board_image_response(mut response: Response) -> Response {
     response
 }
 
-/// Build a showfile-resource error response without exposing filesystem paths.
-fn showfile_resource_error(status: StatusCode, message: impl Into<String>) -> Response {
-    without_showfile_resource_cache(
-        Response::builder()
-            .status(status)
-            .body(Body::from(message.into()))
-            .expect("showfile resource error response should be valid"),
-    )
-}
-
-/// Resolve and serve a file from the currently mounted showfile directory.
-async fn serve_current_showfile_resource(
-    AxumPath(resource_path): AxumPath<String>,
-    request: Request,
-) -> Response {
-    let show_data_dir = match show_data_dir_path() {
-        Ok(path) => path,
-        Err(error) => {
-            tracing::warn!(%error, "Failed to resolve the active showfile directory");
-            return showfile_resource_error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "no showfile is currently mounted",
-            );
-        }
-    };
-    let is_snapshot = resource_path == super::paths::SHOWFILE_SNAPSHOT_FILENAME;
-    let is_board_image = is_board_image_asset(&resource_path);
-    let media_type = mime_guess::from_path(&resource_path).first_or_octet_stream();
-    let path = if is_snapshot {
-        Ok(super::paths::showfile_snapshot_path_in_dir(&show_data_dir))
-    } else {
-        ShowAssets::at(&show_data_dir).path(&resource_path)
-    };
-    let path = match path {
-        Ok(path) if path.is_file() => path,
-        Err(error) if error.kind() == std::io::ErrorKind::InvalidInput => {
-            tracing::warn!(resource_path, %error, "Rejected a showfile resource");
-            return showfile_resource_error(
-                StatusCode::BAD_REQUEST,
-                "invalid showfile resource path",
-            );
-        }
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            tracing::warn!(resource_path, %error, "Cannot serve a showfile resource");
-            return showfile_resource_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "failed to resolve showfile resource",
-            );
-        }
-        _ => {
-            return showfile_resource_error(StatusCode::NOT_FOUND, "showfile resource not found");
-        }
-    };
-
-    if is_snapshot {
-        return match tokio::task::spawn_blocking(move || {
-            super::snapshot::read_showfile_json_from_path(&path)
-        })
-        .await
-        {
-            Ok(Ok(json)) => without_showfile_resource_cache(
-                ([(header::CONTENT_TYPE, "application/json")], json).into_response(),
-            ),
-            error => {
-                tracing::warn!(?error, "Failed to decode the current showfile snapshot");
-                showfile_resource_error(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "failed to read showfile snapshot",
-                )
-            }
-        };
-    }
-    let mut service = ServeFile::new_with_mime(path, &media_type);
-    match service.try_call(request).await {
-        Ok(response) if is_board_image => board_image_response(response.map(Body::new)),
-        Ok(response) => without_showfile_resource_cache(response.map(Body::new)),
-        Err(error) => {
-            tracing::warn!(%error, "Failed to serve a showfile resource");
-            showfile_resource_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "failed to serve showfile resource",
-            )
-        }
-    }
-}
-
-/// Return the showfiles available from the app data showfile root, plus recoverable deleted shows.
-///
-/// Listing the trash also purges entries past their retention period.
+/// Return the available shows and any draft for each one.
 async fn list_available_showfiles() -> Response {
     match tokio::task::spawn_blocking(|| {
         let root = showfile_library_root_path()?;

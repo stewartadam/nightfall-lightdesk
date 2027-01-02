@@ -33,6 +33,7 @@ const HANDLED_MESSAGE_TYPES: AnyWsMessage["type"][] = [
   "BlueprintDependencies",
   "BoardDefinitions",
   "BoardStates",
+  "ShowMedia",
   "ClientActionInvocation",
   "ClipCommand",
   "ClipDefinitions",

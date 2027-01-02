@@ -14,6 +14,8 @@ import {
 } from "../../../components/ui/form-controls";
 import { Button } from "../../../components/ui/visual-language/button";
 import { hasDiskStorage } from "../../../lib/disk-storage";
+import { commandClient } from "../../../lib/engine-commands";
+import { uploadMedia } from "../../../lib/showfile-resources";
 import { createEffect } from "../../../lib/solid-compat";
 import { useStore } from "../../../lib/use-nanostore";
 import { pushToast, runtimeCapabilities } from "../../../state/appStores";
@@ -27,11 +29,7 @@ import {
   isBoardTargetType,
   MAX_OBJECT_ID,
 } from "../model/board-model";
-import {
-  BOARD_IMAGE_ACCEPT,
-  boardImageUrl,
-  uploadBoardImage,
-} from "../services/board-images";
+import { BOARD_IMAGE_ACCEPT, boardImageUrl } from "../services/board-images";
 
 interface BoardPropertiesProps {
   controller: BoardPanelController;
@@ -184,10 +182,19 @@ function ImageField(
     const elementUid = props.element.uid;
     setUploading(true);
     try {
-      const image = await uploadBoardImage(file);
+      const ticket = await uploadMedia(file);
       const current = controller.elementByUid(elementUid);
-      if (current && controller.board()?.identifiers.uid === boardUid) {
-        controller.storeElement({ ...current, image });
+      if (
+        boardUid &&
+        current &&
+        controller.board()?.identifiers.uid === boardUid
+      ) {
+        const result = await commandClient.invoke("MediaCommand", {
+          type: "AttachBoardImage",
+          data: { board_uid: boardUid, element_uid: elementUid, ticket },
+        });
+        if (result.outcome.type !== "Succeeded")
+          throw new Error("Could not attach the image");
       }
     } catch (error) {
       pushToast(
