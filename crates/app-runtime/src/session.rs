@@ -45,6 +45,7 @@ pub fn run_bevy_session(
     apply_backend_thread_priority(thread_role);
 
     let startup_commands = runtime_config.startup.commands.clone();
+    crate::showfiles::library::initialize(runtime_config.showfiles_dir.clone());
     // A scripted start without a window has nobody to answer the conversion prompt, and its
     // commands expect the shows to be there.
     if web_ui.is_none() && (startup_commands.is_some() || stdin_commands.is_some()) {
@@ -134,6 +135,22 @@ pub(super) fn run_world_swap_session_loop(initial_app: App, factory: WorldFactor
             save_outgoing_show_draft(orchestrator.active_app_mut())
         };
         for request in pending_world_swap_requests {
+            if matches!(request, PendingWorldSwap::CloseShowfile { .. })
+                && let Some(error) = &outgoing_draft_save_error
+            {
+                let command_id = CommandId::from(request.correlation_id());
+                if let Err(reason) = finish_command_in_world(
+                    orchestrator.active_app_mut().world_mut(),
+                    command_id,
+                    CommandOutcome::failed(CommandError::new(
+                        "showfile.close_failed",
+                        format!("Cannot save the draft. The show stays open. {error}"),
+                    )),
+                ) {
+                    tracing::error!(%reason, "Cannot report the failed close. The show stays open.");
+                }
+                continue;
+            }
             match orchestrator.stage_and_swap_with_before_commit(
                 &factory,
                 request.bootstrap(),
@@ -161,6 +178,9 @@ pub(super) fn run_world_swap_session_loop(initial_app: App, factory: WorldFactor
                     }
                 }
                 Ok(_previous_app) => {
+                    if matches!(request, PendingWorldSwap::CloseShowfile { .. }) {
+                        nightfall::clear_active_show_data_dir();
+                    }
                     if let Some(error) = outgoing_draft_save_error.take() {
                         publish_outgoing_draft_save_failure(orchestrator.active_app(), &error);
                     }

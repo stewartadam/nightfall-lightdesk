@@ -37,6 +37,7 @@ use super::{
 /// Register showfile-owned HTTP endpoints with the shared route registry.
 pub(crate) fn register_showfile_http_routes(registry: &mut HttpRouteRegistry) {
     registry.register("/api/showfiles", get(list_available_showfiles));
+    registry.register("/api/showfiles/folder", get(showfile_folder));
     registry.register("/api/showfiles/validate-new-name", get(validate_new_name));
     registry.register("/api/showfiles/validate", get(validate_showfile));
     registry.register("/api/showfiles/convert", post(convert_old_showfiles));
@@ -413,12 +414,21 @@ async fn serve_current_showfile_resource(
     }
 }
 
-/// Return the showfiles available from the app data showfile root, plus recoverable deleted shows.
+/// Keep settings reachable when a disconnected drive prevents discovery.
+async fn showfile_folder() -> Response {
+    match tokio::task::spawn_blocking(super::library::settings).await {
+        Ok(settings) => Json(settings).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// Return the showfiles available from the local library, plus recoverable deleted shows.
 ///
 /// Listing the trash also purges entries past their retention period.
 async fn list_available_showfiles() -> Response {
     match tokio::task::spawn_blocking(|| {
         let root = showfile_library_root_path()?;
+        super::library::check(&root)?;
         let data_dir = nightfall::nightfall_data_dir()
             .ok_or("could not determine Nightfall app data directory")?;
         super::conversion::settle_old_trash(&data_dir, &root);
@@ -432,7 +442,9 @@ async fn list_available_showfiles() -> Response {
     {
         Ok(Ok(response)) => Json(response).into_response(),
         Ok(Err(error)) => {
-            tracing::warn!("Failed to list available showfiles: {}", error);
+            tracing::warn!(
+                "Cannot list shows. The library stays unavailable until repaired. {error}"
+            );
             (StatusCode::INTERNAL_SERVER_ERROR, error).into_response()
         }
         Err(error) => {

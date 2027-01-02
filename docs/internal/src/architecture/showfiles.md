@@ -33,11 +33,10 @@ The snapshot is flat JSON: one top-level key per kind of object, such as `fixtur
 
 ### The show folder on disk
 
-Every show is a folder whose name ends in `.nightfall-show`. The show called `default` is the one you get when you save without a name. The following tree shows a show and the folders the engine keeps beside it in the data directory:
+Every show is a folder whose name ends in `.nightfall-show`. The show called `default` is the one you get when you save without a name. The engine keeps the local show library separate from application data.
 
 ```plaintext
-<data-dir>/
-  shows/
+<showfile-folder>/
     <showfile-name>.nightfall-show/         one show
       draft/                                working draft
         showfile.json.gz                    gzip-compressed snapshot
@@ -48,6 +47,7 @@ Every show is a folder whose name ends in `.nightfall-show`. The show called `de
       assets/<kind>/<SHA-256>.<ext>         a file that the draft or a save uses
       .writer                               lock held while files or saves change
     trash/<entry>/                          deleted shows, kept for 7 days
+<data-dir>/
   failover/
     <showfile-name>.nightfall-show/         a failover pair's show
       mirror/                               the primary's show as last received
@@ -111,9 +111,9 @@ Earlier versions kept the saved show, its working draft, and one full copy per e
 - When the web UI starts and the engine reports shows in the earlier layout, the UI asks before anything changes. The prompt gives the number of shows and says that earlier versions can't open converted shows. The operator converts or quits. A conversion that can need more disk space than is free fails before it changes anything, and its message gives both amounts.
 - A start that nobody watches, which is a start without a window that runs startup commands, converts without asking.
 
-A conversion copies. The earlier saves become the show's first saves, the saved show becomes its newest save, and the draft becomes the show's draft. The snapshots are stored as they are and are not parsed or migrated. The originals then move into one entry per show under `shows/trash/`, where the show list names them "Tour, before conversion" and keeps them for 7 days. Restoring such an entry converts it again into a show folder and leaves the entry in the trash until it expires.
+A conversion copies. The earlier saves become the show's first saves, the saved show becomes its newest save, and the draft becomes the show's draft. The snapshots are stored as they are and are not parsed or migrated. The originals then move into one entry per show under `trash/` in the showfile folder, where the show list names them "Tour, before conversion" and keeps them for 7 days. Restoring such an entry converts it again into a show folder and leaves the entry in the trash until it expires.
 
-The converted show is built in a staging folder beside the shows and gets its final name last. A conversion that was interrupted is offered again and finished by the next one. Entries that were already in the earlier layout's `trash/` move to `shows/trash/` unchanged, and restoring one of them converts it the same way.
+The converted show is built in a staging folder beside the shows and gets its final name last. A conversion that was interrupted is offered again and finished by the next one. Entries that were already in the earlier layout's `trash/` move to `trash/` in the showfile folder unchanged, and restoring one of them converts it the same way.
 
 A conversion copies and hashes every file of every show, so it doesn't run as a command on the engine thread. The web UI starts it with `POST /api/showfiles/convert` and restores deleted shows with `POST /api/showfiles/trash/restore`, and both run on a blocking thread while the engine keeps running.
 
@@ -137,7 +137,9 @@ The data directory is in the folder that the `directories` crate returns for app
 | macOS | `~/Library/Application Support/live.nightfall.lightdesk` | `~/Library/Application Support/live.nightfall.lightdesk/fixtures` |
 | Windows | `%APPDATA%\live.nightfall.lightdesk` | `%APPDATA%\live.nightfall.lightdesk\fixtures` |
 
-Set `NIGHTFALL_DATA_DIR` to use another directory, for example to keep test shows away from your own. The application log file is in the data directory too.
+Set `NIGHTFALL_DATA_DIR` to change where Nightfall stores preferences, staged updates, logs, global libraries and failover replicas.
+
+The engine resolves the showfile folder before it opens a show. It uses `NIGHTFALL_SHOWFILES_DIR` first, then the path saved by **Desk Settings** in `showfile-folder.json` in the data directory. Otherwise it creates `Nightfall` under the operating system's Documents folder. For isolated tests, set both variables and create the showfile folder before starting the engine.
 
 Versions up to 0.1.0-beta.2 kept the data in `~/Library/Application Support/com.nightfall.nightfall` on macOS and in `%APPDATA%\nightfall\nightfall\data` on Windows. At startup, before it opens any file, Nightfall renames that folder to the current one. It leaves the folder alone and uses it until the next start when the rename fails or another Nightfall engine keeps running, because an earlier version would go on saving to the old path. When both folders hold data, Nightfall uses the current one and logs a warning about the other. A configured `NIGHTFALL_DATA_DIR` is never moved.
 

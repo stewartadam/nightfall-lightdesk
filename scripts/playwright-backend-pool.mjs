@@ -291,6 +291,7 @@ function seedTelemetryChoice(dataDir, telemetryUndecided) {
  * `dataDir` of a backend stopped with `keepDataDir`, restarts that backend with its data.
  */
 export async function startPlaywrightTestBackend({
+  overrideShowfiles = false,
   experimentalFlows = false,
   telemetryUndecided = false,
   dataDir: existingDataDir = "",
@@ -306,6 +307,10 @@ export async function startPlaywrightTestBackend({
     ? { runDataDir: existingDataDir, seedDataAvailable: true }
     : clonePlaywrightDataDir(seedDataDir, workerSlot.runRoot);
   seedTelemetryChoice(dataDir, telemetryUndecided);
+  const shows = join(dataDir, "shows");
+  mkdirSync(shows, { recursive: true });
+  if (!existingDataDir)
+    writeFileSync(join(dataDir, "showfile-folder.json"), JSON.stringify(shows));
   const registryPath = join(
     workerSlot.runRoot,
     `worker-${workerSlot.workerIndex}-test-${testKey}.jsonl`,
@@ -316,6 +321,7 @@ export async function startPlaywrightTestBackend({
       environment: {
         RUST_LOG: process.env.NIGHTFALL_PLAYWRIGHT_RUST_LOG ?? "error",
         NIGHTFALL_DATA_DIR: dataDir,
+        NIGHTFALL_SHOWFILES_DIR: overrideShowfiles ? shows : "",
         // Tests that turn reports on must never reach the project's services.
         NIGHTFALL_ERROR_REPORTS_DSN: "",
         NIGHTFALL_USAGE_REPORTS_URL: "",

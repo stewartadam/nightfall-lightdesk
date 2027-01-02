@@ -68,6 +68,37 @@ pub fn handle_events(
             saver.finish();
         }
         match &event.command {
+            ShowfileCommand::CloseShowfile => {
+                if let Some(pending) = pending_world_swap_request.as_deref_mut()
+                    && !pending.is_pending()
+                    && *app_state.get() == AppState::Ready
+                {
+                    pending.request_close_showfile(event.command_id.into());
+                } else {
+                    fail_showfile_command(
+                        &mut saver.responder,
+                        event.command_id,
+                        "No running show is available to close.".into(),
+                    );
+                }
+            }
+            ShowfileCommand::SetShowfileFolder(folder) => {
+                let idle = *app_state.get() == AppState::Initialized
+                    && !pending_world_swap_request
+                        .as_deref()
+                        .is_some_and(crate::PendingWorldSwapRequest::is_pending);
+                match library::change(folder, idle) {
+                    Ok(()) => {
+                        saver
+                            .ui_notifications
+                            .write(UiNotification::ShowfileFolderChanged);
+                        succeed_showfile_command(&mut saver.responder, event.command_id);
+                    }
+                    Err(error) => {
+                        fail_showfile_command(&mut saver.responder, event.command_id, error)
+                    }
+                }
+            }
             ShowfileCommand::NewShowfile | ShowfileCommand::NewNamedShowfile(_) => {
                 if let Some(pending_world_swap_request) = pending_world_swap_request.as_deref_mut()
                 {

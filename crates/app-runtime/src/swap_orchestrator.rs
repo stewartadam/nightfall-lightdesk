@@ -122,6 +122,11 @@ pub struct PendingWorldSwapRequest {
 }
 
 impl PendingWorldSwapRequest {
+    /// A queued load already refers to files in the current library.
+    pub(crate) fn is_pending(&self) -> bool {
+        !self.requests.is_empty()
+    }
+
     /// Queue a fresh-showfile world swap request for a command correlation id.
     pub fn request_new_showfile(
         &mut self,

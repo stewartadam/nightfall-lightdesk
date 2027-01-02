@@ -686,8 +686,7 @@ pub(super) fn convert_data_dir(
 pub(super) fn convert_library() -> Result<ConversionReport, String> {
     let data_dir = nightfall::nightfall_data_dir()
         .ok_or("could not determine nightfall app data directory")?;
-    let shows_root =
-        nightfall::showfile_library_dir().ok_or("could not determine the shows folder")?;
+    let shows_root = super::paths::showfile_library_root_path()?;
     Ok(convert_data_dir(&data_dir, &shows_root, trash::now_ms()))
 }
 

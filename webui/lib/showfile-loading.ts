@@ -32,6 +32,8 @@ function storedCurrentShowfileName(): string {
 export const currentShowfileName = atom<string>(storedCurrentShowfileName());
 /** Monotonic counter for backend-confirmed current showfile context changes. */
 export const currentShowfileRevision = atom<number>(0);
+/** Invalidates open show lists when any client changes the desk's library. */
+export const showfileFolderRevision = atom(0);
 let lastConfirmedShowfileChangeId: string | null = null;
 
 /** Applies confirmed identity once per change, preserving layouts during resync replays. */

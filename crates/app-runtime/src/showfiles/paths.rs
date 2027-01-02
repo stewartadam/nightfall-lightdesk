@@ -94,7 +94,7 @@ pub(super) fn draft_dir_in_show(show_dir: &Path) -> PathBuf {
     show_dir.join(SHOWFILE_DRAFT_DIR)
 }
 
-/// Resolve the draft folder for a showfile in the configured app data root.
+/// Resolve the draft folder for a showfile under the active storage root.
 pub(super) fn showfile_draft_dir_path(name: Option<&str>) -> Result<PathBuf, String> {
     Ok(draft_dir_in_show(&showfile_dir_path(name)?))
 }
@@ -150,14 +150,12 @@ pub(super) fn show_data_dir_path() -> Result<PathBuf, String> {
 /// failover folder while this computer runs a failover pair's show, otherwise the showfiles root.
 pub(super) fn showfile_root_dir_path() -> Result<PathBuf, String> {
     nightfall::show_storage_root()
-        .ok_or_else(|| "could not determine Nightfall app data directory".to_string())
 }
 
 /// Resolve the root directory that contains this computer's own showfile folders, which the
 /// showfile list, trash and imports work with whichever show is open.
 pub(super) fn showfile_library_root_path() -> Result<PathBuf, String> {
-    nightfall::showfile_library_dir()
-        .ok_or_else(|| "could not determine Nightfall app data directory".to_string())
+    nightfall::showfile_library()
 }
 
 /// Resolve the saved folder of one of this computer's own showfiles.

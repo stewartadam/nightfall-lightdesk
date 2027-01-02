@@ -49,6 +49,10 @@ test("secondary worktree inherits dotenv text before applying overrides", () => 
   assert.deepEqual(lines.slice(0, 3), seed.split("\n").slice(0, 3));
   assert.equal(env.MY_SETTING, "kept");
   assert.equal(env.CUSTOM, "hello # world");
+  assert.equal(
+    env.NIGHTFALL_SHOWFILES_DIR,
+    join(nightfallTestDataDir(projectRoot), "shows"),
+  );
   assert.equal(env.NIGHTFALL_PORT, "3674");
   assert.notEqual(env.PLAYWRIGHT_BROWSERS_PATH, "/old");
   assert.equal(env.NIGHTFALL_DATA_DIR, nightfallTestDataDir(projectRoot));

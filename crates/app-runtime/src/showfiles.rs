@@ -50,6 +50,7 @@ mod feedback;
 mod folders;
 mod http_routes;
 mod import;
+pub(crate) mod library;
 mod library_files;
 mod listing;
 mod load;

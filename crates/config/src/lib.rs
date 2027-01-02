@@ -60,6 +60,8 @@ pub struct RuntimeConfig {
     pub engine_id: Option<String>,
     /// Optional application data-directory override.
     pub data_dir: Option<PathBuf>,
+    /// Host override for the local show library, independent of application data.
+    pub showfiles_dir: Option<PathBuf>,
     /// Port used by the backend HTTP and WebSocket server.
     pub server_port: u16,
     /// URL used by standalone clients to connect to the backend.
@@ -142,6 +144,7 @@ impl RuntimeConfig {
             resource_dir: None,
             engine_id: None,
             data_dir: layer.data_dir,
+            showfiles_dir: layer.showfiles_dir,
             server_port,
             websocket_url,
             osc_bind_addr,
@@ -332,6 +335,7 @@ pub enum ConfigError {
 #[derive(Debug, Default)]
 struct ConfigLayer {
     data_dir: Option<PathBuf>,
+    showfiles_dir: Option<PathBuf>,
     server_port: Option<u16>,
     websocket_url: Option<String>,
     osc_bind_addr: Option<SocketAddr>,
@@ -362,6 +366,7 @@ impl ConfigLayer {
 
         Ok(Self {
             data_dir: optional_string(values, DATA_DIR_ENV).map(PathBuf::from),
+            showfiles_dir: optional_string(values, "NIGHTFALL_SHOWFILES_DIR").map(PathBuf::from),
             server_port: parse_optional(values, SERVER_PORT_ENV, "a port from 0 to 65535")?,
             websocket_url: optional_string(values, WEBSOCKET_URL_ENV),
             osc_bind_addr: parse_optional(values, OSC_BIND_ENV, "an IP socket address")?,
@@ -604,6 +609,7 @@ mod tests {
     fn values_resolve_typed_runtime_configuration() {
         let values = HashMap::from([
             (DATA_DIR_ENV, "/tmp/nightfall"),
+            ("NIGHTFALL_SHOWFILES_DIR", "/tmp/shows"),
             (SERVER_PORT_ENV, "4100"),
             (OSC_PORT_ENV, "4200"),
             (MIDI_INPUT_PORT_ENV, "  E2E Pad  "),
@@ -621,6 +627,7 @@ mod tests {
         let config = RuntimeConfig::from_values(values, RuntimeConfigOverrides::default()).unwrap();
 
         assert_eq!(config.data_dir, Some(PathBuf::from("/tmp/nightfall")));
+        assert_eq!(config.showfiles_dir, Some(PathBuf::from("/tmp/shows")));
         assert_eq!(config.server_port, 4100);
         assert_eq!(config.websocket_url, "ws://localhost:4100/ws");
         assert_eq!(config.osc_bind_addr, "0.0.0.0:4200".parse().unwrap());

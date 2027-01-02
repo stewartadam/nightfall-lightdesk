@@ -88,6 +88,7 @@ import {
 import { createBeatModelDownload } from "../beat-detection";
 import { GdtfShareSettings } from "../gdtf-share";
 import { KeybindingsSettings } from "../keybindings";
+import { DeskSettingsButton } from "../showfile";
 import {
   type VisualizerCameraRotationMode,
   visualizerCameraRotationMode,
@@ -686,6 +687,14 @@ export function SettingsOverlay() {
                   </SettingsSection>
                 </Show>
                 <SettingsSection title="Showfile">
+                  <Show when={capabilities()?.runtime_mode !== "EmbeddedDemo"}>
+                    <SettingsRow
+                      label="Showfile folder"
+                      description="View the folder on the engine host. Close the show to change it."
+                    >
+                      {() => <DeskSettingsButton />}
+                    </SettingsRow>
+                  </Show>
                   <SettingsRow
                     label="Backups to keep"
                     description="Earlier saves of a show you can go back to. 0 keeps every save."

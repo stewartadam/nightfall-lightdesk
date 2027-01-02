@@ -49,6 +49,7 @@ import {
 import {
   currentShowfileName,
   normalizedShowfileName,
+  showfileFolderRevision,
 } from "../../../lib/showfile-loading";
 import { createEffect } from "../../../lib/solid-compat";
 import { useStore } from "../../../lib/use-nanostore";
@@ -73,6 +74,7 @@ import {
   showfileRevisionPathLabel,
 } from "../model/showfile-discovery";
 import { ConvertShowfilesDialog } from "./convert-showfiles";
+import { DeskSettingsButton } from "./desk-settings";
 import { confirmShowfileOpen } from "./open-validation";
 
 const log = getLogger(import.meta.url);
@@ -153,6 +155,7 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
   const [isLoading, setIsLoading] = createSignal(false);
   const [error, setError] = createSignal<string | undefined>();
   const openShowfileName = useStore(currentShowfileName);
+  const folderRevision = useStore(showfileFolderRevision);
   let abortController: AbortController | undefined;
 
   /** Fetch showfiles and recently deleted shows from the backend discovery endpoint. */
@@ -168,7 +171,7 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
         signal: controller.signal,
       });
       if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
+        throw new Error((await response.text()) || `HTTP ${response.status}`);
       }
 
       const body = (await response.json()) as AvailableShowfilesResponse;
@@ -180,11 +183,13 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
       if (controller.signal.aborted) {
         return;
       }
-      log.warn("failed to load available showfiles", caught);
+      log.warn("Cannot list showfiles. Showing recovery options.", caught);
       setShowfiles([]);
       setTrash([]);
       setConversion(null);
-      setError("Could not load showfiles.");
+      setError(
+        caught instanceof Error ? caught.message : "Could not load showfiles.",
+      );
     } finally {
       if (abortController === controller) {
         setIsLoading(false);
@@ -192,14 +197,18 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
     }
   };
 
-  /** Refresh the available showfile list whenever the dialog opens. */
+  /** Drop actions targeting the previous library when another device changes folders. */
   createEffect(
-    () => props.open,
-    (open) => {
-      if (!open) {
+    () => (props.open ? folderRevision() : undefined),
+    (revision) => {
+      if (revision === undefined) {
         abortController?.abort();
         return;
       }
+      setPendingDelete(null);
+      setPendingRestore(null);
+      setConfirmingEmptyTrash(false);
+      setConvertPromptOpen(false);
       void loadShowfiles();
     },
   );
@@ -345,14 +354,18 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
         class="max-w-2xl"
         onDismiss={props.onClose}
         headerActions={
-          <Button
-            type="button"
-            aria-label="New showfile"
-            onClick={() => void openNewShowfile()}
-          >
-            <FilePlusIcon class="size-4" aria-hidden />
-            <span>New Show</span>
-          </Button>
+          <div class="flex gap-2">
+            <DeskSettingsButton />
+            <Button
+              type="button"
+              aria-label="New showfile"
+              disabled={!!error()}
+              onClick={() => void openNewShowfile()}
+            >
+              <FilePlusIcon class="size-4" aria-hidden />
+              <span>New Show</span>
+            </Button>
+          </div>
         }
       >
         <DialogBody class="max-h-[60vh] overflow-y-auto">
@@ -363,7 +376,8 @@ export function OpenShowfileModal(props: OpenShowfileModalProps) {
           <Show when={!isLoading() && error()}>
             {(message) => (
               <Alert variant="caution" role="alert">
-                <p>{message()}</p>
+                <p>Could not load showfiles.</p>
+                <p class="break-all">{message()}</p>
                 <Button
                   variant="danger"
                   type="button"
