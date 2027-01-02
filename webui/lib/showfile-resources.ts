@@ -10,6 +10,19 @@ import { createSignal } from "solid-js";
 import type { MediaTicket } from "../types";
 import { apiUrl, decodeApiProblem, getBackendUrl } from "./api";
 
+/** Look up delivery URLs without interpreting the bundle identities stored in the show. */
+export const [objectModels, setObjectModels] = createSignal<
+  Record<string, string>
+>({});
+
+/** Resolve only model URLs from the current engine inventory. */
+export function objectModelUrl(reference: string): string | undefined {
+  const path = objectModels()[reference];
+  return typeof path === "string"
+    ? new URL(path, getBackendUrl()).href
+    : undefined;
+}
+
 /** The engine publishes a complete URL map for the current show. */
 export const [showMedia, setShowMedia] = createSignal<Record<string, string>>(
   {},
@@ -36,6 +49,7 @@ let activeShowfileUrl: string | null = null;
 /** Configure the URL of the showfile that owns runtime-relative resources. */
 export function configureActiveShowfileUrl(showfileUrl: string | null): void {
   setShowMedia({});
+  setObjectModels({});
   activeShowfileUrl = showfileUrl;
 }
 

@@ -53,7 +53,7 @@ The server answers these routes:
 | `/api/v1/showfiles/current/assets` and `/api/v1/showfiles/current/assets/{asset_id}` | `app-runtime` | Upload media and read referenced board images and timeline audio. |
 | `/api/showfiles/current/revision` | `app-runtime` | Live replication fingerprint. |
 | `/api/v1/gdtf/{revision}/{*path}` | `fixture-library` | Declared meshes, wheel images and PNG thumbnails. The renderer uses the URLs in fixture geometry and tries each supplied mesh format in order. |
-| `/api/object-model/{object_path}` | `object-library` | 3D models for scene objects. |
+| `/api/v1/object-models/{revision}/{*path}` | `object-library` | Only `model.glb` from an indexed object bundle. The ObjectModels feed maps saved references to URLs, including the actual library revision used when a show copy is missing. |
 | `/api/mvr-import`, `/api/mvr-export/review` and `/api/mvr-export` | `mvr-import` | Upload, review and download of MVR files. |
 | `/api/gdtf-share/...` | `gdtf-share` | GDTF Share sign-in, fixture search, installs, and updates. |
 | `/api/backup/...` and `/api/public/backup/...` | `app-runtime` | Primary and backup pairing, live state, forwarded commands, host status, and step-down and leave requests. |
@@ -99,6 +99,7 @@ Paths below start at `/api/v1`. Paired access also accepts local clients. Local 
 | POST | `/showfiles/current/assets` | Paired | Stage a board image or timeline track for attachment. |
 | GET | `/showfiles/current/assets/{asset_id}` | Paired | Read referenced media, including byte ranges. |
 | GET | `/gdtf/{revision}/{*path}` | Paired | Serve declared geometry, wheel images and thumbnails. |
+| GET | `/object-models/{revision}/{*path}` | Paired | Serve the indexed object model for placement and preview. |
 
 ### Unversioned routes
 
@@ -106,7 +107,6 @@ These routes use the `/api` prefix until their callers move to v1.
 
 | Feature | Method and path | Consumers |
 |---|---|---|
-| Object models | GET `/object-model/{object_path}` | Visualizer, previews and object library |
 | GDTF Share account | GET and POST `/gdtf-share/account`, POST `/gdtf-share/account/sign-out` | Account settings |
 | GDTF Share fixtures | GET `/gdtf-share/fixtures`, POST `/gdtf-share/fixtures/refresh`, `/gdtf-share/fixtures/match`, `/gdtf-share/fixtures/{rid}/install`, `/gdtf-share/updates` | Fixture search, matching, installation and update checks |
 | MVR | POST `/mvr-import`, `/mvr-export/review`, `/mvr-export` | Import and export dialogs |

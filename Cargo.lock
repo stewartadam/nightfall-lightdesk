@@ -5551,11 +5551,12 @@ name = "nightfall-object-library"
 version = "0.1.0-beta.2"
 dependencies = [
  "async-channel",
- "axum",
  "base64 0.23.1",
  "bevy_app",
  "bevy_ecs",
+ "bevy_tasks",
  "nightfall",
+ "nightfall-archive-delivery",
  "nightfall-engine",
  "nightfall-scene-objects",
  "nightfall-show-assets",
@@ -5566,6 +5567,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.24",
+ "tokio",
  "tracing",
  "typeshare",
  "zip",

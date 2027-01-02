@@ -10,8 +10,8 @@ import { type Component, createSignal, Show } from "solid-js";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { getBackendUrl } from "../../../lib/api";
 import { getLogger } from "../../../lib/logger";
+import { objectModels, objectModelUrl } from "../../../lib/showfile-resources";
 import { createEffect } from "../../../lib/solid-compat";
 import { disposeObjectResources } from "../../../lib/three-dispose";
 import { type AvailableObjectInfo, SceneObjectType } from "../../../types";
@@ -250,7 +250,10 @@ const ObjectSelectionPreview: Component<ObjectSelectionPreviewProps> = (
 
   /** Shows the selected object's model, a built-in shape, or a placeholder once the scene is ready. */
   createEffect(
-    () => (sceneReady() ? { selected: props.selectedObject } : undefined),
+    () =>
+      sceneReady()
+        ? { selected: props.selectedObject, models: objectModels() }
+        : undefined,
     (state) => {
       if (!state || !sceneRef || !cameraRef || !controlsRef) return;
       const { selected } = state;
@@ -274,8 +277,8 @@ const ObjectSelectionPreview: Component<ObjectSelectionPreviewProps> = (
         return;
       }
 
-      const modelPath = selected.source.object.model_path;
-      if (!modelPath) {
+      const modelUrl = objectModelUrl(selected.source.object.model_path);
+      if (!modelUrl) {
         const previewObject = createDefaultPreview(
           SceneObjectType.Custom,
           selected.scale,
@@ -284,14 +287,13 @@ const ObjectSelectionPreview: Component<ObjectSelectionPreviewProps> = (
         sceneRef.add(previewObject);
         fitCameraToObject(previewObject, cameraRef, controlsRef);
         setStatus({
-          message: "No model path found; showing placeholder.",
+          message: "Model unavailable. Showing a placeholder.",
           tone: "warn",
         });
         return;
       }
 
       setStatus({ message: "Loading model preview…", tone: "info" });
-      const modelUrl = `${getBackendUrl()}/api/object-model/${modelPath}`;
       loader.load(
         modelUrl,
         (gltf) => {
