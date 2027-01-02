@@ -2,7 +2,9 @@
 
 {{#include ../includes/human-review-disclaimer.md}}
 
-A showfile is a folder that holds one saved show: a versioned JSON snapshot of the rig, the programming, and the controls, plus the files the show refers to, such as timeline audio. The engine never edits a saved showfile while you work. It works on a draft copy, saves that draft in the background, and adds a revision to the saved show only when you save. Loading a show doesn't change the running world either. The native host builds a complete new engine world from the showfile and swaps it in, while clients and IO services stay connected. Knowing these paths tells you what you must change when a domain gains data that should survive a restart, and what a contributor can and can't rely on during a show load.
+A show owns its assets, a mutable working revision called the draft, and zero or more immutable saved revisions. A snapshot captures the rig, programming and controls. A revision combines a snapshot with references to the assets it uses and metadata about that revision.
+
+A new show can have just a draft. Opening an earlier save gives the draft that save's snapshot and asset references. The two revisions can have the same contents and different identities. The save keeps its time, sequence and ancestry. The draft records which save it came from.
 
 This page uses the [running example](../README.md#a-running-example) and builds on [how the pieces fit together](system-overview.md). It uses two engine terms:
 
@@ -193,11 +195,15 @@ Keeping object creation in the last phase means every definition is in place bef
 
 Saving runs the same domains in the other direction. Each domain has a save contributor that reads the world and returns its slice, and the crate merges the slices into the flat snapshot. Contributors sort objects by ID, so the same show always serializes to the same JSON. That stability matters, because the engine detects unsaved changes by comparing hashes.
 
-The engine keeps a hash of the clean show: the snapshot as it was last loaded or saved. To check whether the show has changed, it takes a new snapshot, serializes it with the clean snapshot's metadata in place of its own, and compares the hashes. Copying the metadata first keeps the save time and app version from counting as a change. The hash covers a canonical form of the JSON with every object's keys sorted, so a persisted map that iterates in a different order doesn't count as a change either.
+The backup uses a separate hash to decide when to reload the show. It ignores save metadata, variables, tempo, bar length and master levels. Live checkpoints carry changes to those controls. Launch quantize stays in the hash because a reload carries that setting to the backup.
+
+The engine keeps a hash of the clean show, the snapshot as it was last loaded or saved. To check whether the show has changed, it takes a new snapshot, serializes it with the clean snapshot's metadata in place of its own, and compares the hashes. Copying the metadata first keeps the save time and app version from counting as a change. The hash covers a canonical form of the JSON with every object's keys sorted, so a persisted map that iterates in a different order doesn't count as a change either.
 
 ## Drafts: the working copy
 
-While a show is open, the engine works in the `draft/` folder inside the show folder, never in its saves. When you load a show, the engine prepares the draft from the chosen save and points the process's active show folder at the draft. The show's files stay where they are, because the draft and the saves [share them](#reading-and-changing-a-shows-files). The saves change only when you save.
+The engine works in `draft/` inside the show folder. To open a save, it prepares a replacement in a staging area. The draft [shares files](#reading-and-changing-a-shows-files) with saves in the same show. Opening a different show's files makes independent copies. Resuming a draft uses its existing folder.
+
+Autosave replaces the snapshot and updates its metadata while keeping the draft's asset list. An upload updates the list and keeps the snapshot metadata. Both writers take the same lock when they change the manifest.
 
 The engine saves the draft when the show has changed since the last load or save. The following events trigger a draft save:
 
@@ -218,7 +224,7 @@ The draft's manifest records the save the draft started from and the hash of tha
 
 ## Saving
 
-An explicit save adds the working draft to the show as its newest save. The following diagram shows the steps:
+An explicit save writes the current snapshot to the draft and publishes a saved revision with the assets the show uses. The draft keeps additional files that undo can bring back. Retention controls how many earlier saves survive publication.
 
 ```mermaid
 flowchart TB
@@ -228,10 +234,10 @@ flowchart TB
   draft --> stage[Write the snapshot and manifest into a temporary folder]
   stage --> check[Sync, read back, and check]
   check --> publish[Rename the folder into revisions]
-  publish --> clean[Remove old saves and files that no save uses]
+  publish --> clean[Remove expired saves and files unused by the draft and remaining saves]
 ```
 
-Save As gives the new show its own copies of the files the open show uses. The engine waits for uploads that are writing files, copies the files and writes the current edits to the new draft. Only after the save succeeds do uploads and autosaves switch to the new show. The fixture library follows without reading its profiles again.
+Save As gives the new show its own copies of the files the open show uses. The engine waits for uploads that are writing files, copies the files and writes the current edits to the new draft. Only after the save succeeds do uploads and autosaves switch to the new show. The fixture library follows without reading its profiles again. If replacing another show fails, that show keeps its draft and earlier saves. Saving only a draft under another name keeps the original show open.
 
 The number of earlier saves to keep is the `backup_retention` field of the show's `showfile` settings section, 20 by default, and 0 keeps all of them. You can load an earlier save: the engine loads it into the show's working draft and adds nothing to the saves until you save.
 
@@ -319,7 +325,7 @@ The engine handles the swap in order.
 1. After the frame, the session loop takes the queued requests. Before it handles any of them, it saves the outgoing show's draft once if the show has changed. A failed save doesn't stop the switch, so a broken draft folder never traps the operator in the current show.
 1. The session loop handles the requests one at a time, in the order they arrived.
 1. For a load, the engine selects and decodes the requested snapshot and checks asset versions before building any plugins. If you open the show folder, the engine uses the newest save, or the draft if the show has never been saved. An unreadable newest save stops the load.
-1. The factory builds the incoming world in `ShowLoading`. It prepares a private working draft or reuses the draft you asked to resume. It scans the packaged fixtures, applies the snapshot, records the baseline for unsaved changes and applies the show's I/O settings.
+1. The factory builds the incoming world in `ShowLoading`. It prepares a replacement draft in a staging area or reuses the draft you asked to resume. It scans the packaged fixtures, applies the snapshot, records the baseline for unsaved changes and applies the show's I/O settings.
 1. The incoming world mounts its draft, applies the backup role and takes ownership of DMX output before entering `Ready`. Closing a show clears the mount and leaves the new world in `Initializing`.
 1. The orchestrator replaces the active world. The retired world still holds the command tracker, so the loop uses it to send the result directly. The new world sends `WorldReplaced` and queues a notice that the current showfile changed.
 
@@ -343,7 +349,7 @@ A client sees the load command succeed, followed by `WorldReplaced`. The web UI 
 
 ### When a load fails
 
-If the engine cannot read the show, build the world or install its draft, it reports `showfile.world_swap_failed`. The outgoing world keeps its mount, output and client connections. For example, a failed fixture scan discards the staged draft before any upload can use it.
+If the engine cannot read the show, build the world or install its draft, it reports `showfile.world_swap_failed`. The outgoing world keeps its upload and autosave destinations, media, output and client connections. For example, a failed fixture scan discards the staged draft before any upload can use it.
 
 The engine waits for active upload writes before it switches drafts. If an upload is still receiving data when the switch succeeds, the engine rejects the write, even if you reopened the same show.
 
@@ -402,27 +408,29 @@ A migration upgrades a showfile by one schema version, working on the raw JSON b
 | Settings sections and how the showfile saves them | `crates/engine/src/settings.rs`, `crates/showfile/src/contributors/desk_state.rs` |
 | Showfile commands, such as save, load, delete, and import | `crates/app-runtime/src/showfiles/commands.rs` |
 | Folder names and paths | `crates/app-runtime/src/showfiles/paths.rs` |
-| Reading and writing snapshots and manifests | `crates/app-runtime/src/showfiles/snapshot.rs`, `crates/app-runtime/src/showfiles/manifest.rs` |
-| Saving to and opening from revisions | `crates/app-runtime/src/showfiles/revisions.rs` |
-| A show's files by name, and the draft's list of them | `crates/show-assets/src/assets.rs` |
+| Encoding and parsing snapshots | `crates/app-runtime/src/showfiles/snapshot.rs` |
+| Display names and earlier saves | `crates/app-runtime/src/showfiles/listing.rs` |
+| A show's files by name and uploads | `crates/show-assets/src/assets.rs` |
 | Which files an object uses | `crates/timeline/src/storage.rs`, `crates/common/src/board.rs`, `crates/object-library/src/showfile.rs` |
 | Which files a show uses, removing the others, and import copies | `crates/app-runtime/src/showfiles/assets.rs` |
 | Copying, staging and replacing whole folders | `crates/app-runtime/src/showfiles/folders.rs` |
-| Saves | `crates/showfile-storage/src/revisions.rs` |
+| Reading revisions and publishing saves | `crates/showfile-storage/src/revisions.rs` |
 | Names and digests of stored files | `crates/showfile-storage/src/assets.rs` |
 | Stored files and the writer lock | `crates/showfile-storage/src/store.rs` |
-| Manifests of saves and of plain show folders | `crates/showfile-storage/src/manifest.rs` |
+| Revision contents, save metadata and asset references | `crates/showfile-storage/src/manifest.rs` |
+| Draft freshness, standalone snapshots and earlier manifests | `crates/showfile-storage/src/folder.rs` |
 | Converting shows from earlier versions | `crates/app-runtime/src/showfiles/conversion.rs` |
-| Selecting and decoding the snapshot to open | `crates/app-runtime/src/showfiles/load/source.rs` |
-| Preparing and mounting the working draft | `crates/app-runtime/src/showfiles/load.rs`, `draft_mount.rs` in the same folder |
+| Selecting and decoding the snapshot to open | `crates/app-runtime/src/showfiles/open.rs` |
+| Preparing and mounting the working draft | `crates/app-runtime/src/showfiles/draft.rs`, `draft_mount.rs` in the same folder |
 | Installing or rolling back a draft on disk | `crates/showfile-storage/src/draft.rs` |
 | Checking file integrity before opening a show | `crates/app-runtime/src/showfiles/validation.rs`, `webui/features/showfile/dialogs/open-validation.tsx` |
-| Saving, drafts, and trash | `crates/app-runtime/src/showfiles/save.rs`, `revisions.rs`, `draft.rs`, `trash.rs` in the same folder |
+| Saving, drafts, and trash | `crates/app-runtime/src/showfiles/save.rs`, `draft.rs`, `trash.rs` in the same folder |
 | Writing in the background and recording the result | `crates/app-runtime/src/showfiles/background.rs` |
 | Board image uploads | `crates/app-runtime/src/showfiles/board_images.rs` |
 | Periodic and last-client draft saves | `crates/app-runtime/src/composition.rs` |
 | Draft save status sent to clients | `crates/app-runtime/src/showfiles/draft_status.rs` |
-| Snapshot hashing for unsaved-change checks | `crates/app-runtime/src/showfiles/snapshot.rs` |
+| Comparison with the clean snapshot | `crates/app-runtime/src/showfiles/state.rs` |
+| Failover synchronization hash | `crates/app-runtime/src/systems/backup_mirror.rs` |
 | Data directory and failover folder | `crates/common/src/lib.rs` |
 | Active draft and upload protection | `crates/common/src/show_mount.rs` |
 | Move from the data directory of earlier versions | `crates/app-runtime/src/data_dir_move.rs` |

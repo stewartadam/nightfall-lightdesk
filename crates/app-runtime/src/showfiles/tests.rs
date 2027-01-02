@@ -197,7 +197,7 @@ fn store_test_revision(show_dir: &std::path::Path, snapshot: &ShowfileSnapshot) 
     store_raw_test_revision(
         show_dir,
         encoded.bytes(),
-        &manifest::snapshot_hash_label(hash),
+        &nightfall_showfile_storage::snapshot_hash_label(hash),
     )
 }
 
@@ -414,7 +414,7 @@ fn list_available_showfiles_exposes_draft_when_saved_manifest_changed() {
     store_raw_test_revision(
         &show_dir,
         json.as_bytes(),
-        &manifest::snapshot_hash_label(current_saved_hash),
+        &nightfall_showfile_storage::snapshot_hash_label(current_saved_hash),
     );
     write_test_showfile_manifest(&draft_dir, Some(old_saved_hash), old_saved_hash);
 
@@ -793,8 +793,8 @@ fn saved_baseline_matches_draft_revision_and_discovery() {
             .unwrap()
             .unwrap()
             .baseline;
-        let (storage, head) = revisions::selected(&saved).unwrap().unwrap();
-        let snapshot = super::revisions::decode(&storage, &head).unwrap().snapshot;
+        let (storage, head) = open::selected(&saved).unwrap().unwrap();
+        let snapshot = super::open::decode(&storage, &head).unwrap().snapshot;
         assert_eq!(snapshot.cues.len(), id as usize);
         let mut expected = ShowfileCleanSnapshotHash::default();
         update_clean_snapshot_hash(&mut expected, &snapshot).unwrap();
@@ -836,18 +836,7 @@ fn save_managed_show(name: &str, snapshot: &ShowfileSnapshot) -> std::path::Path
     std::fs::create_dir_all(&draft).unwrap();
     let hash = hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata).unwrap();
     let encoded = super::snapshot::EncodedSnapshot::new(snapshot).unwrap();
-    let based_on = manifest::draft_base_revision(&draft);
-    replace_working_draft_with_saved_snapshot(&encoded, &draft, hash).unwrap();
-    revisions::save(
-        &saved,
-        None,
-        &encoded,
-        hash,
-        based_on,
-        5,
-        &Default::default(),
-    )
-    .unwrap();
+    save::save_revision(&saved, None, &encoded, hash, 5, &Default::default()).unwrap();
     saved
 }
 
@@ -939,7 +928,7 @@ fn save_with_library(
 #[cfg(feature = "fixture-library")]
 fn newest_save_files(name: &str) -> Vec<(String, bool)> {
     let saved = showfile_dir_path(Some(name)).unwrap();
-    let (storage, id) = revisions::selected(&saved).unwrap().unwrap();
+    let (storage, id) = open::selected(&saved).unwrap().unwrap();
     let assets = &storage.manifest(&id).unwrap().assets;
     assets
         .iter()
@@ -1066,7 +1055,7 @@ fn library_copies_stay_recognized_after_a_failed_save() {
 
     std::fs::remove_file(saved.join("revisions")).unwrap();
     save(&mut setup_world()).unwrap();
-    let (storage, newest) = revisions::selected(&saved).unwrap().unwrap();
+    let (storage, newest) = open::selected(&saved).unwrap().unwrap();
     assert!(storage.manifest(&newest).unwrap().assets.is_empty());
 
     nightfall::clear_active_show_data_dir();
@@ -1210,10 +1199,9 @@ fn file_with_an_unstorable_name_is_left_out_and_reported() {
     let hash = hash_showfile_snapshot_with_metadata(&snapshot, &snapshot.metadata).unwrap();
     let encoded = super::snapshot::EncodedSnapshot::new(&snapshot).unwrap();
 
-    let result =
-        revisions::save(&saved, None, &encoded, hash, None, 5, &Default::default()).unwrap();
+    let result = save::save_revision(&saved, None, &encoded, hash, 5, &Default::default()).unwrap();
     assert_eq!(result.left_out, ["fixtures/spot: v2.gdtf"]);
-    let storage = revisions::open(&saved).unwrap();
+    let storage = open::open_storage(&saved).unwrap();
     let (_, manifest) = storage.newest().unwrap();
     assert_eq!(
         manifest.assets.keys().collect::<Vec<_>>(),
@@ -1246,9 +1234,9 @@ fn draft_manifest_keeps_both_writers_fields() {
     assert!(!fields.contains_key("assets"));
     assert_eq!(
         fields["based_on"]["state_hash"],
-        manifest::snapshot_hash_label(1)
+        nightfall_showfile_storage::snapshot_hash_label(1)
     );
-    manifest::read_current_showfile_manifest_from_dir(&draft).unwrap();
+    nightfall_showfile_storage::read_current_showfile_manifest_from_dir(&draft).unwrap();
 
     nightfall::clear_active_show_data_dir();
     nightfall::set_nightfall_data_dir(None);
@@ -1283,7 +1271,8 @@ fn earlier_manifest_is_read_and_replaced() {
     let earlier_path = folder.path().join("showfile-manifest.json");
     std::fs::write(&earlier_path, earlier.to_string()).unwrap();
 
-    let read = manifest::read_current_showfile_manifest_from_dir(folder.path()).unwrap();
+    let read =
+        nightfall_showfile_storage::read_current_showfile_manifest_from_dir(folder.path()).unwrap();
     assert_eq!(read.state_hash(), "state");
     assert!(read.matches_clean_state_hash("state"));
 
@@ -1302,9 +1291,9 @@ fn save_records_the_save_it_is_based_on() {
     /// Save the show and return the new save's ID and the ID of the save it is based on.
     fn save(snapshot: &ShowfileSnapshot, draft: &std::path::Path) -> (String, Option<String>) {
         let saved = save_managed_show("Tour", snapshot);
-        let storage = revisions::open(&saved).unwrap();
+        let storage = open::open_storage(&saved).unwrap();
         let (id, manifest) = storage.newest().unwrap();
-        manifest::set_draft_base_revision(draft, id).unwrap();
+        nightfall_showfile_storage::set_draft_base_revision(draft, id).unwrap();
         let based_on = manifest.based_on.as_ref().map(|base| base.revision.clone());
         (id.to_owned(), based_on)
     }
@@ -1334,7 +1323,7 @@ fn unreadable_newest_save_fails_the_load() {
     let (_guard, _root) = managed_show_fixture();
     let mut snapshot = collect_snapshot(&mut setup_world());
     let saved = save_managed_show("Tour", &snapshot);
-    let earlier = revisions::open(&saved)
+    let earlier = open::open_storage(&saved)
         .unwrap()
         .newest()
         .unwrap()
@@ -1342,7 +1331,7 @@ fn unreadable_newest_save_fails_the_load() {
         .to_owned();
     snapshot.metadata.last_saved_unix_sec += 1;
     save_managed_show("Tour", &snapshot);
-    let newest = revisions::open(&saved)
+    let newest = open::open_storage(&saved)
         .unwrap()
         .newest()
         .unwrap()
@@ -1357,6 +1346,12 @@ fn unreadable_newest_save_fails_the_load() {
 
     let error = read_showfile_and_mount_draft(&saved, Some("Tour")).unwrap_err();
     assert!(error.contains("damaged"), "{error}");
+    // The snapshot itself still parses. Naming it directly must also check the manifest.
+    let direct = saved
+        .join("revisions")
+        .join(&newest)
+        .join(SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME);
+    assert!(read_and_validate_showfile(&direct).is_err());
     read_showfile_and_mount_draft(&saved.join("revisions").join(&earlier), Some("Tour"))
         .expect("open the earlier save");
 
@@ -1647,8 +1642,7 @@ fn history_reuses_audio_and_restores_the_selected_asset() {
     let save = |snapshot: &ShowfileSnapshot| {
         let hash = hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata).unwrap();
         let encoded = super::snapshot::EncodedSnapshot::new(snapshot).unwrap();
-        replace_working_draft_with_saved_snapshot(&encoded, &draft, hash).unwrap();
-        revisions::save(&saved, None, &encoded, hash, None, 2, &Default::default()).unwrap();
+        save::save_revision(&saved, None, &encoded, hash, 2, &Default::default()).unwrap();
         assert!(!draft.join(audio).exists());
     };
     save(&snapshot);
@@ -1689,7 +1683,14 @@ fn history_reuses_audio_and_restores_the_selected_asset() {
     assert_eq!(shows[0].revisions.len(), 2);
     let selection =
         ShowfileRevisionSelection::from_revision_name(shows[0].revisions[1].name.clone()).unwrap();
-    let source = revisions::resolve_showfile_revision_directory(&selection).unwrap();
+    let source = listing::resolve_showfile_revision_directory(&selection).unwrap();
+    // A direct snapshot path must pin the same audio as the save folder.
+    let direct =
+        read_and_validate_showfile(&source.join(SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME)).unwrap();
+    let revision = read_and_validate_showfile(&source).unwrap();
+    assert_eq!(direct.saved_id, revision.saved_id);
+    assert!(direct.contents.assets.contains_key(audio));
+    assert_eq!(direct.contents.assets, revision.contents.assets);
     let restored = read_showfile_and_mount_draft(&source, None).unwrap();
     assert_eq!(restored.cues[0].identifiers.label, "Original cue");
     assert_eq!(
@@ -1733,13 +1734,13 @@ fn opening_an_earlier_save_keeps_all_saves() {
     let damaged_id = store_raw_test_revision(&show_dir, b"truncated save", "damaged");
     let earlier_id = store_test_revision(&show_dir, &earlier);
     let newest_id = store_raw_test_revision(&show_dir, b"broken newest save", "newest");
-    let listed = revisions::revisions(&show_dir).expect("list earlier saves");
+    let listed = listing::revisions(&show_dir).expect("list earlier saves");
     assert_eq!(listed.len(), 2);
 
     let selection = ShowfileRevisionSelection::from_revision_name(listed[0].0.clone())
         .expect("parse revision selection");
     let loaded = read_showfile_and_mount_draft(
-        &revisions::resolve_showfile_revision_directory(&selection)
+        &listing::resolve_showfile_revision_directory(&selection)
             .expect("resolve selected directory"),
         Some(&selection.showfile_name),
     )
@@ -1748,7 +1749,7 @@ fn opening_an_earlier_save_keeps_all_saves() {
         matches!(loaded.variables.get("selected"), Some(VariableValue::String(value)) if value == "earlier")
     );
     assert_eq!(nightfall::active_show_data_dir(), Some(draft_dir.clone()));
-    let saves = revisions::open(&show_dir).expect("reopen saves");
+    let saves = open::open_storage(&show_dir).expect("reopen saves");
     assert_eq!(
         saves.saved().collect::<Vec<_>>(),
         [damaged_id.as_str(), earlier_id.as_str(), newest_id.as_str()]
@@ -1771,7 +1772,7 @@ fn opening_an_earlier_save_keeps_all_saves() {
     let selection = ShowfileRevisionSelection::from_revision_name(listed[1].0.clone())
         .expect("parse revision selection");
     let error = read_showfile_and_mount_draft(
-        &revisions::resolve_showfile_revision_directory(&selection)
+        &listing::resolve_showfile_revision_directory(&selection)
             .expect("resolve selected directory"),
         Some(&selection.showfile_name),
     )
@@ -2936,7 +2937,7 @@ fn load_showfile_event_emits_success_result_after_direct_load() {
         "expected load showfile success command result"
     );
     assert_eq!(
-        revisions::open(&tour_dir)
+        open::open_storage(&tour_dir)
             .unwrap()
             .saved()
             .collect::<Vec<_>>(),
@@ -3033,7 +3034,7 @@ fn named_draft_keeps_current_edits_and_its_own_files() {
     world.run_system_once(handle_events).unwrap();
     assert_eq!(drain_succeeded_commands(&mut world), [command]);
     let rehearsal = showfile_dir_path(Some("Rehearsal")).unwrap();
-    assert!(revisions::managed(&rehearsal));
+    assert!(nightfall_showfile_storage::ShowStorage::is_show(&rehearsal));
     let copy = draft_dir_in_show(&rehearsal);
     assert_eq!(nightfall::active_show_data_dir().as_ref(), Some(&source));
     assert_eq!(world.resource::<CurrentShowfile>().name(), Some("Tour"));
@@ -3216,7 +3217,7 @@ fn files_changed_during_a_save_are_kept() {
     world.run_system_once(handle_events).unwrap();
     finish_showfile_write(&mut world);
     assert_eq!(file_texts(&files, "fx-modules"), expected);
-    let (storage, newest) = revisions::selected(&saved).unwrap().unwrap();
+    let (storage, newest) = open::selected(&saved).unwrap().unwrap();
     let names: Vec<_> = storage.manifest(&newest).unwrap().assets.keys().collect();
     assert_eq!(
         names,
@@ -3465,7 +3466,7 @@ fn load_showfile_revision_event_preserves_saved_showfile_until_save() {
     );
     store_test_revision(&default_dir, &revision_snapshot);
     let saved_id = store_test_revision(&default_dir, &saved_snapshot);
-    let earlier = revisions::revisions(&default_dir).expect("list earlier saves");
+    let earlier = listing::revisions(&default_dir).expect("list earlier saves");
 
     let mut world = setup_world();
     world.insert_resource(Messages::<CommandEnvelope<ShowfileCommand>>::default());
@@ -3493,7 +3494,7 @@ fn load_showfile_revision_event_preserves_saved_showfile_until_save() {
         "expected backup revision load success command result"
     );
     assert_eq!(
-        revisions::open(&default_dir)
+        open::open_storage(&default_dir)
             .unwrap()
             .newest()
             .map(|(id, _)| id.to_owned()),

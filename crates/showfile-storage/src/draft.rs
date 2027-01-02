@@ -296,3 +296,35 @@ mod tests {
         assert_eq!(fs::read(show.join("original")).unwrap(), b"preserved");
     }
 }
+
+/// Remove a library draft and free its show name only if no save could be lost.
+/// Keep the show folder if any save is damaged, missing a manifest or unreadable.
+pub fn discard_draft(show_dir: &Path) -> Result<(), String> {
+    let draft_dir = show_dir.join(DRAFT_DIR);
+    if !draft_dir.exists() {
+        return Ok(());
+    }
+    std::fs::remove_dir_all(&draft_dir).map_err(|error| {
+        format!(
+            "failed to remove showfile draft {}: {}",
+            draft_dir.display(),
+            error
+        )
+    })?;
+    let unsaved = crate::ShowStorage::is_show(show_dir)
+        && crate::ShowStorage::open(show_dir).is_ok_and(|storage| {
+            storage.newest().is_none()
+                && storage.skipped().is_empty()
+                && storage.damaged().is_empty()
+        });
+    if unsaved {
+        std::fs::remove_dir_all(show_dir).map_err(|error| {
+            format!(
+                "failed to remove unsaved show {}: {}",
+                show_dir.display(),
+                error
+            )
+        })?;
+    }
+    Ok(())
+}

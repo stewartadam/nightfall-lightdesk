@@ -12,7 +12,8 @@ use flate2::{Compression, write::GzEncoder};
 use nightfall_showfile::{CURRENT_SHOWFILE_VERSION, current_showfile_metadata};
 use nightfall_showfile_storage::{Assets, RevisionContents, SaveParams, ShowStorageWriter};
 
-use super::{decode, publish_snapshot};
+use super::publish_snapshot;
+use crate::showfiles::open::decode;
 use crate::showfiles::{assets::missing_assets, snapshot::EncodedSnapshot};
 
 /// Store bytes as a revision without parsing them, the way a conversion copies an old save.

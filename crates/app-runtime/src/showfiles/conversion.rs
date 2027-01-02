@@ -31,13 +31,13 @@ use std::{
 use nightfall_show_assets::prelude::*;
 use nightfall_showfile::ShowfileMetadata;
 use nightfall_showfile_storage::{
-    Assets, RevisionContents, SaveParams, ShowStorage, ShowStorageWriter, storable_name,
+    Assets, RevisionContents, SaveParams, ShowStorage, ShowStorageWriter,
+    read_current_showfile_manifest_from_dir, storable_name,
 };
 use serde::{Deserialize, Serialize};
 
 use super::{
     folders::copy_directory_recursive,
-    manifest::read_current_showfile_manifest_from_dir,
     paths::{
         SHOWFILE_COMPRESSED_SNAPSHOT_FILENAME, SHOWFILE_FOLDER_EXTENSION,
         SHOWFILE_SNAPSHOT_FILENAME, SHOWFILE_TRASH_DIR, draft_dir_in_show,

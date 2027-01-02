@@ -6,16 +6,21 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
-use std::{path::Path, time::UNIX_EPOCH};
+use std::{
+    path::{Path, PathBuf},
+    time::UNIX_EPOCH,
+};
 
+use nightfall_showfile::ShowfileRevisionSelection;
+use nightfall_showfile_storage::{Manifest, ShowStorage, read_current_showfile_manifest_from_dir};
 use serde::Serialize;
 
 use super::{
     conversion::PendingConversion,
-    manifest::read_current_showfile_manifest_from_dir,
     paths::{
-        DEFAULT_SHOWFILE_NAME, SHOWFILE_FOLDER_EXTENSION, draft_dir_in_show, showfile_folder_name,
-        showfile_name_from_dir, showfile_name_stem, showfile_snapshot_path_in_dir,
+        DEFAULT_SHOWFILE_NAME, SHOWFILE_FOLDER_EXTENSION, draft_dir_in_show,
+        library_showfile_dir_path, showfile_folder_name, showfile_name_from_dir,
+        showfile_name_stem, showfile_snapshot_path_in_dir,
     },
     trash::DeletedShowfile,
 };
@@ -77,37 +82,16 @@ pub(super) struct AvailableShowfileDraftResponse {
     pub(super) draft: Option<AvailableShowfileDraft>,
 }
 
-/// What the newest save of a show says about it, read from its manifest alone.
-struct SavedShow {
-    revision: String,
-    state_hash: String,
-    saved_ms: u64,
-}
-
-/// Read the newest save of a show folder without parsing show data.
-fn saved_show(show_dir: &Path) -> Option<SavedShow> {
-    if !super::revisions::managed(show_dir) {
+/// Read manifests once per listing. A failed scan still leaves the draft discoverable.
+fn listed_storage(path: &Path) -> Option<ShowStorage> {
+    if !ShowStorage::is_show(path) {
         return None;
     }
-    let storage = match super::revisions::open(show_dir) {
-        Ok(storage) => storage,
-        Err(error) => {
-            tracing::warn!("{error}");
-            return None;
-        }
-    };
-    let (revision, manifest) = storage.newest()?;
-    Some(SavedShow {
-        revision: revision.to_owned(),
-        state_hash: manifest.state_hash.clone(),
-        saved_ms: manifest.timestamp_ms,
-    })
-}
-
-/// Return whether a show folder holds a save that cannot be read.
-fn has_unreadable_save(show_dir: &Path) -> bool {
-    super::revisions::managed(show_dir)
-        && super::revisions::open(show_dir).is_ok_and(|storage| !storage.damaged().is_empty())
+    super::open::open_storage(path)
+        .map_err(|error| {
+            tracing::warn!("Could not list saves. Checking the draft alone: {error}");
+        })
+        .ok()
 }
 
 /// Discover the shows in a root directory.
@@ -150,20 +134,23 @@ pub(super) fn list_available_showfiles_in_root(
             continue;
         }
         let name = showfile_name_from_dir(&path)?;
-        let saved = saved_show(&path);
-        let draft = available_showfile_draft_from_dir(&name, &path, saved.as_ref())?;
-        let unreadable = saved.is_none() && has_unreadable_save(&path);
+        let storage = listed_storage(&path);
+        let saved = storage.as_ref().and_then(ShowStorage::newest);
+        let draft = available_showfile_draft_from_dir(&name, &path, saved)?;
+        let unreadable = storage
+            .as_ref()
+            .is_some_and(|show| !show.damaged().is_empty());
         if saved.is_none() && draft.is_none() && !unreadable {
             continue;
         }
         showfiles.push(AvailableShowfile {
+            revisions: list_showfile_revisions(&name, storage.as_ref()),
             name,
             path: path.display().to_string(),
             has_saved_snapshot: saved.is_some() || unreadable,
-            modified_ms: saved.as_ref().map(|saved| saved.saved_ms),
+            modified_ms: saved.map(|(_, manifest)| manifest.timestamp_ms),
             validation_status: AvailableShowfileValidationStatus::Unchecked,
             draft,
-            revisions: list_showfile_revisions(&path),
         });
     }
     sort_available_showfiles(&mut showfiles);
@@ -177,14 +164,20 @@ pub(super) fn available_showfile_draft_for_name_in_root(
 ) -> Result<Option<AvailableShowfileDraft>, String> {
     let name = showfile_name_stem(Some(requested_name))?;
     let show_dir = root.join(showfile_folder_name(Some(&name))?);
-    available_showfile_draft_from_dir(&name, &show_dir, saved_show(&show_dir).as_ref())
+    available_showfile_draft_from_dir(
+        &name,
+        &show_dir,
+        listed_storage(&show_dir)
+            .as_ref()
+            .and_then(ShowStorage::newest),
+    )
 }
 
 /// Return draft metadata for a show folder when its draft holds more than the newest save.
 fn available_showfile_draft_from_dir(
     showfile_name: &str,
     show_dir: &Path,
-    saved: Option<&SavedShow>,
+    saved: Option<(&str, &Manifest)>,
 ) -> Result<Option<AvailableShowfileDraft>, String> {
     let draft_dir = draft_dir_in_show(show_dir);
     let snapshot_path = showfile_snapshot_path_in_dir(&draft_dir);
@@ -194,8 +187,8 @@ fn available_showfile_draft_from_dir(
     let manifest = read_current_showfile_manifest_from_dir(&draft_dir).ok();
     if manifest.as_ref().is_some_and(|manifest| {
         manifest.is_clean_draft_of(
-            saved.map(|saved| saved.revision.as_str()),
-            saved.map(|saved| saved.state_hash.as_str()),
+            saved.map(|(id, _)| id),
+            saved.map(|(_, save)| save.state_hash.as_str()),
         )
     }) {
         return Ok(None);
@@ -209,7 +202,7 @@ fn available_showfile_draft_from_dir(
             .as_ref()
             .map(|manifest| manifest.updated_at_unix_ms())
             .or(modified_ms),
-        saved_modified_ms: saved.map(|saved| saved.saved_ms),
+        saved_modified_ms: saved.map(|(_, save)| save.timestamp_ms),
         validation_status: AvailableShowfileValidationStatus::Unchecked,
     }))
 }
@@ -231,15 +224,14 @@ fn sort_available_showfiles(showfiles: &mut [AvailableShowfile]) {
 }
 
 /// Return the earlier saves of one show folder in newest-first order.
-fn list_showfile_revisions(show_data_dir: &Path) -> Vec<AvailableShowfileRevision> {
-    let revisions = super::revisions::revisions(show_data_dir).unwrap_or_else(|error| {
-        tracing::warn!(
-            "Could not list revisions of {}: {error}",
-            show_data_dir.display()
-        );
-        Vec::new()
-    });
-    revisions
+fn list_showfile_revisions(
+    name: &str,
+    storage: Option<&ShowStorage>,
+) -> Vec<AvailableShowfileRevision> {
+    let Some(storage) = storage else {
+        return Vec::new();
+    };
+    earlier_saves(name, storage)
         .into_iter()
         .map(|(name, path, time)| AvailableShowfileRevision {
             name,
@@ -258,4 +250,66 @@ fn snapshot_modified_ms(snapshot_path: &Path) -> Option<u64> {
         .and_then(|metadata| metadata.modified().ok())
         .and_then(|modified| modified.duration_since(UNIX_EPOCH).ok())
         .map(|duration| duration.as_millis() as u64)
+}
+
+/// Return the name clients use for an earlier save of the show called `show_name`: the show's
+/// name, the local save time and the save's number.
+pub(super) fn revision_name(show_name: &str, manifest: &Manifest) -> String {
+    let time = i64::try_from(manifest.timestamp_ms)
+        .ok()
+        .and_then(|time| jiff::Timestamp::from_millisecond(time).ok())
+        .unwrap_or_default()
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .strftime("%Y%m%d-%H%M%S");
+    format!(
+        "{show_name}-{time}-{}.{SHOWFILE_FOLDER_EXTENSION}",
+        manifest.sequence
+    )
+}
+
+/// List the earlier revisions of a show, newest first, as display name, path and save time.
+///
+/// Names carry the save time and the save's sequence number, which keeps two saves within one
+/// second apart. Only manifests are read, so a damaged save still appears here and is reported
+/// when it is opened. When the show's latest save cannot be read at all, the newest save that
+/// can is an earlier save too.
+pub(super) fn revisions(root: &Path) -> Result<Vec<(String, PathBuf, u64)>, String> {
+    if !ShowStorage::is_show(root) {
+        return Ok(Vec::new());
+    }
+    let name = showfile_name_from_dir(root)?;
+    let storage = super::open::open_storage(root)?;
+    Ok(earlier_saves(&name, &storage))
+}
+
+/// Include the newest readable save when a later manifest is damaged.
+fn earlier_saves(name: &str, storage: &ShowStorage) -> Vec<(String, PathBuf, u64)> {
+    let mut revisions = vec![];
+    let latest_is_listed = usize::from(storage.unreadable_latest().is_none());
+    for (_, manifest, folder) in storage.saves().rev().skip(latest_is_listed) {
+        revisions.push((revision_name(name, manifest), folder, manifest.timestamp_ms));
+    }
+    revisions
+}
+
+/// Resolve the folder of a selected earlier save without changing the show.
+pub(super) fn resolve_showfile_revision_directory(
+    selection: &ShowfileRevisionSelection,
+) -> Result<PathBuf, String> {
+    let showfile_name = showfile_name_stem(Some(&selection.showfile_name))?;
+    let parsed_selection = ShowfileRevisionSelection::from_revision_name(&selection.revision_name)?;
+    if parsed_selection.showfile_name != showfile_name {
+        return Err(format!(
+            "showfile revision {} does not belong to {showfile_name}",
+            selection.revision_name
+        ));
+    }
+    let show_data_dir = library_showfile_dir_path(Some(&showfile_name))?;
+    let revision_stem = showfile_name_stem(Some(&selection.revision_name))?;
+    let revision_name = format!("{revision_stem}.{SHOWFILE_FOLDER_EXTENSION}");
+    revisions(&show_data_dir)?
+        .into_iter()
+        .find(|(name, _, _)| *name == revision_name)
+        .map(|(_, path, _)| path)
+        .ok_or_else(|| format!("showfile revision not found: {revision_name}"))
 }

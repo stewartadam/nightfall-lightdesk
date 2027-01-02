@@ -12,21 +12,26 @@ use bevy_ecs::{prelude::*, system::SystemParam};
 use bevy_state::state::State;
 use nightfall_engine::prelude::AppState;
 use nightfall_show_assets::prelude::*;
-use nightfall_showfile_storage::PreparedDraft;
+use nightfall_showfile_storage::{
+    PreparedDraft, read_current_showfile_manifest_from_dir, snapshot_hash_label,
+};
 
 use super::{
-    CurrentShowfile, InitialShowfileAsset, ShowfileCleanSnapshotHash, ShowfileSaveState,
-    ShowfileSnapshot,
+    CurrentShowfile, DecodedShowfile, InitialShowfileAsset, ShowfileCleanSnapshotHash,
+    ShowfileSaveState, ShowfileSnapshot, assets,
     assets::{normalize_scene_object_model_paths_for_showfile, paths_refer_to_same_file},
     background::{ShowfileSaveJob, ShowfileSaver},
     current_showfile_metadata,
     draft_mount::PendingDraftMount,
-    manifest::{read_current_showfile_manifest_from_dir, snapshot_hash_label},
-    paths::{show_data_dir_path, showfile_dir_path, showfile_draft_dir_path},
-    snapshot::{
-        hash_showfile_snapshot_with_metadata, write_showfile_snapshot_with_manifest_to_dir,
+    hash_showfile_snapshot_with_metadata,
+    paths::{
+        draft_destination_for_load, show_data_dir_path, showfile_dir_path, showfile_draft_dir_path,
     },
-    snapshot_from_save_state, snapshot_from_world, update_clean_snapshot_hash,
+    read_and_validate_showfile, read_showfile_snapshot_from_path, snapshot,
+    snapshot::write_showfile_snapshot_with_manifest_to_dir,
+    snapshot_from_save_state, snapshot_from_world,
+    state::normalize_clean_snapshot_hash_metadata,
+    update_clean_snapshot_hash,
 };
 
 /// Result of a draft save attempt after comparing runtime state to the clean baseline.
@@ -215,37 +220,6 @@ pub(crate) fn stage_new_show_draft(
     Ok(PendingDraftMount::from_staged_draft(draft, false))
 }
 
-/// Write the snapshot intended for the new save to `draft_dir` and mark the draft unchanged.
-pub(super) fn replace_working_draft_with_saved_snapshot(
-    encoded: &super::snapshot::EncodedSnapshot<'_>,
-    draft_dir: &std::path::Path,
-    snapshot_hash: u64,
-) -> Result<(), String> {
-    super::snapshot::write_encoded_snapshot_to_dir(
-        encoded,
-        draft_dir,
-        snapshot_hash,
-        Some(snapshot_hash),
-    )
-}
-
-/// Recalculate the hash for a show that predates versioned metadata so the next
-/// autosave can recognize an unchanged draft.
-pub(super) fn normalize_clean_snapshot_hash_metadata(
-    clean_snapshot_hash: &mut ShowfileCleanSnapshotHash,
-    showfile_snapshot: &ShowfileSnapshot,
-) -> Result<(), String> {
-    if clean_snapshot_hash.metadata.showfile_version != 0 {
-        return Ok(());
-    }
-
-    let metadata = current_showfile_metadata();
-    let hash = hash_showfile_snapshot_with_metadata(showfile_snapshot, &metadata)?;
-    clean_snapshot_hash.metadata = metadata;
-    clean_snapshot_hash.hash = Some(hash);
-    Ok(())
-}
-
 /// Write the current edits to the working draft of `showfile_name`. When saving a
 /// draft under another name, give the copy its own files. The original show
 /// stays open for uploads and later autosaves.
@@ -315,32 +289,82 @@ fn working_draft_matches_snapshot_hash(showfile_name: Option<&str>, snapshot_has
 /// A show that was never saved consists of its draft alone, so its folder goes with it and its
 /// name becomes free again.
 pub(super) fn remove_draft_showfile(showfile_name: Option<&str>) -> Result<(), String> {
-    let draft_dir = super::paths::library_showfile_draft_dir_path(showfile_name)?;
-    if !draft_dir.exists() {
-        return Ok(());
+    let show = super::paths::library_showfile_dir_path(showfile_name)?;
+    nightfall_showfile_storage::discard_draft(&show)
+}
+
+/// Prepare the working draft of `showfile_name` from `show` without replacing its
+/// current draft. Reopening the draft uses it as it stands. Opening a save of
+/// the same show reuses its stored files. A different show needs its own copies.
+pub(super) fn stage_working_draft(
+    show: DecodedShowfile,
+    showfile_name: Option<&str>,
+) -> Result<(ShowfileSnapshot, PendingDraftMount), String> {
+    let source_dir = &show.source_dir;
+    let snapshot = &show.contents.snapshot;
+    let (target, failover) = draft_destination_for_load(source_dir, showfile_name)?;
+    if assets::paths_refer_to_same_file(source_dir, &target) {
+        let mount = PendingDraftMount::resume(target, failover, snapshot);
+        return Ok((show.contents.snapshot, mount));
     }
-    std::fs::remove_dir_all(&draft_dir).map_err(|error| {
-        format!(
-            "failed to remove showfile draft {}: {}",
-            draft_dir.display(),
-            error
-        )
-    })?;
-    let show_dir = super::paths::library_showfile_dir_path(showfile_name)?;
-    let unsaved = super::revisions::managed(&show_dir)
-        && super::revisions::open(&show_dir).is_ok_and(|storage| {
-            storage.newest().is_none()
-                && storage.skipped().is_empty()
-                && storage.damaged().is_empty()
-        });
-    if unsaved {
-        std::fs::remove_dir_all(&show_dir).map_err(|error| {
-            format!(
-                "failed to remove unsaved show {}: {}",
-                show_dir.display(),
-                error
+    let saved_dir = target.parent().ok_or("Missing show directory")?;
+    let draft = PreparedDraft::for_checkout(saved_dir).map_err(|e| e.to_string())?;
+    let staged_dir = draft.staging_dir();
+    let source_hash = hash_showfile_snapshot_with_metadata(snapshot, &snapshot.metadata)?;
+    if let Some(id) = show.saved_id {
+        let same_show = assets::paths_refer_to_same_file(source_dir, saved_dir);
+        let encoded = snapshot::EncodedSnapshot::new(snapshot)?;
+        let missing = draft
+            .stage_contents(
+                &nightfall_showfile_storage::AssetStore::new(source_dir),
+                nightfall_showfile_storage::RevisionContents {
+                    snapshot: encoded.bytes(),
+                    assets: show.contents.assets,
+                },
+                source_hash,
+                same_show,
             )
-        })?;
+            .map_err(|error| format!("Cannot prepare the working draft: {error}"))?;
+        for (name, error) in missing {
+            tracing::warn!("Opened the show without {name}: {error}");
+        }
+        if same_show {
+            nightfall_showfile_storage::set_draft_base_revision(&staged_dir, &id)?;
+        }
+    } else {
+        if target.starts_with(source_dir) {
+            return Err(format!(
+                "{} is stored in the layout of an earlier Nightfall version and has not been converted yet",
+                source_dir.display()
+            ));
+        }
+        let saved_hash = read_showfile_snapshot_from_path(saved_dir)
+            .and_then(|saved| hash_showfile_snapshot_with_metadata(&saved, &saved.metadata))
+            .ok();
+        ShowAssets::at(source_dir)
+            .copy_to_show(&draft)
+            .map_err(|error| format!("Cannot copy files from {}: {error}", source_dir.display()))?;
+        write_showfile_snapshot_with_manifest_to_dir(
+            snapshot,
+            &staged_dir,
+            source_hash,
+            saved_hash,
+        )?;
     }
-    Ok(())
+    Ok((
+        show.contents.snapshot,
+        PendingDraftMount::from_staged_draft(draft, failover),
+    ))
+}
+
+/// Read the show at `source_dir` and start using its draft immediately. Use this
+/// when loading into the current world. A new world can wait until loading succeeds.
+pub(super) fn read_showfile_and_mount_draft(
+    source_dir: &std::path::Path,
+    showfile_name: Option<&str>,
+) -> Result<ShowfileSnapshot, String> {
+    let show = read_and_validate_showfile(source_dir)?;
+    let (snapshot, mount) = stage_working_draft(show, showfile_name)?;
+    mount.mount()?;
+    Ok(snapshot)
 }

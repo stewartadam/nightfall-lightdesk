@@ -520,3 +520,26 @@ fn checkout_and_update_draft() -> Result<(), Box<dyn std::error::Error>> {
     assert!(reopened.contents(saved).is_err());
     Ok(())
 }
+
+/// Discard frees a draft-only name. A damaged save still owns its folder and media.
+#[test]
+fn discard_keeps_unreadable_history() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::tempdir()?;
+    let show = root.path().join("Tour");
+    let draft = show.join(DRAFT_DIR);
+    ShowStorageWriter::open(&show)?;
+    fs::create_dir(&draft)?;
+    nightfall_showfile_storage::discard_draft(&show)?;
+    assert!(!show.exists());
+
+    let mut storage = ShowStorageWriter::open(&show)?;
+    let id = save(&mut storage, b"old", Assets::new(), 0)?;
+    drop(storage);
+    fs::create_dir(&draft)?;
+    let saved = show.join(REVISIONS).join(id);
+    fs::write(saved.join(nightfall_showfile_storage::MANIFEST), b"broken")?;
+    nightfall_showfile_storage::discard_draft(&show)?;
+    assert!(!draft.exists());
+    assert_eq!(fs::read(saved.join(SNAPSHOT))?, b"old");
+    Ok(())
+}

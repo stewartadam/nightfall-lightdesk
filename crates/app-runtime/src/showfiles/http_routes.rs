@@ -163,7 +163,7 @@ async fn validate_showfile(Query(query): Query<ShowfileValidationQuery>) -> Resp
                 showfile_name: query.name.clone(),
                 revision_name: revision,
             };
-            let id = super::revisions::resolve_showfile_revision_directory(&selection)
+            let id = super::listing::resolve_showfile_revision_directory(&selection)
                 .ok()
                 .and_then(|path| Some(path.file_name()?.to_str()?.to_owned()));
             match id {
