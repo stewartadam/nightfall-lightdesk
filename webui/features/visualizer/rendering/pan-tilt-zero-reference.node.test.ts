@@ -590,6 +590,16 @@ test("fixture manager draws fixtures from geometry and rebuilds on photometry ch
   manager.syncFixtures([withGeometry]);
   assert.equal(manager.getFixtureInstance(fixture.uid), initial);
 
+  manager.syncFixtures([
+    {
+      ...withGeometry,
+      geometry: { ...withGeometry.geometry, media: { models: {}, wheels: {} } },
+    },
+  ]);
+  const indexed = manager.getFixtureInstance(fixture.uid);
+  assert.ok(indexed);
+  assert.notEqual(indexed, initial);
+
   const updatedPhysical = { ...physical, beam_angle: 4 };
   manager.syncFixtures([
     {

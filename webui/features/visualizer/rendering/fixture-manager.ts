@@ -13,6 +13,7 @@
 
 import type { Scene } from "three/webgpu";
 import { createLogger } from "../../../lib/logger";
+import { buildGeometrySignature } from "../model/geometry-signature";
 import type { FixtureInstance, RenderableFixture } from "../model/types";
 import {
   buildGeometryTree,
@@ -73,7 +74,11 @@ export class FixtureManager {
         const physicalChanged =
           existing.physicalSignature !== fixture.physicalSignature;
 
-        if (!fixture.geometry || physicalChanged) {
+        if (
+          !fixture.geometry ||
+          physicalChanged ||
+          existing.geometrySignature !== buildGeometrySignature(fixture)
+        ) {
           log.debug(
             `Re-creating fixture ${fixture.uid} after its rendering definition changed`,
           );
@@ -109,6 +114,7 @@ export class FixtureManager {
     );
     instance.elementLabels = fixture.elements.map((element) => element.label);
     instance.physicalSignature = fixture.physicalSignature;
+    instance.geometrySignature = buildGeometrySignature(fixture);
 
     // Apply fixture placement transform
     this.applyPlacement(instance, fixture);

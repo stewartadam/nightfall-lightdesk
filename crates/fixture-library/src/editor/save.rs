@@ -202,6 +202,7 @@ pub(super) fn metadata(draft: &FixtureDraft) -> GdtfMetadata {
         data_version: Some(draft.description().data_version.to_string()),
         revision_notes,
         // A preview is never listed as missing a model, so it is not flagged while editing.
+        media: Default::default(),
         has_models: true,
     }
 }

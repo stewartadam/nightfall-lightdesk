@@ -13,9 +13,13 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { TDSLoader } from "three/examples/jsm/loaders/TDSLoader.js";
 import { Box3, BoxGeometry, Group, Mesh, Vector3 } from "three/webgpu";
+import { MeshFormat } from "../../../types";
 import {
   gltfUnitScale,
+  loadMesh,
   type ModelDimensions,
   normalizeGdtfGltfScene,
 } from "./mesh-loader";
@@ -80,4 +84,24 @@ test("metre and millimetre meshes normalize to the same size", () => {
     assert.ok(Math.abs(size.y - 307) < 1e-3, `y ${size.y}`);
     assert.ok(Math.abs(size.z - 110) < 1e-3, `z ${size.z}`);
   }
+});
+
+/** A GLB decoder error must advance to the supplied 3DS URL and cache that success. */
+test("mesh decoding falls back to the next opaque URL", async (t) => {
+  const paths: string[] = [];
+  t.mock.method(GLTFLoader.prototype, "loadAsync", async (url: string) => {
+    paths.push(new URL(url).pathname);
+    throw new Error("invalid GLB");
+  });
+  t.mock.method(TDSLoader.prototype, "loadAsync", async (url: string) => {
+    paths.push(new URL(url).pathname);
+    return boxScene(1, 1, 1);
+  });
+  const candidates = [
+    { format: MeshFormat.Glb, url: "/first" },
+    { format: MeshFormat.Max3ds, url: "/second" },
+  ];
+  assert.ok(await loadMesh(candidates));
+  assert.ok(await loadMesh(candidates));
+  assert.deepEqual(paths, ["/first", "/second"]);
 });
