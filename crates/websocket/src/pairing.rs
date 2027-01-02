@@ -36,7 +36,7 @@ use std::{
 use axum::{
     Json,
     extract::{ConnectInfo, Request, State},
-    http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header},
     middleware::Next,
     response::{IntoResponse, Response},
 };
@@ -265,15 +265,52 @@ fn lockout(count: u32) -> Option<Duration> {
     Some(Duration::from_secs(1_u64 << excess.min(16)).min(MAX_LOCKOUT))
 }
 
-/// Returns whether a path controls the backend and so needs a paired device.
-///
-/// The pairing endpoint itself stays open so a new device can submit the PIN, the web UI
-/// files stay open so it can load the page that asks for it, and routes under
-/// [`PUBLIC_API_PREFIX`] stay open for other Nightfall hosts.
-fn requires_pairing(path: &str) -> bool {
-    let controls_backend =
-        path == "/ws" || path.starts_with("/ws/") || path == "/api" || path.starts_with("/api/");
-    controls_backend && path != PAIRING_PATH && !path.starts_with(PUBLIC_API_PREFIX)
+/// Peer operations authenticate the remembered host and key in the feature handler.
+#[derive(Debug, PartialEq, Eq)]
+enum Access {
+    Public,
+    Peer,
+    Local,
+    Paired,
+}
+
+/// Match the entire method and path before granting an exception to device pairing.
+fn access(method: &Method, path: &str) -> Access {
+    if let Some(route) = path.strip_prefix(crate::routes::API_BASE) {
+        return match (method, route) {
+            (&Method::GET, "/devices/pairing/status" | "/failover/status")
+            | (&Method::POST, "/devices/pairing/authorize") => Access::Public,
+            (&Method::POST, "/failover/step-down" | "/failover/unpair") => Access::Peer,
+            (&Method::GET | &Method::HEAD, "/devices/pairing/pin")
+            | (&Method::POST, "/devices/pairing/pin/regenerate") => Access::Local,
+            _ => Access::Paired,
+        };
+    }
+    if path == PAIRING_PATH || path.starts_with(PUBLIC_API_PREFIX) {
+        return Access::Public;
+    }
+    if path == "/ws" || path.starts_with("/ws/") || path == "/api" || path.starts_with("/api/") {
+        Access::Paired
+    } else {
+        Access::Public
+    }
+}
+
+/// Device authentication failures reported by the pairing gate.
+#[typeshare::typeshare]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum PairingProblemCode {
+    #[serde(rename = "pairing_required")]
+    Required,
+}
+
+impl crate::problem::ProblemCode for PairingProblemCode {
+    /// Pair each public code with its only valid HTTP status.
+    fn status(&self) -> StatusCode {
+        match self {
+            Self::Required => StatusCode::UNAUTHORIZED,
+        }
+    }
 }
 
 /// Refuses remote requests to backend routes until the device has paired.
@@ -286,19 +323,27 @@ pub(crate) async fn require_pairing(
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
         .map(|ConnectInfo(peer)| *peer);
+    let policy = access(request.method(), request.uri().path());
     if is_local_client(peer, request.headers(), request.uri())
-        || !requires_pairing(request.uri().path())
-        || state
-            .pairing
-            .token_valid(state.pairing.token_from(request.headers()).as_deref())
+        || matches!(policy, Access::Public | Access::Peer)
     {
         return next.run(request).await;
     }
-    (
-        StatusCode::UNAUTHORIZED,
-        "Enter the pairing PIN shown in Nightfall to control it from this device.",
-    )
-        .into_response()
+    if policy == Access::Local {
+        return operator_only();
+    }
+    if state
+        .pairing
+        .token_valid(state.pairing.token_from(request.headers()).as_deref())
+    {
+        return next.run(request).await;
+    }
+    let detail = "Enter the pairing PIN shown in Nightfall to control it from this device.";
+    if crate::problem::version(request.uri().path()).is_some() {
+        return crate::problem::ApiProblem::new(PairingProblemCode::Required, detail)
+            .into_response();
+    }
+    (StatusCode::UNAUTHORIZED, detail).into_response()
 }
 
 /// Reports whether the requesting device must enter the PIN before connecting.
@@ -539,7 +584,7 @@ mod tests {
     #[test]
     fn gate_covers_backend_routes_only() {
         for path in ["/ws", "/api/showfiles", "/api", PAIRING_PIN_PATH] {
-            assert!(requires_pairing(path), "{path}");
+            assert_eq!(access(&Method::GET, path), Access::Paired, "{path}");
         }
         for path in [
             "/",
@@ -549,7 +594,32 @@ mod tests {
             PAIRING_PATH,
             "/api/public/backup/status",
         ] {
-            assert!(!requires_pairing(path), "{path}");
+            assert_eq!(access(&Method::GET, path), Access::Public, "{path}");
+        }
+    }
+
+    /// Similar names and other methods must never inherit bootstrap or peer access.
+    #[test]
+    fn versioned_exceptions_are_exact() {
+        use crate::routes::api_path;
+        for (method, path, expected) in [
+            (Method::GET, "/devices/pairing/status", Access::Public),
+            (Method::POST, "/devices/pairing/authorize", Access::Public),
+            (Method::GET, "/devices/pairing/pin", Access::Local),
+            (
+                Method::POST,
+                "/devices/pairing/pin/regenerate",
+                Access::Local,
+            ),
+            (Method::POST, "/failover/unpair", Access::Peer),
+            (Method::POST, "/failover/step-down", Access::Peer),
+            (Method::GET, "/failover/status", Access::Public),
+            (Method::POST, "/failover/status", Access::Paired),
+            (Method::GET, "/failover/status/extra", Access::Paired),
+            (Method::GET, "/public/foo", Access::Paired),
+            (Method::POST, "/failover/pair", Access::Paired),
+        ] {
+            assert_eq!(access(&method, &api_path(path)), expected, "{path}");
         }
     }
 }

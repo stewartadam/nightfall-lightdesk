@@ -25,7 +25,7 @@
 //!     fn build(&self, app: &mut App) {
 //!         app.world_mut()
 //!             .resource_mut::<HttpRouteRegistry>()
-//!             .register("/api/my-endpoint/{id}", get(my_handler));
+//!             .register_api("/items/{id}", get(my_handler));
 //!     }
 //! }
 //! ```
@@ -35,15 +35,22 @@ use bevy_ecs::prelude::*;
 
 use crate::websocket::AxumAppState;
 
-/// Registry for stateless HTTP routes.
+/// Shared major version for engine HTTP routes, independent of the socket and peer protocol.
+pub const API_BASE: &str = "/api/v1";
+
+/// Join a feature-owned absolute path to the engine API base.
+pub fn api_path(path: &str) -> String {
+    assert!(path.starts_with('/'));
+    format!("{API_BASE}{path}")
+}
+
+/// Registry for feature-owned HTTP routes.
 ///
 /// Plugins register their routes at app startup. When the websocket server
 /// starts, it consumes all registered routes and merges them into the main
 /// router.
 ///
-/// Routes registered here do not have access to the websocket's shared state.
-/// For simple REST-style endpoints (like serving static files or resources),
-/// this is the appropriate registration mechanism.
+/// Use stateless handlers unless the operation needs the engine command channel.
 ///
 /// # Self-Registration
 ///
@@ -54,7 +61,7 @@ use crate::websocket::AxumAppState;
 ///     fn build(&self, app: &mut App) {
 ///         app.world_mut()
 ///             .resource_mut::<HttpRouteRegistry>()
-///             .register("/api/my-resource/{id}", get(my_handler));
+///             .register_api("/items/{id}", get(my_handler));
 ///     }
 /// }
 /// ```
@@ -65,6 +72,20 @@ pub struct HttpRouteRegistry {
 }
 
 impl HttpRouteRegistry {
+    /// Register a feature path under the current HTTP contract.
+    pub fn register_api(&mut self, path: &str, handler: axum::routing::MethodRouter) {
+        self.register(api_path(path), handler);
+    }
+
+    /// Register a versioned operation that needs the engine command channel.
+    pub fn register_stateful_api(
+        &mut self,
+        path: &str,
+        handler: axum::routing::MethodRouter<AxumAppState>,
+    ) {
+        self.register_stateful(api_path(path), handler);
+    }
+
     /// Create a new empty registry.
     pub fn new() -> Self {
         Self {

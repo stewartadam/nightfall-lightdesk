@@ -53,13 +53,46 @@ The server answers these routes:
 | `/api/showfiles/current/timeline-audio/{timeline_uid}` | `timeline` | Audio for a timeline. |
 | `/api/mesh/...` and `/api/gdtf-wheel/...` | `fixture-library` | 3D meshes and wheel images from fixture profiles. |
 | `/api/object-model/{object_path}` | `object-library` | 3D models for scene objects. |
-| `/api/mvr-import` | `mvr-import` | Upload of an MVR file to import. |
+| `/api/mvr-import`, `/api/mvr-export/review` and `/api/mvr-export` | `mvr-import` | Upload, review and download of MVR files. |
 | `/api/gdtf-share/...` | `gdtf-share` | GDTF Share sign-in, fixture search, installs, and updates. |
 | `/api/backup/...` and `/api/public/backup/...` | `app-runtime` | Primary and backup pairing, live state, forwarded commands, host status, and step-down and leave requests. |
 | `/api/diagnostics/export`, `/api/telemetry/client-error`, `/api/beat-detection/model...` | `app-runtime` | Diagnostics, client error reports, and the beat detection model. |
 | Any other path | Host | The built web UI, when the host supplies it. Release desktop builds do, so a phone can load the UI from the backend port. |
 
 Domain plugins register their HTTP routes in `HttpRouteRegistry` while the world builds. Routes capture state of their own world, so each new world replaces the previous world's routes. Large or file-shaped data, such as meshes, audio, and exports, goes over HTTP. Everything else goes over the websocket.
+
+### HTTP contract
+
+Use one base, `/api/v1`, for engine HTTP requests, including browser media URLs. Register a feature path with `HttpRouteRegistry::register_api` or `register_stateful_api`. Rust callers use `api_path`. Web features build paths from encoded segments and pass them to `apiUrl`. Resolve complete backend-relative URLs from the engine against `getBackendUrl()` without adding the prefix again.
+
+Compatible additions stay in v1. After v1 stabilizes, a breaking change moves the whole contract to the next major. The websocket at `/ws`, static UI and worktree dashboard have separate lifecycles. Raise `PAIR_PROTOCOL_VERSION` for incompatible changes between hosts even when the HTTP major stays the same.
+
+Use lowercase kebab-case, plural collections and singular singletons. Put identifiers in paths, optional filters and modifiers in queries, inputs in JSON and uploads in multipart bodies. Use GET for lightweight reads and existing files. Use POST for creation, structured queries and work such as validation or export. Name an operation with a final path segment. PUT replaces, PATCH edits and DELETE removes or cancels.
+
+Return 200 for results, 201 with a Location when a new resource has a URL, 202 only for work the client can monitor and 204 for empty success. Keep binary bodies, ranges and streams in their original formats. Once a stream starts, send terminal failures in its own protocol.
+
+Define a `ProblemCode` enum in the crate that owns the handler. Derive Serde serialization and Typeshare, map each variant to its HTTP status, and pass the variant and a safe detail to `ApiProblem::new`. Add the generated enum to the web decoder and compare its members directly. Only the device pairing gate returns `pairing_required`. An unclassified 401 returns `unauthorized`. The server also converts routing and extractor errors to `application/problem+json` under [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457). Use 400 for malformed requests, 401 for missing credentials, 403 for policy, 404 for missing resources, 409 for conflicts, 422 for invalid values, 500 for unexpected failures and 503 for temporary outages. Keep details safe for the caller. Check the HTTP status and stable `code` with `decodeApiProblem`. A routing miss has code `route_not_found`, so it cannot establish that a resource is available.
+
+Remote requests need pairing by default. Only GET pairing status, POST authorization and GET failover status allow discovery or bootstrap. The two POST operations for step-down and unpair require the remembered peer and key in the handler. PIN display and regeneration require a local client. Each exception matches the method and full path.
+
+### Unversioned route inventory
+
+During beta, each feature keeps its existing routes until its callers and tests move together. Remove the old registration at that point. The 41 original method and path pairs below omit the common `/api` prefix. The pairing endpoint and `/public/` keep their legacy exceptions during this transition.
+
+| Feature | Method and path | Consumers |
+|---|---|---|
+| Show library | GET `/showfiles`, `/showfiles/validate-new-name`, `/showfiles/validate`, `/showfiles/{showfile_name}/draft` | Startup, new and open dialogs, validation, Playwright startup helpers and the readiness probe in `scripts/playwright-backend-pool.mjs` |
+| Show operations | POST `/showfiles/convert`, `/showfiles/trash/restore`, `/showfiles/current/export` | Show actions, browser export and backup mirror |
+| Mounted media | POST `/showfiles/current/board-images`, `/showfiles/current/timeline-audio/{timeline_uid}`, GET `/showfiles/current/{*resource_path}` | Boards, timeline, show resources and the fader test that reads persisted JSON |
+| Archives | GET `/mesh/{gdtf_path}/{model_name}`, `/gdtf-wheel/{gdtf_path}/{media_name}`, `/object-model/{object_path}` | Visualizer, previews and object library |
+| GDTF Share account | GET and POST `/gdtf-share/account`, POST `/gdtf-share/account/sign-out` | Account settings |
+| GDTF Share fixtures | GET `/gdtf-share/fixtures`, POST `/gdtf-share/fixtures/refresh`, `/gdtf-share/fixtures/match`, `/gdtf-share/fixtures/{rid}/install`, `/gdtf-share/updates` | Fixture search, matching, installation and update checks |
+| MVR | POST `/mvr-import`, `/mvr-export/review`, `/mvr-export` | Import and export dialogs |
+| Beat detection | GET, POST and DELETE `/beat-detection/model`, DELETE `/beat-detection/model/cache` | Model download controls |
+| Reporting | POST `/diagnostics/export`, `/telemetry/client-error` | Diagnostic downloads and client error forwarding |
+| Devices | GET and POST `/pairing` and `/pairing/pin` | Browser bootstrap, external control settings and backup authorization |
+| Failover | GET `/public/backup/status`, POST `/public/backup/step-down`, `/public/backup/leave`, `/backup/pair-key` | Host discovery, takeover and pairing |
+| Replication | GET `/showfiles/current/revision`, `/backup/live-state`, `/backup/commands` | Backup fingerprint, checkpoints and command replay |
 
 ## Messages the UI sends
 
