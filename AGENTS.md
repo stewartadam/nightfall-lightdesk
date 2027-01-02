@@ -101,6 +101,8 @@ The backend is accessible on NIGHTFALL_PORT and frontend at http://localhost:{NI
 
 - When adding debug prints, always prefix them with a `// Debug` comment so we can find and remove them later.
 - Do not leave comments like `// foo now handles bar` or `// foo now lives in bar`.
+- Start each new source and test file with a short summary of what it does or what behavior it verifies. Put it after the license header and before imports or declarations.
+  - Use a standalone `/** ... */` block in JavaScript and TypeScript and a `//!` module comment in Rust. Leave a blank line after the summary to separate it from the first declaration's docstring.
 - Include docstrings for ALL functions (public or not), solidjs effects and memos (inline jsdoc syntax), and tests.
   - Docstrings should describe the method's purpose and behavior, not a low-effort sentence version of the method name.
 
