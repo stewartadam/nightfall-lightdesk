@@ -120,23 +120,11 @@ export class EmitterOpticalState implements ApertureControls {
   readonly prismCapacityExceeded: boolean;
   /** True only while the current DMX-selected split is being approximated. */
   prismReduced = false;
-  /** Archive and media names of every image this aperture acquired, for {@link releaseGobos}. */
-  private readonly heldGobos: {
-    path: string;
-    revision: string | undefined;
-    media: string[];
-  };
+  /** One hold per unique URL until the aperture is retired. */
+  private readonly heldGobos: string[] = [];
 
   /** Preloads the images of every gobo slot the aperture's parameters can select, before playback begins. */
-  constructor(
-    emitter: EmitterData,
-    load: (path: string, media: string, revision?: string) => GoboAtlasSlot,
-  ) {
-    this.heldGobos = {
-      path: emitter.gdtfPath ?? "",
-      revision: emitter.gdtfRevision,
-      media: [],
-    };
+  constructor(emitter: EmitterData, load: (url: string) => GoboAtlasSlot) {
     const goboFamilies = new Map<
       string,
       { number: number; stage: GoboStage }
@@ -145,12 +133,13 @@ export class EmitterOpticalState implements ApertureControls {
     const rotations = new Map<string, WheelRotation>();
     const loaded = new Map<string, GoboAtlasSlot>();
     const loadMedia = (media: string | undefined) => {
-      if (!media || !emitter.gdtfPath) return undefined;
-      let slot = loaded.get(media);
+      const url = media && emitter.wheelUrls?.[media];
+      if (!url) return undefined;
+      let slot = loaded.get(url);
       if (!slot) {
-        slot = load(emitter.gdtfPath, media, emitter.gdtfRevision);
-        loaded.set(media, slot);
-        this.heldGobos.media.push(media);
+        slot = load(url);
+        loaded.set(url, slot);
+        this.heldGobos.push(url);
       }
       return slot;
     };
@@ -274,12 +263,9 @@ export class EmitterOpticalState implements ApertureControls {
    * Hands back every image acquired at construction, once, when the aperture is retired so the
    * shared atlas can reuse tiles no other aperture holds.
    */
-  releaseGobos(
-    release: (path: string, media: string, revision?: string) => void,
-  ): void {
-    const { path, revision, media } = this.heldGobos;
-    for (const name of media) release(path, name, revision);
-    media.length = 0;
+  releaseGobos(release: (url: string) => void): void {
+    for (const url of this.heldGobos) release(url);
+    this.heldGobos.length = 0;
   }
 
   /**

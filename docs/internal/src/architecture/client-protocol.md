@@ -52,7 +52,7 @@ The server answers these routes:
 | `/api/v1/showfiles`, `/api/v1/showfile-library/...` and `/api/v1/current-showfile/export` | `app-runtime` | [Show discovery, validation, draft metadata, conversion, restore and export](showfiles.md). |
 | `/api/v1/current-showfile/assets` and `/api/v1/current-showfile/assets/{asset_id}` | `app-runtime` | Upload media and read referenced board images and timeline audio. |
 | `/api/showfiles/current/revision` | `app-runtime` | Live replication fingerprint. |
-| `/api/mesh/...` and `/api/gdtf-wheel/...` | `fixture-library` | 3D meshes and wheel images from fixture profiles. |
+| `/api/v1/gdtf/{revision}/{*path}` | `fixture-library` | Declared meshes, wheel images and PNG thumbnails. The renderer uses the URLs in fixture geometry and tries each supplied mesh format in order. |
 | `/api/object-model/{object_path}` | `object-library` | 3D models for scene objects. |
 | `/api/mvr-import`, `/api/mvr-export/review` and `/api/mvr-export` | `mvr-import` | Upload, review and download of MVR files. |
 | `/api/gdtf-share/...` | `gdtf-share` | GDTF Share sign-in, fixture search, installs, and updates. |

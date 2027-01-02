@@ -12,10 +12,10 @@
  */
 
 import type { Object3D, Scene } from "three/webgpu";
+import { getBackendUrl } from "../../../../lib/api";
 import type { BeamOptics } from "../../../../types";
 import type { FixtureInstance } from "../../model/types";
 import type { EmitterColor } from "../geometry-builder";
-import { gdtfWheelMediaUrl } from "../mesh-loader";
 import type { RenderProfile } from "../render-profile";
 import type { ApertureControls } from "./emitter-optical-state";
 import {
@@ -55,22 +55,17 @@ export class BeamManager {
     return this.volumeBatch.goboAtlas?.stacks.reducedStacks ?? 0;
   }
 
-  /**
-   * Resolves a source image once during fixture setup. The URL is versioned by
-   * the archive's library revision so a replaced archive is never served from
-   * a stale cache.
-   */
-  loadGobo(path: string, media: string, revision?: string): GoboAtlasSlot {
-    const atlas = this.volumeBatch.goboAtlas;
-    if (!atlas) return UNPROJECTED_GOBO;
-    return atlas.load(gdtfWheelMediaUrl(path, media, revision));
+  /** Hold one approved mask in the shared atlas. */
+  loadGobo(url: string): GoboAtlasSlot {
+    return (
+      this.volumeBatch.goboAtlas?.load(new URL(url, getBackendUrl()).href) ??
+      UNPROJECTED_GOBO
+    );
   }
 
-  /** Drops one {@link loadGobo} hold so a source image no aperture uses frees its atlas tile. */
-  releaseGobo(path: string, media: string, revision?: string): void {
-    this.volumeBatch.goboAtlas?.release(
-      gdtfWheelMediaUrl(path, media, revision),
-    );
+  /** Release the exact same URL when the aperture retires. */
+  releaseGobo(url: string): void {
+    this.volumeBatch.goboAtlas?.release(new URL(url, getBackendUrl()).href);
   }
 
   /** Allocates imported prism capacity while fixture geometry is being synchronized. */

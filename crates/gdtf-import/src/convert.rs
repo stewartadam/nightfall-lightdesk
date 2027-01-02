@@ -662,6 +662,7 @@ fn build_geometry_tree(
         nodes,
         roots: vec![0],
         mesh_resources,
+        media: None,
         gdtf_path: source
             .file_path
             .as_ref()

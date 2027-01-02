@@ -345,8 +345,7 @@ export function buildGeometryTree(
       emitters.set(node.name, {
         optics: node.beam,
         opticalParameters: opticalParameters.get(node.name),
-        gdtfPath: geometry.gdtf_path,
-        gdtfRevision: geometry.gdtf_revision,
+        wheelUrls: geometry.media?.wheels,
         mesh: emitterMesh,
         controlledElement: node.controlled_element,
         nodeGroup: obj,
@@ -368,14 +367,11 @@ export function buildGeometryTree(
       // Replace the primitive with the archive mesh when the model has one.
       const meshFileName = node.model.mesh_file;
 
-      if (meshFileName && geometry.gdtf_path) {
-        // Load mesh from GDTF archive
-        loadMesh(
-          geometry.gdtf_path,
-          meshFileName,
-          geometry.gdtf_revision,
-          node.model,
-        ).then((meshGroup) => {
+      const candidates = meshFileName
+        ? geometry.media?.models[meshFileName]
+        : undefined;
+      if (candidates?.length) {
+        loadMesh(candidates, node.model).then((meshGroup) => {
           if (meshGroup) {
             replacePrimitiveWithMesh(obj, node.name, meshGroup);
             meshSwaps++;

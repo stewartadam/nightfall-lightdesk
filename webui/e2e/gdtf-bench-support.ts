@@ -12,7 +12,7 @@
  * docs/internal/src/contributing/gdtf-regression-testing.md).
  */
 
-import { copyFile, mkdir } from "node:fs/promises";
+import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { TestInfo } from "@playwright/test";
 import type { Fixture, FixtureGeometry } from "../types/index";
@@ -65,13 +65,16 @@ export async function installBenchFixture(
   dataDir: string,
   fixture: BenchFixture,
   id: number,
+  bytes?: Buffer,
 ): Promise<string> {
   const fixturesDir = join(dataDir, "fixtures");
   await mkdir(fixturesDir, { recursive: true });
-  await copyFile(
-    join(benchDir as string, fixture.file),
-    join(fixturesDir, fixture.file),
-  );
+  if (bytes) await writeFile(join(fixturesDir, fixture.file), bytes);
+  else
+    await copyFile(
+      join(benchDir as string, fixture.file),
+      join(fixturesDir, fixture.file),
+    );
 
   await expect
     .poll(
